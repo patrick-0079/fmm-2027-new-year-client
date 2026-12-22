@@ -4,13 +4,13 @@ import { launch, watch, output } from './browser-support.mjs'
 import { readFile } from 'node:fs/promises'
 
 const ch = process.argv[2] ?? 'main'
-assert.equal(ch, 'main', '单机版只验收正式站')
+assert.ok(Object.hasOwn(sites, ch))
 const browser = await launch()
 try {
-  assert.ok(Object.hasOwn(sites, ch))
   const site = sites[ch]
   const root = 'tmp/workers/' + ch
   const index = JSON.parse(await readFile(root + '/game-packs.json', 'utf8'))
+  assert.equal(index.channel, ch)
   // An older tab may refer to packs which have already been retired.
   const packs = Object.values(index.packs)
   const offlinePacks = await browser.newPage({ viewport: { width: 1280, height: 720 } })
@@ -29,7 +29,17 @@ try {
     { timeout: 60000, polling: 310 }
   )
   assert.deepEqual(requests.sort(), packs.map((p) => site + '/packs/' + p.file).sort())
-  assert.equal(await offlinePacks.locator('#debug').count(), 0)
+  await offlinePacks.keyboard.press('F3')
+  if (ch === 'preview') {
+    await offlinePacks.waitForSelector('#debug #stats:visible')
+    await offlinePacks.waitForFunction(() => document.getElementById('stats').innerText.includes('5/5'))
+    assert.match(await offlinePacks.innerText('#stats'), /5\/5\s+生成回退/)
+    await offlinePacks.keyboard.press('F3')
+    await offlinePacks.waitForSelector('#debug', { state: 'hidden' })
+  } else {
+    assert.equal(await offlinePacks.locator('#debug,#debug-open,#stats,#wire,#trial').count(), 0)
+  }
+  assert.equal(await offlinePacks.evaluate(() => Boolean(window.game || window.audio)), false)
   await offlinePacks.keyboard.press('p')
   await offlinePacks.waitForSelector('#shutter:visible')
   await offlinePacks.keyboard.press('q')

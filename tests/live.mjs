@@ -5,11 +5,11 @@ import { launch, output, watch } from './browser-support.mjs'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 const channel = process.argv[2] ?? 'main'
-assert.equal(channel, 'main', '单机版只验收正式站')
+assert.ok(Object.hasOwn(sites, channel))
+const debug = channel === 'preview'
 const browser = await launch()
 const hash = (b) => createHash('sha256').update(b).digest('hex')
 try {
-  assert.ok(Object.hasOwn(sites, channel))
   const root = 'tmp/workers/' + channel
   const site = sites[channel]
   const base = site + '/packs/'
@@ -31,19 +31,34 @@ try {
   assert.equal(route?.port, 443)
   assert.ok(route && !['127.0.0.1', '::1'].includes(route.ipAddress))
   assert.equal(response.status(), 200)
+  assert.equal((await p.title()).startsWith('【单机预览】'), channel === 'preview')
+  assert.equal(response.headers()['x-robots-tag']?.includes('noindex') ?? false, channel === 'preview')
   await p.waitForSelector('#hud:visible', { timeout: 60000 })
   assert.equal(await p.locator('#hud').evaluate((el) => getComputedStyle(el).position), 'fixed')
   assert.equal(await p.locator('style#game-ui').count(), 1)
+  assert.equal(await p.locator('#debug-open').count(), Number(debug))
+  assert.equal(await p.locator('#debug').isVisible(), false)
   await p.keyboard.press('F3')
   await p.waitForFunction(
     (urls) => urls.every((url) => performance.getEntriesByName(url, 'resource').length > 0),
     Object.values(index.packs).map(({ file }) => base + file),
     { timeout: 60000, polling: 310 }
   )
+  if (debug) {
+    await p.waitForSelector('#debug #stats:visible')
+    await p.waitForFunction(() => document.getElementById('stats').innerText.includes('5/5'))
+    assert.match(await p.innerText('#stats'), /5\/5\s+(?:站内包|缓存)/)
+    assert.match(await p.innerText('#debug'), /模拟北京时间/)
+  } else {
+    assert.equal(await p.locator('#debug,#debug-open,#stats,#wire,#trial').count(), 0)
+  }
   await p.waitForTimeout(850)
   await p.screenshot({ path: output + 'live-' + channel + '.jpg', quality: 94 })
   console.log(channel, site)
-  assert.equal(await p.locator('#debug').count(), 0)
+  if (debug) {
+    await p.keyboard.press('F3')
+    await p.waitForSelector('#debug', { state: 'hidden' })
+  }
   assert.equal(await p.evaluate(() => Boolean(window.game || window.audio)), false)
   for (const r of responses)
     console.log(
@@ -75,7 +90,7 @@ try {
   await p.waitForSelector('#options:visible')
   await p.keyboard.press('/')
   await p.waitForSelector('#key-page:visible')
-  assert.equal((await p.innerText('#key-groups')).includes('F3'), false)
+  assert.equal((await p.innerText('#key-groups')).includes('F3'), debug)
   await p.keyboard.press('f')
   await p.keyboard.press('b')
   await p.keyboard.press('y')

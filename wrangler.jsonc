@@ -6,6 +6,10 @@
   "preview_urls": false,
   "assets": { "directory": "./tmp/workers/main" },
   "routes": [
-    { "pattern": "garden.example.invalid", "custom_domain": true }
+    {
+      "pattern": "garden.example.invalid",
+      "custom_domain": true,
+      "previews_enabled": true
+    }
   ]
 }
