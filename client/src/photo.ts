@@ -58,7 +58,7 @@ export function photo(
     shoot() {
       if (g.pack.hand === 'camera' && !busy && !dialog.open) g.takingPhoto = true
     },
-    finishFrame() {
+    finishFrame(now: number) {
       if (!g.takingPhoto) return
       g.takingPhoto = false
       if (g.selfie && (!g.hero.root.visible || g.distance < 1.463)) return tip('离墙稍远一点，再试试自拍吧')
@@ -74,7 +74,7 @@ export function photo(
         if (document.querySelector('dialog[open]')) return tip('请关闭面板后再拍照')
         handle = URL.createObjectURL(blob)
         preview.src = save.href = handle
-        save.download = '跨年合影-' + new Date().toISOString().replace(/[:.]/g, '-') + '.png'
+        save.download = '跨年合影-' + new Date(now).toISOString().replace(/[:.]/g, '-') + '.png'
         pause(true)
         dialog.showModal()
       }

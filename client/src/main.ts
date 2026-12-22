@@ -2,7 +2,6 @@ import template from './garden.html?raw'
 import { returnSolo } from './return.ts'
 import { paintAll, paint } from '../.engine/src/icons.ts'
 import { isRocket, isSuit, objects, outfits, type ObjectId } from '../.engine/src/inventory.ts'
-import { MIDNIGHT, SHOW } from '../.engine/src/rules.ts'
 import { createScene } from './scene.ts'
 import { lookColor } from './visuals.ts'
 import { gardenMap } from './atlas.ts'
@@ -43,7 +42,6 @@ export function startOnline() {
     const players = new Map<number, Player>()
     let id = 0,
       noticeTimer = 0,
-      showAt: number | null = null,
       ready = false
     const tip = (text: string) => {
       const el = get('notice')
@@ -118,7 +116,6 @@ export function startOnline() {
           players.clear()
           for (const p of msg.players) players.set(p.id, p)
           const self = players.get(id)!
-          showAt = msg.showAt
           scene.reset(msg)
           names.update(self.nickname)
           get('name').style.borderBottom = '2px solid ' + lookColor(self.look)
@@ -200,8 +197,7 @@ export function startOnline() {
           break
         }
         case 'show':
-          showAt = msg.showAt
-          scene.show(showAt)
+          scene.show(msg.showAt)
           tip('全服一起倒数，向上拖动画面看烟花。')
           break
         case 'result':
@@ -218,22 +214,20 @@ export function startOnline() {
     const clock = get('showClock')
     function frame() {
       if (disposed) return
-      const now = link.now()
-      scene.frame(now)
-      atlas.frame(now)
-      if (ready) {
-        const live = now >= MIDNIGHT - 10_000 && now < MIDNIGHT + SHOW * 1000
-        if (live || (showAt !== null && now >= showAt + SHOW * 1000)) showAt = null
-        const target = live ? MIDNIGHT : showAt
-        const left = target === null ? -99 : Math.ceil((target - now) / 1000)
-        clock.hidden = left <= -2
-        const time = left > 0 ? String(left) : '2027'
-        if (!clock.hidden && clock.textContent !== time) clock.textContent = time
-        show.disabled = target !== null
-        const text = target === null ? '一起预演' : live ? '跨年进行中' : '全服预演中'
-        if (get('showLabel').textContent !== text) get('showLabel').textContent = text
-      }
       requestAnimationFrame(frame)
+      const now = ready ? link.now() : undefined
+      if (now === undefined) return
+      const festival = scene.frame(now)
+      if (!festival) return
+      atlas.frame(now)
+      const { live, preview, seconds } = festival
+      const left = Math.ceil(-seconds)
+      clock.hidden = (!live && !preview) || left <= -2
+      const time = left > 0 ? String(left) : '2027'
+      if (!clock.hidden && clock.textContent !== time) clock.textContent = time
+      show.disabled = live || preview
+      const text = live ? '跨年进行中' : preview ? '全服预演中' : '一起预演'
+      if (get('showLabel').textContent !== text) get('showLabel').textContent = text
     }
     requestAnimationFrame(frame)
     get('camera').onclick = scene.camera

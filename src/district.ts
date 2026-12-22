@@ -245,7 +245,9 @@ export function spriteSwarm(m: Motion, meadow: boolean) {
   })
   m.scene.add(new T.Points(geo, mat))
   m.updates.push(({ t, day, slow }) => {
-    mat.uniforms.time.value = slow ? 0 : t
+    // The four shader frequencies share this period. Keep epoch-sized
+    // times out of the single-precision uniform.
+    mat.uniforms.time.value = slow ? 0 : t % (400 * Math.PI)
     mat.uniforms.day.value = day
   })
   for (let i = 0; i < (meadow ? 9 : 4); i++) {

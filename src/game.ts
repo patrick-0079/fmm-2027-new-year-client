@@ -118,6 +118,9 @@ export class Game {
   }
   festival = new Festival()
   clock = new TestClock()
+  // Shared scenes use the supplied world clock for ambient motion too.
+  // Physics and short-lived local interactions still run on bounded steps.
+  syncWorldTime = false
   districts = new Map<Zone, { scene: T.Scene; u: Uniforms; motion: Motion; detail: Chunk[] }>()
   get zone(): Zone {
     return this.away ? 'meadow' : zoneAt(this.pos.x, this.pos.z)
@@ -130,7 +133,7 @@ export class Game {
     return this.away ? this.field!.motion : this.districts.get(this.zone)!.motion
   }
   u!: Uniforms
-  clockView = beijing(Date.now())
+  clockView = beijing(MIDNIGHT)
   sources = new Map<Zone, PackSource>()
   get source() {
     return this.sources.get(this.zone) ?? '载入中'
@@ -444,6 +447,7 @@ export class Game {
   }
   step(dt: number, input: Controls, now: number, prepare?: PrepareMovement) {
     this.time += dt
+    const ambient = this.syncWorldTime ? now / 1000 : this.time
     this.pet = Math.max(0, this.pet - dt)
     this.punch = Math.max(0, this.punch - dt)
     this.wave = Math.max(0, this.wave - dt)
@@ -627,7 +631,7 @@ export class Game {
     this.hero.carry(equipped || this.selfie ? null : held, this.lamp)
     this.hero.update(
       dt,
-      this.time,
+      ambient,
       this.speed,
       !this.grounded,
       !!this.seated,
@@ -651,8 +655,8 @@ export class Game {
       this.hero.lampFirst.visible = false
       if (this.hideActor) this.u.uHero.value.y = -5
     }
-    this.residents?.(this.time, p.x, p.z, Math.min(1, this.pet * 1.5))
-    const current = this.clock.now(now)
+    this.residents?.(ambient, p.x, p.z, Math.min(1, this.pet * 1.5))
+    const current = this.syncWorldTime ? now : this.clock.now(now)
     const frame = this.festival.frame(current)
     this.u.uDim.value = frame.dim
     this.screens[0]?.set(frame.text, frame.dim > 0.5)
@@ -669,11 +673,12 @@ export class Game {
       d.scene.visible = !this.away && (Math.hypot(x, z) < 68 || zone === 'garden')
       if (d.scene.visible) {
         detailAt(d.detail, x, z, this.quality === 'low')
-        d.motion.update(this.time, dt, x, z, hour, day, this.reduced)
+        d.motion.update(ambient, dt, x, z, hour, day, this.reduced)
       }
     }
     this.effects(
-      this.time,
+      // Keep GPU floats precise and avoid a wrap at Beijing midnight.
+      this.syncWorldTime ? ambient % 86400 : ambient,
       frame.seconds,
       this.renderer.domElement.height,
       this.quality === 'low',
@@ -686,7 +691,7 @@ export class Game {
       this.field!.update(p, this.time, dt, hour, day, this.reduced)
       this.sunlight.invalidate()
     } else this.sunlight.update(this.renderer, this.scene, this.u, p, this.districts.size, this.compact)
-    this.details.update(this, dt)
+    this.details.update(this, dt, ambient)
     this.renderer.render(this.scene, cam)
     return frame
   }

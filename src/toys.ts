@@ -12,6 +12,14 @@ import type { Game } from './game.ts'
 export type Toy = Exclude<Supply, 'sparkler'> | 'snowball'
 export type Cue =
   'fuse' | 'lift' | 'crackle' | 'gold' | 'bloom' | 'throw' | 'powder' | 'wheel' | 'double' | 'ice' | 'petals'
+// First contact along origin + velocity * t, for 0 <= t <= limit.
+// A unit direction and zero radius describe the crosshair ray.
+export type SnowTrace = (
+  origin: T.Vector3,
+  velocity: T.Vector3,
+  limit: number,
+  radius: number
+) => number | undefined
 type Prop = {
   id: Toy
   mesh: ReturnType<typeof model>
@@ -23,6 +31,7 @@ type Prop = {
   yaw: number
   stage: number
   shell?: Shell
+  snowTrace?: SnowTrace
 }
 const rose = color3(0xff869a),
   amber = color3(0xffad39),
@@ -36,9 +45,10 @@ const ground = (g: Game, x: number, z: number) => (g.away ? g.field!.floor(x, z)
 function hits(blocks: Box[], x: number, y: number, z: number, r: number) {
   return blocks.find((b) => b.solid && b.lo < y + r && b.hi > y - r && overlaps(b, x, z, r))
 }
-const throwSpeed = 16.75,
+const snowRadius = 0.105,
+  throwSpeed = 16.75,
   fall = 10.6
-function throwVelocity(g: Game, origin: T.Vector3, velocity: T.Vector3, blocks: Box[]) {
+function throwVelocity(g: Game, origin: T.Vector3, velocity: T.Vector3, blocks: Box[], trace?: SnowTrace) {
   // Aim along the actual view, including the over-shoulder camera. Start
   // at the player's depth, so scenery behind the hand never steals a throw.
   const dir = g.camera.getWorldDirection(new T.Vector3())
@@ -54,6 +64,9 @@ function throwVelocity(g: Game, origin: T.Vector3, velocity: T.Vector3, blocks: 
       break
     }
   }
+  // Resolve parallax between the hand and the crosshair at the first
+  // visible target. Once released the ball follows its own trajectory.
+  reach = trace?.(from, dir, reach, 0) ?? reach
   if (reach < 0.11) return
   delta.copy(from).addScaledVector(dir, reach).sub(origin)
   const distance2 = delta.lengthSq()
@@ -146,7 +159,7 @@ export class Toys {
       Math.min(1, (['bloom', 'ice', 'petals'].includes(cue) ? 18 : 4.5) / Math.max(1, d))
     )
   }
-  launch(g: Game, id: Toy) {
+  launch(g: Game, id: Toy, trace?: SnowTrace) {
     if (g.seated) return '先站起来再用吧'
     if (this.active.length >= 7) return '等这一轮火花落下再试试'
     if (g.time - this.last < 0.274) return '休息一下，再来一发'
@@ -171,7 +184,7 @@ export class Toys {
         }
       pos.x += side * c
       pos.z -= side * s
-      throwVelocity(g, pos, vel, blocks)
+      throwVelocity(g, pos, vel, blocks, trace)
     } else {
       if (!g.grounded) return '落地之后再放烟花吧'
       if (g.indoors || (g.zone === 'town' && shopAt(-p.x, 37 - p.z))) return '去开阔的室外放吧'
@@ -243,6 +256,7 @@ export class Toys {
       this.oz = g.away ? g.field!.oz : 0
     }
     const q = this.createProp(g, id, pos, vel, yaw, 96048 + this.serial++ * 191, solid)
+    if (id === 'snowball') q.snowTrace = trace
     this.active.push(q)
     this.last = g.time
     this.cue(g, q, id === 'snowball' ? 'throw' : 'fuse')
@@ -285,14 +299,20 @@ export class Toys {
     const p = q.pos
     if (!q.stage) {
       const n = Math.max(1, Math.ceil((dt * q.velocity.length()) / 0.076))
+      const step = dt / n
       for (let i = 0; i < n; i++) {
-        q.velocity.y -= (fall * dt) / n
-        p.addScaledVector(q.velocity, dt / n)
-        const object = hits(g.build.blocks, p.x, p.y, p.z, 0.105) ?? hits(this.blocks, p.x, p.y, p.z, 0.105)
-        if (object || p.y <= ground(g, p.x, p.z) + 0.109) {
-          p.addScaledVector(q.velocity, -dt / n)
+        q.velocity.y -= fall * step
+        const contact = q.snowTrace?.(p, q.velocity, step, snowRadius)
+        const travel = contact ?? step
+        p.addScaledVector(q.velocity, travel)
+        const object =
+          hits(g.build.blocks, p.x, p.y, p.z, snowRadius) ?? hits(this.blocks, p.x, p.y, p.z, snowRadius)
+        const blocked = object || p.y <= ground(g, p.x, p.z) + 0.109
+        if (blocked || contact !== undefined) {
+          if (blocked) p.addScaledVector(q.velocity, -travel)
           q.age = 0
           q.stage = 1
+          q.mesh.position.copy(p)
           q.mesh.visible = false
           this.cue(g, q, 'powder')
           if (object?.impact) this.onHit?.(object.impact)

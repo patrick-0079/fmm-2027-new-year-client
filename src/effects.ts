@@ -343,7 +343,7 @@ export class Details {
       }
     }
   }
-  update(g: Game, dt: number) {
+  update(g: Game, dt: number, ambient = g.time) {
     this.pixels.value = g.renderer.domElement.height
     this.count = 0
     this.footsteps(g, dt)
@@ -369,9 +369,9 @@ export class Details {
       if (g.indoors) {
         for (const s of [-1, 1])
           for (let j = 0; j < 8; j++) {
-            const a = (g.time * 0.461 + j * 0.125) % 1
+            const a = (ambient * 0.461 + j * 0.125) % 1
             this.dot(
-              0.392 + s * 0.791 + 0.054 * Math.sin(a * 6.732 + g.time),
+              0.392 + s * 0.791 + 0.054 * Math.sin(a * 6.732 + ambient),
               FLOOR + 0.905 + a * 0.456,
               -17.85,
               0.059 + a * 0.089,
@@ -383,7 +383,7 @@ export class Details {
       }
       if (!g.away && g.zone === 'garden' && !g.indoors) {
         for (let j = 0; j < 15; j++) {
-          const a = (g.time * 0.135 + j / 15) % 1
+          const a = (ambient * 0.135 + j / 15) % 1
           this.dot(
             -4.68 - 0.96 * a + 0.245 * Math.sin(a * 12),
             13.641 + a * 3.415,

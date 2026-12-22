@@ -1,11 +1,11 @@
 import * as T from 'three'
 import { GardenSound } from '../.engine/src/audio.ts'
-import { Game, neutral } from '../.engine/src/game.ts'
+import { Game, type PrepareMovement } from '../.engine/src/game.ts'
 import { sights } from './sights.ts'
 import { touchPad } from './pad.ts'
 import { drawMap } from '../.engine/src/atlas.ts'
 import { seating } from './seated.ts'
-import { MIDNIGHT, clamp, zoneAt } from '../.engine/src/rules.ts'
+import { clamp, zoneAt } from '../.engine/src/rules.ts'
 import { isRocket, isSuit, isSupply, type ObjectId } from '../.engine/src/inventory.ts'
 import type { Toys } from '../.engine/src/toys.ts'
 import { makeShell } from '../.engine/src/shells.ts'
@@ -130,23 +130,19 @@ export function createScene(
   }
 ) {
   const g = new Game(canvas)
+  g.syncWorldTime = true
   g.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
-  g.hideActor = true
-  g.teleport(0, 5.45, 0.235, 0.122)
   const life = new AbortController()
   const { signal } = life
   const input = bindInput(canvas, g, signal)
   const seats = seating(g, ui)
   const contacts = new PlayerContacts()
-  const idle = neutral()
   let lost = false,
     last = performance.now()
   let own: { id: number; look: number } | undefined
   let unpin: (() => void) | undefined
-  const guests = new Map<
-    number,
-    { id: number; actor: ReturnType<typeof visitor>; motion: ReturnType<typeof track> }
-  >()
+  type Guest = { id: number; actor: ReturnType<typeof visitor>; motion: ReturnType<typeof track> }
+  const guests = new Map<number, Guest>()
   // Isolate local placement checks, cooldowns and dummy colliders while
   // sharing the renderer’s model cache and recycled fuse buffers.
   const launcher: Toys = Object.assign(Object.create(g.toys), {
@@ -165,6 +161,12 @@ export function createScene(
     snapshotTime = 0
 
   const hero = g.hero
+  // Game has blended the local crouch by this point. Keep the live position
+  // reference, which is updated after walking and before the snowball pass.
+  const prepare: PrepareMovement = (...args) => {
+    if (own) contacts.add(own.id, hero.root.position, { crouch: g.crouchBlend })
+    return contacts.prepare(...args)
+  }
   hero.root.name = 'local-player'
   window.addEventListener('resize', () => g.resize(), { signal })
   canvas.addEventListener(
@@ -202,13 +204,22 @@ export function createScene(
     guests.get(id)?.actor.dispose()
     guests.delete(id)
   }
+  function placeGuest({ id, actor, motion }: Guest) {
+    const seat = seats.get(id)
+    if (seat) actor.root.position.set(seat.x, seat.y - 0.58, seat.z)
+    else actor.root.position.copy(motion.position)
+    actor.root.rotation.y = motion.heading
+    return seat
+  }
   function join(p: Player) {
     if (p.id === own?.id) return
     leave(p.id)
     const actor = visitor(g, p)
     actor.root.name = 'remote-player-' + p.id
-    guests.set(p.id, { id: p.id, actor, motion: track(p, snapshotTime) })
+    const guest = { id: p.id, actor, motion: track(p, snapshotTime) }
+    guests.set(p.id, guest)
     if (p.presence) seats.update(p.id, p.presence)
+    placeGuest(guest)
   }
   let stock: Stock
   let held: ObjectId | null = null
@@ -228,13 +239,15 @@ export function createScene(
     const self = w.players.find((p) => p.id === w.id)
     if (!self) throw new Error('未收到自身角色信息')
     snapshotTime = w.now
+    last = performance.now()
     const previousView = own?.id === self.id ? { yaw: g.yaw, pitch: g.pitch } : null
     own = { id: self.id, look: self.look }
     g.addDistrict(zoneAt(self.x, self.z))
-    g.hideActor = false
     g.teleport(self.x, self.z, self.yaw, -0.106, self.y)
     // Recover the body pose without snapping an orbiting camera on reconnect.
     if (previousView) Object.assign(g, previousView)
+    hero.root.position.copy(g.pos)
+    hero.root.rotation.y = g.facing
     seats.reset(self.id, w.players)
     g.toys.clear()
     g.spark = 0
@@ -245,12 +258,14 @@ export function createScene(
     dress(w.id, self.suit)
     for (const p of w.players) join(p)
   }
-  function snapshot(at: number, states: Pose[]) {
-    if (at < snapshotTime) return
+  function snapshot(at: number, states: Pose[], rewound: boolean) {
+    if (!rewound && at < snapshotTime) return
     snapshotTime = at
     for (const pose of states) {
       const actor = guests.get(pose.id)
-      actor?.motion.add(pose, at)
+      if (!actor) continue
+      if (rewound) actor.motion = track(pose, at)
+      else actor.motion.add(pose, at)
     }
   }
   function plan(item: string) {
@@ -261,7 +276,11 @@ export function createScene(
     // Validate against this client's current camera, terrain and colliders.
     // Only draw once the inventory transaction is acknowledged.
     launcher.clear()
-    const blocked = launcher.launch(g, item)
+    const blocked = launcher.launch(
+      g,
+      item,
+      item === 'snowball' && own ? contacts.snowTrace(own.id) : undefined
+    )
     if (blocked) return blocked
     const prop = launcher.active[0]
     const flight = {
@@ -320,6 +339,7 @@ export function createScene(
       prop.seed = seed
       if (isRocket(item)) prop.shell = makeShell(item, prop.yaw, seed, g.reduced, g.lightMode)
     }
+    if (item === 'snowball') prop.snowTrace = contacts.snowTrace(id)
     const distance = g.pos.distanceTo(prop.pos)
     if (distance < 24)
       audio.toy(item === 'snowball' ? 'throw' : 'fuse', 0, Math.min(1, 3 / Math.max(1, distance)))
@@ -329,17 +349,12 @@ export function createScene(
     else g.toys.active.unshift(prop)
   }
   function frame(now: number) {
-    if (lost || document.hidden || signal.aborted) return
+    if (!own || lost || document.hidden || signal.aborted) return
     const t = performance.now(),
       delta = Math.max(0, (t - last) / 1000)
     last = t
     const dt = Math.min(0.086, delta)
     g.adapt(delta)
-    if (!own) {
-      // The title screen is a separate loop and never changes live room time.
-      g.step(dt, idle, MIDNIGHT + 1150 + ((g.time * 1000) % 29_000))
-      return
-    }
     input.update(dt)
     const controls = input.controls()
     if (seats.busy && (Math.hypot(controls.forward, controls.right) > 0.025 || controls.jump)) seats.release()
@@ -355,8 +370,9 @@ export function createScene(
     contacts.reset(own.id)
     if (g.seated) contacts.add(own.id, g.pos, { seated: true })
     let detailed = 0
-    nearest.forEach(({ id, actor, motion }) => {
-      const seat = seats.get(id)
+    nearest.forEach((guest) => {
+      const { id, actor, motion } = guest
+      const seat = placeGuest(guest)
       const d2 = seat ? g.pos.distanceToSquared(seat) : motion.position.distanceToSquared(g.pos)
       const dx = motion.position.x - g.pos.x,
         dz = motion.position.z - g.pos.z
@@ -368,12 +384,9 @@ export function createScene(
         back < g.distance + 1 &&
         Math.abs(motion.position.y - g.pos.y) < 2.1 &&
         side < 1.05 + back * 0.22
-      if (seat) actor.root.position.set(seat.x, seat.y - 0.58, seat.z)
-      else actor.root.position.copy(motion.position)
       // A model behind the camera still occupies space. Use the seated
       // model's actual position, never its reserved place to stand up.
       if (d2 < 60 ** 2) contacts.add(id, actor.root.position, seat ? { seated: true } : motion)
-      actor.root.rotation.y = motion.heading
       actor.root.visible = d2 < 60 ** 2 && (seat !== undefined || d2 > 0.12) && (!blocksView || !!seat)
       if (actor.root.visible)
         actor.update(
@@ -391,13 +404,14 @@ export function createScene(
       const at = starts.get(prop)
       if (at != null && prop.id !== 'snowball') prop.age = Math.max(0, (now - at) / 1000 - dt)
     }
-    const festival = g.step(dt, controls, now, contacts.prepare)
-    photos.finishFrame()
+    const festival = g.step(dt, controls, now, prepare)
+    photos.finishFrame(now)
     seats.refresh()
     actions.refresh()
     audio.frame(g, festival.seconds, dt)
     const labels: { x: number; y: number; w: number }[] = []
     for (const { actor } of nearest) actor.project(labels)
+    return { live: g.festival.isLive(now), preview: festival.preview, seconds: festival.seconds }
   }
   return {
     join,

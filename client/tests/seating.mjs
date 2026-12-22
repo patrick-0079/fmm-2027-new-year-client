@@ -1,8 +1,7 @@
 import { chromium } from 'playwright'
-import { once } from 'node:events'
 import { mkdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { fixture, identity, joinGame, next, enter, connect } from './fixture.mjs'
+import { fixture, identity, joinGame, next, enter, place } from './fixture.mjs'
 import { groups } from '../src/seats.ts'
 
 const users = Array.from({ length: 4 }, (_, i) => identity(124 + i))
@@ -31,24 +30,7 @@ async function visitor(user, n, target = 'bed', spot) {
   tab.setDefaultTimeout(24000)
   tab.on('pageerror', (e) => errors.push(e.message))
   pages.push(tab)
-  // Place this temporary test account through the normal pose protocol before
-  // the browser consumes its first ticket. No debug route or game patch.
-  await tab.route(
-    '**/api/ticket',
-    async (route) => {
-      const token = route.request().headers().authorization.slice(7)
-      const bot = await connect(game.base, token, undefined, undefined, {}, game.front)
-      const received = next(bot.ws, 'pong')
-      bot.ws.send(JSON.stringify({ type: 'pose', x, y, z, yaw, grounded: true, crouching: false }))
-      bot.ws.send(JSON.stringify({ type: 'ping', sent: 1 }))
-      await received
-      const gone = once(bot.ws, 'close')
-      bot.ws.close()
-      await gone
-      await route.continue()
-    },
-    { times: 1 }
-  )
+  await place(tab, game, x, y, z, yaw)
   const page = await enter(tab, game.site)
   await page.fill('#account', user.account)
   await page.fill('#password', user.password)

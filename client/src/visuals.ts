@@ -213,7 +213,7 @@ export function visitor(g: Game, data: Player) {
       rig.carry(lantern ? 'lantern' : null, lantern)
       rig.update(
         dt,
-        g.time,
+        now / 1000,
         speed,
         air,
         seated,
