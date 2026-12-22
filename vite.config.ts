@@ -10,7 +10,7 @@ import { encode, type PackIndex } from './src/pack-format.ts'
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   // A compile-time flag only. URLs and saved preferences cannot enable it.
-  const debug = mode === 'debug' || /^(1|true)$/i.test(env.VITE_DEBUG ?? '')
+  const debug = mode === 'debug' || mode === 'preview' || /^(1|true)$/i.test(env.VITE_DEBUG ?? '')
   const channel = debug ? 'preview' : 'main'
   const index: PackIndex = { format: 1, channel, packs: {} as PackIndex['packs'] }
   const files = new Map<string, Uint8Array>()
@@ -63,6 +63,7 @@ export default defineConfig(({ command, mode }) => {
         transformIndexHtml: {
           order: 'post',
           handler(html, { bundle }) {
+            if (mode === 'preview') html = html.replace('<title>', '<title>【单机预览】')
             // A lost stylesheet used to leave the canvas running behind
             // an unstyled dialog with full-width SVG icons.
             if (!bundle) throw Error('找不到站点构建产物')

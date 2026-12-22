@@ -3,6 +3,7 @@ import type { PackIndex } from '../src/pack-format.ts'
 
 export const sites = {
   main: 'https://garden.example.invalid',
+  preview: 'https://preview.garden.example.invalid',
 }
 export function checkChannel(value: string) {
   if (value !== 'main' && value !== 'preview') throw Error('无效资源通道')

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { zoneKeys } from '../src/rules.ts'
 import { releaseFiles, sites } from '../scripts/pack-policy.ts'
 import { publish, verifyPublic, waitForRelease } from '../scripts/publish-worker.mjs'
@@ -22,32 +23,64 @@ function build(channel = 'main', version = 'A') {
 }
 
 const html = '<style id="game-ui">body{margin:0}</style><script src="./assets/index-test.js"></script>'
-function setup() {
-  const { index, files } = build()
+const previewHtml = '<title>【单机预览】芙芙的跨年夜</title>' + html
+function setup(channel = 'main') {
+  const { index, files } = build(channel)
   const events = []
+  const headers = new Headers()
+  if (channel === 'preview') headers.set('X-Robots-Tag', 'noindex, nofollow')
   const args = {
-    channel: 'main',
-    branch: 'main',
+    channel,
+    branch: channel,
     index,
     read: async (file) => files.get(file),
-    deploy: async () => events.push('deploy'),
+    deploy: async (command) => {
+      events.push('deploy')
+      assert.deepEqual(
+        command,
+        channel === 'preview'
+          ? ['preview', '--config', 'wrangler.preview.jsonc', '--name', 'preview']
+          : ['deploy', '--config', 'wrangler.jsonc']
+      )
+    },
     verify: async () => events.push('verify'),
   }
   const web = new Map([
-    ['/', html],
+    ['/', channel === 'preview' ? previewHtml : html],
     ['/' + manifest, JSON.stringify(index)],
     ...[...files].map(([f, b]) => ['/packs/' + f, b]),
   ])
   const download = async (url, opts) => {
-    assert.equal(new URL(url).origin, sites.main)
+    assert.equal(new URL(url).origin, sites[channel])
     assert.equal(opts.redirect, 'error')
     const path = new URL(url).pathname
     events.push(path)
     const body = web.get(path)
-    return body ? new Response(body) : new Response(null, { status: 404 })
+    return body ? new Response(body, { headers }) : new Response(null, { status: 404 })
   }
-  return { index, files, events, args, web, download }
+  return { index, files, events, args, web, download, headers }
 }
+test('同一 Worker 在正式域名启用原生预览，两个发布命令读取独立构建目录', async () => {
+  const config = async (file) => JSON.parse(await readFile(new URL('../' + file, import.meta.url), 'utf8'))
+  const main = await config('wrangler.jsonc')
+  const preview = await config('wrangler.preview.jsonc')
+  assert.equal(main.name, 'fmm-2027-new-year')
+  assert.equal(preview.name, main.name)
+  assert.equal(main.assets.directory, './tmp/workers/main')
+  assert.equal(preview.assets.directory, './tmp/workers/preview')
+  assert.equal(main.workers_dev, false)
+  assert.equal(main.preview_urls, false)
+  assert.equal(main.routes.length, 1)
+  const [domain] = main.routes
+  assert.equal(domain.custom_domain, true)
+  assert.equal(domain.previews_enabled, true)
+  assert.notEqual(domain.enabled, false)
+  assert.equal(sites.main, 'https://' + domain.pattern)
+  assert.equal(sites.preview, 'https://preview.' + domain.pattern)
+  assert.ok(preview.previews)
+  assert.equal(preview.routes, undefined)
+  assert.equal(preview.route, undefined)
+})
 test('正式站构建整体发布，随后验收同站页面、清单和五个资源包', async () => {
   const { args, events, index, download, web } = setup()
   await publish(args)
@@ -55,6 +88,44 @@ test('正式站构建整体发布，随后验收同站页面、清单和五个�
   events.length = 0
   await verifyPublic(index, html, download)
   assert.deepEqual(events.sort(), [...web.keys()].sort())
+})
+test('单机预览只发布到命名预览，验收预览首页、清单和五个同域资源包', async () => {
+  const { args, events, index, download, web } = setup('preview')
+  await publish({ ...args, verify: () => verifyPublic(index, previewHtml, download) })
+  assert.equal(events.shift(), 'deploy')
+  assert.deepEqual(events.sort(), [...web.keys()].sort())
+})
+test('预览发布前拒绝正式分支、其他分支、正式清单和混入的正式资源包', async () => {
+  for (const change of [
+    (a) => (a.branch = 'main'),
+    (a) => (a.branch = 'codex/multiplayer'),
+    (a) => (a.index = build('main').index),
+    (a) => (a.index.packs.garden = build('main').index.packs.garden),
+  ]) {
+    const { args, events } = setup('preview')
+    change(args)
+    await assert.rejects(publish(args), /分支与发布目标不符|通道不符|资源项无效/)
+    assert.deepEqual(events, [])
+  }
+})
+test('预览缺少 noindex、标题或资源错误，以及任一单机站包含联机入口时验收失败', async () => {
+  for (const change of [
+    ({ headers }) => headers.delete('X-Robots-Tag'),
+    ({ headers }) => headers.set('X-Robots-Tag', 'nofollow'),
+    ({ web }) => web.set('/', html),
+    ({ web }) => web.set('/', previewHtml.replace('test.js', 'other.js')),
+    ({ web }) => web.set('/' + manifest, JSON.stringify(build('main').index)),
+  ]) {
+    const site = setup('preview')
+    change(site)
+    await assert.rejects(verifyPublic(site.index, previewHtml, site.download))
+  }
+  for (const channel of ['main', 'preview']) {
+    const { index, download, web } = setup(channel)
+    const page = web.get('/')
+    web.set('/', page + '<button data-garden="online">进入联机模式</button>')
+    await assert.rejects(verifyPublic(index, page, download), /联机入口/)
+  }
 })
 test('边缘节点暂时保留旧版时只重试验收，持续不一致时明确失败', async () => {
   const { args, events, index, download, web } = setup()
