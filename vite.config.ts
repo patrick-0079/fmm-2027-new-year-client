@@ -63,6 +63,9 @@ export default defineConfig(({ command, mode }) => {
     },
     build: {
       target: 'es2020',
+      // One entry page. Include the optional inspector styles in this
+      // sheet only when the inspector itself is part of the build.
+      cssCodeSplit: false,
       license: { fileName: 'third-party-licenses.md' },
       chunkSizeWarningLimit: 650,
       rolldownOptions: {
@@ -70,6 +73,27 @@ export default defineConfig(({ command, mode }) => {
       },
     },
     plugins: [
+      {
+        name: 'fufu-inline-game-ui',
+        apply: 'build',
+        transformIndexHtml: {
+          order: 'post',
+          handler(html, { bundle }) {
+            // A lost stylesheet used to leave the canvas running behind
+            // an unstyled dialog with full-width SVG icons.
+            if (!bundle) throw Error('找不到站点构建产物')
+            const link = html.match(
+              /<link\b[^>]*\brel="stylesheet"[^>]*\bhref="(?:\.\/|\/)?([^"]+\.css)"[^>]*>/
+            )
+            const asset = link && bundle[link[1]]
+            if (!link || !asset || asset.type !== 'asset') throw Error('找不到游戏界面的样式表')
+            const css = Buffer.from(asset.source).toString('utf8')
+            if (!css || /<\/style/i.test(css)) throw Error('游戏界面样式无法内嵌')
+            delete bundle[link[1]]
+            return html.replace(link[0], () => '<style id="game-ui">' + css + '</style>')
+          },
+        },
+      },
       {
         name: 'fufu-scene-packs',
         apply: 'build',

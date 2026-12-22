@@ -144,6 +144,8 @@ export async function verifyPublic(index, html, origin = false, download = fetch
     const live = await page.text()
     const entries = html.match(/assets\/[A-Za-z0-9_.-]+\.(js|css)/g)
     assert.ok(entries?.length && entries.every((file) => live.includes(file)), '站点仍在运行其他构建')
+    const ui = html.match(/<style id="game-ui">[\s\S]*?<\/style>/)?.[0]
+    assert.ok(ui && live.includes(ui), '线上游戏界面样式与构建不一致')
     assert.deepEqual(await (await get(site + '/' + manifest + nonce)).json(), index)
   }
   const base = origin ? site + '/packs/' : cdn + channel + '/'

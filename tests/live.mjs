@@ -33,6 +33,8 @@ try {
     assert.equal(response.status(), 200)
     if (debug) assert.match(response.headers()['x-robots-tag'], /noindex/)
     await p.waitForSelector('#hud:visible', { timeout: 60000 })
+    assert.equal(await p.locator('#hud').evaluate((el) => getComputedStyle(el).position), 'fixed')
+    assert.equal(await p.locator('style#game-ui').count(), 1)
     await p.keyboard.press('F3')
     if (debug)
       await p.waitForFunction(() => document.querySelector('#stats')?.textContent.includes('5/5'), null, {

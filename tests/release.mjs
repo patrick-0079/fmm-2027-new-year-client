@@ -34,8 +34,16 @@ try {
   const debug = process.env.EXPECT_DEBUG === '1'
   const publicUrl = new URL(url)
   publicUrl.searchParams.set('debug', '1')
+  // The page must remain usable when a network drops all CSS requests.
+  const styles = []
+  await page.route('**/*.css*', (route) => {
+    styles.push(route.request().url())
+    return route.abort()
+  })
   await page.goto(publicUrl.href)
   await page.waitForSelector('#hud:visible')
+  assert.equal(await page.locator('#hud').evaluate((el) => getComputedStyle(el).position), 'fixed')
+  assert.equal(await page.locator('style#game-ui').count(), 1)
   assert.ok(!(await page.evaluate(() => window.game)))
   assert.equal(await page.locator('#debug-open').count(), Number(debug))
   assert.equal(await page.innerText('#bag kbd'), 'B')
@@ -45,6 +53,7 @@ try {
   await page.waitForSelector('#quality [aria-pressed=true]:focus')
   await key('/')
   await page.waitForSelector('#key-page:visible')
+  assert.equal(await page.locator('#key-groups').evaluate((el) => getComputedStyle(el).display), 'grid')
   assert.equal((await page.innerText('#key-groups')).includes('F3'), debug)
   await key('o')
   await page.waitForSelector('#options:visible')
@@ -180,6 +189,8 @@ try {
     assert.match(await stats.innerText(), /5\/5\s+(?:站内包|R2|缓存)/)
     console.log('PASS 发布版零点画面、重载存档和再次进入')
   }
+  assert.deepEqual(styles, [])
+  console.log('PASS 禁用外部样式请求后，游戏界面、按键指南和面板布局完整')
   assert.deepEqual(errors, [])
 } finally {
   await browser?.close()

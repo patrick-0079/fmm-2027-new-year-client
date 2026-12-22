@@ -145,14 +145,17 @@ test('a replaced lease or manifest stops publication before obsolete files can b
 test('live verification checks CDN CORS, deployed entry and origin pack bytes', async () => {
   const { current } = setup('preview')
   const { index, files } = current,
-    html = '<script src="./assets/demo-aB1.js"></script>'
+    html = '<script src="./assets/demo-aB1.js"></script><style id="game-ui">#hud{position:fixed}</style>'
   let fault = ''
   async function get(url) {
     const isCDN = url.startsWith(cdn)
     const name = new URL(url).pathname.split('/').pop()
     if (!isCDN) assert.ok(url.startsWith(sites.preview))
     if (!name)
-      return new Response(fault === 'site' ? 'old' : html, { headers: { 'X-Robots-Tag': 'noindex' } })
+      return new Response(
+        fault === 'site' ? 'old' : fault === 'style' ? html.replace('fixed', 'static') : html,
+        { headers: { 'X-Robots-Tag': 'noindex' } }
+      )
     if (name === manifest) return Response.json(index)
     return new Response(fault === 'body' ? 'truncated' : files.get(name), {
       headers: { 'Access-Control-Allow-Origin': fault === 'cors' ? 'null' : sites.preview },
@@ -166,4 +169,6 @@ test('live verification checks CDN CORS, deployed entry and origin pack bytes', 
   await assert.rejects(verifyPublic(index, html, true, get), /下载不一致/)
   fault = 'site'
   await assert.rejects(verifyPublic(index, html, true, get), /其他构建/)
+  fault = 'style'
+  await assert.rejects(verifyPublic(index, html, true, get), /样式/)
 })
