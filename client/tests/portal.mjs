@@ -110,6 +110,13 @@ try {
   assert.equal(sockets, 0)
   assert.deepEqual(contacts, ['HEAD'])
   await page.screenshot({ path: '.test-results/entry-login.png' })
+  // Provisioning policy is enforced by the server-side account tool. The
+  // sign-in form also accepts previously issued eight-character credentials.
+  const field = login.locator('#password')
+  await field.pressSequentially('x'.repeat(7))
+  assert.ok(await field.evaluate((el) => el.validity.tooShort))
+  await field.pressSequentially('x')
+  assert.ok(await field.evaluate((el) => el.checkValidity()))
   await login.click('#returnSolo')
   await page.waitForSelector('#garden-session', { state: 'detached' })
   await checkSolo()
