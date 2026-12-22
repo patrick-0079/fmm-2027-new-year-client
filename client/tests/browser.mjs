@@ -303,6 +303,19 @@ try {
     await p.click('#room-cancel')
     assert.equal(await p.evaluate(() => document.getElementById('hud').inert), false)
     console.log('OK offline fallback')
+
+    // Simulate an old HTML page asking for a chunk removed by a deploy.
+    await p.unroute('**/api/login')
+    await p.route('**/assets/start-*.js', (r) => r.abort('failed'))
+    await p.reload({ waitUntil: 'domcontentloaded' })
+    await p.waitForSelector('#room-state[data-ready]')
+    await p.click('#room-cancel')
+    await p.waitForSelector('#reload:visible')
+    assert.match(await p.innerText('#loading'), /重新加载/)
+    await p.unroute('**/assets/start-*.js')
+    await p.click('#reload')
+    await p.waitForSelector('#room-state[data-ready]')
+    console.log('OK retry after lost game chunk')
   }
   assert.deepEqual(errors.flat(), [])
 } catch (e) {

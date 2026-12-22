@@ -29,10 +29,18 @@ assert(
   '请使用同一环境重新构建联机版'
 )
 execFileSync(process.execPath, ['scripts/verify-packs.mjs', '--site=' + dir], { stdio: 'inherit' })
-const headers = await readFile('public/_headers', 'utf8')
+const headers = await readFile('public/_headers', 'utf8').then((text) => text.replaceAll('\r\n', '\n'))
 await writeFile(
   join(dir, '_headers'),
-  headers.trimEnd() +
+  // Keep the login page free of injected analytics scripts, including when
+  // zone-wide analytics are enabled. Solo headers and asset caching stay intact.
+  headers
+    .trimEnd()
+    .replace(
+      '/index.html\n  Cache-Control: no-cache',
+      '/index.html\n  Cache-Control: public, no-transform, no-cache'
+    ) +
+    '\n\n/\n  Cache-Control: public, no-transform, no-cache' +
     "\n\n/*\n  X-Robots-Tag: noindex, nofollow\n  Referrer-Policy: no-referrer\n  X-Content-Type-Options: nosniff\n  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' " +
     api +
     ' ' +

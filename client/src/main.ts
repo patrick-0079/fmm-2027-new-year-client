@@ -161,7 +161,15 @@ function multiplayer() {
         if (message) game.notify(message)
       })
       .catch(() => {
-        document.getElementById('loading')!.textContent = '花园加载失败，请重新加载。'
+        // A chunk can disappear during a rollout before boot() has installed
+        // its error handler. Keep any more specific WebGL error from boot().
+        const reload = document.getElementById('reload') as HTMLButtonElement
+        if (!reload.hidden) return
+        document.getElementById('boot')!.hidden = false
+        document.getElementById('loading')!.textContent = '游戏资源加载失败，请重新加载。'
+        reload.hidden = false
+        reload.onclick = () => location.reload()
+        reload.focus({ preventScroll: true })
       })
   }
   function disconnected(current: Session, code: number) {
