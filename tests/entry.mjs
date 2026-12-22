@@ -55,6 +55,7 @@ try {
         new KeyboardEvent(on ? 'keydown' : 'keyup', { code, bubbles: true, cancelable: true })
       )
     }
+    window.toggle = toggle
     const landed = []
     for (const [i, goal] of course.entries()) {
       await new Promise((resolve, reject) => {
@@ -104,8 +105,94 @@ try {
   assert.ok(run.events.every((e) => e.game === 'trail'))
   assert.ok(run.events.at(-1).bestMs > 0)
   await page.screenshot({ path: output + 'trail-finish.jpg', quality: 90 })
-  assert.deepEqual(errors, [])
   console.log('PASS 正式版通过公开接口和键盘完成雪夜踏星', run.events.at(-1))
+  // Place at a station, then aim through the controls alone. Accept neither a
+  // direct hit on a lamp nor an impact event injected by the host.
+  async function place({ x, z }, yaw) {
+    assert.ok(
+      await page.evaluate(
+        ({ x, z, yaw }) =>
+          window.port.correctPose({
+            x,
+            z,
+            y: 0.35,
+            yaw,
+            grounded: false,
+            crouching: false,
+          }),
+        { x, z, yaw }
+      ),
+      '不可到达的游戏机位 ' + [x, z]
+    )
+    await page.waitForFunction(() => port.readPose().grounded)
+  }
+  async function aim(target) {
+    await page.evaluate(
+      (target) =>
+        new Promise((resolve, reject) => {
+          const { port, toggle } = window
+          const p = port.readPose()
+          const direction = Math.atan2(p.x - target.x, p.z - target.z)
+          const elevation = Math.atan2(target.y - p.y - 1.53, Math.hypot(p.x - target.x, p.z - target.z))
+          let elapsed = 0
+          const stop = port.on('input', ({ dt, yaw, pitch }) => {
+            const d = direction - yaw
+            const h = Math.atan2(Math.sin(d), Math.cos(d)),
+              v = elevation - pitch
+            const limit = Math.max(0.025, dt * 1.14)
+            toggle('ArrowLeft', h > limit)
+            toggle('ArrowRight', h < -limit)
+            toggle('ArrowUp', v > limit)
+            toggle('ArrowDown', v < -limit)
+            if (Math.max(Math.abs(h), Math.abs(v)) <= limit) {
+              stop()
+              resolve()
+            } else if ((elapsed += dt) > 4) {
+              stop()
+              reject(Error(JSON.stringify({ target, h, v, pitch, yaw })))
+            }
+          })
+        }),
+      target
+    )
+  }
+  const { hoops, focus } = await page.evaluate(() => port.catalog().challenges)
+  await page.keyboard.press('8')
+  await place(hoops.spot, 0)
+  for (const [i, ring] of hoops.rings.entries()) {
+    await aim(ring)
+    await page.keyboard.press('r')
+    await page.waitForFunction((i) => steps.some((e) => e.game === 'hoops' && e.current === i + 1), i, {
+      timeout: 6000,
+    })
+  }
+  assert.equal(await page.evaluate(() => steps.at(-1).phase), 'finish')
+  await page.screenshot({ path: output + 'hoops-finish.jpg', quality: 90 })
+  console.log('PASS 正式版从金圈对准三座光环并投掷雪球')
+  await page.keyboard.press('p')
+  await page.waitForSelector('#shutter:visible')
+  for (const [i, lamp] of focus.lamps.entries()) {
+    await place(lamp.spot, 0)
+    await aim(lamp.star)
+    await page.waitForFunction((i) => steps.some((e) => e.game === 'focus' && e.current === i + 1), i, {
+      timeout: 6000,
+    })
+  }
+  const events = await page.evaluate(() =>
+    steps.filter((e) => e.game !== 'trail').map(({ game, phase, current }) => [game, phase, current])
+  )
+  assert.deepEqual(
+    events,
+    ['hoops', 'focus'].flatMap((game) => [
+      [game, 'step', 1],
+      [game, 'step', 2],
+      [game, 'finish', 3],
+    ])
+  )
+  assert.equal(await page.locator('#last-shot:visible').count(), 0)
+  await page.screenshot({ path: output + 'focus-finish.jpg', quality: 90 })
+  assert.deepEqual(errors, [])
+  console.log('PASS 正式版三处机位实景对焦，逐个点亮花灯且不自动存照片')
 } finally {
   await browser?.close()
   await server?.close()

@@ -55,6 +55,19 @@ export async function publish({ channel, branch, index, read, deploy, verify }) 
   await deploy()
   await verify()
 }
+// A successful deploy can precede the new asset manifest at an edge location.
+// Retry verification only. Never recreate a deployment or skip the hash checks.
+export async function waitForRelease(verify, pause = delay) {
+  const waits = [2, 4, 6, 10, 15, 15, 20, 20, 20]
+  for (let i = 0; ; i++) {
+    try {
+      return await verify()
+    } catch (error) {
+      if (i === waits.length) throw error
+      await pause(waits[i] * 1000)
+    }
+  }
+}
 async function run(channel) {
   assert.equal(channel, 'main', '仅可发布正式站')
   const dir = join('tmp', 'workers', channel)
@@ -70,16 +83,7 @@ async function run(channel) {
         stdio: 'inherit',
         timeout: 240_000,
       }),
-    verify: async () => {
-      for (let attempt = 0; ; attempt++) {
-        try {
-          return await verifyPublic(index, html)
-        } catch (error) {
-          if (attempt === 3) throw error
-          await delay(2000 * (attempt + 1))
-        }
-      }
-    },
+    verify: () => waitForRelease(() => verifyPublic(index, html)),
   })
   console.log('发布完成', sites.main)
 }

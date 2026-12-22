@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { zoneKeys } from '../src/rules.ts'
 import { releaseFiles, sites } from '../scripts/pack-policy.ts'
-import { publish, verifyPublic } from '../scripts/publish-worker.mjs'
+import { publish, verifyPublic, waitForRelease } from '../scripts/publish-worker.mjs'
 
 const manifest = 'game-packs.json'
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex')
@@ -55,6 +55,31 @@ test('正式站构建整体发布，随后验收同站页面、清单和五个�
   events.length = 0
   await verifyPublic(index, html, download)
   assert.deepEqual(events.sort(), [...web.keys()].sort())
+})
+test('边缘节点暂时保留旧版时只重试验收，持续不一致时明确失败', async () => {
+  const { args, events, index, download, web } = setup()
+  const stale = html.replace('test.js', 'other.js')
+  web.set('/', stale)
+  let elapsed = 0
+  const verify = () => verifyPublic(index, html, download)
+  await publish({
+    ...args,
+    verify: () =>
+      waitForRelease(verify, async (ms) => {
+        elapsed += ms
+        if (elapsed >= 65000) web.set('/', html)
+      }),
+  })
+  assert.equal(events.filter((v) => v === 'deploy').length, 1)
+  assert.equal(events.filter((v) => v.startsWith('/packs/')).length, 5)
+  web.set('/', stale)
+  let failures = 0
+  await assert.rejects(
+    waitForRelease(verify, async () => {
+      if (++failures > 12) throw Error('未停止')
+    }),
+    /其他构建/
+  )
 })
 test('发布前拒绝其他站点、异常路径、缺失和损坏的包', async () => {
   for (const change of [
