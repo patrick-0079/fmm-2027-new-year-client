@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
 import { createServer } from 'vite'
 import { launch, output, watch } from './browser-support.mjs'
-import { boxes, rockets } from '../src/inventory.ts'
+import { boxes, rockets, isLauncher, isDisplay } from '../src/inventory.ts'
 
 const server = await createServer({
   mode: 'debug',
@@ -29,6 +29,7 @@ try {
       game.home()
       game.pack.equip(id)
       game.hideActor = false
+      if (['stardust', 'meteor', 'confetti'].includes(id)) game.pitch = 0.436
     }, id)
     await page.waitForFunction((id) => game.pack.hand === id && game.hero.toolFirst.visible, id)
     const amount = page.locator('#belt [data-item="' + id + '"] b')
@@ -51,7 +52,7 @@ try {
               ? [1.09, id === 'willow' ? 3.37 : 2.744]
               : [2.534]
     const shots = await page.evaluate(
-      async ({ id, times, rocket }) => {
+      async ({ id, times, rocket, hand, display }) => {
         const { neutral } = await import('/src/game.ts')
         const canvas = game.renderer.domElement
         game.hideActor = true
@@ -59,16 +60,26 @@ try {
         for (const t of times) {
           const toy = game.toys.active[0]
           // Use a zero-dt step for an exact simulation time on slow GPUs.
-          game.pitch = rocket
-            ? t < 1.5
-              ? 0.77
-              : 1.23
-            : id === 'fountain'
-              ? -0.139
-              : id === 'thunder'
-                ? -0.244
-                : -0.418
-          toy.age = t
+          game.pitch = hand
+            ? 0.436
+            : display
+              ? id === 'spiral' || id === 'fan'
+                ? 0.072
+                : -0.173
+              : rocket
+                ? t < 1.5
+                  ? 0.77
+                  : 1.23
+                : id === 'fountain'
+                  ? -0.139
+                  : id === 'thunder'
+                    ? -0.244
+                    : -0.418
+          if (hand) {
+            for (let i = 0; i < 34 && !toy.stage; i++) game.toys.update(game, 0.044)
+            if (toy.stage !== 1) throw new Error('未到达目标')
+          }
+          toy.age = hand ? 0.407 : t
           game.step(0, neutral(), Date.now())
           const { mesh, pos } = toy
           captured.push({
@@ -83,7 +94,7 @@ try {
         }
         return captured
       },
-      { id, times, rocket: rockets.includes(id) }
+      { id, times, rocket: rockets.includes(id), hand: isLauncher(id), display: isDisplay(id) }
     )
     for (const [i, { image, count, scale, center, dots }] of shots.entries()) {
       const jpeg = Buffer.from(image, 'base64')
@@ -148,7 +159,7 @@ try {
   assert.ok(maximum.max < 6144 && maximum.max > 700, maximum.max)
   assert.match(maximum.cap, /等/)
   assert.deepEqual(errors, [])
-  console.log('PASS 十一种烟花道具、逐帧形态和七组同场粒子上限', maximum.max)
+  console.log('PASS', boxes.length, '种烟花道具、逐帧形态和七组同场粒子上限', maximum.max)
 } finally {
   await browser?.close()
   await server.close()

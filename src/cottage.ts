@@ -57,9 +57,10 @@ function gable(p: Part, n: number, step: number, depth: number) {
     const h = (n - Math.abs(i)) * step * 0.934,
       z = -(depth * 0.5)
     const q = p.at(i * step, 0, 0)
-    q.box(0, h * 0.5 - 0.206, z, step, h + 0.488, depth, wall, BEAM)
-    q.box(0, h - 0.054, 0.01, step, step * 1.43, 0.32, walnut, BEAM)
-    q.box(0, h + 0.065, 0.187, step + 0.011, step * 1.15, 0.165, cream, BEAM)
+    q.solid(0, h * 0.5 - 0.206, z, step, h + 0.488, depth, wall, BEAM)
+    q.solid(0, h - 0.054, 0.01, step, step * 1.43, 0.32, walnut, BEAM)
+    q.solid(0, h + 0.065, 0.187, step + 0.011, step * 1.15, 0.165, cream, BEAM)
+    q.block(0, z + 0.118, step + 0.008, depth + 0.51, h + 0.54, h + 0.126)
     q.box(0, h + 0.273, z + 0.113, step + 0.005, 0.293, depth + 0.47, 0x7552a7, WOOD)
     q.box(0, h + 0.472, z + 0.118, step + 0.008, 0.136, depth + 0.51, snow, SNOW)
     if (Math.abs(i) % 2 === 0) q.box(0, h + 0.429, 0.392, step * 0.754, 0.192, 0.086, snow, SNOW)
@@ -72,19 +73,21 @@ function roof(p: Part) {
     for (let j = 0; j < 17; j++) {
       const y = 3.762 + (16 - j) * 0.227,
         z = -6.476 + (j + 0.5) * 0.432 * side
-      p.solid(0, y, z, 16.72, 0.34, 0.451, 0x755198, WOOD)
+      // Combine the overlapping row of tiles, leaving the roof hollow underneath.
+      p.block(0, z + 0.024 * side, 16.79, 0.513, y + 0.236, y - 0.17)
+      p.box(0, y, z, 16.72, 0.34, 0.451, 0x755198, WOOD)
       for (let i = 0; i < 27; i++) {
         const x = (i - 13) * 0.622
         const col = [0x8564c1, 0x9c72c6, 0x714aab, 0x9466bb][Math.floor(p.rnd() * 4)]
         p.box(x, y + 0.101, z + side * 0.06, 0.621, 0.27, 0.476, col)
         if (p.rnd() > 0.61 || j < 2 || j === 16) {
-          p.box(x, y + 0.277, z, 0.624, 0.111, 0.462, snow, SNOW)
+          p.solid(x, y + 0.277, z, 0.624, 0.111, 0.462, snow, SNOW)
         }
-        if (j === 16) p.box(x, y + 0.226, z + 0.219 * side, 0.59, 0.216 * p.rnd() + 0.1, 0.17, snow, SNOW)
+        if (j === 16) p.solid(x, y + 0.226, z + 0.219 * side, 0.59, 0.216 * p.rnd() + 0.1, 0.17, snow, SNOW)
       }
       for (const i of [-1, 1]) {
         const q = p.at(7.727 * i, 0, z)
-        q.box(0, (y + 3.18) / 2, 0, 0.172, y - 3.17, 0.433, 0xe4ad80, BEAM)
+        q.solid(0, (y + 3.18) / 2, 0, 0.172, y - 3.17, 0.433, 0xe4ad80, BEAM)
         q.box(0.217 * i, y - 0.139, 0, 0.454, 0.245, 0.441, cream, WOOD)
       }
     }
@@ -97,7 +100,7 @@ function roof(p: Part) {
   windowFrame(p.at(0, 4.58, 1.34), 1.19, 1.325)
   for (const i of [-1, 1]) {
     const q = p.at(i * 4.032, 4.552, 0.014)
-    q.box(0, -0.442, -0.88, 1.88, 1.47, 1.858, 0xf7bc8d, BEAM)
+    q.solid(0, -0.442, -0.88, 1.88, 1.47, 1.858, 0xf7bc8d, BEAM)
     gable(q, 5, 0.222, 1.96)
     windowFrame(q.at(0, -0.073, 0.103), 0.874, 0.917)
   }
@@ -106,6 +109,8 @@ function roof(p: Part) {
     flue.box(0, j * 0.267, 0, 1.01, 0.258, 0.914, j % 2 ? 0xa76556 : 0x884e51)
     flue.box(((j % 2) - 0.5) * 0.396, j * 0.267, 0.458, 0.029, 0.262, 0.012, 0x5b3b52)
   }
+  flue.block(0, 0, 1.01, 0.914, 1.731, -0.129)
+  flue.block(0, 0, 1.286, 1.247, 2.019, 1.66)
   flue.box(0, 1.779, 0, 1.238, 0.237, 1.173, 0x693d53)
   flue.box(0, 1.947, 0, 1.286, 0.143, 1.247, snow, SNOW)
 }
@@ -121,7 +126,7 @@ function entrance(p: Part) {
     p.box(0, -0.065, 0.153 + j * 0.292, 15.62, 0.13, 0.289, j % 2 ? 0xefbd93 : 0xfbcda9, WOOD)
   for (const side of [-1, 1]) {
     p.block(side * 4.89, 1.626, 5.83, 0.194, 0.85, -FLOOR)
-    p.block(side * 7.693, -5.64, 0.307, 14.682, 8.32, -FLOOR)
+    p.block(side * 7.693, -6.478, 0.307, 12.98, 8.32, -FLOOR)
     p.block(side * 2.1, 2.954, 0.223, 2.58, 0.34, -FLOOR)
     p.block(side * 4.46, -0.051, 6.678, 0.346, LOFT)
     p.box(side * 4.464, LOFT / 2, -0.086, 6.683, LOFT, 0.317, 0xffdbb3, BEAM)
@@ -171,7 +176,7 @@ function entrance(p: Part) {
   }
   p.solid(0, 3.665, 0.027, 2.319, 1.951, 0.467, pine, WOOD)
   p.solid(0, 4.271, 0.84, 16.34, 0.351, 1.922, 0x86589a, WOOD)
-  p.box(0, 4.481, 0.87, 16.413, 0.126, 1.923, snow, SNOW)
+  p.solid(0, 4.481, 0.87, 16.413, 0.126, 1.923, snow, SNOW)
   p.box(0, 3.62, 0.29, 2.39, 1.047, 0.144, 0x992f41, WOOD)
   for (const side of [-1, 1]) p.box(0, 3.62 + side * 0.476, 0.375, 2.442, 0.073, 0.052, gold)
   year(p.at(0, 3.64, 0.391), 0.087)
@@ -244,7 +249,7 @@ function shell(p: Part) {
     wall.box(0, 4.14, 0, 12.98, 8.29, 0.254, cream, BEAM)
     wall.box(0, 0.53, 0.135, 12.978, 1.08, 0.122, 0xbd7750, BEAM)
     for (const y of [0.176, 1.081, 4.351, 5.576, 7.73]) wall.box(0, y, 0.162, 13, 0.18, 0.186, oak, WOOD)
-    for (let j = -2; j <= 2; j++) wall.box(j * 3.114, 4.156, 0.195, 0.188, 8.316, 0.211, pine, BEAM)
+    for (let j = -2; j <= 2; j++) wall.solid(j * 3.114, 4.156, 0.195, 0.188, 8.316, 0.211, pine, BEAM)
     for (const y of [2.35, 6.536])
       for (const z of [-2.07, -6.433, -10.704]) {
         windowFrame(p.at(7.823 * side, y, z, side * R), 1.748, 1.768)
@@ -281,13 +286,13 @@ function shell(p: Part) {
     const h = level === 0 ? LOFT : 3.84
     const q = p.at(0, level, -12.795)
     q.box(0, 0.369, 0, 6.636, 0.778, 0.327, oak, WOOD)
-    q.box(0, 0.791, 0.054, 6.791, 0.147, 0.68, 0xd6936b, WOOD)
+    q.solid(0, 0.791, 0.054, 6.791, 0.147, 0.68, 0xd6936b, WOOD)
     q.box(0, h - 0.248, 0, 6.73, 0.503, 0.398, 0xb66845, WOOD)
     tallWindow(q.at(0, (h + 0.31) * 0.5, 0), 6.58, h - 1.326, level > 0)
   }
   for (const y of [4.4, 7.904]) {
-    p.box(0, y, 0.136, 15.789, 0.268, 0.379, walnut, WOOD)
-    p.box(0, y, -12.955, 15.781, 0.297, 0.43, pine, WOOD)
+    p.solid(0, y, 0.136, 15.789, 0.268, 0.379, walnut, WOOD)
+    p.solid(0, y, -12.955, 15.781, 0.297, 0.43, pine, WOOD)
     for (const s of [-1, 1]) p.box(s * 7.78, y, -6.43, 0.34, 0.322, 13.24, pine, WOOD)
   }
   // Exposed ceiling beams above the upper floor.

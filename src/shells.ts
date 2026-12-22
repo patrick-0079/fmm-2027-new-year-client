@@ -67,7 +67,128 @@ export function makeShell(id: Rocket, yaw: number, seed: number, reduced: boolea
     end = Math.max(end, delay + duration)
   }
   const factor = reduced ? 0.35 : low ? 0.64 : 1
-  if (id === 'frost') {
+  if (id === 'digits') {
+    // The gold stroke and the little falling sparks share a single ballistic
+    // expansion. Equal gravity on all numerals keeps the message legible.
+    const font = [
+      ['11110', '00001', '00001', '01110', '10000', '10000', '11111'],
+      ['01110', '10001', '10001', '10001', '10001', '10001', '01110'],
+      ['11111', '00001', '00010', '00100', '00100', '01000', '01000'],
+    ]
+    for (const [i, digit] of [0, 1, 0, 2].entries()) {
+      font[digit].forEach((row, v) => {
+        for (let j = 0; j < row.length; j++) {
+          if (row[j] !== '1') continue
+          const x = (j + i * 6 - 11) * 0.364,
+            y = (3 - v) * 0.422 + 0.54
+          add(x, y, 0, i % 2 ? ice : light, 0.064 * i, 0.711, 0.424, 2.88, true)
+          if (!reduced)
+            add(x + 0.065, y + 0.046, 0.016, i % 2 ? blue : amber, 0.064 * i, 0.509, 0.424, 2.552, true)
+        }
+      })
+    }
+    const n = Math.round(82 * factor)
+    for (let j = 0; j < n; j++) {
+      const a = (j * TAU) / n
+      add(
+        5.19 * Math.sin(a),
+        3.51 * Math.cos(a) + 0.39,
+        rnd() * 0.181,
+        j % 2 ? coral : amber,
+        0.352 + rnd() * 0.09,
+        0.294,
+        0.451 + rnd() * 0.49,
+        1.6 + rnd() * 0.58,
+        true
+      )
+    }
+  } else if (id === 'saturn') {
+    const n = Math.round(127 * factor)
+    for (let j = 0; j < n; j++) {
+      const v = 1 - (2 * (j + 0.5)) / n,
+        r = Math.sqrt(1 - v * v) * 2.156,
+        a = j * 2.399963
+      add(
+        Math.cos(a) * r,
+        v * 2.156 + 0.41,
+        Math.sin(a) * r,
+        j % 3 ? (v > 0 ? blue : violet) : ice,
+        rnd() * 0.065,
+        0.373,
+        0.51,
+        2.281 + rnd() * 0.237,
+        true
+      )
+    }
+    const m = Math.round(145 * factor)
+    for (let j = 0; j < m; j++) {
+      const a = (TAU * j) / m,
+        k = j % 3 === 0 ? 0.866 : 1
+      const x = 4.65 * Math.cos(a) * k,
+        y = 0.975 * Math.sin(a) * k
+      add(
+        x * 0.933 - y * 0.36,
+        x * 0.36 + y * 0.933 + 0.37,
+        4.65 * Math.sin(a) * k,
+        j % 4 ? amber : light,
+        0.162 + (0.248 * j) / m,
+        0.338,
+        0.47,
+        2.268 + rnd() * 0.31,
+        true
+      )
+    }
+  } else if (id === 'butterfly') {
+    const n = Math.round(39 * factor)
+    for (const side of [-1, 1]) {
+      for (const lower of [true, false]) {
+        for (let j = 0; j < n; j++) {
+          const a = (j * TAU) / n
+          const wing = lower ? 1.67 : 2.221
+          const dx = wing * (1 - Math.cos(a)),
+            dy = Math.sin(a) * wing * 0.705
+          const x = 0.103 + dx * 0.843 - dy * 0.527,
+            y = dx * 0.527 + dy * 0.843
+          add(
+            side * x,
+            0.288 + (lower ? -y : y),
+            0.073 * x,
+            j % 5 ? (lower ? mint : pink) : light,
+            0.04 * x,
+            0.372,
+            0.447,
+            2.477,
+            true
+          )
+          if (j % 3 === 0)
+            add(
+              side * x * 0.73,
+              0.288 + (lower ? -y : y) * 0.751,
+              0.083 * x,
+              lower ? ice : lilac,
+              0.197,
+              0.305,
+              0.447,
+              2.54,
+              true
+            )
+        }
+      }
+      for (let i = 0; i < 7; i++)
+        add(
+          side * i * i * 0.014,
+          1.16 + i * 0.14,
+          0,
+          amber,
+          0.107,
+          i === 6 ? 0.415 : 0.246,
+          0.447,
+          2.31,
+          true
+        )
+    }
+    for (let i = -5; i <= 5; i++) add(0, 0.28 + i * 0.184, 0.1, pearl, 0, 0.393, 0.447, 2.584, true)
+  } else if (id === 'frost') {
     // Six spines with two pairs of side branches, laced around a core.
     for (let j = 0; j < 6; j++) {
       const a = (j * TAU) / 6
@@ -173,7 +294,16 @@ export function makeShell(id: Rocket, yaw: number, seed: number, reduced: boolea
       )
     }
   }
-  const tone = { sakura: pink, comet: blue, frost: ice, willow: amber, peony: violet }[id]
+  const tone = {
+    sakura: pink,
+    comet: blue,
+    frost: ice,
+    willow: amber,
+    peony: violet,
+    digits: amber,
+    saturn: blue,
+    butterfly: mint,
+  }[id]
   return { id, stars, tone, end, drag: id === 'willow' ? 1.77 : 3.06 }
 }
 

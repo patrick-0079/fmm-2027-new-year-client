@@ -77,7 +77,7 @@ function moonBower(m: Motion, p: Part) {
     for (const j of [0.742, 3.673, 4.163]) q.box(0, j, 0, 0.435, 0.157, 0.422, gold)
     q.block(0, 0, 0.434, 0.42, 4.372)
     ribbon(q.at(0, 2.932, 0.201), 1)
-    q.box(0, 4.28, 0, 2.495, 0.241, 0.473, oak, WOOD)
+    q.solid(0, 4.28, 0, 2.495, 0.241, 0.473, oak, WOOD)
     blossoms(q.at(0, 4.362, 0), 2.473, 1.118, false)
     const ring = p.at(0, 4.307, 0, (k * Math.PI) / 4)
     for (let j = 0; j < 9; j++) {
@@ -94,18 +94,20 @@ function moonBower(m: Motion, p: Part) {
     }
     for (let j = 0; j < 6; j++) {
       const w = (6 - j) * 0.363
+      ring.block(0, 2.587 - j * 0.422, w, 0.728, j * 0.201 + 0.434, j * 0.201 + 0.1505)
       ring.box(0, j * 0.201 + 0.27, 2.587 - j * 0.422, w, 0.239, 0.724, 0x8b64ba, WOOD)
       ring.box(0, j * 0.201 + 0.407, 2.587 - j * 0.422, w, 0.054, 0.728, j % 2 ? 0xe7efff : 0xc596ec, SOFT)
     }
   }
-  p.box(0, 5.909, 0, 0.727, 0.24, 0.741, gold)
-  p.block(0, 0, 6.189, 6.21, 6.52, 3.897)
+  p.solid(0, 5.909, 0, 0.727, 0.24, 0.741, gold)
   const crescent = p.at(0, 5.232, 3.12)
   for (let j = -7; j <= 7; j++)
     for (let i = -7; i <= 7; i++) {
       if (i * i + j * j < 55 && (i - 3) ** 2 + (j - 2) ** 2 > 39)
         crescent.cube(i * 0.127, j * 0.127, 0, 0.133, 0xffdb77, LIGHT)
     }
+  crescent.block(-0.535, 0, 0.71, 0.154, 0.89, -0.93)
+  crescent.block(0.408, 0, 0.727, 0.158, 0.535, -0.189)
   crescent.glyph(star, 0.408, 0.173, 0, 0.106, 0.158, cream, LIGHT)
   crescent.glow(0, 0, 0.04, 3.907, 0.431, 0xffb051)
   const plaque = p.at(0, 3.906, 3.215)
@@ -203,8 +205,7 @@ export function hill(m: Motion) {
     [-10, 5],
     [4.4, -2],
   ]) {
-    fir(p.at(x, 0, z), 4.882 + p.rnd() * 2)
-    p.block(x, z, 1.333, 1.333, 6.3)
+    fir(p.at(x, 0, z), 4.882 + p.rnd() * 2, 1, true)
   }
   for (const i of [-1, 1]) {
     for (const z of [-6.715, -3.035, 2.131, 7.46, 13.736]) {

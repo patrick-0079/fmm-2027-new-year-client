@@ -24,7 +24,7 @@
   font-size: 13px;
 }
 #camera-bar button:hover,
-#selfie[aria-pressed='true'] {
+#camera-bar button[aria-pressed='true'] {
   background: #53649592;
   color: var(--gold);
 }
@@ -40,6 +40,46 @@
 }
 #shutter {
   color: var(--gold);
+}
+#cancel-capture {
+  position: absolute;
+  top: calc(max(var(--edge), env(safe-area-inset-top)) + 114px);
+  right: max(var(--edge), env(safe-area-inset-right));
+  gap: 8px;
+  padding: 6px 13px;
+  border: 1px solid #ffdaad73;
+  border-radius: 16px;
+  font-size: 13px;
+  color: #fff7e5;
+  background: #161c40de;
+}
+#cancel-capture strong {
+  color: var(--gold);
+  font-size: 21px;
+  font-variant-numeric: tabular-nums;
+}
+#cancel-capture i {
+  width: 21px;
+  height: 21px;
+}
+.touch #cancel-capture kbd {
+  display: none;
+}
+#hud:has(#notice:not([hidden])) #cancel-capture {
+  top: auto;
+  bottom: 98px;
+}
+#viewfinder[data-mounted='true'] .focus-mark {
+  --corner: linear-gradient(#ffd084 0 0);
+}
+@media (max-width: 800px) {
+  #camera-bar button {
+    gap: 4px;
+    padding-inline: 5px;
+  }
+  #camera-bar i {
+    display: none;
+  }
 }
 .focus-mark {
   --corner: linear-gradient(#fff8e9db 0 0);
@@ -222,12 +262,6 @@
 .touch #camera-bar kbd,
 .touch #last-shot kbd {
   display: none;
-}
-@media (max-width: 1080px) {
-  .photographing #tip {
-    top: calc(var(--edge) + 112px);
-    max-width: 52%;
-  }
 }
 @media (max-width: 820px), (max-height: 600px) {
   #panel.photo-mode {

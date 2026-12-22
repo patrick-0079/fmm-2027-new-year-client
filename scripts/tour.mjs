@@ -160,14 +160,21 @@ try {
         first: true,
         clean: true,
         tilt: -0.239,
-        pan: 1.57,
-        move: [0.53, 0.974],
+        pan: 2.24,
+        move: [0.545, 0.87],
         events: [
           [0.19, 'KeyW', true],
           [2.89, 'KeyW', false],
         ],
       })
       await shot('二楼回廊', '二楼回廊', 2.73, { first: true, clean: true, pan: 0.374, tilt: 0.085 })
+      await shot('北窗边的雪兔八音盒', ['garden', -4.168, -22.8, 0, -0.312, 5.74], 3.12, {
+        first: true,
+        clean: true,
+        tilt: 0.072,
+        events: [[0.25, 'KeyE']],
+      })
+      const music = g.motion.state.count('musicbox')
       await shot('迎新小镇', ['town', 0, 12, 0, -0.062], 3.5, {
         suit: 'spring',
         tilt: 0.207,
@@ -176,11 +183,18 @@ try {
           [2.02, 'KeyW', false],
         ],
       })
-      await shot('橱窗与新年邮局', ['town', -6.9, -6.64, 1.073, 0.079], 2.85, {
+      await shot('邮局前的热可可', ['town', -5.83, -5.123, 0.86, -0.181], 2.85, {
         first: true,
         clean: true,
-        pan: 0.47,
+        tilt: 0.099,
+        move: [0.36, 0.96],
+        events: [
+          [0.28, 'KeyE'],
+          [1.12, 'KeyS', true],
+          [1.468, 'KeyS', false],
+        ],
       })
+      const cocoa = g.motion.state.count('cocoa')
       await shot('敲响新年钟', '敲钟', 2.95, {
         first: true,
         clean: true,
@@ -201,6 +215,18 @@ try {
         pan: 0.236,
         tilt: 0.284,
       })
+      await shot('寻星镜 · 抬头看', ['hill', -4.09, -4.28, 0.57, -0.08], 4.11, {
+        first: true,
+        clean: true,
+        tilt: 0.811,
+        move: [0.21, 0.61],
+        events: [
+          [0.47, 'KeyE'],
+          [0.83, 'KeyS', true],
+          [1.354, 'KeyS', false],
+        ],
+      })
+      const whale = g.motion.state.count('telescope')
       await shot('月铃坡', ['hill', 0, 9.923, 0, -0.107], 3.16, {
         suit: 'bunny',
         time: -4547,
@@ -223,7 +249,7 @@ try {
           [5.28, 'KeyW', false],
         ],
       })
-      await shot('金穗喷泉', ['garden', 0, 10, 0, -0.225], 3.14, {
+      await shot('金穗喷泉', ['garden', 0, 11.09, 0, -0.225], 3.14, {
         first: true,
         suit: 'spring',
         slot: 4,
@@ -252,6 +278,21 @@ try {
         tilt: 0.18,
         events: [[0.13, 'KeyR']],
       })
+      for (const [title, item, pitch, duration] of [
+        ['锦鲤花轮', 'pinwheel', -0.131, 3.42],
+        ['彗尾礼炮', 'meteor', 0.689, 2.82],
+        ['你好 2027', 'digits', -0.176, 4.25],
+      ]) {
+        g.pack.equip(item)
+        await shot(title, ['garden', 0, 11.09, 0, pitch], duration, {
+          first: true,
+          clean: item === 'pinwheel',
+          slot: g.pack.selected + 1,
+          tilt: item === 'digits' ? 1.414 : 0,
+          move: [0.165, 0.51],
+          events: [[0.24, 'KeyR']],
+        })
+      }
       g.pack.equip('camera')
       await shot('花拱门下留影', '花拱门', 3.9, {
         suit: 'spring',
@@ -265,6 +306,19 @@ try {
       })
       const selfie = g.selfie
       g.selfie = false
+      await shot('三脚架 · 定时合影', ['garden', 0, 11.09, 0, -0.035], 4.43, {
+        suit: 'spring',
+        slot: g.pack.selected + 1,
+        events: [
+          [0.24, 'KeyU'],
+          [0.41, 'KeyN'],
+          [0.698, 'KeyP'],
+          [1.19, 'KeyA', true],
+          [1.387, 'KeyA', false],
+          [3.435, 'Space'],
+        ],
+      })
+      const tripod = g.tripod.placed && !g.tripod.locked && !document.querySelector('#last-shot').hidden
       g.pack.swap(g.pack.selected, g.pack.slots.indexOf(null, 10))
       await shot('零点 · 新年快乐', '大屏观赏位', 10.57, {
         suit: 'berry',
@@ -281,7 +335,7 @@ try {
       a.download = 'take.webm'
       a.href = URL.createObjectURL(new Blob(chunks, { type: 'video/webm' }))
       a.click()
-      return { end, cuts, hits, bell, camp, pre, pet, selfie }
+      return { end, cuts, hits, bell, camp, pre, pet, selfie, music, cocoa, whale, tripod }
     },
     { marks, midnight: MIDNIGHT }
   )
@@ -292,9 +346,15 @@ try {
   assert.deepEqual(errors, [])
   assert.deepEqual(log.camp, [8, 12.5])
   assert.ok(log.hits === 2 && log.bell === 1 && log.pet > 0)
-  assert.ok(log.cuts[12].effects.includes('fountain'))
-  assert.ok(log.cuts[13].effects.includes('sakura'))
-  assert.ok(log.cuts[15].effects.includes('wheel'))
+  for (const id of ['fountain', 'sakura', 'wheel', 'pinwheel', 'digits'])
+    assert.ok(
+      log.cuts.some((s) => s.effects.includes(id)),
+      id
+    )
+  assert.equal(log.music, 1)
+  assert.equal(log.cocoa, 1)
+  assert.equal(log.whale, 1)
+  assert.ok(log.tripod)
   assert.ok(log.selfie)
   assert.ok(log.cuts[3].y > 5.7)
 } finally {

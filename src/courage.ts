@@ -37,15 +37,15 @@ function ancient(m: Motion, p: Part) {
     }
     const f = q.at(0, 0, 4.27)
     blossoms(f, 1.588, 1.235, false)
-    f.box(0, 0.174, 0, 2.631, 0.193, 0.132, oak)
-    f.box(1.267, 0.282, 0, 0.159, 0.556, 0.161, pine)
+    f.solid(0, 0.174, 0, 2.631, 0.193, 0.132, oak)
+    f.solid(1.267, 0.282, 0, 0.159, 0.556, 0.161, pine)
     if (j % 2 === 0) flower(f, 0.369, 0.614, 0.261, 0.156, violet)
   }
   for (let i = 0; i < 7; i++) {
     const q = p.at(0, 0, 0, i * 2.4)
     for (let j = 0; j < 8; j++) {
       const width = 1.038 - j * 0.056
-      q.box(
+      q.solid(
         0,
         j * 0.606 + 0.37,
         0.64 + 0.25 * Math.cos(i + j * 0.438),
@@ -60,7 +60,7 @@ function ancient(m: Motion, p: Part) {
       height = 5.382 + p.rnd() * 2.783
     for (let j = 0; j < 10; j++) {
       const t = j / 10
-      q.box(
+      q.solid(
         0,
         3.188 + Math.sqrt(t) * (height - 3.188),
         0.64 + t * end,
@@ -78,6 +78,9 @@ function ancient(m: Motion, p: Part) {
       const v = leaf.at(d * Math.cos(a), 1.267 - d * 0.28 + p.rnd() * 0.926, d * Math.sin(a))
       const size = 1.146 + p.rnd() * 1.677
       const col = [0x659339, 0x84ae39, 0xa9c744, 0x92b646][Math.floor(p.rnd() * 4)]
+      v.block(0, 0, size, size * 0.989, size * 0.3155, -size * 0.3155)
+      v.block(0, 0, size * 0.841, size * 0.827, size * 0.521 + 0.066, size * 0.31)
+      v.block(0.282, 0.08, size * 0.569, size * 0.569, 0.0155 * size, -0.5535 * size)
       v.box(0, 0, 0, size, size * 0.631, size * 0.989, col, LEAF)
       v.box(0, size * 0.342, 0, size * 0.841, size * 0.292, size * 0.825, tint(col, 1.19), LEAF)
       v.box(0, size * 0.521, 0, size * 0.84, 0.132, size * 0.827, 0xecf3ff, SNOW)
@@ -96,14 +99,9 @@ function ancient(m: Motion, p: Part) {
     }
   }
   for (let i = 0; i < 4; i++) {
-    p.box(0, 7.369 + i * 0.861, 0, 8 - i * 1.689, 1.532, 7.911 - i * 1.521, 0x87b944, LEAF)
+    p.solid(0, 7.369 + i * 0.861, 0, 8 - i * 1.689, 1.532, 7.911 - i * 1.521, 0x87b944, LEAF)
   }
-  p.block(0, 0, 4.67, 4.72, 5.59)
-  for (let i = 0; i < 12; i++) {
-    const a = (i * Math.PI) / 6
-    p.at(3.99 * Math.sin(a), 0, 3.99 * Math.cos(a), a).block(0, 0, 2.346, 0.702, 1.01)
-  }
-  p.block(0, 0, 12, 11.3, 10.938, 6.106)
+  // The trunk, roots and individual boughs leave real gaps around the canopy.
   p.action('tree', '挂一张心愿签', 0, 1.696, 4.288, 2.404)
   for (const i of [-1, 1]) {
     const q = p.at(3.299 * i, 3.368, 3.011, i * 0.423)
@@ -157,22 +155,24 @@ function stoneBridge(m: Motion, p: Part) {
         q.box(0, 0.159, 0.326, 0.073, 0.318, 0.086, 0x5f833b)
       }
     }
+    // The stones mark the water boundary. Their rim must exceed a walkable
+    // step, but still let a low-angle picture or a shot cross the stream.
     for (const [z, length] of [
       [-9, 16.734],
       [10, 14.763],
     ])
-      p.block(side * 2.38, z, 0.52, length, 3, -1, false)
-    p.block(0, side * 1.771, 6.053, 0.223, 1.587)
+      p.block(side * 2.38, z, 0.52, length, 0.24, -0.45, false)
   }
   for (let i = -6; i <= 6; i++) {
     const h = (6 - Math.abs(i)) * 0.118
     p.box(0.5 * i, h - 0.267, 0, 0.505, 0.535, 3.681, i % 2 ? 0xb7afa2 : 0xb2ac9c)
     for (const side of [-1, 1]) {
       const q = p.at(0.5 * i, h, 1.724 * side)
+      q.block(0, 0, 0.508, 0.404, 0.5645, -0.08)
       q.box(0, 0.217, 0, 0.502, 0.518, 0.377, 0xc6baa4)
       q.box(0, 0.492, 0, 0.511, 0.145, 0.449, 0xf3dcba)
       if (Math.abs(i) === 6) {
-        q.box(0, 0.526, 0, 0.531, 1.046, 0.518, cream)
+        q.solid(0, 0.526, 0, 0.531, 1.046, 0.518, cream)
         q.box(0, 0.971, 0, 0.563, 0.152, 0.573, 0xbc384e, WOOD)
         q.box(0, 1.067, 0, 0.606, 0.069, 0.619, gold)
         paperLamp(q.at(0, 1.412, 0), 0.774)
@@ -256,6 +256,10 @@ function orchard(m: Motion, p: Part) {
       0xea3151
     )
   }
+  // The moving bough in front of the tree is wider than the trunk. Its
+  // rest volume catches a ball on either side, without closing the path below.
+  p.block(0, 1.252, 2.483, 1.045, 3.087, 2.494)
+  p.block(0, 1.252, 2.886, 0.861, 3.38, 2.954)
   for (const b of p.world.blocks.slice(start)) b.impact = 'apple'
   p.action('apple', '摇一摇苹果树', 0, 1.465, 1.035, 2.485)
   const basket = p.at(1.361, 0, 2.109)
@@ -341,7 +345,7 @@ function nursery(m: Motion, p: Part) {
     p.box(i * 1.773, 0.192, 0, 0.142, 0.389, 1.257, oak, WOOD)
   }
   p.box(0, 0.142, 0, 3.416, 0.258, 1.262, 0x794b32)
-  p.block(0, 0, 3.68, 1.556, 0.874)
+  p.block(0, 0, 3.68, 1.52, 0.367)
   p.action('water', '给小花浇水', 0.068, 0.518, 0.895, 2.207)
   for (let j = -3; j <= 3; j++) {
     const q = p.at(j * 0.446, 0.269, j % 2 ? 0.243 : -0.24)
@@ -523,7 +527,8 @@ export function courage(m: Motion) {
   )
   lily.glow(0, 1.653, 0, 3, 0.456)
   lily.light(0, 1.61, 0.192, 4, 1.946)
-  lily.block(0, 0, 2.729, 2.633, 2.381)
+  lily.block(0, 0, 0.172, 0.183, 1.74)
+  lily.block(0, 0, 1.85, 0.568, 2.626, 0.743)
   lily.action('lily', '轻触勇气之花', 0, 1.68, 0, 2.787)
 
   route(m, p.at(-13.776, 0, 12.879, Math.PI), 'town')

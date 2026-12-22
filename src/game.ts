@@ -8,6 +8,7 @@ import type { Screen } from './cinema.ts'
 import { Sunlight } from './shadows.ts'
 import { night, stream } from './night.ts'
 import { Wonders } from './wonders.ts'
+import { Tripod } from './tripod.ts'
 import { Toys } from './toys.ts'
 import { Details } from './effects.ts'
 import { Meadow } from './meadow.ts'
@@ -15,7 +16,7 @@ import { arrival } from './wild.ts'
 import { hearth } from './camp.ts'
 import { pieces } from './bell.ts'
 import { shopAt } from './surfaces.ts'
-import { Backpack } from './inventory.ts'
+import { Backpack, isLauncher } from './inventory.ts'
 import {
   bodyFor,
   sameForm,
@@ -28,7 +29,7 @@ import {
 import { sameState, type WardrobeState } from './closet.ts'
 import { player, residents } from './actors.ts'
 import {
-  Festival,
+  festivalFrame,
   clamp,
   smooth,
   move,
@@ -48,7 +49,6 @@ import {
   zones,
   beijing,
   TestClock,
-  MIDNIGHT,
   origins,
   globalPoint,
   zoneAt,
@@ -83,6 +83,7 @@ export class Game {
   scene = new T.Scene()
   details = new Details(this.scene)
   toys: Toys
+  tripod: Tripod
   wonders = new Wonders()
   private trialCrown = false
   private sparkHand: Backpack['hand'] = null
@@ -92,6 +93,16 @@ export class Game {
   }
   land = new Build()
   private grid = new CollisionGrid()
+  // Nearby characters and projectiles use the same spatial index. Unloaded
+  // regions are appended lazily, with no world-sized copy per simulation step.
+  nearby(x: number, z: number) {
+    return this.away ? this.build.blocks : this.grid.near(this.land.blocks, x, z)
+  }
+  obstacles(fixed = this.build.blocks) {
+    return this.toys.blocks.length || this.tripod.placed
+      ? fixed.concat(this.toys.blocks, this.tripod.blocks)
+      : fixed
+  }
   field?: Meadow
   away = false
   trialVisit = false
@@ -113,7 +124,6 @@ export class Game {
   get lightMode() {
     return this.quality === 'low' || (this.compact && this.quality === 'auto')
   }
-  festival = new Festival()
   clock = new TestClock()
   districts = new Map<Zone, { scene: T.Scene; u: Uniforms; motion: Motion; detail: Chunk[] }>()
   get zone(): Zone {
@@ -155,7 +165,7 @@ export class Game {
 
   modelProblem(form: Form, shape = bodyFor(form)) {
     if (sameForm(form, this.wardrobe.state.form)) return ''
-    const blocks = this.build.blocks.concat(this.toys.blocks)
+    const blocks = this.obstacles()
     const { x, y, z } = this.seated ? this.standAt : this.pos
     if (!fitsHull(x, z, y, blocks, shape, !this.seated && this.crouching))
       return this.seated ? '起身的位置太窄，请先到开阔处换模型' : '这里空间不足，请到开阔处换模型'
@@ -258,6 +268,7 @@ export class Game {
     this.effects = night(this.scene, this.u)
     this.actorUniforms = { ...this.u }
     this.toys = new Toys(this.scene, this.actorUniforms)
+    this.tripod = new Tripod(this.scene, this.actorUniforms)
     this.hero = player(this.scene, this.camera, this.actorUniforms)
     this.resize()
   }
@@ -326,8 +337,13 @@ export class Game {
     const factor = this.quality === 'high' ? 1.5 : this.quality === 'low' ? 0.74 : this.ratio
     const budget = this.quality === 'high' ? 4e6 : this.quality === 'low' ? 8.3e5 : 2.18e6
     const ratio = Math.min(devicePixelRatio * Math.min(factor, 1), factor, Math.sqrt(budget / (w * h)))
-    this.renderer.setPixelRatio(ratio)
-    this.renderer.setSize(w, h, false)
+    const canvas = this.renderer.domElement
+    if (
+      this.renderer.getPixelRatio() !== ratio ||
+      canvas.width !== Math.floor(w * ratio) ||
+      canvas.height !== Math.floor(h * ratio)
+    )
+      this.renderer.setDrawingBufferSize(w, h, ratio)
     this.u.uQuality.value = this.quality === 'low' ? 0 : 1
   }
   adapt(delta: number) {
@@ -413,6 +429,8 @@ export class Game {
     this.stand()
     this.details?.clear()
     this.toys?.clear()
+    this.tripod?.clear()
+    this.takingPhoto = false
     this.wonders?.clear()
     const y = this.away
       ? this.field!.floor(x - this.field!.ox, z - this.field!.oz)
@@ -490,22 +508,28 @@ export class Game {
     this.wave = Math.max(0, this.wave - dt)
     this.spark = this.sparkHand === this.pack.hand ? Math.max(0, this.spark - dt) : 0
     const p = this.pos
-    this.yaw -= input.lookX
-    this.pitch = clamp(this.pitch - input.lookY, -1.29, 1.374)
+    if (this.pack.hand !== 'camera') this.tripod.viewing = false
+    if (this.tripod.viewing) this.tripod.aim(input.lookX, input.lookY)
+    else {
+      this.yaw -= input.lookX
+      this.pitch = clamp(this.pitch - input.lookY, -1.29, 1.374)
+    }
     if (!this.away)
       for (const id of landZones) {
         const o = origins[id]
         if (!this.districts.has(id) && Math.abs(p.x - o.x) < 31 && Math.abs(p.z - o.z) < 24)
           this.addDistrict(id)
       }
-    const fixed = this.away ? this.build.blocks : this.grid.near(this.land.blocks, p.x, p.z)
-    const b = this.toys.blocks.length ? fixed.concat(this.toys.blocks) : fixed
+    const fixed = this.nearby(p.x, p.z)
+    const b = this.obstacles(fixed)
     const sx = Math.sin(this.yaw),
       cz = Math.cos(this.yaw)
     const length = Math.hypot(input.right, input.forward),
       limit = Math.max(1, length)
-    const vx = (input.right * cz - input.forward * sx) / limit
-    const vz = (-input.right * sx - input.forward * cz) / limit
+    const mx = this.tripod.viewing ? Math.sin(this.tripod.yaw) : sx
+    const mz = this.tripod.viewing ? Math.cos(this.tripod.yaw) : cz
+    const vx = (input.right * mz - input.forward * mx) / limit
+    const vz = (-input.right * mx - input.forward * mz) / limit
     if (length > 0.025 || input.jump) this.stand()
     const shape = this.body,
       scale = shape.height / standardBody.height
@@ -582,7 +606,13 @@ export class Game {
     const y = this.renderedY
     this.hero.root.position.set(p.x, y, p.z)
     if (this.pack.hand !== 'camera') this.selfie = false
-    this.hero.root.rotation.y = this.selfie ? this.yaw : this.heading
+    const throughLens = this.tripod.update(this)
+    const posing = throughLens && !this.seated && this.speed < 0.22
+    this.hero.root.rotation.y = posing
+      ? Math.atan2(this.tripod.lens.position.x - p.x, this.tripod.lens.position.z - p.z)
+      : this.selfie
+        ? this.yaw
+        : this.heading
     this.u.uHero.value.set(p.x, p.y, p.z)
     this.u.uHeroSize.value.set(shape.radius / standardBody.radius, scale)
     if (!this.away && this.zone !== this.actorLightRegion) {
@@ -608,7 +638,8 @@ export class Game {
     const back = this.aim.set(sx * horizontal, -Math.sin(boomPitch), cz * horizontal)
     // Sweep the angled boom as a whole, so leaning over the throwing
     // shoulder never pushes the camera through a wall or a railing.
-    const aimingBall = !this.first && this.pack.hand === 'snowball' && !this.seated
+    const aimingBall =
+      !this.first && (this.pack.hand === 'snowball' || isLauncher(this.pack.hand)) && !this.seated
     const target = aimingBall ? 0.234 * shape.width : 0
     this.shoulder += (target - this.shoulder) * (this.reduced ? 1 : 1 - Math.exp(-12 * dt))
     if (this.shoulder > 0.001) {
@@ -631,6 +662,9 @@ export class Game {
     if (!this.eyeMode) {
       const ideal = (this.selfie ? 2.82 : room ? 4.38 : 5.17 - 2.45 * smooth(0.45, 1.04, this.pitch)) * scale
       reach = cameraLimit(p.x, pivot, p.z, back.x, back.y, back.z, ideal, this.build.blocks)
+      for (const dynamic of [this.toys.blocks, this.tripod.blocks]) {
+        if (dynamic.length) reach = cameraLimit(p.x, pivot, p.z, back.x, back.y, back.z, reach, dynamic)
+      }
       if (back.y < 0.02) {
         for (let r = 0.3; r < reach + 0.22; r += 0.218) {
           const x = p.x + back.x * r,
@@ -648,7 +682,7 @@ export class Game {
       reach < this.distance
         ? reach
         : Math.min(reach, this.distance + (reach - this.distance) * (1 - Math.exp(-6 * dt)))
-    const eyeView = this.eyeMode || this.distance < this.nearView
+    const eyeView = !throughLens && (this.eyeMode || this.distance < this.nearView)
     const extension = this.eyeMode ? 0 : smooth(0.233, this.nearView, this.distance)
     cam.position.set(p.x, eye + (pivot - eye) * extension, p.z)
     if (!this.eyeMode) cam.position.addScaledVector(back, this.distance * extension)
@@ -663,13 +697,13 @@ export class Game {
         0,
         -cz,
         0.218 * shape.width * smooth(0.062, 0.458, -this.pitch),
-        this.build.blocks
+        b
       )
       cam.position.x -= sx * lean
       cam.position.z -= cz * lean
     }
     this.hero.applyAppearance(shape, this.wardrobe.look)
-    const held = this.pack.hand
+    const held = this.tripod.placed && this.pack.hand === 'camera' ? null : this.pack.hand
     const equipped = held === 'helium' && this.balloon >= 0
     this.hero.carry(equipped || this.selfie ? null : held, this.lamp)
     this.hero.update(
@@ -682,7 +716,7 @@ export class Game {
       cam.aspect,
       this.balloon,
       this.spark > 0,
-      this.selfie ? 1 : Math.min(1, this.wave * 2),
+      this.selfie || (posing && this.tripod.locked && !held) ? 1 : Math.min(1, this.wave * 2),
       this.reduced,
       this.crouchBlend,
       this.punch > 0 ? 1 - this.punch / 0.383 : 0
@@ -700,11 +734,11 @@ export class Game {
     }
     this.residents?.(this.time, p.x, p.z, Math.min(1, this.pet * 1.5))
     const current = this.clock.now(now)
-    const frame = this.festival.frame(current)
+    const frame = festivalFrame(current)
     this.u.uDim.value = frame.dim
     this.screens[0]?.set(frame.text, frame.dim > 0.5)
     this.screens[1]?.set(frame.tv, frame.dim > 0.5)
-    this.clockView = beijing(frame.preview ? MIDNIGHT + frame.seconds * 1000 : current)
+    this.clockView = beijing(current)
     const { day, dusk, hour } = this.clockView
     this.u.uDay.value = day
     this.u.uDusk.value = dusk
@@ -734,7 +768,7 @@ export class Game {
       this.sunlight.invalidate()
     } else this.sunlight.update(this.renderer, this.scene, this.u, p, this.districts.size, this.compact)
     this.details.update(this, dt)
-    this.renderer.render(this.scene, cam)
+    this.renderer.render(this.scene, throughLens ? this.tripod.lens : cam)
     return frame
   }
 }

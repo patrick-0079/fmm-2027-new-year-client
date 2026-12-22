@@ -37,8 +37,9 @@ import { cinema, stall } from './cinema.ts'
 
 import { lanternLine, luckyKnot, garland } from './festive.ts'
 
-export function fir(p: Part, h: number, detail = 1) {
+export function fir(p: Part, h: number, detail = 1, collide = false) {
   const shade = 0x174535
+  if (collide) p.block(0, 0, h * 0.109, h * 0.108, h * 0.76)
   p.box(0, h * 0.38, 0, h * 0.109, h * 0.76, h * 0.108, pine, BEAM)
   for (let j = 0; j < 4; j++) {
     const s = h * (0.53 - j * 0.108)
@@ -47,10 +48,20 @@ export function fir(p: Part, h: number, detail = 1) {
     const col = tint(shade, 1 + p.rnd() * 0.68)
     for (const a of [0, 1]) {
       const q = p.at(0, y, 0, R * a)
+      if (collide) q.block(0, 0, s * 1.024, s * 0.55, h * 0.115, -h * 0.065)
       q.box(0, -a * 0.003, 0, s, depth, s * 0.52, col, LEAF)
       q.box(0, depth * 0.64 + a * 0.004, 0, s * 1.024, h * 0.057, s * 0.55, snow, SNOW)
       if (detail && j < 3) {
         for (const k of [-1, 1]) {
+          if (collide)
+            q.block(
+              s * 0.234,
+              k * s * 0.25,
+              s * 0.347,
+              s * 0.312,
+              depth * (0.453 + 0.076 * k) + h * 0.024,
+              k * depth * 0.075 - depth * 0.39
+            )
           q.box(s * 0.234, k * depth * 0.075, k * s * 0.25, s * 0.345, depth * 0.78, s * 0.307, col, LEAF)
           q.box(
             s * 0.234,
@@ -76,6 +87,7 @@ export function fir(p: Part, h: number, detail = 1) {
       }
     }
   }
+  if (collide) p.block(0, 0, h * 0.093, h * 0.095, 1.019 * h, 0.915 * h)
   p.box(0, h * 0.967, 0, h * 0.093, h * 0.104, h * 0.095, snow, SNOW)
 }
 function landscape(p: Part) {
@@ -93,15 +105,7 @@ function landscape(p: Part) {
     [23.365, -14.473, 5.13],
     [-9.93, -21.5, 5.2],
   ]) {
-    fir(p.at(x, 0, z), h)
-    const q = p.at(x, 0, z)
-    q.block(0, 0, h * 0.119, h * 0.119, h * 0.79)
-    for (let j = 0; j < 4; j++) {
-      const width = h * (0.53 - j * 0.108),
-        y = h * (0.28 + 0.189 * j)
-      for (const turn of [0, R])
-        q.at(0, 0, 0, turn).block(0, 0, width, width * 0.557, y + h * 0.111, y - h * 0.065)
-    }
+    fir(p.at(x, 0, z), h, 1, true)
   }
 }
 
@@ -198,11 +202,11 @@ function crossing(p: Part) {
     [-13.748, 6.46],
     [2.084, 16.72],
   ]) {
-    p.block(23.83, z, 0.2, d, 12, -1, false)
+    p.block(23.83, z, 0.2, d, 1.16, -1, false)
     fence(p.at(23.86, 0, z - d * 0.5, -R), d, false)
   }
-  p.block(22.2, -16.91, 3.85, 0.26, 8, -1, false)
-  p.block(22.2, 10.41, 3.85, 0.26, 8, -1, false)
+  p.block(22.2, -16.91, 3.85, 0.26, 1.16, -1, false)
+  p.block(22.2, 10.41, 3.85, 0.26, 1.16, -1, false)
   for (const z of [-17, 10.5]) fence(p.at(20.4, 0, z), 3.97, false)
   const b = p.at(18.4, 0, BRIDGE)
   for (let i = -6; i <= 6; i++) {
@@ -210,18 +214,18 @@ function crossing(p: Part) {
       y = 0.1 + 0.115 * (6 - Math.abs(i))
     b.box(x, y - 0.143, 0, 0.481, 0.275, 3.02, i % 2 ? 0xb87847 : oak, WOOD)
     for (const j of [-1, 1]) {
+      b.block(x, 1.372 * j, 0.481, 0.197, y + 0.948, y - 0.078)
       b.box(x, y + 0.824, j * 1.372, 0.484, 0.139, 0.197, oak, WOOD)
       b.box(x, y + 0.917, j * 1.372, 0.483, 0.063, 0.174, snow, SNOW)
       b.box(x, y + 0.365, j * 1.372, 0.483, 0.144, 0.155, oak, WOOD)
       b.box(x, y + 0.365, j * 1.379, 0.134, 0.88, 0.144, pine, BEAM)
       if (Math.abs(i) === 6) {
         const l = b.at(x, y, j * 1.37)
-        l.box(0, 0.476, 0, 0.346, 0.974, 0.35, pine, BEAM)
+        l.solid(0, 0.476, 0, 0.346, 0.974, 0.35, pine, BEAM)
         lantern(l.at(0, 0.97, 0), 0.812)
       }
     }
   }
-  for (const i of [-1, 1]) b.block(0, 1.389 * i, 6, 0.25, 1.72)
   for (let j = 0; j < 13; j++) {
     const z = j - 5
     p.box(21.38, -0.008, z, 1.529, 0.088, 0.859, 0xd9bba9, WOOD)
@@ -293,7 +297,6 @@ function sides(p: Part) {
     [-2.1, 15],
   ]) {
     blossoms(p.at(x, 0, z, 0.28), 2.17, 1.38)
-    if (Math.abs(z) < 14) p.block(x, z, 1.77, 0.42, 0.61, 0, false)
   }
   const guide = p.at(-6.3, 0, 8.79, 2.394)
   guide.box(0, 0.64, 0, 0.198, 1.28, 0.2, walnut, BEAM)

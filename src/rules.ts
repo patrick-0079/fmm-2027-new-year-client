@@ -32,27 +32,13 @@ export function clockText(seconds: number) {
 }
 
 // Derive both screens and all effects from wall time, including after a hidden tab resumes.
-export class Festival {
-  rehearsal: number | null = null
-  play(now: number) {
-    if (this.isLive(now)) return false
-    this.rehearsal = now + 10000
-    return true
-  }
-  isLive(now: number) {
-    return now >= MIDNIGHT - 10000 && now < MIDNIGHT + SHOW * 1000
-  }
-  frame(now: number) {
-    if (this.isLive(now) || (this.rehearsal !== null && now >= this.rehearsal + SHOW * 1000))
-      this.rehearsal = null
-    const seconds = (now - (this.rehearsal ?? MIDNIGHT)) / 1000
-    return {
-      seconds,
-      text: clockText(seconds),
-      tv: seconds < -10 ? '' : clockText(seconds),
-      dim: smooth(-3.15, -2.85, seconds) * (1 - smooth(29.8, 32, seconds)),
-      preview: this.rehearsal !== null,
-    }
+export function festivalFrame(now: number) {
+  const seconds = (now - MIDNIGHT) / 1000
+  return {
+    seconds,
+    text: clockText(seconds),
+    tv: seconds < -10 ? '' : clockText(seconds),
+    dim: smooth(-3.15, -2.85, seconds) * (1 - smooth(29.8, 32, seconds)),
   }
 }
 export type Point = { x: number; z: number }

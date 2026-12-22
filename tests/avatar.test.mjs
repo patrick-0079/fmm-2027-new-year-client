@@ -288,12 +288,18 @@ test('body profiles determine wall clearance, ducking, ledge support and head st
     assert.ok(test.x > -0.5)
   }
 })
-test('a blocked resize is atomic even if the obstruction is a toy, seat exit or return point', () => {
+test('a blocked resize is atomic even if the obstruction is a toy, tripod, seat exit or return point', () => {
   const pack = new Backpack()
   const world = Object.assign(Object.create(Game.prototype), {
     pack,
     land: { blocks: [] },
     toys: { blocks: [] },
+    tripod: {
+      blocks: [],
+      get placed() {
+        return this.blocks.length > 0
+      },
+    },
     pos: new T.Vector3(),
     terrain: () => 0,
     grounded: true,
@@ -311,6 +317,10 @@ test('a blocked resize is atomic even if the obstruction is a toy, seat exit or 
   assert.match(world.tryDress(next), /起身/)
   world.seated = null
   world.toys.blocks.length = 0
+  world.tripod.blocks.push(wall)
+  assert.match(world.tryDress(next), /空间/)
+  assert.equal(pack.encode(), initial)
+  world.tripod.blocks.length = 0
   world.away = true
   world.field = { build: { blocks: [] } }
   world.returnPoint = { x: 0, z: 0, y: 0 }

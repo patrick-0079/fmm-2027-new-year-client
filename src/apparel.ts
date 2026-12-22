@@ -1,5 +1,6 @@
+import { displayModel, launcherModel } from './pyro-models.ts'
 import { type Part, SOFT, WOOD, LIGHT, BEAM, LEAF, gold, cream, snow, star, heart } from './blocks.ts'
-import { isRocket, type Slot } from './inventory.ts'
+import { isRocket, isLauncher, isDisplay, type Slot } from './inventory.ts'
 import { outfits, type Suit } from './wardrobe.ts'
 import { panel } from './textiles.ts'
 import { bouquet } from './props.ts'
@@ -304,8 +305,19 @@ function cameraBody(p: Part) {
 
 export function heldModel(p: Part, id: Slot, lit = true) {
   if (id === 'camera') cameraBody(p)
+  else if (isLauncher(id)) launcherModel(p, id)
+  else if (isDisplay(id)) displayModel(p, id, 0.39)
   else if (isRocket(id)) {
-    const c = { sakura: 0xea3d64, comet: 0x488af8, willow: 0xf28725, frost: 0x3dbec4, peony: 0xab56c5 }[id]
+    const c = {
+      sakura: 0xea3d64,
+      comet: 0x488af8,
+      willow: 0xf28725,
+      frost: 0x3dbec4,
+      peony: 0xab56c5,
+      saturn: 0x6959de,
+      butterfly: 0x1bb699,
+      digits: 0xc63033,
+    }[id]
     p.box(0, 0.052, 0, 0.037, 0.63, 0.036, 0xaf633b, WOOD)
     p.box(0, 0.262, 0, 0.167, 0.379, 0.162, c, BEAM)
     for (const y of [0.097, 0.392]) p.box(0, y, 0, 0.179, 0.041, 0.178, gold)
@@ -327,9 +339,15 @@ export function heldModel(p: Part, id: Slot, lit = true) {
         p.glyph(
           id === 'sakura'
             ? heart
-            : id === 'peony'
-              ? ['..##..', '#.##.#', '######', '.####.', '######', '#.##.#', '..##..']
-              : star,
+            : id === 'digits'
+              ? ['####.###', '#..#...#', '...#..#.', '####..#.', '#....#..', '####.#..']
+              : id === 'saturn'
+                ? ['...##..', '..####.', '..#####', '##.##..', '#..##..']
+                : id === 'butterfly'
+                  ? ['##...##', '###.###', '.#####.', '..###..', '.##.##.']
+                  : id === 'peony'
+                    ? ['..##..', '#.##.#', '######', '.####.', '######', '#.##.#', '..##..']
+                    : star,
           0,
           0.244,
           k * 0.088,

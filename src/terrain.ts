@@ -24,7 +24,7 @@ export function paths(m: Motion) {
         else if (j % 2 === 0) blossoms(row.at(side * 2.423, 0.139, 0, R), 0.664, 0.844, !wood)
       }
     }
-    for (const i of [-1, 1]) q.block(i * 2.22, len * 0.5, 0.28, len + 0.28, 3.8, -1, false)
+    for (const i of [-1, 1]) q.block(i * 2.22, len * 0.5, 0.28, len + 0.28, 0.301, -0.032, false)
   }
   lane(p.at(0, 0, 14.389), 5.618)
   lane(p.at(-16.984, 0, 5, -R), 6.09, true)
@@ -36,8 +36,8 @@ export function paths(m: Motion) {
     lane(q, 8.054, true)
     lane(p.at(25.2 * i, 0, 27, i * R), 6.827, true)
     q.box(0, -0.129, 10, 4.53, 0.306, 4.291, 0xd2a478, WOOD)
-    q.block(2.121 * i, 10, 0.281, 4.728, 6, -1, false)
-    q.block(0, 12.122, 4.744, 0.261, 6, -1, false)
+    q.block(2.121 * i, 10, 0.281, 4.728, 0.281, -0.15, false)
+    q.block(0, 12.122, 4.744, 0.261, 0.281, -0.15, false)
     waylight(q.at(1.795 * i, 0, 11.769))
     q.box(0, -0.394, 10, 5.449, 0.369, 5.446, 0x948475)
     planter(q.at(1.855 * i, 0.04, 9.653, R), 2.797)

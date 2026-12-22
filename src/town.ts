@@ -45,6 +45,7 @@ function displayItem(q: Part, id: string, i: number, c: number) {
   const a = colors[i % colors.length]
   switch (id) {
     case 'baker':
+      q.block(0, 0, 0.455, 0.431, 0.371, 0)
       q.box(0, 0.151, 0, 0.455, 0.293, 0.431, 0xc07137)
       q.box(0, 0.313, 0, 0.405, 0.084, 0.388, 0xffc17f)
       for (const k of [-1, 1]) q.box(k * 0.091, 0.364, 0, 0.054, 0.029, 0.304, cream)
@@ -53,15 +54,19 @@ function displayItem(q: Part, id: string, i: number, c: number) {
       parcel(q, 0.393 + (i % 3) * 0.072, a, cream)
       break
     case 'florist':
+      q.block(0, 0, 0.455, 0.456, 0.381, 0)
       q.box(0, 0.153, 0, 0.389, 0.29, 0.405, a, SOFT)
       q.box(0, 0.336, 0, 0.463, 0.092, 0.455, cream)
       flower(q, 0, 0.529, 0, 0.131, colors[(i + 2) % 7])
       break
     case 'craft':
+      q.block(0, 0, 0.466, 0.431, 0.154, 0)
+      q.block(0, 0, 0.448, 0.118, 0.573, 0.151)
       q.box(0, 0.075, 0, 0.467, 0.154, 0.427, cream, WOOD)
       q.glyph(i % 2 ? star : heart, 0, 0.363, 0, 0.065, 0.119, a, LIGHT)
       break
     case 'books':
+      q.block(0, 0, 0.489, 0.389, 0.536, 0)
       for (let k = -1; k <= 1; k++) {
         const h = 0.486 + Math.cos(i * 5 + k) * 0.101
         q.box(0.168 * k, h / 2, 0, 0.153, h, 0.379, colors[(i + k + 9) % 7], SOFT)
@@ -69,6 +74,7 @@ function displayItem(q: Part, id: string, i: number, c: number) {
       }
       break
     case 'radio':
+      q.block(0, 0.044, 0.531, 0.22, 0.548, 0)
       q.box(0, 0.274, 0, 0.531, 0.551, 0.125, c, SOFT)
       q.box(0, 0.273, 0.079, 0.439, 0.445, 0.042, a, SOFT)
       q.box(0, 0.273, 0.109, 0.321, 0.201, 0.051, 0x342e48)
@@ -76,6 +82,9 @@ function displayItem(q: Part, id: string, i: number, c: number) {
       q.cube(0, 0.271, 0.142, 0.098, cream)
       break
     case 'pyro':
+      q.block(0, 0, 0.324, 0.32, 0.429, 0)
+      q.block(0, 0, 0.409, 0.409, 0.63, 0.428)
+      q.block(0, 0, 0.193, 0.193, 0.711, 0.614)
       q.box(0, 0.217, 0, 0.309, 0.427, 0.306, a, BEAM)
       for (let j = 0; j < 3; j++)
         q.box(0, 0.48 + 0.091 * j, 0, 0.429 - 0.119 * j, 0.101, 0.429 - 0.119 * j, 0xef535f)
@@ -83,6 +92,7 @@ function displayItem(q: Part, id: string, i: number, c: number) {
       q.glyph(star, 0, 0.282, 0.166, 0.027, 0.042, cream)
       break
     case 'tailor':
+      q.block(0, 0, 0.562, 0.478, 0.512, 0.019)
       for (let k = 0; k < 3; k++) {
         q.box(0, 0.095 + k * 0.171, 0, 0.563, 0.143, 0.465, colors[(i + k) % 7], SOFT)
         q.box(0.134, 0.098 + k * 0.171, 0.013, 0.084, 0.156, 0.473, cream, SOFT)
@@ -90,7 +100,7 @@ function displayItem(q: Part, id: string, i: number, c: number) {
   }
 }
 function showroom(p: Part, id: string, accent: number) {
-  // Ring of shelves around an open aisle. Small goods share the cabinet hitbox.
+  // Shelves, goods and the back panel leave the gaps above short stock open.
   for (const [x, z, a, cols, rows] of [
     [0, -3.349, 0, 10, 3],
     [-4.309, -0.039, R, 6, 3],
@@ -98,12 +108,11 @@ function showroom(p: Part, id: string, accent: number) {
   ]) {
     const shelf = p.at(x, 0, z, a),
       w = 0.693 * cols + 0.215
-    shelf.block(0, 0, w, 0.857, 0.684 + rows * 0.826)
-    shelf.box(0, 1.547, -0.361, w, 3.095, 0.111, 0x98533d, BEAM)
-    shelf.box(0, 0.319, 0, w, 0.659, 0.786, pine, WOOD)
-    for (const k of [-1, 1]) shelf.box(k * (w / 2 - 0.044), 1.59, 0, 0.143, 3.179, 0.823, oak, BEAM)
+    shelf.solid(0, 1.547, -0.361, w, 3.095, 0.111, 0x98533d, BEAM)
+    shelf.solid(0, 0.319, 0, w, 0.659, 0.786, pine, WOOD)
+    for (const k of [-1, 1]) shelf.solid(k * (w / 2 - 0.044), 1.59, 0, 0.143, 3.179, 0.823, oak, BEAM)
     for (let i = 0; i <= rows; i++) {
-      shelf.box(0, 0.641 + i * 0.828, 0, w + 0.121, 0.109, 0.893, oak, WOOD)
+      shelf.solid(0, 0.641 + i * 0.828, 0, w + 0.121, 0.109, 0.893, oak, WOOD)
       if (i === rows) continue
       for (let j = 0; j < cols; j++)
         displayItem(shelf.at((j - (cols - 1) / 2) * 0.693, 0.699 + i * 0.828, 0), id, j + 2 * i, accent)
@@ -167,31 +176,32 @@ function shop(m: Motion, p: Part, accent: number, title: string, id: string) {
   p.solid(0, 3.782, 3.732, 2.923, 1.235, 0.289, cream, BEAM)
   for (let i = -12; i <= 12; i++) {
     const y = 4.611 + (12 - Math.abs(i)) * 0.286
-    p.box(i * 0.407, (y + 4.403) / 2, 0, 0.408, y - 4.2, 7.76, cream, BEAM)
-    p.box(i * 0.407, y - 0.063, 3.963, 0.409, 0.459, 0.213, oak, WOOD)
-    p.box(i * 0.407, y + 0.094, 0, 0.417, 0.417, 8.466, tint(accent, 0.903 + p.rnd() * 0.151), WOOD)
+    p.solid(i * 0.407, (y + 4.403) / 2, 0, 0.408, y - 4.2, 7.76, cream, BEAM)
+    p.solid(i * 0.407, y - 0.063, 3.963, 0.409, 0.459, 0.213, oak, WOOD)
+    p.solid(i * 0.407, y + 0.094, 0, 0.417, 0.417, 8.466, tint(accent, 0.903 + p.rnd() * 0.151), WOOD)
     for (let j = 0; j < 8; j++)
       if (p.rnd() > 0.573 || j === 0 || j === 7 || i % 7 === 0)
-        p.box(i * 0.407, y + 0.352, j * 1.05 - 3.676, 0.42, 0.123, 1.069, snow, SNOW)
+        p.solid(i * 0.407, y + 0.352, j * 1.05 - 3.676, 0.42, 0.123, 1.069, snow, SNOW)
   }
-  p.box(-2.659, 6.8, -2.158, 1.021, 2.684, 1.081, 0xb56b53)
-  p.box(-2.659, 8.132, -2.158, 1.219, 0.318, 1.252, cream)
+  p.solid(-2.659, 6.8, -2.158, 1.021, 2.684, 1.081, 0xb56b53)
+  p.solid(-2.659, 8.132, -2.158, 1.219, 0.318, 1.252, cream)
   for (const k of [-1, 1]) {
-    p.box(k * 1.874, 5.658, 3.943, 0.175, 2.42, 0.204, oak, BEAM)
+    p.solid(k * 1.874, 5.658, 3.943, 0.175, 2.42, 0.204, oak, BEAM)
     p.glyph(star, k * 1.878, 5.74, 4.089, 0.126, 0.105, gold, LIGHT)
   }
   const sign = p.at(0, 5.992, 3.951)
-  sign.box(0, 0, 0, 2.569, 1.934, 0.18, pine, WOOD)
-  sign.box(0, 0, 0.103, 2.339, 1.689, 0.128, accent, SOFT)
+  sign.solid(0, 0, 0, 2.569, 1.934, 0.18, pine, WOOD)
+  sign.solid(0, 0, 0.103, 2.339, 1.689, 0.128, accent, SOFT)
   if (id === 'pyro') {
     for (let k = -1; k <= 1; k++)
       displayItem(sign.at(k * 0.626, -0.437 + 0.25 * (1 - Math.abs(k)), 0.212), id, k + 1, accent)
   }
   if (id === 'tailor') {
-    sign.box(0, -0.084, 0.24, 0.992, 1.084, 0.139, cream)
+    sign.solid(0, -0.084, 0.24, 0.992, 1.084, 0.139, cream)
     for (const k of [-1, 1]) sign.box(k * 0.659, 0.187, 0.24, 0.38, 0.586, 0.134, cream)
     sign.glyph(heart, 0, 0.046, 0.319, 0.067, 0.031, cinnabar)
   }
+  if (id === 'florist') sign.block(0, 0.245, 1.069, 0.435, 0.533, -0.533)
   if (id === 'florist') flower(sign, 0, 0, 0.245, 0.352, pink)
   if (id === 'post') {
     sign.box(0, 0, 0.172, 1.462, 0.888, 0.142, cream)
@@ -230,7 +240,10 @@ function shop(m: Motion, p: Part, accent: number, title: string, id: string) {
     p.box(x, 3.292, 5.219, 0.336, 0.13, 0.214, c, SOFT)
     if (j % 2 === 0) p.cube(x, 3.294, 5.32, 0.092, gold, LIGHT)
   }
-  p.block(0, 4.461, 8.948, 1.755, 4.479, 3.228)
+  // A stepped fabric awning with a hanging valance. Keep its underside clear.
+  for (let i = 0; i < 4; i++)
+    p.block(0, 3.963 + i * 0.357, 8.896, 0.412, 4.3525 - i * 0.195, 4.1415 - i * 0.195)
+  p.block(0, 5.219, 8.896, 0.216, 3.701, 3.227)
   p.solid(0, 4.584, 4.72, 3.823, 1.078, 0.212, oak, WOOD)
   p.box(0, 4.551, 4.847, 3.674, 0.964, 0.065, walnut)
   m.label(p.at(0, 4.558, 4.89), title, 3.394)
@@ -244,7 +257,6 @@ function shop(m: Motion, p: Part, accent: number, title: string, id: string) {
     counter.glyph(heart, i * 1.615, 0.536, 0.633, 0.062, 0.062, cream)
     lantern(counter.at(i * 2.161, 1.19, 0.045), 0.689)
   }
-  counter.block(0, 0, 1.561, 0.874, id === 'baker' ? 2.13 : 1.926, 1.15)
   if (id === 'tailor' || id === 'pyro')
     for (let i = -1; i <= 1; i++) displayItem(counter.at(i * 0.742, 1.201, 0), id, i + 2, accent)
   const actions: Record<string, string> = {
@@ -262,9 +274,9 @@ function shop(m: Motion, p: Part, accent: number, title: string, id: string) {
     counter.box(0, 1.181, 0, 1.25, 0.073, 0.893, cream)
     for (let i = 0; i < 3; i++) {
       const s = 1.012 - i * 0.129
-      counter.box(0, 1.312 + i * 0.193, 0, s, 0.194, s * 0.729, i % 2 ? pink : cream, SOFT)
+      counter.solid(0, 1.312 + i * 0.193, 0, s, 0.194, s * 0.729, i % 2 ? pink : cream, SOFT)
     }
-    for (let i = -1; i <= 1; i++) counter.box(i * 0.243, 1.935, 0, 0.061, 0.327, 0.071, pink)
+    for (let i = -1; i <= 1; i++) counter.solid(i * 0.243, 1.935, 0, 0.061, 0.327, 0.071, pink)
     m.moving(
       counter.at(0, 2.157, 0),
       (q) => {
@@ -277,8 +289,8 @@ function shop(m: Motion, p: Part, accent: number, title: string, id: string) {
     )
   }
   if (id === 'post') {
-    counter.box(0, 1.541, 0, 1.256, 0.847, 0.948, 0xc53757, WOOD)
-    counter.box(0, 1.944, 0, 1.37, 0.168, 1.012, 0xff6177)
+    counter.solid(0, 1.541, 0, 1.256, 0.847, 0.948, 0xc53757, WOOD)
+    counter.solid(0, 1.944, 0, 1.37, 0.168, 1.012, 0xff6177)
     counter.box(0, 1.771, 0.478, 0.84, 0.117, 0.051, 0x311b33)
     counter.glyph(heart, 0, 1.459, 0.484, 0.041, 0.036, cream)
     m.moving(
@@ -300,6 +312,7 @@ function shop(m: Motion, p: Part, accent: number, title: string, id: string) {
     for (const i of [-1, 0, 1]) bouquet(counter.at(i * 0.699, 1.14, 0), 0.958)
   }
   if (id === 'craft') {
+    counter.block(-0.183, 0, 0.76, 0.46, 2.053, 1.292)
     parcel(counter.at(0.791, 1.134, 0.024), 0.557, violet)
     m.moving(
       counter.at(-0.183, 1.682, 0),
@@ -311,7 +324,7 @@ function shop(m: Motion, p: Part, accent: number, title: string, id: string) {
   }
   if (id === 'books') {
     for (let j = 0; j < 7; j++)
-      counter.box(
+      counter.solid(
         j * 0.24 - 0.721,
         1.425,
         0,
@@ -322,11 +335,13 @@ function shop(m: Motion, p: Part, accent: number, title: string, id: string) {
       )
   }
   if (id === 'radio') {
-    counter.box(0, 1.546, 0, 1.394, 0.825, 0.694, 0x6678bd)
+    counter.solid(0, 1.546, 0, 1.394, 0.825, 0.694, 0x6678bd)
     counter.box(-0.256, 1.542, 0.362, 0.734, 0.534, 0.043, 0x26365d)
     for (let j = 0; j < 5; j++)
       counter.box(-0.519 + j * 0.131, 1.55, 0.397, 0.067, 0.183 + p.rnd() * 0.284, 0.052, 0x85cafd, LIGHT)
     for (let i = 0; i < 2; i++) counter.cube(0.392, 1.432 + i * 0.274, 0.393, 0.176, cream)
+    for (let j = 0; j < 4; j++)
+      counter.block(0.049 + j * 0.098, 0, 0.142, 0.063, 2.081 + j * 0.117, 1.903 + j * 0.117, false)
     counter.bar(0, 1.932, 0, 0.393, 2.4, 0, 0.052, walnut)
   }
 }
@@ -346,7 +361,8 @@ function fountain(m: Motion, p: Part) {
   p.glyph(heart, 0, 2.204, 0, 0.187, 0.46, 0xfb719a, LIGHT)
   p.glow(0, 2.285, 0.172, 3.051, 0.463, 0xff6696)
   p.light(0, 2.523, 0, 6.812, 1.69)
-  p.block(0, 0, 1.451, 1.451, 1.609)
+  p.block(0, 0, 0.72, 0.718, 1.587)
+  p.block(0, 0, 1.348, 1.351, 1.5935, 1.4465)
   p.block(0, 0, 1.349, 0.473, 2.781, 1.56)
   for (let i = 0; i < 5; i++) p.at(0, 0, 0, (i * Math.PI) / 5).block(0, 0, 1.304, 3.833, 0.412)
   p.action('wish', '投一枚许愿币', 0, 0.621, 0.112, 3.199)
@@ -452,7 +468,7 @@ export function towerFirs(p: Part) {
     tree.solid(0, 0.638, 0, 0.347, 1.281, 0.347, pine, BEAM)
     tree.solid(0, 0.216, 0, 0.862, 0.432, 0.862, cinnabar, WOOD)
     tree.box(0, 0.371, 0, 0.908, 0.077, 0.908, gold)
-    tree.box(0, 0.464, 0, 0.929, 0.112, 0.929, snow, SNOW)
+    tree.solid(0, 0.464, 0, 0.929, 0.112, 0.929, snow, SNOW)
     for (let j = 0; j < 5; j++) {
       const y = 1.311 + 0.699 * j,
         w = 1.563 - 0.239 * j
@@ -460,6 +476,8 @@ export function towerFirs(p: Part) {
       for (const a of [0, R]) {
         const q = tree.at(0, y, 0, a)
         const dy = a === 0 ? 0 : 0.005
+        q.block(0, 0, w + 0.048, w * 0.58, dy + 0.403, dy - 0.313)
+        q.block(0, 0, w * 0.692, w * 0.442, dy + 0.598, dy + 0.397)
         q.box(0, dy, 0, w, 0.626, w * 0.546, shade, LEAF)
         q.box(0, dy + 0.318, 0, w + 0.039, 0.169, w * 0.58, snow, SNOW)
         q.box(0, dy + 0.496, 0, w * 0.692, 0.203, w * 0.442, tint(shade, 1.124), LEAF)
@@ -478,7 +496,6 @@ export function towerFirs(p: Part) {
           }
         }
       }
-      tree.block(0, 0, w + 0.092, w + 0.092, y + 0.548, y - 0.313)
     }
     tree.box(0, 4.721, 0, 0.482, 0.175, 0.465, snow, SNOW)
     tree.glyph(star, 0, 5.043, 0, 0.087, 0.109, gold, LIGHT)
@@ -500,7 +517,7 @@ export function town(m: Motion) {
       const post = p.at(13.284 * side, 0, z)
       post.solid(0, 2.421, 0, 0.217, 4.842, 0.217, cinnabar, BEAM)
       post.box(0, 4.826, 0, 0.481, 0.14, 0.48, snow, SNOW)
-      post.box(0, 0.27, 0, 0.51, 0.613, 0.512, walnut)
+      post.solid(0, 0.27, 0, 0.51, 0.613, 0.512, walnut)
     }
     lanternLine(p.at(13.284 * side, 4.698, -11.872, -R), 16.587, 7, 0.808, 0.648)
     for (let i = 0; i < 4; i++) {
@@ -514,9 +531,10 @@ export function town(m: Motion) {
       const q = p.at(side * 3.219, 0, j * 4.476)
       q.box(0, 1.655, 0, 0.13, 3.321, 0.133, walnut, BEAM)
       q.box(0, 0.351, 0, 0.294, 0.716, 0.289, pine, BEAM)
-      q.block(0, 0, 0.341, 0.34, 3.91)
+      q.block(0, 0, 0.294, 0.289, 0.709)
+      q.block(0, 0, 0.13, 0.133, 3.321, 0.709)
       lantern(q.at(0, 3.327, 0), 0.861)
-      q.box(0, 2.899, 0, 1.347, 0.084, 0.089, gold)
+      q.solid(0, 2.899, 0, 1.347, 0.084, 0.089, gold)
       for (const i of [-1, 1]) {
         const flag = q.at(i * 0.449, 2.383, 0)
         flag.box(0, 0, 0, 0.473, 1.073, 0.053, 0xe64f7c)

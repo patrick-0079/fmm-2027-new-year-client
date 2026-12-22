@@ -177,7 +177,7 @@ export function textileStudio(
       ? '请先选择' + partLabels[part] + '款式，再绘制图案。'
       : document.body.classList.contains('touch')
         ? '拖动手指连续绘制。点「吸色」后轻触画板可取色，橡皮只擦除笔迹。'
-        : '16 × 16 像素纹理平铺到衣料。按右键擦除笔迹，Shift 点击吸色。'
+        : '16 × 16 像素纹理平铺到衣料。按 E 切换橡皮，Shift 点击吸色。'
     byId('surface-name').textContent = {
       top: '衣身',
       bottom: isTrouser(look.bottom) ? '裤腿' : '裙摆',

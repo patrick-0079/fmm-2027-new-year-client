@@ -53,7 +53,7 @@ try {
           requestAnimationFrame(check)
           return
         }
-        stats.end = [big, small, g.u.uDim.value, g.u.uFlash.value.length(), g.festival.rehearsal]
+        stats.end = [big, small, g.u.uDim.value, g.u.uFlash.value.length()]
         window.celebration = stats
       }
       requestAnimationFrame(check)
@@ -63,7 +63,7 @@ try {
   await page.waitForFunction(() => game.clockView.input === '2026-12-31T23:59:56')
   await page.keyboard.press('f')
   await page.waitForFunction(() => game.clockView.input === '2027-01-01T00:00:02')
-  assert.equal(await page.evaluate(() => game.festival.rehearsal), null)
+  assert.equal(await page.locator('#preview, #show').count(), 0)
   await page.keyboard.press('v')
   await page.keyboard.down('w')
   await page.waitForFunction(() => game.first && game.pos.z < 0.5)
@@ -80,7 +80,7 @@ try {
   assert.equal(report.mismatches, 0)
   assert.ok(report.peak > 0.008 && report.peak < 1)
   assert.ok(report.flashes > 0 && report.dim === 1)
-  assert.deepEqual(report.end, ['2027', '2027', 0, 0, null])
+  assert.deepEqual(report.end, ['2027', '2027', 0, 0])
   assert.deepEqual(errors, [])
   console.log(
     'PASS 完整跨年倒数与烟花',

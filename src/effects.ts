@@ -1,3 +1,4 @@
+import { hearth } from './camp.ts'
 import * as T from 'three'
 import { type Action } from './blocks.ts'
 import { type Game } from './game.ts'
@@ -23,6 +24,11 @@ export class Details {
   private ink = new T.BufferAttribute(new Float32Array(limit * 4), 4).setUsage(T.DynamicDrawUsage)
   private style = new T.BufferAttribute(new Float32Array(limit * 2), 2).setUsage(T.DynamicDrawUsage)
   private count = 0
+  private maxCount = limit
+  private sparkPixels = { value: 74 }
+  budget(share = limit) {
+    this.maxCount = Math.min(limit, this.count + share)
+  }
   private active?: Action
   private started = -1
   private embers: Ember[] = []
@@ -45,17 +51,19 @@ export class Details {
     geo.setAttribute('ink', this.ink)
     geo.setAttribute('style', this.style)
     const mat = new T.ShaderMaterial({
-      uniforms: { pixels: this.pixels },
+      uniforms: { pixels: this.pixels, sparkPixels: this.sparkPixels },
       transparent: true,
       depthWrite: false,
       vertexShader: `
-        uniform float pixels;attribute vec4 ink;attribute vec2 style;
+        uniform float pixels,sparkPixels;attribute vec4 ink;attribute vec2 style;
         varying vec4 rgba;varying float mode;
         void main(){
           vec4 p=modelViewMatrix*vec4(position,1.);
           gl_Position=projectionMatrix*p;
-          gl_PointSize=clamp(style.x*pixels/max(.08,-p.z),1.3,122.);
+          bool ember=style.y<.5||(style.y>2.5&&style.y<3.5);
+          gl_PointSize=clamp(style.x*pixels/max(.08,-p.z),1.3,ember?sparkPixels:122.);
           rgba=ink;mode=style.y;
+          if(ember)rgba.a*=smoothstep(.045,.32,-p.z);
         }`,
       fragmentShader: `
         varying vec4 rgba;varying float mode;
@@ -112,7 +120,7 @@ export class Details {
     this.prints.count = 0
   }
   dot(x: number, y: number, z: number, size: number, c: number[], opacity: number, type = 0) {
-    if (this.count >= limit || opacity < 0.008 || size < 0.001) return
+    if (this.count >= this.maxCount || opacity < 0.008 || size < 0.001) return
     this.vertex.setXYZ(this.count, x, y, z)
     this.ink.setXYZW(this.count, c[0], c[1], c[2], opacity)
     this.style.setXY(this.count++, size, type)
@@ -149,6 +157,11 @@ export class Details {
         )
       }
     } else if (
+      id.startsWith('target') ||
+      id.startsWith('tone') ||
+      id === 'musicbox' ||
+      id === 'windmill' ||
+      id === 'fortune' ||
       id === 'gift' ||
       isPiece(id) ||
       id === 'craft' ||
@@ -170,6 +183,22 @@ export class Details {
           0.059 + 0.054 * Math.sin(a * 9.11 + i),
           palettes[i % 4],
           1 - smooth(0.474, 1.671, a)
+        )
+      }
+    } else if (id === 'cocoa') {
+      const shift = 0.274 * smooth(0.44, 1.17, age)
+      for (let j = 0; j < 18; j++) {
+        const a = age - j * 0.095 - 0.368
+        if (a < 0 || a > 0.993) continue
+        const angle = j * 2.319
+        this.dot(
+          x + Math.sin(q.angle) * shift + 0.081 * Math.sin(angle + a * 1.839),
+          y + 0.133 + a * 0.712,
+          z + Math.cos(q.angle) * shift + 0.063 * Math.cos(angle),
+          0.089 + 0.138 * a,
+          cream,
+          0.451 * (1 - a),
+          1
         )
       }
     } else if (id === 'baker') {
@@ -343,9 +372,42 @@ export class Details {
       }
     }
   }
+  private fireflies(g: Game) {
+    const t = g.motion.state.age('firefly')
+    if (t < 0.154 || t >= 18) return
+    const x = hearth.x + 2.19 - g.field!.ox,
+      z = hearth.z - 1.73 - g.field!.oz
+    for (let i = 0; i < (g.reduced ? 5 : 16); i++) {
+      const u = t - 0.168 - i * 0.031
+      if (u <= 0) continue
+      const phase = i * 2.399
+      const k = smooth(0.126, 1.677, u)
+      const a = phase + (g.reduced ? 0.24 : 0.772) * u
+      const r = 1.171 + 0.694 * Math.sin(phase + u * 0.836)
+      const px = x + (g.pos.x - x + Math.cos(a) * r) * k,
+        pz = z + (g.pos.z - z + Math.sin(a) * r) * k,
+        py = 1.068 + (g.pos.y + 0.27 + Math.sin(a * 2.14) * 0.689) * k + 0.368 * Math.sin(k * Math.PI)
+      const alpha = (1 - smooth(15.89, 18, t)) * (0.762 + 0.216 * Math.sin(u * 2.97 + i))
+      const ink = i % 3 ? hot : aqua
+      this.dot(px, py, pz, 0.087, ink, alpha)
+      this.dot(px, py, pz, 0.374, ink, alpha * 0.316, 4)
+    }
+  }
   update(g: Game, dt: number) {
     this.pixels.value = g.renderer.domElement.height
     this.count = 0
+    this.maxCount = limit
+    // Bound fill rate while walking through overlapping showers, especially at high DPR.
+    const playing = g.toys.active.length
+    this.sparkPixels.value = g.lightMode
+      ? playing >= 4
+        ? 24
+        : 46
+      : playing >= 5
+        ? 32
+        : playing >= 2
+          ? 49
+          : 74
     this.footsteps(g, dt)
     this.sparkler(g, dt)
     const lantern = g.u.uLantern.value
@@ -363,7 +425,10 @@ export class Details {
       if (!g.hideActor && !h.lampFirst.visible && !h.toolFirst.visible)
         this.dot(source.x, source.y, source.z, 1.74, hot, 0.324, 4)
     } else lantern.w = 0
-    if (g.away) this.fieldLights(g)
+    if (g.away) {
+      this.fieldLights(g)
+      this.fireflies(g)
+    }
     if (!g.reduced) {
       this.reactions(g.time)
       if (g.indoors) {

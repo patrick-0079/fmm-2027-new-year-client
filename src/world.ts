@@ -1,3 +1,4 @@
+import { fair } from './fair-models.ts'
 import * as T from 'three'
 import { Build } from './blocks.ts'
 import { garden } from './garden.ts'
@@ -30,6 +31,7 @@ export function construct(zone: Zone, skipGeometry = false) {
     meadowKit(build.root)
     camp(motion, build.root.at(CAMP * 8, 0, 0))
   }
+  fair(motion, zone)
   routes(motion, zone)
   collectible(motion, zone)
   if (zone === 'garden') paths(motion)

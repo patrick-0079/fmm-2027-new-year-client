@@ -399,21 +399,13 @@ body:has(#hand-label:not([hidden])) #hints {
   .touch #hud #speech {
     bottom: calc(var(--belt-height) + 42px);
   }
-  #preview span {
-    display: none;
-  }
-  #preview {
-    width: 48px;
-    padding: 0;
-  }
 }
 @media (max-width: 830px) {
   header nav {
     gap: 5px;
   }
   header button,
-  .icon,
-  #preview {
+  .icon {
     height: 42px;
     width: 42px;
   }
@@ -539,13 +531,11 @@ body:has(#hand-label:not([hidden])) #hints {
     margin-left: auto;
     gap: 3px;
   }
-  .icon,
-  #preview {
+  .icon {
     width: 35px;
     height: 35px;
   }
-  header button i[data-icon],
-  header button#preview i {
+  header button i[data-icon] {
     width: 20px;
     height: 20px;
   }

@@ -49,7 +49,6 @@ try {
     'dress-up': 'Y',
     camera: 'V',
     menu: 'Tab',
-    preview: 'F',
     sound: 'M',
     full: 'Z',
     map: 'G',
@@ -93,6 +92,11 @@ try {
   await key('ArrowDown')
   await adjust('sfx')
   await key('ArrowDown')
+  await active('#left-use')
+  await key('Space')
+  assert.equal(await p.isChecked('#left-use'), true)
+  await keys('Enter', 'ArrowDown')
+  assert.equal(await p.isChecked('#left-use'), false)
   await active('#quality [data-value="low"]')
   await keys('Shift+Tab', 'Shift+Tab')
   await active('#resume')
@@ -155,10 +159,9 @@ try {
   await key('[')
   assert.equal(await p.evaluate(() => game.pack.hand), 'lantern')
   await keys('1', 'Home', 'f')
-  await wait(() => game.festival.rehearsal !== null)
-  await key('f')
-  await wait(() => game.festival.rehearsal === null)
-  console.log('PASS 键盘锁定、环顾、移动、跳跃、蹲姿、挥手、使用物品、快捷栏和烟花预演')
+  assert.equal(await p.locator('#preview, #show, [data-key="KeyF"]').count(), 0)
+  assert.equal(await p.evaluate(() => game.toys.active.length), 0)
+  console.log('PASS 键盘锁定、环顾、移动、跳跃、蹲姿、挥手、使用物品、快捷栏和 F 键无动作')
 
   await key('b')
   await slot(0)

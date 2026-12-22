@@ -1,3 +1,4 @@
+import { fairTalk } from './fair.ts'
 import { clues } from './wonders.ts'
 import { secrets } from './inventory.ts'
 import { paint } from './icons.ts'
@@ -116,6 +117,8 @@ export function interact(game: Game, a: Action): [string, string, string] | unde
   const m = game.motion
   m.trigger(id)
   const n = m.state.count(id)
+  const stall = fairTalk(game, a, n)
+  if (stall) return stall
   if (id.startsWith('snow'))
     return [
       '雪人',
@@ -190,7 +193,11 @@ export function interact(game: Game, a: Action): [string, string, string] | unde
         'firework',
       ]
     case 'cinema':
-      return ['跨年烟花夜', '北京时间 1 月 1 日零点，抬头看大屏上方。也可以随时按 F 预演。', 'firework']
+      return [
+        '跨年烟花夜',
+        '北京时间 1 月 1 日零点，抬头看大屏上方。背包里的烟花随时都能在室外燃放。',
+        'firework',
+      ]
     case 'postman':
       return [
         '红笺',

@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as T from 'three'
-import { Backpack, boxes, rockets, fuses, SLOT_COUNT, secrets } from '../src/inventory.ts'
+import {
+  Backpack,
+  boxes,
+  rockets,
+  fuses,
+  isDisplay,
+  isLauncher,
+  launchers,
+  SLOT_COUNT,
+  secrets,
+} from '../src/inventory.ts'
 import { suits } from '../src/wardrobe.ts'
 import { reach as rocketReach, shellHeight } from '../src/shells.ts'
 import { fuses as plans } from '../src/fuses.ts'
@@ -267,13 +277,20 @@ test('fuses check clearances, placed props are solid and timed effects recycle a
   g.build.blocks.push(collider(0, 9.04, 1, 0.07, 0, 0, 2))
   assert.ok(toys.launch(g, 'fountain'))
   g.build.blocks.pop()
+  // Even with a clear path at hand height, the low garland at z=6.62 is overhead.
+  assert.match(toys.launch(g, 'fountain'), /空地/)
+  g.camera.position.z = g.pos.z = 11.09
   for (const id of boxes.filter((id) => id !== 'sparkler')) {
     sounds.length = 0
-    assert.equal(toys.launch(g, id), '')
-    assert.equal(toys.blocks.length, 1)
+    assert.equal(toys.launch(g, id), '', id)
+    assert.equal(
+      toys.blocks.length,
+      isLauncher(id) ? 0 : id === 'waterfall' ? 5 : id === 'pinwheel' ? 3 : 1,
+      id
+    )
     assert.equal(scene.children.length, 1)
     assert.ok(toys.launch(g, id))
-    assert.equal(sounds[0], 'fuse')
+    assert.equal(sounds[0], isLauncher(id) ? 'shoot' : 'fuse')
     let peak = 0
     for (let i = 0; i < 120; i++) {
       tick(0.063)
@@ -290,6 +307,9 @@ test('fuses check clearances, placed props are solid and timed effects recycle a
       )
     else if (id === 'fountain') assert.ok(sounds.includes('gold'))
     else if (id === 'wheel') assert.ok(sounds.includes('wheel'))
+    else if (isLauncher(id))
+      assert.deepEqual(sounds, ['shoot', id === 'confetti' ? 'paper' : id === 'meteor' ? 'ice' : 'twinkle'])
+    else if (isDisplay(id)) assert.ok(sounds.length >= 6)
     else
       assert.deepEqual(sounds, ['fuse', 'lift', id === 'frost' ? 'ice' : id === 'peony' ? 'petals' : 'bloom'])
   }
@@ -301,8 +321,9 @@ test('fuses check clearances, placed props are solid and timed effects recycle a
 test('low fireworks clear the third-person silhouette and the fuse collision retires with the last pop', () => {
   const { g, toys, tick } = toyWorld()
   g.distance = 5.17
+  g.pos.z = 11.09
   for (const id of ['fountain', 'crackers']) {
-    assert.equal(toys.launch(g, id), '')
+    assert.equal(toys.launch(g, id), '', id)
     assert.ok(toys.active[0].pos.x > 1.16)
     if (id === 'crackers') {
       const w = toys.blocks[0].w
@@ -314,10 +335,11 @@ test('low fireworks clear the third-person silhouette and the fuse collision ret
     }
     toys.clear()
   }
-  g.build.blocks.push(collider(1.31, 6.74, 0.12, 0.3, 0, 0, 1.69))
+  g.build.blocks.push(collider(1.31, 7.83, 0.12, 0.3, 0, 0, 1.69))
   assert.equal(toys.launch(g, 'fountain'), '')
   assert.equal(toys.active[0].pos.x, 0)
   toys.clear()
+  g.pos.z = 10
   g.build.blocks.push(collider(0.299, 10, 0.02, 0.3, 0, 0, 2.4))
   assert.equal(toys.launch(g, 'snowball'), '')
   assert.ok(toys.active[0].pos.x < 0.19)
@@ -340,7 +362,7 @@ test('all rockets travel straight up on every heading and never pass through a t
     ]
     assert.match(toys.launch(g, id), /遮挡/)
     g.build.blocks = []
-    assert.equal(toys.launch(g, id), '')
+    assert.equal(toys.launch(g, id), '', id)
     const q = toys.active[0],
       origin = q.pos.clone()
     let y0 = origin.y
@@ -367,7 +389,7 @@ test('each firecracker removes whole charges, without scaling or moving any surv
   g.build.blocks = []
   for (const id of fuses) {
     g.yaw = 0
-    assert.equal(toys.launch(g, id), '')
+    assert.equal(toys.launch(g, id), '', id)
     const q = toys.active[0]
     const { counts, beats, delay } = plans[id]
     const { geometry } = q.mesh
@@ -377,7 +399,7 @@ test('each firecracker removes whole charges, without scaling or moving any surv
     assert.equal(geometry.instanceCount, counts[0])
     tick(0.317)
     g.yaw = Math.PI / 2
-    assert.equal(toys.launch(g, id), '')
+    assert.equal(toys.launch(g, id), '', id)
     const second = toys.active[1]
     assert.notEqual(geometry, second.mesh.geometry)
     tick(0.104)
@@ -396,7 +418,7 @@ test('each firecracker removes whole charges, without scaling or moving any surv
     }
     assert.equal(q.solid, undefined)
     toys.clear()
-    assert.equal(toys.launch(g, id), '')
+    assert.equal(toys.launch(g, id), '', id)
     assert.equal(toys.active[0].mesh.geometry.instanceCount, counts[0])
     assert.ok(toys.active[0].mesh.visible)
     toys.clear()
@@ -470,4 +492,37 @@ test('trial visits do not unlock gear, and repeated interactions cannot substitu
   assert.ok(!g.pack.seen.has('midbell'))
   meet('bell')
   assert.ok(g.pack.seen.has('midbell'))
+})
+
+test('hand launchers converge on the reticle, stop at the first thin obstacle and retire', () => {
+  const { g, toys, tick, particles } = toyWorld()
+  g.build.blocks.length = 0
+  g.distance = 5
+  g.camera.position.set(0.73, 2.2, 14)
+  const target = new T.Vector3(0.05, 1.6, 7.86)
+  g.camera.lookAt(target)
+  const panel = collider(target.x, target.z, 0.35, 0.01, 0.29, 1.45, 1.75)
+  panel.impact = 'near'
+  const back = collider(0, 7.3, 2, 0.01, 0, 0.1, 3.2)
+  back.impact = 'far'
+  g.build.blocks.push(panel, back)
+  const hits = []
+  toys.onHit = (id) => hits.push(id)
+  for (const id of launchers) {
+    assert.equal(toys.launch(g, id), '')
+    const shot = toys.active[0]
+    assert.ok(shot.pos.x > 0.3)
+    tick(0.32)
+    assert.equal(shot.stage, 1)
+    assert.equal(hits.pop(), 'near')
+    assert.ok(shot.pos.z >= target.z && shot.pos.distanceTo(target) < 0.2)
+    tick(0.28)
+    assert.ok(particles.length > 65)
+    tick(1.5)
+    assert.equal(toys.active.length, 0)
+  }
+  assert.deepEqual(hits, [])
+  g.indoors = true
+  assert.match(toys.launch(g, 'meteor'), /室外/)
+  assert.equal(toys.launch(g, 'confetti'), '')
 })

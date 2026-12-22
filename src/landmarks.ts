@@ -24,7 +24,7 @@ export const marks: Marker[] = [
   ['钟楼大门', 'town', 0, TOWER.z + 8.156, 0, 0.294],
   ['钟楼楼梯', 'town', 3.969, TOWER.z + 3.985, 0, 0.26],
   ['敲钟', 'town', 0, TOWER.z + 3.263, 0, 0.228, TOWER.deck],
-  ['观景台', 'town', 1.239, TOWER.z + 4.654, Math.PI, -0.278, TOWER.deck],
+  ['观景台', 'town', 1.239, TOWER.z + 4.53, Math.PI, -0.278, TOWER.deck],
   ...shopData.map(
     ([x, z, a, , name]) =>
       [name, 'town', x + 1.413 * Math.sin(a), z + 1.413 * Math.cos(a), a, -0.119, 0.0695] as Marker

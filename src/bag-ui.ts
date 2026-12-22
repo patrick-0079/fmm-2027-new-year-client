@@ -4,7 +4,7 @@ import { byId } from './input.ts'
 import { paint, paintItem } from './icons.ts'
 import { save } from './journal.ts'
 import type { Game } from './game.ts'
-import { BELT, SLOT_COUNT, describe, type Item } from './inventory.ts'
+import { BELT, SLOT_COUNT, describe, isLauncher, type Item } from './inventory.ts'
 
 export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait) {
   const pack = g.pack,
@@ -99,12 +99,15 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
       }
     }
   }
+  let equipped = 0
   function sync() {
-    if (last === pack.revision) return
-    const saved = save('inventory', pack.encode())
+    const flags = Number(g.lamp) | (Number(g.bouquet) << 1) | (Number(g.balloon >= 0) << 2)
+    if (last === pack.revision && flags === equipped) return
+    equipped = flags
+    const saved = last === pack.revision || save('inventory', pack.encode())
     last = pack.revision
     bar.forEach(paintSlot)
-    document.body.classList.toggle('throwing', pack.hand === 'snowball')
+    document.body.classList.toggle('throwing', pack.hand === 'snowball' || isLauncher(pack.hand))
     if (!bag.hidden) {
       buttons.forEach(paintSlot)
       inspect()
@@ -136,21 +139,23 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     use.querySelector('span')!.textContent =
       id === 'camera'
         ? '拿起相机'
-        : id === 'lantern'
-          ? g.lamp
-            ? '熄灯'
-            : '点灯'
-          : id === 'flowers'
-            ? g.bouquet
-              ? '收起'
-              : '抱起'
-            : id === 'moonbell'
-              ? g.away
-                ? '返回'
-                : '摇铃'
-              : id === 'shell'
-                ? '听潮'
-                : '使用'
+        : isLauncher(id)
+          ? '拿在手上'
+          : id === 'lantern'
+            ? g.lamp
+              ? '熄灯'
+              : '点灯'
+            : id === 'flowers'
+              ? g.bouquet
+                ? '收起'
+                : '抱起'
+              : id === 'moonbell'
+                ? g.away
+                  ? '返回'
+                  : '摇铃'
+                : id === 'shell'
+                  ? '听潮'
+                  : '使用'
     const disableUse = !id
     if (disableUse && document.activeElement === use) buttons[index].focus({ preventScroll: true })
     use.disabled = disableUse

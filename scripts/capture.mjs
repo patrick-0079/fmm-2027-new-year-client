@@ -69,7 +69,7 @@ export async function capture() {
       'midnight',
       '元旦零点',
       '爱心广场 · 第三人称',
-      '按 F 可以随时预演。北京时间 2027 年 1 月 1 日零点，烟花会自动绽放。'
+      '北京时间 2027 年 1 月 1 日零点，烟花会自动绽放。'
     )
     await view('花拱门', { hud: true })
     await still(
@@ -147,7 +147,7 @@ export async function capture() {
       '选中烟花，在空地上按右键或 R 放下。点火后记得抬头看。',
       172
     )
-    await view(['garden', 0, 10, 0, -0.195], { first: true, suit: 'spring', slot: 3 })
+    await view(['garden', 0, 11.09, 0, -0.195], { first: true, suit: 'spring', slot: 3 })
     await key('r')
     await wait(() => game.toys.active.length > 0)
     await p.evaluate(() => (game.toys.active[0].age = 2.22))
@@ -162,6 +162,17 @@ export async function capture() {
       ['willow', '鎏金垂柳', '抬头等一等，金色的柳枝会慢慢垂落。', 1.23, 3.24],
       ['frost', '六角冰花', '冰蓝色的光沿着六条晶枝展开，在枝尖碎成星点。', 1.23, 2.6],
       ['peony', '锦绣牡丹', '金色花蕊外，紫色和红色的花瓣一层层散开。', 1.23, 2.6],
+      ['saturn', '星环漫游', '一圈金色的星环，斜斜绕着冰蓝色的星球。', 1.23, 2.59],
+      ['butterfly', '流萤蝶梦', '一对粉色和薄荷色的翅膀在夜空中舒展。', 1.23, 2.58],
+      ['digits', '你好 2027', '点火后留在发射点后面，仰头看看今年的数字。', 1.23, 2.55],
+      ['fan', '孔雀开屏', '七束火花从中间向两侧绽开。', 0.026, 3.105],
+      ['lotus', '浮灯映莲', '三层花瓣依次浮起来，等一等，花心还会亮起金色。', -0.151, 1.713],
+      ['waterfall', '银河垂帘', '从门廊的横梁淌下一帘银光。靠近点，还能从两根立柱间走过去。', -0.162, 2.257],
+      ['pinwheel', '锦鲤花轮', '红金色的转轮架在木座上，轮缘带起一串火花。', -0.131, 2.278],
+      ['spiral', '双螺旋', '一青一紫，两股火光螺旋上升。', 0.13, 1.783],
+      ['stardust', '星光魔杖', '朝准星发射一枚金色的星星。', 0.683, 0.289],
+      ['meteor', '彗尾礼炮', '彗星在空中留下一道蓝光，再绽成两圈相交的星环。', 0.689, 0.271],
+      ['confetti', '缤纷礼筒', '彩纸从手里飞出去，在屋内也能用。', 0.544, 0.197],
       ['wheel', '流光风车', '架在雪地上的风车转起来，洒出青绿和金橙两色的火星。', -0.27, 2.31],
       ['rosette', '双喜盘炮', '两簇火光沿着炮盘追逐，身后的红鞭逐个燃尽。', -0.418, 0.85],
       ['thunder', '步步高双响', '先听见地面的一声脆响，再看一朵金花跃到半空。', -0.232, 1.05],
@@ -174,8 +185,16 @@ export async function capture() {
       }, id)
       await key('r')
       await wait((id) => game.toys.active[0]?.id === id, id)
+      const hand = ['stardust', 'meteor', 'confetti'].includes(id)
+      if (hand) await wait(() => game.toys.active[0]?.stage === 1)
       await p.evaluate((age) => (game.toys.active[0].age = age), age)
-      await still(id, title, '初雪花园 · ' + (pitch > 0 ? '高空礼花' : '雪地焰火'), description, 95)
+      await still(
+        id,
+        title,
+        '初雪花园 · ' + (hand ? '手持发射' : pitch > 1 ? '高空礼花' : '雪地焰火'),
+        description,
+        95
+      )
       await p.evaluate((slot) => game.pack.swap(0, slot), slot)
     }
     await view('花拱门', { hud: true, time: -20620, suit: 'spring', first: true })
@@ -208,7 +227,83 @@ export async function capture() {
     )
     await key('k')
     await key('t')
+    await p.evaluate(() => {
+      game.first = false
+      game.home()
+    })
+    await key('u')
+    await wait(() => game.tripod.viewing)
+    await key('n')
+    await key('p')
+    await p.waitForSelector('#cancel-capture:visible')
+    await p.evaluate(() => {
+      document.querySelector('#tip').hidden = true
+    })
+    await still(
+      'tripod',
+      '三脚架合影',
+      '照相机 · 定时拍照',
+      'U 架好相机，方向键调整取景。用 N 选定时，按 P 后可以走进画面。'
+    )
+    await key('p')
+    await key('u')
     await p.evaluate((source) => game.pack.swap(game.pack.slots.indexOf('camera'), source), cameraSlot)
+    for (const [id, title, place, description, pose] of [
+      [
+        'range',
+        '雪花靶场',
+        '初雪花园',
+        '靠近按 E 领取雪球，往后走几步，看看能不能把三块靶子都翻过来。',
+        ['garden', -4.924, -5.82, Math.PI / 2, -0.073],
+      ],
+      [
+        'musicbox',
+        '雪兔八音盒',
+        '晚安小屋 · 二楼',
+        '走到衣橱边的北窗，按 E 拧动发条，听一首小小的圆舞曲。',
+        ['garden', -4.168, -22.54, 0, -0.269, 5.74],
+      ],
+      [
+        'cocoa',
+        '热可可小车',
+        '迎新小镇',
+        '按 E 接一杯热可可。再来一杯，尝尝另一种配料。',
+        ['town', -4.946, -4.356, 0.86, -0.135],
+      ],
+      [
+        'fortune',
+        '新年签',
+        '迎新小镇',
+        '到工坊附近的摊子摇一支签，读一读新年的寄语。',
+        ['town', 4.96, -4.363, -0.86, -0.135],
+      ],
+      [
+        'chimes',
+        '五音台',
+        '勇气花园',
+        '按牌子上的数字依次敲响五音台。可以走近按 E，也可以站远些投雪球。',
+        ['courage', 13.38, 0.474, -Math.PI, -0.102],
+      ],
+      [
+        'windmill',
+        '花风车',
+        '勇气花园',
+        '拨动花风车，换个方向，等风吹过来。',
+        ['courage', -1.443, -7.742, 0.84, 0],
+      ],
+      [
+        'telescope',
+        '寻星镜',
+        '月铃坡',
+        '靠近按 E 转动寻星镜，抬头找找星光连成的鲸鱼。',
+        ['hill', -3.13, -2.779, 0.57, 0.049],
+      ],
+    ]) {
+      await view(pose, { first: true, clean: true })
+      if (['musicbox', 'cocoa', 'fortune', 'windmill'].includes(id))
+        await p.evaluate((id) => game.motion.trigger(id), id)
+      await still(id, title, place, description, id === 'fortune' ? 1187 : 741)
+    }
     await view(['garden', 7.029, 1.696, -0.513, 0.221], { first: true, clean: true, time: -7.1 })
     await still(
       'screen',
@@ -260,7 +355,7 @@ export async function capture() {
       '迎新小镇 · 广场',
       '沿着广场逛八家店铺。喷泉旁有新年邮局、烘焙屋、焰火铺和衣坊。'
     )
-    await view(['town', -6.9, -6.64, 1.302, 0.079], { first: true, clean: true })
+    await view(['town', -8.571, -4.432, 1.147, 0.079], { first: true, clean: true })
     await still(
       'shops',
       '雪街上的橱窗',

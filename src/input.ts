@@ -7,9 +7,10 @@ export function bindControls(
   canvas: HTMLCanvasElement,
   panel: HTMLDialogElement,
   run: (code: string) => void,
-  tip: (msg: string) => void
+  tip: (msg: string, duration?: number) => void
 ) {
   const held = new Set<string>()
+  const leftUse = byId<HTMLInputElement>('left-use')
   const stick = byId('joystick'),
     knob = byId('knob'),
     jumpButton = byId('jump')
@@ -20,6 +21,27 @@ export function bindControls(
     pending = false,
     lastWheel = 0
   const aiming = () => document.pointerLockElement === canvas || freeLook
+  // The browser does not expose its gesture preference. Warn on a risky
+  // hold or drag, including relative motion while the pointer is locked.
+  let warned = false
+  let right: { x: number; y: number; timer: number } | undefined
+  function endRight() {
+    if (right) clearTimeout(right.timer)
+    right = undefined
+  }
+  function warnGesture() {
+    if (!right) return
+    endRight()
+    if (panel.open || document.hidden) return
+    warned = true
+    tip(
+      '右键拖动可能触发浏览器手势，甚至关闭标签页。' +
+        (leftUse.checked
+          ? '请用左键或 R 使用道具。'
+          : '按 R 使用道具，或按 O 在设置里启用「左键使用道具」。'),
+      6800
+    )
+  }
   const sight = () => document.body.classList.toggle('aiming', aiming())
   function unlock() {
     pending = freeLook = false
@@ -70,6 +92,7 @@ export function bindControls(
     true
   )
   function release() {
+    endRight()
     unlock()
     sneak = false
     held.clear()
@@ -155,12 +178,35 @@ export function bindControls(
     pending = false
     if (active) {
       if (panel.open || document.hidden) unlock()
-      else tip('左键挥手 · 右键使用 · Esc 或 Q 释放鼠标')
+      else
+        tip(
+          leftUse.checked
+            ? '左键或 R 使用道具 · X 挥手 · Esc 或 Q 释放鼠标'
+            : '左键挥手 · 点按右键或按 R 使用 · Esc 或 Q 释放鼠标'
+        )
     }
     sight()
   })
   document.addEventListener('pointerlockerror', fallback)
+  document.addEventListener('mouseup', (e) => {
+    if (e.button === 2) endRight()
+  })
+  canvas.addEventListener('pointercancel', endRight)
   document.addEventListener('mousemove', (e) => {
+    if (right) {
+      if (!(e.buttons & 2)) endRight()
+      else {
+        const locked = document.pointerLockElement === canvas
+        if (locked) {
+          right.x += e.movementX
+          right.y += e.movementY
+        }
+        const distance = locked
+          ? Math.hypot(right.x, right.y)
+          : Math.hypot(e.clientX - right.x, e.clientY - right.y)
+        if (distance >= 8) warnGesture()
+      }
+    }
     if (!aiming() || panel.open) return
     // Without pointer lock some embedded browsers omit movementX/Y.
     // A keyboard lock has no initial mouse position. Wait for the first
@@ -190,8 +236,16 @@ export function bindControls(
     canvas.focus({ preventScroll: true })
     if (e.button === 2) {
       e.preventDefault()
+      if (!warned && !right) {
+        const locked = document.pointerLockElement === canvas
+        right = {
+          x: locked ? 0 : e.clientX,
+          y: locked ? 0 : e.clientY,
+          timer: window.setTimeout(warnGesture, 350),
+        }
+      }
       run('Use')
-    } else if (e.button === 0 && aiming()) run('Swing')
+    } else if (e.button === 0 && aiming()) run('MousePrimary')
   })
   canvas.addEventListener(
     'wheel',
@@ -235,7 +289,7 @@ export function bindControls(
     if (e.pointerType === 'mouse' && e.button === 0 && drag < 4) {
       px = e.clientX
       py = e.clientY
-      run('Swing')
+      run('MousePrimary')
       lock(true)
     } else if (e.pointerType === 'touch' && drag < 5) run('Swing')
   })

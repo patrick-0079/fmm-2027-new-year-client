@@ -1,8 +1,9 @@
+import { pads, targets, strike } from './fair.ts'
 import { bindDialog, focusPage, hudBindings, initKeycaps } from './keyboard.ts'
 import { clues } from './wonders.ts'
 import { Game } from './game.ts'
 import './backpack.css'
-import { Backpack, isRocket, isSupply, type Item } from './inventory.ts'
+import { Backpack, isLauncher, isRocket, isSupply, type Item } from './inventory.ts'
 import { bagUI } from './bag-ui.ts'
 import { fittingRoom } from './fitting.ts'
 import { wardrobeUI } from './wardrobe-ui.ts'
@@ -15,7 +16,7 @@ import { fetchPack } from './packs.ts'
 import { byId, bindControls } from './input.ts'
 import { GardenSound } from './audio.ts'
 import { paint, paintAll } from './icons.ts'
-import { deviceNotice, MIDNIGHT, zoneAt, zoneKeys, type Zone } from './rules.ts'
+import { deviceNotice, SHOW, zoneAt, zoneKeys, type Zone } from './rules.ts'
 import { drawMap } from './atlas.ts'
 import { journal, interact, load, save, drawSecrets } from './journal.ts'
 import { postOffice } from './postcard.ts'
@@ -79,8 +80,7 @@ async function start() {
     hud = byId('hud'),
     hints = byId('hints')
   const button = byId('action'),
-    area = byId('area'),
-    preview = byId<HTMLButtonElement>('preview')
+    area = byId('area')
   const notice = byId('notice'),
     speech = byId('speech'),
     tipBox = byId('tip')
@@ -88,6 +88,18 @@ async function start() {
   const collect = journal()
   const value = (id: string) => byId<HTMLInputElement>(id)
   const reduced = value('reduce')
+  const leftUse = value('left-use')
+  leftUse.checked = load('left-use') === 'true'
+  function mouseGuide() {
+    byId('mouse-guide').textContent = leftUse.checked
+      ? '左键或 R 使用道具，空手时左键挥手。按 X 随时挥手，Q 或 Esc 释放鼠标。'
+      : '左键挥手，点按右键或按 R 使用道具。设置中可改用左键，Q 或 Esc 释放鼠标。'
+  }
+  mouseGuide()
+  leftUse.onchange = () => {
+    mouseGuide()
+    save('left-use', String(leftUse.checked))
+  }
   game.first = load('view') === 'first'
   const qualitySetting = load('quality', 'auto')
   game.quality = ['high', 'low', 'auto'].includes(qualitySetting) ? qualitySetting : 'auto'
@@ -136,11 +148,15 @@ async function start() {
   let dismissed = '',
     kind = '',
     locked = false
-  function tip(msg: string) {
+  let lastTip = -Infinity
+  function tip(msg: string, duration = 2850) {
+    const now = performance.now()
+    if (now - lastTip < 430 && !tipBox.hidden && tipBox.textContent === msg) return
+    lastTip = now
     clearTimeout(tipTimer)
     tipBox.textContent = msg
     tipBox.hidden = false
-    tipTimer = window.setTimeout(() => (tipBox.hidden = true), 2850)
+    tipTimer = window.setTimeout(() => (tipBox.hidden = true), duration)
   }
   function say(name: string, text: string, icon: string) {
     speech.hidden = false
@@ -185,13 +201,28 @@ async function start() {
   game.wonders.onHint = tip
   // A throw can cross districts. Trigger the target without awarding a visit stamp.
   game.toys.onHit = (id) => {
-    const target = game.land.actions.find((a) => a.id === id)
+    const location = targets.includes(id) ? 'range' : id
+    const target = game.land.actions.find((a) => a.id === location)
     if (!target || game.away) return
     const motion = game.districts.get(zoneAt(target.x, target.z))?.motion
     if (!motion) return
     motion.trigger(id)
-    game.details.start(target, game.time)
-    audio.action(id)
+    const previousWins = motion.state.count('bullseye') + motion.state.count('tuneWin')
+    const feedback = strike(motion, id)
+    const win = previousWins < motion.state.count('bullseye') + motion.state.count('tuneWin')
+    const offset = (targets.indexOf(id) - 1) * 1.019
+    const reaction =
+      location === 'range'
+        ? {
+            ...target,
+            id,
+            x: target.x + offset * Math.cos(target.angle),
+            z: target.z - offset * Math.sin(target.angle),
+          }
+        : target
+    game.details.start(reaction, game.time)
+    audio.action(id, win)
+    if (feedback) tip(feedback)
     if (id === 'bell') game.wonders.meet(game, target)
     else if (id.startsWith('snow')) tip('啪嗒！雪人换了条围巾')
     else if (id === 'apple') tip('小心，苹果落下来啦')
@@ -239,6 +270,7 @@ async function start() {
     open: () => open('photo-page'),
     close,
     click: () => audio.action('shutter'),
+    sound: (id) => audio.action(id),
     sync: pockets.sync,
   })
   let transitioning = false
@@ -263,6 +295,7 @@ async function start() {
       return
     }
     controls.release()
+    photos.cancel()
     game.halt()
     transitioning = true
     byId('crossfade').classList.add('active')
@@ -291,6 +324,7 @@ async function start() {
   }
   function open(section = 'options') {
     controls.release()
+    photos.cancel()
     game.halt()
     panel.querySelectorAll('section').forEach((el) => (el.hidden = el.id !== section))
     panel.classList.toggle('settings-mode', section === 'options')
@@ -373,13 +407,23 @@ async function start() {
     if (lines) say(...lines)
     if (game.seated && !wasSeated) tip('按移动键或再次互动即可起身')
     if (!game.seated && !wasSeated) {
-      audio.action(a.id)
+      if (pads.includes(a.id)) {
+        const motion = game.motion
+        const previous = motion.state.count('tuneWin')
+        tip(strike(motion, a.id))
+        audio.action(a.id, motion.state.count('tuneWin') > previous)
+      } else audio.action(a.id)
       game.wonders.meet(game, a)
     }
   }
   function use(id: Item) {
     if (transitioning) return
     if (id === 'camera') return photos.shoot()
+    if (panel.open && isLauncher(id)) {
+      game.pack.equip(id)
+      close()
+      return tip(leftUse.checked ? '对准十字，按 R 或左键发射' : '对准十字，按 R 或点按右键发射')
+    }
     if (panel.open) close()
     if (id === 'moonbell') return ring()
     if (isPiece(id)) return open('bell-page')
@@ -407,26 +451,9 @@ async function start() {
     game.swing()
     pockets.sync()
   }
-  function perform() {
-    const now = game.clock.now(Date.now())
-    if (game.festival.rehearsal !== null) {
-      game.festival.rehearsal = null
-      tip('已结束预演')
-      return
-    }
-    if (!game.festival.play(now)) return tip('跨年烟花正在进行')
-    speech.hidden = true
-    hintEnd = 0
-    tip(
-      game.zone === 'town'
-        ? '十秒后绽放，抬头看钟楼上方'
-        : game.indoors
-          ? '十秒后绽放，朝月窗外看一看'
-          : '十秒后绽放，抬头看北边的夜空'
-    )
-  }
   function run(key: string) {
     if (transitioning) return
+    if (key === 'MousePrimary') key = leftUse.checked && game.pack.hand ? 'Use' : 'Swing'
     if (/^Digit[1-9]$/.test(key)) return pockets.select(Number(key.slice(-1)) - 1)
     switch (key) {
       case 'BracketLeft':
@@ -475,10 +502,17 @@ async function start() {
       case 'KeyK':
         open('photo-page')
         break
+      case 'KeyU':
+        photos.stand()
+        break
+      case 'KeyN':
+        photos.delay()
+        break
       case 'KeyT':
         photos.toggle()
         break
       case 'KeyV':
+        game.tripod.viewing = false
         game.selfie = false
         game.first = !game.first
         save('view', game.first ? 'first' : 'third')
@@ -502,9 +536,6 @@ async function start() {
         } catch {
           tip('当前浏览器未能启用声音')
         }
-        break
-      case 'KeyF':
-        perform()
         break
       case 'KeyJ':
         open('album')
@@ -561,10 +592,6 @@ async function start() {
   byId('guide').onclick = () => open('key-page')
   byId('guide-settings').onclick = () => open()
   byId('locate').onclick = () => open('map-page')
-  byId('show').onclick = () => {
-    close()
-    perform()
-  }
   byId('stamps').onclick = () => open('album')
   byId('atlas').onclick = () => open('map-page')
   for (const [id, origin] of [
@@ -590,8 +617,7 @@ async function start() {
   let last = performance.now(),
     view = '',
     lastTime = '',
-    prompt = '',
-    lastLabel = ''
+    prompt = ''
   let raf = 0
   function render(now: number) {
     raf = 0
@@ -603,6 +629,7 @@ async function start() {
     if (transitioning) controls.release()
     const input = controls.read(dt, value('sensitivity').valueAsNumber / 10)
     const time = Date.now()
+    photos.beforeFrame(now, transitioning)
     if (game.takingPhoto) inspector?.hideLines()
     const f = game.step(dt, input, time)
     if (panel.open && !byId('wardrobe').hidden) closet.check(now)
@@ -633,27 +660,16 @@ async function start() {
       button.querySelector('span')!.textContent = action
       prompt = action
     }
-    const txt = f.preview
-      ? '结束预演'
-      : game.festival.isLive(game.clock.now(time))
-        ? '跨年进行中'
-        : game.clock.now(time) < MIDNIGHT
-          ? '预演烟花'
-          : '重看烟花'
-    if (txt !== lastLabel) {
-      lastLabel = txt
-      preview.querySelector('span')!.textContent = byId('show').querySelector('span')!.textContent = txt
-      preview.classList.toggle('active', f.preview)
-      preview.title = txt + '（F）'
-    }
     if (game.speed > 0) hintEnd = Math.min(hintEnd, game.time + 4.3)
-    hints.style.opacity = game.time < hintEnd && !a && speech.hidden && !f.preview ? '1' : '0'
+    hints.style.opacity =
+      game.time < hintEnd && !a && speech.hidden && (f.seconds < -10 || f.seconds >= SHOW) ? '1' : '0'
     inspector?.tick(delta, a)
     raf = requestAnimationFrame(render)
   }
   document.addEventListener('visibilitychange', () => {
     audio.focus(!document.hidden && !locked)
     if (document.hidden) {
+      photos.cancel()
       cancelAnimationFrame(raf)
       raf = 0
     } else if (!raf) {
@@ -664,6 +680,7 @@ async function start() {
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault()
     locked = true
+    photos.cancel()
     game.takingPhoto = false
     cancelAnimationFrame(raf)
     raf = 0
@@ -672,6 +689,7 @@ async function start() {
     audio.focus(false)
     game.sunlight.release(game.u)
     releaseGraphics(game.scene)
+    game.toys.releaseGraphics()
     game.field?.releaseGraphics()
     failed('图形设备连接已中断，正在等待恢复…')
   })

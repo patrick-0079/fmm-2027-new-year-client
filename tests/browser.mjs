@@ -129,10 +129,9 @@ try {
   await shot('debug')
   await click('debug-close')
   await key('f')
-  await page.waitForFunction(() => game.festival.rehearsal !== null)
-  await key('f')
-  await page.waitForFunction(() => game.festival.rehearsal === null)
-  console.log('PASS 调试时钟、双屏零点同步、碰撞线、预演')
+  assert.equal(await page.locator('#preview, #show').count(), 0)
+  assert.equal(await page.evaluate(() => 'festival' in game), false)
+  console.log('PASS 调试时钟、双屏零点同步、碰撞线、零点烟花没有手动入口')
   const setView = async (x, z, yaw, pitch, seconds = -10, first = false) => {
     await page.evaluate(
       ({ x, z, yaw, pitch, ms, first }) => {
@@ -315,16 +314,14 @@ try {
   await key('l')
   await waitForTravel(false)
   assert.deepEqual(await pose(), movingPose)
-  await page.evaluate(() => {
-    game.teleport(6.72, 11.14)
-    game.pos.y = 0.61
-  })
-  await page.waitForFunction(() => game.grounded && game.pos.y === 0.61)
+  // Land on the raised planter along the east walk before ringing the bell.
+  await page.evaluate(() => game.teleport(15.06, 2, 0, -0.1, 0.88))
+  await page.waitForFunction(() => game.grounded && Math.abs(game.pos.y - 0.567 * 0.98) < 0.0001)
   await key('l')
   await waitForTravel(true)
   await key('l')
   await waitForTravel(false)
-  assert.deepEqual(await page.evaluate(() => game.pos.toArray()), [6.72, 0.61, 11.14])
+  assert.deepEqual(await page.evaluate(() => game.pos.toArray()), [15.06, 0.567 * 0.98, 2])
   console.log('PASS 快跑摇铃、落点停稳、返回矮花箱顶面')
   await key('v')
   await page.reload()

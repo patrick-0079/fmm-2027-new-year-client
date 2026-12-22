@@ -2,7 +2,18 @@ import { eyeHeight, standardBody } from './avatar-models.ts'
 import * as T from 'three'
 import { model, cream, LIGHT, WOOD } from './blocks.ts'
 import { heldModel, rotor } from './apparel.ts'
-import { isFuse, isRocket, type Fuse, type Supply } from './inventory.ts'
+import {
+  isFuse,
+  isRocket,
+  isDisplay,
+  isLauncher,
+  type Display,
+  type Launcher,
+  type Fuse,
+  type Supply,
+} from './inventory.ts'
+import { displayParticles, projectiles, tracer, handBurst } from './pyro-effects.ts'
+import { displayModel, platforms, flowerWheel } from './pyro-models.ts'
 import { fuses, buildFuse } from './fuses.ts'
 import { bloom, makeShell, liftTime, shellHeight, reach as rocketReach, type Shell } from './shells.ts'
 import { blockMaterial, color3, type Uniforms } from './lighting.ts'
@@ -12,11 +23,28 @@ import type { Game } from './game.ts'
 
 export type Toy = Exclude<Supply, 'sparkler'> | 'snowball'
 export type Cue =
-  'fuse' | 'lift' | 'crackle' | 'gold' | 'bloom' | 'throw' | 'powder' | 'wheel' | 'double' | 'ice' | 'petals'
-type Prop = {
+  | 'fuse'
+  | 'lift'
+  | 'crackle'
+  | 'gold'
+  | 'bloom'
+  | 'throw'
+  | 'powder'
+  | 'wheel'
+  | 'double'
+  | 'ice'
+  | 'petals'
+  | 'shoot'
+  | 'twinkle'
+  | 'rain'
+  | 'swirl'
+  | 'paper'
+export type PyroProp = {
   id: Toy
   mesh: ReturnType<typeof model>
   solid?: Box
+  frame?: Box[]
+  distance: number
   pos: T.Vector3
   velocity: T.Vector3
   age: number
@@ -39,15 +67,16 @@ function hits(blocks: Box[], x: number, y: number, z: number, r: number) {
 }
 const throwSpeed = 16.75,
   fall = 10.6
-function throwVelocity(g: Game, origin: T.Vector3, velocity: T.Vector3, blocks: Box[]) {
+function aimVelocity(g: Game, origin: T.Vector3, velocity: T.Vector3, blocks: Box[], launcher?: Launcher) {
   // Aim along the actual view, including the over-shoulder camera. Start
   // at the player's depth, so scenery behind the hand never steals a throw.
   const dir = g.camera.getWorldDirection(new T.Vector3())
-  velocity.copy(dir).multiplyScalar(throwSpeed)
+  const shot = launcher && projectiles[launcher]
+  velocity.copy(dir).multiplyScalar(shot?.speed ?? throwSpeed)
   const from = g.camera.position.clone()
   const delta = origin.clone().sub(from)
   from.addScaledVector(dir, Math.max(0, delta.dot(dir)))
-  const range = 11.5
+  const range = shot?.range ?? 11.5
   let reach = cameraLimit(from.x, from.y, from.z, dir.x, dir.y, dir.z, range, blocks, 'aim')
   for (let t = 0.11; t < reach; t += 0.11) {
     if (from.y + t * dir.y <= ground(g, from.x + t * dir.x, from.z + t * dir.z)) {
@@ -59,6 +88,10 @@ function throwVelocity(g: Game, origin: T.Vector3, velocity: T.Vector3, blocks: 
   delta.copy(from).addScaledVector(dir, reach).sub(origin)
   const distance2 = delta.lengthSq()
   if (distance2 < 0.025 || delta.dot(dir) <= 0.07) return
+  if (shot) {
+    velocity.copy(delta).setLength(shot.speed)
+    return
+  }
   // Solve the low arc only at short range. Beyond it a snowball still
   // drops naturally. The swept collision uses this initial velocity once.
   const k = throwSpeed * throwSpeed - fall * delta.y
@@ -71,7 +104,7 @@ function throwVelocity(g: Game, origin: T.Vector3, velocity: T.Vector3, blocks: 
 // Point sprites share the already allocated sparkler/footprint draw call.
 export class Toys {
   private cache = new Map<Toy, ReturnType<typeof model>>()
-  private spare = new Map<Fuse, ReturnType<typeof model>[]>()
+  private spare = new Map<Toy, ReturnType<typeof model>[]>()
   private material: T.ShaderMaterial
   private scene: T.Scene
   private last = -100
@@ -79,7 +112,7 @@ export class Toys {
   private oz = 0
   private serial = 0
   private force = 0
-  active: Prop[] = []
+  active: PyroProp[] = []
   blocks: Box[] = []
   revision = 0
   onSound?: (cue: Cue, pan: number, volume: number) => void
@@ -94,6 +127,8 @@ export class Toys {
         id,
         model(this.material, (p) => {
           if (isFuse(id)) buildFuse(p, id)
+          else if (isDisplay(id)) displayModel(p, id)
+          else if (isLauncher(id)) p.cube(0, 0, 0, 0.097, projectiles[id].body, LIGHT)
           else if (id === 'wheel') {
             // Axially symmetric mounting, with the rotors above the pin.
             for (const a of [0, Math.PI / 4]) p.box(0, 0.047, 0, 0.317, 0.094, 0.317, 0x8c3546, WOOD, a)
@@ -109,25 +144,41 @@ export class Toys {
           }
         })
       )
+      if (id === 'pinwheel') {
+        const disc = model(this.material, flowerWheel)
+        disc.position.set(0, 0.901, 0.113)
+        this.cache.get(id)!.add(disc)
+      }
     }
     const base = this.cache.get(id)!
-    if (!isFuse(id)) return base.clone()
     // Only fuses have mutable instance counts. A recycled draw buffer
     // belongs exclusively to one firing until all of its paper has faded.
     const reuse = this.spare.get(id)?.pop()
     if (reuse) {
       reuse.visible = true
-      reuse.geometry.instanceCount = base.geometry.instanceCount
+      if (isFuse(id)) reuse.geometry.instanceCount = base.geometry.instanceCount
+      reuse.rotation.set(0, 0, 0)
+      if (id === 'pinwheel') reuse.children[0].rotation.z = 0
       return reuse
     }
-    return new T.Mesh(base.geometry.clone(), base.material)
+    return isFuse(id) ? new T.Mesh(base.geometry.clone(), base.material) : base.clone()
   }
-  private recycle(q: Prop) {
+  private recycle(q: PyroProp) {
     q.mesh.removeFromParent()
-    if (isFuse(q.id)) {
-      if (!this.spare.has(q.id)) this.spare.set(q.id, [])
-      this.spare.get(q.id)!.push(q.mesh)
+    if (!this.spare.has(q.id)) this.spare.set(q.id, [])
+    this.spare.get(q.id)!.push(q.mesh)
+  }
+  // Pooled meshes are not attached to the scene when the GL context is lost.
+  releaseGraphics() {
+    const buffers = new Set<T.BufferGeometry>()
+    for (const mesh of this.cache.values()) {
+      mesh.traverse((node) => {
+        if (node instanceof T.Mesh) buffers.add(node.geometry)
+      })
     }
+    for (const group of this.spare.values()) for (const mesh of group) buffers.add(mesh.geometry)
+    for (const buffer of buffers) buffer.dispose()
+    this.material.dispose()
   }
   clear() {
     for (const q of this.active) this.recycle(q)
@@ -135,7 +186,7 @@ export class Toys {
     this.last = -100
     this.revision++
   }
-  private cue(g: Game, q: Prop, cue: Cue) {
+  private cue(g: Game, q: PyroProp, cue: Cue) {
     const { x, y, z } = q.mesh.position
     const dx = x - g.pos.x,
       dz = z - g.pos.z
@@ -144,7 +195,7 @@ export class Toys {
     this.onSound?.(
       cue,
       pan,
-      Math.min(1, (['bloom', 'ice', 'petals'].includes(cue) ? 18 : 4.5) / Math.max(1, d))
+      Math.min(1, (cue === 'bloom' || cue === 'ice' || cue === 'petals' ? 18 : 4.5) / Math.max(1, d))
     )
   }
   launch(g: Game, id: Toy) {
@@ -159,9 +210,15 @@ export class Toys {
     const third = !g.first && g.distance >= (g.nearView ?? 1.463)
     const vel = new T.Vector3()
     const pos = new T.Vector3()
-    let solid: Box | undefined
-    const blocks = g.build.blocks.concat(this.blocks)
-    if (id === 'snowball') {
+    let solid: Box | undefined, frame: Box[] | undefined
+    const blocks = g.obstacles?.() ?? g.build.blocks.concat(this.blocks)
+    if (
+      id !== 'snowball' &&
+      id !== 'confetti' &&
+      (g.indoors || (g.zone === 'town' && shopAt(-p.x, 37 - p.z)))
+    )
+      return '去开阔的室外放吧'
+    if (id === 'snowball' || isLauncher(id)) {
       // Offset from the hand only as far as the intervening geometry allows.
       pos.set(p.x, p.y + eyeHeight(shape, g.crouchBlend) - 0.03, p.z)
       let side = 0
@@ -173,18 +230,19 @@ export class Toys {
         }
       pos.x += side * c
       pos.z -= side * s
-      throwVelocity(g, pos, vel, blocks)
+      aimVelocity(g, pos, vel, blocks, isLauncher(id) ? id : undefined)
     } else {
       if (!g.grounded) return '落地之后再放烟花吧'
-      if (g.indoors || (g.zone === 'town' && shopAt(-p.x, 37 - p.z))) return '去开阔的室外放吧'
       const rocket = isRocket(id)
       const reach = rocket ? rocketReach : 3.26
       const fuse = isFuse(id) ? fuses[id] : undefined
       const footprint = fuse?.bounds[0]
-      const span = footprint?.w ?? (id === 'wheel' ? 0.414 : 0.18)
-      const depth = footprint?.d ?? span
+      const platform = isDisplay(id) ? platforms[id] : undefined
+      const span = footprint?.w ?? platform?.w ?? (id === 'wheel' ? 0.414 : id === 'fountain' ? 0.206 : 0.18)
+      const depth = footprint?.d ?? platform?.d ?? span
+      const clear = platform?.clear ?? (id === 'fountain' ? 3.38 : 2.94)
       const row = id === 'crackers' || id === 'thunder'
-      const high = fuse?.height ?? (rocket ? 0.987 : id === 'wheel' ? 0.56 : 0.493)
+      const high = fuse?.height ?? platform?.height ?? (rocket ? 0.987 : id === 'wheel' ? 0.56 : 0.493)
       // Keep low fountains and fuses beside the avatar silhouette. On a
       // narrow path fall back to a straight placement only if it also fits.
       const place = (side: number) => {
@@ -212,7 +270,10 @@ export class Toys {
         const nz = Math.max(1, Math.ceil((depth - 0.108) / 0.099))
         const near = blocks.filter(
           (b) =>
-            b.solid && b.hi > y + 0.046 && b.lo < y + 2.94 && overlaps(b, x, z, Math.hypot(span, depth) + 0.2)
+            b.solid &&
+            b.hi > y + 0.046 &&
+            b.lo < y + clear &&
+            overlaps(b, x, z, Math.hypot(span, depth) + 0.2)
         )
         for (let i = 0; i <= nx; i++)
           for (let j = 0; j <= nz; j++) {
@@ -242,7 +303,27 @@ export class Toys {
         )
       )
         return '头顶有遮挡，换个地方再放吧'
-      solid = collider(x, z, span * 2, depth * 2, yaw, y, y + high, false)
+      if (id === 'waterfall') {
+        // Leave the arch clear between the posts, below the spray bar.
+        solid = collider(x, z, 2.04, 0.187, yaw, y + 1.756, y + high)
+        frame = []
+        for (const u of [-0.823, 0.823]) {
+          const px = x + u * c,
+            pz = z - u * s
+          frame.push(
+            collider(px, pz, 0.166, 0.159, yaw, y, y + 1.93),
+            collider(px, pz, 0.36, 0.38, yaw, y, y + 0.144, false)
+          )
+        }
+        this.blocks.push(...frame)
+      } else if (id === 'pinwheel') {
+        solid = collider(x + 0.11 * s, z + 0.11 * c, 1.056, 0.195, yaw, y + 0.38, y + 1.433)
+        frame = [
+          collider(x - 0.081 * s, z - 0.081 * c, 0.138, 0.134, yaw, y, y + 1.067),
+          collider(x, z, 0.713, 0.414, yaw, y, y + 0.154, false),
+        ]
+        this.blocks.push(...frame)
+      } else solid = collider(x, z, span * 2, depth * 2, yaw, y, y + high, false)
       this.blocks.push(solid)
       this.revision++
     }
@@ -260,6 +341,8 @@ export class Toys {
       id,
       mesh,
       solid,
+      frame,
+      distance: 0,
       pos,
       velocity: vel,
       age: 0,
@@ -271,12 +354,14 @@ export class Toys {
     this.active.push(q)
     this.scene.add(mesh)
     this.last = g.time
-    this.cue(g, q, id === 'snowball' ? 'throw' : 'fuse')
+    this.cue(g, q, id === 'snowball' ? 'throw' : isLauncher(id) ? 'shoot' : 'fuse')
     return ''
   }
-  private detach(q: Prop) {
+  private detach(q: PyroProp) {
     if (!q.solid) return
     this.blocks.splice(this.blocks.indexOf(q.solid), 1)
+    if (q.frame) for (const box of q.frame) this.blocks.splice(this.blocks.indexOf(box), 1)
+    q.frame = undefined
     q.solid = undefined
     this.revision++
   }
@@ -285,14 +370,21 @@ export class Toys {
     this.force = w
     g.u.uWand.value.set(x, y, z, w)
   }
-  private snow(g: Game, q: Prop, dt: number) {
+  private impact(g: Game, p: T.Vector3, r: number) {
+    return (
+      hits(g.nearby?.(p.x, p.z) ?? g.build.blocks, p.x, p.y, p.z, r) ??
+      hits(this.blocks, p.x, p.y, p.z, r) ??
+      (g.tripod?.placed ? hits(g.tripod.blocks, p.x, p.y, p.z, r) : undefined)
+    )
+  }
+  private snow(g: Game, q: PyroProp, dt: number) {
     const p = q.pos
     if (!q.stage) {
       const n = Math.max(1, Math.ceil((dt * q.velocity.length()) / 0.076))
       for (let i = 0; i < n; i++) {
         q.velocity.y -= (fall * dt) / n
         p.addScaledVector(q.velocity, dt / n)
-        const object = hits(g.build.blocks, p.x, p.y, p.z, 0.105) ?? hits(this.blocks, p.x, p.y, p.z, 0.105)
+        const object = this.impact(g, p, 0.105)
         if (object || p.y <= ground(g, p.x, p.z) + 0.109) {
           p.addScaledVector(q.velocity, -dt / n)
           q.age = 0
@@ -340,7 +432,65 @@ export class Toys {
     }
     return a < 0.533
   }
-  private fountain(g: Game, q: Prop) {
+  private shot(g: Game, q: PyroProp, id: Launcher, dt: number) {
+    if (q.stage) return handBurst(g, q, id)
+    const { speed, range } = projectiles[id]
+    const p = q.pos
+    const travel = Math.min(Math.max(0, range - q.distance), dt * speed)
+    const steps = Math.max(1, Math.ceil(travel / 0.054))
+    const step = travel / steps
+    for (let i = 0; i < steps; i++) {
+      p.addScaledVector(q.velocity, step / speed)
+      q.distance += step
+      const obj = this.impact(g, p, 0.058)
+      const crash = obj || p.y <= ground(g, p.x, p.z) + 0.066
+      if (crash || q.distance >= range - 0.0001) {
+        if (crash) p.addScaledVector(q.velocity, -Math.min(q.distance, step + 0.025) / speed)
+        q.mesh.position.copy(p)
+        q.mesh.visible = false
+        q.stage = 1
+        q.age = 0
+        if (obj?.impact) this.onHit?.(obj.impact)
+        this.cue(g, q, id === 'confetti' ? 'paper' : id === 'meteor' ? 'ice' : 'twinkle')
+        return true
+      }
+    }
+    q.mesh.position.copy(p)
+    tracer(g, q, id)
+    return true
+  }
+  private display(g: Game, q: PyroProp, id: Display) {
+    const t = q.age - 0.4
+    const { x, y, z } = q.pos
+    if (t < 0) {
+      g.details.dot(x, y + platforms[id].height, z, 0.178, amber, 1)
+      return true
+    }
+    const beat = 1 + Math.floor(t / 0.681)
+    if (q.stage < beat && t < 4.78) {
+      this.cue(
+        g,
+        q,
+        id === 'waterfall'
+          ? 'rain'
+          : id === 'pinwheel' || id === 'spiral'
+            ? 'swirl'
+            : id === 'lotus'
+              ? 'twinkle'
+              : 'gold'
+      )
+      q.stage = beat
+    }
+    this.light(
+      g,
+      x,
+      y + Math.max(0.58, platforms[id].height * 0.76),
+      z,
+      (1.2 + 0.143 * Math.cos(t * 7.58)) * (1 - smooth(4.26, 5.284, t))
+    )
+    return displayParticles(g, q, id, t, this.active.length)
+  }
+  private fountain(g: Game, q: PyroProp) {
     const { x, y, z } = q.pos
     const t = q.age - 0.414
     if (t < 0) {
@@ -366,7 +516,7 @@ export class Toys {
       const h = 0.391 + a * vy * strength - a * a * 7.79
       if (h < 0) continue
       const size = 0.12 + 0.083 * Math.cos(i * 17)
-      for (let k = 0; k < (g.reduced ? 1 : 3); k++) {
+      for (let k = 0; k < (g.reduced ? 1 : this.active.length >= 5 ? 2 : 3); k++) {
         const b = a - k * 0.018
         if (b < 0) continue
         g.details.dot(
@@ -381,7 +531,7 @@ export class Toys {
     }
     return t < 5.363
   }
-  private crackers(g: Game, q: Prop, id: Fuse) {
+  private crackers(g: Game, q: PyroProp, id: Fuse) {
     const { x, y, z } = q.pos
     const plan = fuses[id],
       t = q.age - 0.413
@@ -471,7 +621,7 @@ export class Toys {
     }
     return t < (plan.beats.length - 1) * plan.delay + 2.7
   }
-  private wheel(g: Game, q: Prop) {
+  private wheel(g: Game, q: PyroProp) {
     const { x, y, z } = q.pos
     const t = q.age - 0.443
     if (t < 0) {
@@ -505,7 +655,7 @@ export class Toys {
           pz = z - 0.335 * s - 0.157 * c
         const v = 1.392 + rnd() * 1.742,
           vy = 1.118 + rnd() * 2.74
-        for (let i = 0; i < (g.reduced || g.lightMode ? 1 : 3); i++) {
+        for (let i = 0; i < (g.reduced || g.lightMode ? 1 : this.active.length >= 5 ? 2 : 3); i++) {
           const age = t - begin - i * 0.021
           const h = 0.418 + age * (vy - age * 5.941)
           if (age < 0 || h < 0) continue
@@ -522,7 +672,7 @@ export class Toys {
     }
     return t < 5.092
   }
-  private rocket(g: Game, q: Prop) {
+  private rocket(g: Game, q: PyroProp) {
     const { x, y, z } = q.pos
     const t = q.age - 0.586
     const f = clamp(t / liftTime, 0, 1)
@@ -568,6 +718,7 @@ export class Toys {
     this.force = 0
     const ox = g.away ? g.field!.ox : 0,
       oz = g.away ? g.field!.oz : 0
+    const share = Math.floor((g.reduced ? 950 : g.lightMode ? 2150 : 4610) / this.active.length)
     for (let i = this.active.length - 1; i >= 0; i--) {
       const q = this.active[i]
       if (ox !== this.ox || oz !== this.oz) {
@@ -578,25 +729,36 @@ export class Toys {
         if (q.solid) {
           q.solid.x += this.ox - ox
           q.solid.z += this.oz - oz
+          if (q.frame)
+            for (const box of q.frame) {
+              box.x += this.ox - ox
+              box.z += this.oz - oz
+            }
         }
       }
+      g.details.budget?.(share)
       q.age += dt
       const playing =
         q.id === 'snowball'
           ? this.snow(g, q, dt)
-          : isFuse(q.id)
-            ? this.crackers(g, q, q.id)
-            : q.id === 'wheel'
-              ? this.wheel(g, q)
-              : q.id === 'fountain'
-                ? this.fountain(g, q)
-                : this.rocket(g, q)
+          : isLauncher(q.id)
+            ? this.shot(g, q, q.id, dt)
+            : isDisplay(q.id)
+              ? this.display(g, q, q.id)
+              : isFuse(q.id)
+                ? this.crackers(g, q, q.id)
+                : q.id === 'wheel'
+                  ? this.wheel(g, q)
+                  : q.id === 'fountain'
+                    ? this.fountain(g, q)
+                    : this.rocket(g, q)
       if (!playing) {
         this.detach(q)
         this.recycle(q)
         this.active.splice(i, 1)
       }
     }
+    g.details.budget?.()
     this.ox = ox
     this.oz = oz
   }

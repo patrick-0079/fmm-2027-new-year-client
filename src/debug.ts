@@ -53,7 +53,7 @@ function colliderLines(game: Game) {
   const pos: number[] = [],
     colors: number[] = []
   const p = new T.Vector3()
-  for (const b of game.build.blocks.concat(game.toys.blocks)) {
+  for (const b of game.obstacles()) {
     for (let i = 0; i < pts.count; i++) {
       p.fromBufferAttribute(pts, i).multiply(new T.Vector3(b.w * 2, b.hi - b.lo, b.d * 2))
       pos.push(b.x + p.x * b.c + p.z * b.s, p.y + (b.lo + b.hi) * 0.5, b.z + p.z * b.c - p.x * b.s)
@@ -211,7 +211,6 @@ export function debug(game: Game, tip: (s: string) => void, release: () => void,
   }
   function set(ms: number) {
     if (!Number.isFinite(ms)) return tip('请填写有效的日期和时间')
-    game.festival.rehearsal = null
     game.clock.set(ms, Date.now())
     input.value = beijing(ms).input
   }
@@ -224,12 +223,10 @@ export function debug(game: Game, tip: (s: string) => void, release: () => void,
     .forEach((b) => (b.onclick = () => set(MIDNIGHT - (24 - Number(b.dataset.h)) * 3600000)))
   byId('pause').onclick = () => {
     const now = Date.now()
-    if (game.festival.rehearsal !== null) set(MIDNIGHT + game.clock.now(now) - game.festival.rehearsal)
     game.clock.pause(!game.clock.paused, now)
     input.value = beijing(game.clock.now(now)).input
   }
   byId('restore').onclick = () => {
-    game.festival.rehearsal = null
     game.clock.reset()
     input.value = beijing(Date.now()).input
     tip('已恢复北京时间')
@@ -258,7 +255,9 @@ export function debug(game: Game, tip: (s: string) => void, release: () => void,
         ? 'field' + game.field!.revision + ':' + Math.floor(game.time * 3)
         : 'main' + game.build.blocks.length) +
       ':' +
-      game.toys.revision
+      game.toys.revision +
+      ':' +
+      game.tripod.revision
     if (show && (!lines || blocks !== key)) {
       if (lines) {
         game.scene.remove(lines)
@@ -281,14 +280,7 @@ export function debug(game: Game, tip: (s: string) => void, release: () => void,
     byId('field-lookup').hidden = !game.trialVisit
     byId<HTMLButtonElement>('entry').disabled = !game.away
     byId('pause').textContent = game.clock.paused ? '继续时钟' : '定格时钟'
-    const mode =
-      game.festival.rehearsal !== null
-        ? '预演'
-        : game.clock.override === null
-          ? '真实'
-          : game.clock.paused
-            ? '定格'
-            : '模拟'
+    const mode = game.clock.override === null ? '真实' : game.clock.paused ? '定格' : '模拟'
     byId('stats').textContent = [
       mode + '  ' + v.input.replace('T', ' ') + '  ' + v.phase,
       game.location + '   ' + (game.first ? '第一' : '第三') + '人称  ' + fps + ' FPS',
@@ -308,7 +300,7 @@ export function debug(game: Game, tip: (s: string) => void, release: () => void,
         '  垂直 ' +
         game.vy.toFixed(2) +
         '  实体 ' +
-        (game.build.blocks.length + game.toys.blocks.length),
+        (game.build.blocks.length + game.toys.blocks.length + game.tripod.blocks.length),
       '视角 ' +
         [game.yaw, game.pitch].map((n) => Math.round((n * 180) / Math.PI) + '°').join('  ') +
         '   镜距 ' +

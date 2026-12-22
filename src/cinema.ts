@@ -176,8 +176,8 @@ export function cinema(scene: T.Scene, p: Part) {
     q.box(0, 2.58, 0, 0.332, 4.69, 0.45, pine, BEAM)
     q.solid(i * 0.49, 2.58, 0, 0.147, 4.8, 0.297, walnut, BEAM)
     q.solid(i * 0.217, 0.54, 0, 0.966, 0.51, 0.8, oak, WOOD)
-    q.box(i * 0.28, 4.978, 0, 0.856, 0.205, 0.671, oak, WOOD)
-    q.box(i * 0.269, 5.137, 0, 0.77, 0.176, 0.59, snow, SNOW)
+    q.solid(i * 0.28, 4.978, 0, 0.856, 0.205, 0.671, oak, WOOD)
+    q.solid(i * 0.269, 5.137, 0, 0.77, 0.176, 0.59, snow, SNOW)
     for (let k = 0; k < 7; k++) {
       const y = 1.27 + k * 0.49
       if (k % 3 !== 1) {
@@ -225,20 +225,19 @@ export function stall(p: Part) {
   p.box(0, 0.53, 1, 2.99, 0.815, 0.095, cream, BEAM)
   p.glyph(heart, 0, 0.53, 1.076, 0.094, 0.078, 0xf44481)
   p.box(0, 1.015, 0, 3.54, 0.16, 2.12, 0xffdcac, WOOD)
-  p.block(0, 0, 3.4, 2.08, 2.61)
+  p.block(0, 0, 3.4, 2.08, 1.095)
   for (const i of [-1, 1]) {
-    for (const j of [-1, 1]) p.box(i * 1.48, 1.99, j * 0.79, 0.14, 2, 0.14, oak, BEAM)
+    for (const j of [-1, 1]) p.solid(i * 1.48, 1.99, j * 0.79, 0.14, 2, 0.14, oak, BEAM)
     for (const j of [0, 1]) {
       const q = p.at(i * (1.76 + j * 0.52), 3.91 - j * 0.64, 0.4 - j * 0.24)
       balloon(q, j ? pink : i > 0 ? 0xffaedc : 0x72b8ff, 1.34, 2.9)
     }
     lantern(p.at(i * 1.18, 1.1, 0.57), 0.68)
     p.box(i * 1.91, 0.315, 0.138, 0.55, 0.63, 0.537, pine, BEAM)
-    p.block(i * 1.91, 0.138, 0.56, 0.55, 3.74)
+    p.block(i * 1.91, 0.138, 0.56, 0.55, 0.63)
   }
   shadeTent(p.at(0, 2.963, 0), 4.19, 2.56)
   balloon(p.at(0, 4.25, 0), 0xff518d, 1.65, 0.34)
-  p.block(0, 0, 4.3, 2.5, 4.9, 2.53)
   p.light(0, 1.879, 0.34, 4, 2.57)
   p.glow(0, 1.94, 0.15, 3, 0.39)
   for (let j = 0; j < 5; j++)
@@ -249,7 +248,6 @@ export function stall(p: Part) {
       j ? 0.57 : 0.7,
       j === 1 ? violet : pink
     )
-  p.block(-2.159, 1.139, 1.14, 1.24, 0.88)
   const sign = p.at(2.163, 0, 1.28, -0.18)
   sign.box(0, 0.73, 0, 1.12, 1.23, 0.11, oak, WOOD)
   sign.box(0, 0.732, 0.06, 0.938, 1.044, 0.08, 0x2c385b)

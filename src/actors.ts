@@ -16,7 +16,7 @@ import { type Uniforms, blockMaterial } from './lighting.ts'
 import { balloon, flower, bouquet } from './props.ts'
 import { FLOOR } from './rules.ts'
 import { accessory, heldModel } from './apparel.ts'
-import { isRocket, type Slot } from './inventory.ts'
+import { isLauncher, isDisplay, isRocket, type Slot } from './inventory.ts'
 import { standardBody, rigFor, type AvatarModel } from './avatar-models.ts'
 import {
   head,
@@ -345,6 +345,15 @@ export function player(scene: T.Scene, camera: T.Camera, u: Uniforms) {
           .add(hand.position)
         toolFirst.rotation.set(-0.328 - 0.691 * arc, -0.147 + arc * 0.41, -0.154 + arc * 0.22)
         toolFirst.scale.setScalar(isRocket(held) ? 0.492 : 0.62)
+        if (isDisplay(held)) toolFirst.scale.setScalar(0.53)
+        if (isLauncher(held)) {
+          // The local +Y axis is the muzzle. Keep it on the same side as
+          // the throwing hand in the world and in the first-person view.
+          tool.rotation.set(1.36 - 0.16 * arc, 0.034, -0.07)
+          toolFirst.position.x -= 0.032
+          toolFirst.position.y += 0.022
+          toolFirst.rotation.set(-1.31 + 0.18 * arc, 0.241, -0.13)
+        }
         if (held === 'camera') {
           tool.rotation.set(-0.04 - 0.4 * arc, 0, 0)
           toolFirst.position.x -= 0.043
