@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'vite'
 import { firefox, webkit } from 'playwright'
-import { watch, output } from './browser-support.mjs'
+import { watch, output, directEnvironment } from './browser-support.mjs'
 import { arrival } from '../src/wild.ts'
 import { mkdir } from 'node:fs/promises'
 
 const server = await createServer({
+  mode: 'debug',
   server: { host: '127.0.0.1', port: 5208, hmr: false },
   logLevel: 'error',
 })
@@ -18,9 +19,15 @@ try {
     try {
       const flags =
         engine === firefox
-          ? { firefoxUserPrefs: { 'webgl.disabled': false, 'webgl.force-enabled': true } }
+          ? {
+              firefoxUserPrefs: {
+                'network.proxy.type': 0,
+                'webgl.disabled': false,
+                'webgl.force-enabled': true,
+              },
+            }
           : {}
-      browser = await engine.launch({ headless: true, ...flags })
+      browser = await engine.launch({ headless: true, env: directEnvironment(), ...flags })
       const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
       const errors = watch(page)
       // Embedded views can omit both browser APIs. They must still support
@@ -93,13 +100,24 @@ try {
       await page.keyboard.press('g')
       assert.equal(await page.locator('#map-art use[href="#shard"]').count(), 3)
       await page.click('#map-close')
+      await page.keyboard.press('p')
+      await page.waitForSelector('#shutter:visible')
+      await page.keyboard.press('t')
+      await page.waitForSelector('#selfie[aria-pressed=true]')
+      await page.keyboard.press('r')
+      await page.waitForSelector('#last-shot:visible')
+      await page.keyboard.press('k')
+      await page.waitForFunction(() => document.getElementById('photo').naturalWidth > 250)
+      await page.screenshot({ path: output + engine.name() + '-photo.png' })
+      await page.keyboard.press('k')
+      await page.keyboard.press('7')
       await page.screenshot({ path: output + engine.name() + '-main.png' })
       assert.deepEqual(errors, [])
       console.log(
         'PASS',
         engine.name(),
         browser.version(),
-        '锁定与全屏降级、换装、道具、蹲姿、视角、花海与地图'
+        '锁定与全屏降级、换装、道具、蹲姿、视角、花海、地图和自拍相册'
       )
     } catch (e) {
       failed++

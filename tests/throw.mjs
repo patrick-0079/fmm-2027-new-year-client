@@ -11,6 +11,7 @@ const poses = {
   bell: [0, TOWER.deck, 53.6, 0, 11.12, 57.4],
 }
 const server = await createServer({
+  mode: 'debug',
   server: { host: '127.0.0.1', port: 5219, hmr: false },
   logLevel: 'error',
 })

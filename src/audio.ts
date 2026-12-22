@@ -85,7 +85,13 @@ export class GardenSound {
     const chime = (notes: number[], t = 0.109, vol = 0.042) => {
       notes.forEach((n, i) => s.note(n, 0.93 + i * 0.118, vol / (1 + i * 0.326), i * t, n, 0.31 * (i - 1)))
     }
-    if (id === 'swing') {
+    if (id === 'shutter') {
+      // Two short, dry clicks from the shutter and the return spring.
+      s.rustle(1744, 0.058, 0.126, 0, 0.13)
+      s.note(416, 0.051, 0.032, 0, 173, 0.16)
+      s.rustle(2842, 0.073, 0.099, 0.072, 0.06)
+      s.brush(850, 0.154, 0.061, 0.053, 0.11, 0.63)
+    } else if (id === 'swing') {
       s.brush(378, 0.226, 0.098, 0, 0.253, 2.32, 0.49)
     } else if (id === 'dress') {
       s.brush(686, 0.364, 0.077, 0, -0.159, 1.916)
@@ -211,7 +217,13 @@ export class GardenSound {
     } else if (cue === 'lift') {
       s.brush(852, 1.278, 0.152 * v, 0, pan, 2.655, 0.23)
       s.note(583, 1.513, 0.031 * v, 0.15, 1362, pan, 'fx', 0.179)
-    } else if (cue === 'bloom') {
+    } else if (cue === 'bloom' || cue === 'ice' || cue === 'petals') {
+      if (cue === 'ice') {
+        for (const [i, f] of [1318.51, 1760, 1975.53, 2637].entries())
+          s.note(f, 1.31, 0.022 * v, 0.113 * i, f, pan)
+      } else if (cue === 'petals') {
+        for (let j = 1; j <= 2; j++) s.rustle(837 + j * 284, 0.92, 0.182 * v, j * 0.187, pan)
+      }
       s.rustle(905, 1.858, 0.394 * v, 0.036, pan)
       s.note(102, 1.851, 0.117 * v, 0.024, 45, pan)
       for (let i = 0; i < 14; i++) {
@@ -222,6 +234,19 @@ export class GardenSound {
           0.26 + this.rng() * 1.104,
           clamp(pan + this.rng() - 0.5, -1, 1)
         )
+      }
+    } else if (cue === 'double') {
+      s.rustle(1438, 0.173, 0.215 * v, 0, pan)
+      s.note(184, 0.196, 0.082 * v, 0, 80, pan)
+      s.brush(941, 0.27, 0.114 * v, 0.027, pan, 2.05)
+      s.rustle(924, 0.418, 0.216 * v, 0.304, pan)
+      s.note(126, 0.334, 0.079 * v, 0.304, 56, pan)
+    } else if (cue === 'wheel') {
+      for (const sign of [-1, 1]) {
+        const offset = sign > 0 ? 0.318 : 0
+        const side = clamp(pan + sign * 0.19, -1, 1)
+        s.brush(1480, 0.421, 0.111 * v, offset, side, 1.89, 0.42)
+        s.rustle(3174, 0.174, 0.054 * v, offset + 0.078, side)
       }
     } else if (cue === 'crackle') {
       s.rustle(1641 + this.rng() * 1633, 0.153, 0.216 * v, 0, pan)

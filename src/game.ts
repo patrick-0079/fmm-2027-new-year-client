@@ -15,7 +15,7 @@ import { arrival } from './wild.ts'
 import { hearth } from './camp.ts'
 import { pieces } from './bell.ts'
 import { shopAt } from './surfaces.ts'
-import { Backpack, isSupply } from './inventory.ts'
+import { Backpack } from './inventory.ts'
 import { player, residents } from './actors.ts'
 import {
   Festival,
@@ -86,10 +86,6 @@ export class Game {
   field?: Meadow
   away = false
   trialVisit = false
-  debugPyro = false
-  get freePyro() {
-    return this.debugPyro || this.trialVisit
-  }
   seed = 2027
   pieces = new Set<string>()
   get ready() {
@@ -131,6 +127,11 @@ export class Game {
   private actorLightRegion: Zone = 'garden'
   compact = false
   hideActor = false
+  takingPhoto = false
+  selfie = false
+  get eyeMode() {
+    return this.first && !this.selfie
+  }
   bouquet = false
   pack = new Backpack()
   lamp = false
@@ -263,7 +264,7 @@ export class Game {
       h = innerHeight
     this.camera.aspect = w / h
     this.camera.fov =
-      (this.first ? 8 : 0) +
+      (this.eyeMode ? 8 : 0) +
       Math.min(79, Math.max(51, (2 * Math.atan(0.886 / Math.min(1.86, w / h)) * 180) / Math.PI))
     this.camera.updateProjectionMatrix()
     const factor = this.quality === 'high' ? 1.5 : this.quality === 'low' ? 0.74 : this.ratio
@@ -519,7 +520,8 @@ export class Game {
     this.renderedY += (p.y - this.renderedY) * (1 - Math.exp(-(this.grounded ? 22 : 47) * dt))
     const y = this.renderedY
     this.hero.root.position.set(p.x, y, p.z)
-    this.hero.root.rotation.y = this.heading
+    if (this.pack.hand !== 'camera') this.selfie = false
+    this.hero.root.rotation.y = this.selfie ? this.yaw : this.heading
     this.u.uHero.value.set(p.x, p.y, p.z)
     if (!this.away && this.zone !== this.actorLightRegion) {
       const { uOrigin, uContact, uCottage, uLight, uOcclusion } = this.districts.get(this.zone)!.u
@@ -528,12 +530,18 @@ export class Game {
     }
     const room = this.indoors
     const cam = this.camera
-    if (this.first !== this.lastView) {
+    if (this.eyeMode !== this.lastView) {
       this.resize()
-      this.lastView = this.first
+      this.lastView = this.eyeMode
     }
     cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ')
-    const back = this.aim.set(0, 0, 1).applyQuaternion(cam.quaternion)
+    // Let the view rotate past the boom when looking high into the sky.
+    // Otherwise the ground pushes the camera directly under the avatar's
+    // hat and the lower half of a vertically launched shell disappears.
+    const boomPitch =
+      this.selfie || this.pitch <= 0.48 ? this.pitch : 0.48 + 0.128 * Math.tanh((this.pitch - 0.48) / 0.128)
+    const horizontal = Math.cos(boomPitch)
+    const back = this.aim.set(sx * horizontal, -Math.sin(boomPitch), cz * horizontal)
     // Sweep the angled boom as a whole, so leaning over the throwing
     // shoulder never pushes the camera through a wall or a railing.
     const aimingBall = !this.first && this.pack.hand === 'snowball' && !this.seated
@@ -551,10 +559,10 @@ export class Game {
     // Lift the boom as the player looks up. Keep hats and shoulders below
     // the centre of the sky, still subject to overhead beams and railings.
     const lift = 1.326 * smooth(0.016, 0.529, this.pitch) + 0.376 * smooth(0.5, 1.07, this.pitch)
-    const pivot = Math.min(cap, eye + (this.first ? 0 : (room ? 0.363 : 0.504) + lift))
+    const pivot = Math.min(cap, eye + (this.selfie ? -0.24 : this.first ? 0 : (room ? 0.363 : 0.504) + lift))
     let reach = 0
-    if (!this.first) {
-      const ideal = room ? 4.38 : 5.17
+    if (!this.eyeMode) {
+      const ideal = this.selfie ? 2.82 : room ? 4.38 : 5.17 - 2.45 * smooth(0.45, 1.04, this.pitch)
       reach = cameraLimit(p.x, pivot, p.z, back.x, back.y, back.z, ideal, this.build.blocks)
       if (back.y < 0.02) {
         for (let r = 0.3; r < reach + 0.22; r += 0.218) {
@@ -573,10 +581,10 @@ export class Game {
       reach < this.distance
         ? reach
         : Math.min(reach, this.distance + (reach - this.distance) * (1 - Math.exp(-6 * dt)))
-    const eyeView = this.first || this.distance < 1.463
-    const extension = this.first ? 0 : smooth(0.233, 1.463, this.distance)
+    const eyeView = this.eyeMode || this.distance < 1.463
+    const extension = this.eyeMode ? 0 : smooth(0.233, 1.463, this.distance)
     cam.position.set(p.x, eye + (pivot - eye) * extension, p.z)
-    if (!this.first) cam.position.addScaledVector(back, this.distance * extension)
+    if (!this.eyeMode) cam.position.addScaledVector(back, this.distance * extension)
     else if (this.pitch < -0.062) {
       // The eyes are forward of the neck. A small, swept offset when
       // looking down lets the player see over a handrail without clipping.
@@ -595,12 +603,11 @@ export class Game {
     }
     this.hero.dress(this.pack.suit)
     const held = this.pack.hand
-    const empty = isSupply(held) && !this.freePyro && !this.pack.stock[held]
     const equipped =
       (held === 'crown' && this.wreath) ||
       (held === 'clip' && this.hairStar) ||
       (held === 'helium' && this.balloon >= 0)
-    this.hero.carry(empty || equipped ? null : held, this.lamp)
+    this.hero.carry(equipped || this.selfie ? null : held, this.lamp)
     this.hero.update(
       dt,
       this.time,
@@ -611,7 +618,7 @@ export class Game {
       cam.aspect,
       this.balloon,
       this.spark > 0,
-      Math.min(1, this.wave * 2),
+      this.selfie ? 1 : Math.min(1, this.wave * 2),
       this.reduced,
       this.crouchBlend,
       this.punch > 0 ? 1 - this.punch / 0.383 : 0
@@ -619,13 +626,13 @@ export class Game {
     this.hero.wreath.visible = this.wreath
     this.hero.starClip.visible = this.hairStar
     this.hero.flowers.visible = this.bouquet && this.spark <= 0 && !held
-    if (this.hideActor) {
+    if (this.hideActor || (this.takingPhoto && eyeView)) {
       this.hero.root.visible = false
       this.hero.hand.visible = false
       this.hero.wandFirst.visible = false
       this.hero.toolFirst.visible = false
       this.hero.lampFirst.visible = false
-      this.u.uHero.value.y = -5
+      if (this.hideActor) this.u.uHero.value.y = -5
     }
     this.residents?.(this.time, p.x, p.z, Math.min(1, this.pet * 1.5))
     const current = this.clock.now(now)

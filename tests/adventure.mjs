@@ -7,6 +7,7 @@ import { FLOOR, LOFT, TOWER } from '../src/rules.ts'
 import { arrival } from '../src/wild.ts'
 
 const server = await createServer({
+  mode: 'debug',
   server: { host: '127.0.0.1', port: 5214, hmr: false },
   logLevel: 'error',
 })
@@ -112,21 +113,13 @@ try {
   await wait(() => game.grounded)
   await key('F3')
   await select(2)
-  await p.evaluate(() => {
-    while (game.pack.spend('sakura')) {}
-  })
+  await p.evaluate(() => game.home())
   const qty = '#belt [data-item="sakura"] b'
-  await wait((s) => document.querySelector(s).textContent === '0', qty)
-  await key('r')
-  assert.equal(await p.evaluate(() => game.toys.active.length), 0)
-  await click('free-pyro')
-  await wait((s) => document.querySelector(s).textContent === '∞', qty)
+  assert.equal(await p.innerText(qty), '∞')
+  assert.equal(await p.locator('#free-pyro').count(), 0)
   await key('r')
   await wait(() => game.toys.active[0]?.id === 'sakura')
-  assert.equal(await p.evaluate(() => game.pack.stock.sakura), 0)
-  await click('free-pyro')
-  await wait((s) => document.querySelector(s).textContent === '0', qty)
-  await p.evaluate(() => game.pack.refill())
+  assert.equal(await p.innerText(qty), '∞')
   await click('trial')
   await waitWorld(true)
   await wait(() => !document.getElementById('field-lookup').hidden)
@@ -148,20 +141,20 @@ try {
   assert.equal(seenJellies.size, 3)
   assert.deepEqual(
     await p.evaluate(() => [
-      game.pack.stock.sparkler,
+      game.pack.slots.includes('sparkler'),
       game.pack.seen.size,
       game.pack.slots.includes('tide'),
       game.pack.slots.includes('shell'),
       game.wonders.voices,
     ]),
-    [12, 0, false, false, 3]
+    [true, 0, false, false, 3]
   )
   await click('trial')
   await waitWorld(false)
   await wait(() => document.getElementById('field-lookup').hidden)
   assert.ok(await p.evaluate(() => !game.wreath && !game.ready && game.wonders.voices === 0))
   await key('F3')
-  console.log('PASS 调试面板花海定位、试游不消耗库存、不写奖励和收集进度')
+  console.log('PASS 调试面板花海定位、无限使用、试游不写奖励和收集进度')
   await key('v')
   await wait(() => game.hero.hand.visible)
   await p.mouse.click(601, 350)
@@ -203,14 +196,15 @@ try {
   await wait(() => game.pack.selected === 1)
   await p.evaluate(() => game.home())
   await p.mouse.click(532, 281, { button: 'right' })
-  await wait(() => game.pack.stock.sakura === 7 && game.toys.active[0]?.id === 'sakura')
-  await p.evaluate(() => (game.pitch = 0.57))
+  await wait(() => game.toys.active[0]?.id === 'sakura')
+  await p.evaluate(() => (game.pitch = 1.237))
   await wait(() => game.toys.active[0]?.stage === 2 && game.toys.active[0].age > 2.5)
   await take('sakura')
   await warp('小屋楼梯')
   await select(3)
   await key('r')
-  assert.deepEqual(await p.evaluate(() => [game.toys.active.length, game.pack.stock.comet]), [0, 8])
+  assert.equal(await p.evaluate(() => game.toys.active.length), 0)
+  assert.equal(await p.innerText('#belt [data-item="comet"] b'), '∞')
   await walk('w', () => game.pos.z < -23.615)
   assert.ok(await p.evaluate((y) => Math.abs(game.pos.y - y) < 0.01, FLOOR + LOFT))
   await walk('a', () => game.pos.x < 0.829)
@@ -226,21 +220,22 @@ try {
   assert.deepEqual(await p.evaluate(() => [...game.pack.seen]), ['foxnote', 'calendar'])
   await p.reload()
   await ready()
-  assert.deepEqual(
-    await p.evaluate(() => [game.pack.stock.sakura, game.pack.suit, game.pack.slots[0], game.pack.seen.size]),
-    [7, 'ember', 'spring', 2]
-  )
+  assert.deepEqual(await p.evaluate(() => [game.pack.suit, game.pack.slots[0], game.pack.seen.size]), [
+    'ember',
+    'spring',
+    2,
+  ])
   await p.evaluate(() => {
     game.quality = 'low'
     game.resize()
   })
   await key('m')
   await visit('pyro')
-  assert.equal(await p.evaluate(() => game.pack.stock.sakura), 8)
+  assert.equal(await p.innerText(qty), '∞')
   await visit('tailor')
   assert.ok(await p.isVisible('#backpack'))
   await key('b')
-  console.log('PASS 36 格拖动和快捷键，试穿、穿戴、补给、持久化，烟花避障与小屋二楼')
+  console.log('PASS 36 格拖动和快捷键，试穿、穿戴、无限物品、持久化，烟花避障与小屋二楼')
   await warp('钟楼大门')
   await walk('w', () => game.pos.z > 53.133)
   await walk('d', () => game.pos.x < -3.729)
@@ -357,7 +352,7 @@ try {
     ['tide', 7, 'moonbell', true]
   )
   assert.deepEqual(errors, [])
-  console.log('PASS 五种烟花道具和雪球、七个隐藏事件与全部服装、二楼出发和重复营地往返')
+  console.log('PASS 快捷栏烟花和雪球、七个隐藏事件与全部服装、二楼出发和重复营地往返')
 } catch (e) {
   if (p && !p.isClosed()) {
     console.error(

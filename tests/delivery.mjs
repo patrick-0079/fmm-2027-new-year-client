@@ -26,6 +26,22 @@ const remote = createServer(async (req, res) => {
   }
   const bytes = await readFile(join(outDir, 'packs', name))
   if (mode === 'corrupt') bytes[121] ^= 8
+  if (mode === 'partial' || (mode === 'stalled' && name.includes('garden'))) {
+    res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Access-Control-Allow-Origin': '*' })
+    res.write(bytes.subarray(0, 145))
+    // Deliberately leave one response open until the browser aborts it.
+    if (mode === 'partial') res.end()
+    return
+  }
+  if (mode === 'slow' && name.includes('garden')) {
+    res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Access-Control-Allow-Origin': '*' })
+    const span = Math.ceil(bytes.length / 5)
+    for (let i = 0; i < 5; i++) {
+      if (i) await new Promise((resolve) => setTimeout(resolve, 1570))
+      res.write(bytes.subarray(i * span, (i + 1) * span))
+    }
+    return res.end()
+  }
   res
     .writeHead(200, { 'Content-Type': 'application/octet-stream', 'Access-Control-Allow-Origin': '*' })
     .end(bytes)
@@ -36,7 +52,7 @@ process.env.VITE_PACK_BASE_URL = 'http://127.0.0.1:' + remote.address().port + '
 process.env.PACK_CHANNEL = 'preview'
 let browser, server
 try {
-  await build({ build: { outDir, emptyOutDir: true }, logLevel: 'warn' })
+  await build({ mode: 'debug', build: { outDir, emptyOutDir: true }, logLevel: 'warn' })
   server = await preview({ build: { outDir }, preview: { host: '127.0.0.1', port: 4209 }, logLevel: 'warn' })
   const url = server.resolvedUrls.local[0]
   browser = await launch()
@@ -63,6 +79,12 @@ try {
   await load('R2')
   assert.equal(hits.length, 5)
   await page.screenshot({ path: output + 'remote-pack.png' })
+  await page.evaluate(() => caches.delete('fufu-new-year-2027-v1'))
+  mode = 'slow'
+  hits = []
+  await load('R2')
+  assert.equal(hits.length, 5)
+  console.log('PASS 慢速持续下载不会重新请求')
   hits = []
   mode = 'down'
   await load('缓存')
@@ -81,7 +103,7 @@ try {
   hits = []
   mode = 'corrupt'
   await load('站内包')
-  assert.ok(hits.length >= 5)
+  assert.equal(hits.length, 5)
   await page.evaluate(async () => {
     await caches.delete('fufu-new-year-2027-v1')
   })
@@ -110,7 +132,32 @@ try {
     await caches.delete('fufu-new-year-2027-v1')
   })
   await writeFile(index, html)
+  for (const fault of ['partial', 'stalled']) {
+    hits = []
+    mode = fault
+    await load('站内包')
+    assert.equal(hits.length, 5)
+    await page.evaluate(() => caches.delete('fufu-new-year-2027-v1'))
+  }
+  await page.addInitScript(() => {
+    if (sessionStorage.blockedCache) return
+    sessionStorage.blockedCache = '1'
+    Object.defineProperty(window, 'Worker', {
+      value: class {
+        constructor() {
+          throw Error('Worker blocked')
+        }
+      },
+    })
+    Object.defineProperty(window, 'caches', { value: { open: () => new Promise(() => {}) } })
+  })
+  hits = []
+  mode = 'good'
+  await load('R2')
+  assert.equal(hits.length, 5)
+  console.log('PASS 部分包、下载停滞、缓存无响应、禁用工作线程')
   mode = 'down'
+  hits = []
   await page.route(url + 'packs/**', (r) => r.abort())
   await load('生成回退')
   assert.ok(hits.length >= 5)

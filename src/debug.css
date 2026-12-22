@@ -1,0 +1,110 @@
+#debug {
+  position: fixed;
+  right: max(14px, env(safe-area-inset-right));
+  top: 84px;
+  z-index: 5;
+  width: min(344px, 94vw);
+  max-height: calc(100dvh - 105px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  font:
+    500 13px/1.6 'Microsoft YaHei UI',
+    'PingFang SC',
+    sans-serif;
+  background: #101932f5;
+  border: 1px solid #98aed583;
+  border-radius: 16px;
+  box-shadow: 0 10px 26px #07133259;
+  padding: 14px;
+  color: #edf2ff;
+  scrollbar-width: thin;
+}
+#debug .title {
+  justify-content: space-between;
+  font-weight: bold;
+  color: #ffdfa4;
+  font-size: 16px;
+}
+#debug output {
+  display: block;
+  white-space: pre-line;
+  padding: 9px 0;
+  font:
+    12px/1.59 Consolas,
+    monospace;
+  color: #bedffa;
+}
+#debug hr {
+  border: 0;
+  border-top: 1px solid #cde1ff35;
+  margin: 9px 0;
+}
+#debug label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+}
+#debug button,
+#debug select,
+#debug input {
+  color: #fff;
+  font-size: 13px;
+  background: #2b3961;
+  border: 1px solid #ffffff30;
+  border-radius: 7px;
+  padding: 7px 8px;
+  min-height: 34px;
+  accent-color: #fdb2cc;
+}
+#debug button {
+  font-weight: 500;
+}
+#debug select {
+  max-width: 210px;
+}
+#debug input[type='checkbox'] {
+  margin: 0;
+  min-height: 18px;
+  width: 18px;
+  height: 18px;
+}
+#debug .row {
+  display: flex;
+  gap: 6px;
+  margin: 5px 0;
+}
+#debug .row > * {
+  flex: 1;
+}
+#debug .row input {
+  width: 64%;
+  flex: auto;
+}
+#debug .row .reset {
+  color: #ffde89;
+}
+#debug .flag {
+  display: inline-flex;
+  gap: 6px;
+  margin-right: 10px;
+}
+#debug .desk {
+  color: #f3abc8;
+}
+#debug.mode-small {
+  max-width: 250px;
+  pointer-events: none;
+}
+#debug.mode-small button {
+  pointer-events: auto;
+}
+#debug.mode-small #tools {
+  display: none;
+}
+#debug.on-left {
+  left: max(12px, env(safe-area-inset-left));
+  right: auto;
+}

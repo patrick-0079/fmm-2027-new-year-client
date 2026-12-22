@@ -11,7 +11,7 @@ import {
   BODY,
   ceiling,
 } from '../src/rules.ts'
-import { marks } from '../src/debug.ts'
+import { marks } from '../src/landmarks.ts'
 import { Game } from '../src/game.ts'
 
 export function loadWorld() {

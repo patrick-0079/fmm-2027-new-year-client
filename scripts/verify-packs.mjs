@@ -16,7 +16,8 @@ const from = process.argv
   ?.slice(9)
 const origin = from ? new URL(from).origin : undefined
 if (origin) assert.ok(base, '跨域校验需要同时提供 --base 和 --origin')
-const index = JSON.parse(await readFile('dist/game-packs.json', 'utf8'))
+const site = process.argv.find((s) => s.startsWith('--site='))?.slice(7) || 'dist'
+const index = JSON.parse(await readFile(join(site, 'game-packs.json'), 'utf8'))
 assert.equal(index.format, 1)
 assert(['main', 'preview'].includes(index.channel))
 const dir = join('artifacts', 'r2', '2027-new-year', 'packs', index.channel)
@@ -51,7 +52,7 @@ for (const key of zoneKeys) {
   const { file, hash, size, raw } = index.packs[key]
   assert.match(hash, /^[a-f0-9]{64}$/)
   assert.equal(file, index.channel + '-' + key + '-' + hash + '.pack')
-  const packed = await readFile(join('dist', 'packs', file))
+  const packed = await readFile(join(site, 'packs', file))
   assert.equal(packed.length, size)
   assert.equal(digest(packed), hash)
   assert.equal(digest(await readFile(join(dir, file))), hash)

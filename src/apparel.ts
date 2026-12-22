@@ -1,5 +1,5 @@
 import { type Part, SOFT, WOOD, LIGHT, BEAM, LEAF, gold, cream, snow, star, heart } from './blocks.ts'
-import { outfits, type Suit, type Slot } from './inventory.ts'
+import { isRocket, outfits, type Suit, type Slot } from './inventory.ts'
 import { bouquet } from './props.ts'
 
 type Piece = 'face' | 'body' | 'arm' | 'boot'
@@ -169,15 +169,101 @@ export function costume(p: Part, suit: Suit, piece: Piece) {
   }
 }
 
+// Four lacquered vanes around a brass pin. The same rotor is used in hand
+// and on the ground so the jets can leave the ends of the actual vanes.
+export function rotor(p: Part, size = 1) {
+  for (let i = 0; i < 4; i++) {
+    const q = p.at(0, 0, 0, (i * Math.PI) / 2)
+    q.box(0.18 * size, 0, 0, 0.354 * size, 0.074 * size, 0.094 * size, i % 2 ? 0xff8c4d : 0x37bdba)
+    q.box(0.333 * size, 0, -0.056 * size, 0.091 * size, 0.088 * size, 0.211 * size, i % 2 ? gold : 0xc3f6e8)
+    q.box(0.335 * size, 0, -0.157 * size, 0.078 * size, 0.067 * size, 0.029 * size, 0x6c4560)
+  }
+  p.box(0, 0, 0, 0.155 * size, 0.135 * size, 0.155 * size, 0xd44a52, SOFT)
+  p.cube(0, 0.076 * size, 0, 0.086 * size, gold)
+}
+
+function cameraBody(p: Part) {
+  const ink = 0x332e47
+  // Enamel body, knurled shutter, viewfinder and wrist strap.
+  p.box(0, 0.052, 0, 0.428, 0.26, 0.167, cream, SOFT)
+  p.box(0, 0.037, 0, 0.434, 0.165, 0.177, 0xe4567d, SOFT)
+  p.box(0, 0.202, 0, 0.153, 0.058, 0.126, cream)
+  p.box(0, 0.204, 0, 0.104, 0.036, 0.14, ink)
+  p.box(-0.147, 0.193, 0, 0.082, 0.038, 0.094, gold)
+  p.box(-0.147, 0.218, 0, 0.062, 0.014, 0.069, 0xf5617c)
+  p.box(0.158, 0.142, 0.089, 0.072, 0.043, 0.02, 0xfffcdb, LIGHT)
+  p.box(-0.173, 0.025, 0.094, 0.089, 0.165, 0.033, 0x923453)
+  for (let i = 0; i < 3; i++) p.box(-0.179, 0.034 + 0.024 * i, 0.116, 0.067, 0.008, 0.013, 0xd04f70)
+  for (const [i, color] of [ink, gold, ink, 0x4b819e, 0x253250].entries()) {
+    const r = 0.198 - i * 0.024
+    p.box(0.02, 0.044, 0.099 + i * 0.029, r, r, 0.03, color, SOFT)
+  }
+  p.cube(0.038, 0.062, 0.231, 0.034, 0xadf2ff, LIGHT)
+  p.box(0.005, 0.024, 0.231, 0.02, 0.018, 0.012, 0x67b2ea)
+  // Rear glass and controls visible to the photographer.
+  p.box(0.038, 0.047, -0.095, 0.243, 0.154, 0.021, ink)
+  p.box(0.038, 0.047, -0.109, 0.216, 0.128, 0.014, 0x5f6d99)
+  p.glyph(heart, 0.038, 0.05, -0.118, 0.013, 0.008, 0xffabc0, LIGHT)
+  p.box(-0.144, 0.075, -0.097, 0.066, 0.069, 0.018, gold)
+  p.box(-0.144, 0.075, -0.109, 0.038, 0.041, 0.013, ink)
+  p.box(-0.144, 0.004, -0.098, 0.064, 0.024, 0.015, cream)
+  for (const x of [0.221, 0.259]) p.box(x, -0.044, 0, 0.015, 0.212, 0.021, 0xb94162)
+  for (const y of [0.066, -0.15]) p.box(0.24, y, 0, 0.054, 0.018, 0.021, gold)
+}
+
 export function heldModel(p: Part, id: Slot, lit = true) {
-  if (id === 'sakura' || id === 'comet') {
-    const c = id === 'sakura' ? 0xea3d64 : 0x488af8
+  if (id === 'camera') cameraBody(p)
+  else if (isRocket(id)) {
+    const c = { sakura: 0xea3d64, comet: 0x488af8, willow: 0xf28725, frost: 0x3dbec4, peony: 0xab56c5 }[id]
     p.box(0, 0.052, 0, 0.037, 0.63, 0.036, 0xaf633b, WOOD)
     p.box(0, 0.262, 0, 0.167, 0.379, 0.162, c, BEAM)
     for (const y of [0.097, 0.392]) p.box(0, y, 0, 0.179, 0.041, 0.178, gold)
     for (let j = 0; j < 3; j++)
       p.box(0, 0.467 + j * 0.072, 0, 0.241 - j * 0.071, 0.078, 0.239 - j * 0.071, j === 1 ? cream : c, SOFT)
-    for (const k of [-1, 1]) p.glyph(id === 'sakura' ? heart : star, 0, 0.244, k * 0.088, 0.017, 0.017, cream)
+    for (const k of [-1, 1]) {
+      if (id === 'willow') {
+        for (let j = -2; j <= 2; j++)
+          p.box(
+            j * 0.029,
+            0.235 + 0.014 * Math.abs(j),
+            k * 0.086,
+            0.018,
+            0.179 - 0.028 * Math.abs(j),
+            0.013,
+            j % 2 ? cream : gold
+          )
+      } else
+        p.glyph(
+          id === 'sakura'
+            ? heart
+            : id === 'peony'
+              ? ['..##..', '#.##.#', '######', '.####.', '######', '#.##.#', '..##..']
+              : star,
+          0,
+          0.244,
+          k * 0.088,
+          0.017,
+          0.017,
+          cream
+        )
+    }
+  } else if (id === 'rosette') {
+    for (let i = 0; i < 12; i++) {
+      const a = (i * Math.PI) / 6
+      const q = p.at(Math.sin(a) * 0.157, 0.129 + Math.cos(a) * 0.157, 0)
+      q.box(0, 0, 0, 0.066, 0.063, 0.128, i % 2 ? 0xd82945 : 0xf34a44)
+      for (const k of [-1, 1]) q.box(0, 0, 0.048 * k, 0.069, 0.066, 0.019, gold)
+    }
+  } else if (id === 'thunder') {
+    for (let i = -1; i <= 1; i++) {
+      const q = p.at(i * 0.105, 0.095 + 0.046 * i, 0)
+      q.box(0, 0, 0, 0.101, 0.382, 0.101, 0xc52242)
+      for (const k of [-1, 0, 1]) q.box(0, 0.139 * k, 0, 0.108, 0.032, 0.107, k ? gold : cream)
+      q.box(0, 0.208, 0, 0.02, 0.038, 0.02, 0x552d4c)
+    }
+  } else if (id === 'wheel') {
+    p.box(0, 0.057, 0, 0.066, 0.435, 0.067, 0xb65236, WOOD)
+    rotor(p.at(0, 0.259, 0), 0.56)
   } else if (id === 'fountain') {
     for (let i = 0; i < 5; i++)
       p.box(0, 0.053 * i, 0, 0.244 - 0.034 * i, 0.054, 0.242 - 0.034 * i, i % 2 ? gold : 0xea4c65)

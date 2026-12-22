@@ -10,7 +10,18 @@ try {
   await wait(() => document.querySelector('#frame').naturalWidth > 1000)
   const thumbs = p.locator('nav button')
   const count = await thumbs.count()
-  assert.ok(count >= 20)
+  assert.ok(count >= 32)
+  for (const title of [
+    '鎏金垂柳',
+    '六角冰花',
+    '锦绣牡丹',
+    '流光风车',
+    '双喜盘炮',
+    '步步高双响',
+    '雪夜取景',
+    '新年合影',
+  ])
+    assert.equal(await p.locator('nav [title="' + title + '"]').count(), 1)
   assert.equal(await p.locator('nav [title="长夜里的鲸"]').count(), 0)
   await p.screenshot({ path: output + 'offline-gallery.png' })
   await key('ArrowLeft')

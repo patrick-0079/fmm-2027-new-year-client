@@ -4,7 +4,7 @@ import { byId } from './input.ts'
 import { paint, paintItem } from './icons.ts'
 import { save } from './journal.ts'
 import type { Game } from './game.ts'
-import { BELT, SLOT_COUNT, describe, isSupply, isSuit, outfits, type Item, type Suit } from './inventory.ts'
+import { BELT, SLOT_COUNT, describe, isSuit, outfits, type Item, type Suit } from './inventory.ts'
 
 // A portrait costs no extra WebGL context and is only redrawn for changes in
 // the fitting room. Use the game model and a fixed, neutral daytime key light.
@@ -86,7 +86,6 @@ export function bagUI(g: Game, activate: (id: Item) => void) {
     use = byId<HTMLButtonElement>('use-slot')
   let index = pack.selected,
     last = -1,
-    free = false,
     timer = 0
   let preview: ReturnType<typeof fittingRoom> | undefined
   const buttons: HTMLButtonElement[] = []
@@ -143,14 +142,12 @@ export function bagUI(g: Game, activate: (id: Item) => void) {
   function paintSlot(b: HTMLButtonElement, i: number) {
     const id = pack.slots[i]
     const equipped = id === pack.suit
-    const amount = isSupply(id) ? (g.freePyro ? '∞' : pack.stock[id]) : null
-    const title = id ? describe(id)[0] + (amount === null ? '' : ' × ' + amount) : '空格'
+    const title = id ? describe(id)[0] + ' × ∞' : '空格'
     b.title = (i < BELT ? i + 1 + ' · ' : '') + title + (equipped ? ' · 已穿戴' : '')
     b.setAttribute('aria-label', b.title)
     b.setAttribute('aria-pressed', String(i === pack.selected))
     b.classList.toggle('equipped', equipped)
-    b.classList.toggle('out', amount === 0)
-    b.querySelector('b')!.textContent = amount === null ? '' : String(amount)
+    b.querySelector('b')!.textContent = id ? '∞' : ''
     const icon = b.querySelector('i')!
     if (b.dataset.item !== (id ?? '')) {
       b.dataset.item = id ?? ''
@@ -162,9 +159,8 @@ export function bagUI(g: Game, activate: (id: Item) => void) {
     }
   }
   function sync() {
-    if (last === pack.revision && free === g.freePyro) return
-    free = g.freePyro
-    if (last !== pack.revision) save('inventory', pack.encode())
+    if (last === pack.revision) return
+    save('inventory', pack.encode())
     last = pack.revision
     bar.forEach(paintSlot)
     document.body.classList.toggle('throwing', pack.hand === 'snowball')
@@ -189,39 +185,37 @@ export function bagUI(g: Game, activate: (id: Item) => void) {
     buttons.forEach((b, i) => b.classList.toggle('picked', index === i))
     if (id) paintItem(mark, id)
     else paint(mark, 'bag')
-    const empty = isSupply(id) && !g.freePyro && pack.stock[id] === 0
-    byId('item-name').textContent = id
-      ? describe(id)[0] + (isSupply(id) ? ' × ' + (g.freePyro ? '∞' : pack.stock[id]) : '')
-      : '空格'
-    byId('item-info').textContent = empty
-      ? '可以去小镇的焰火铺或花园烟花摊补满。'
-      : id
-        ? describe(id)[1]
-        : '把物品拖到这里，或点选一件衣服试穿。'
-    use.textContent = isSuit(id)
-      ? id === pack.suit
-        ? '已穿戴'
-        : '穿上'
-      : id === 'lantern'
-        ? g.lamp
-          ? '熄灯'
-          : '点灯'
-        : id === 'clip' || id === 'crown'
-          ? (id === 'clip' ? g.hairStar : g.wreath)
-            ? '摘下'
-            : '戴上'
-          : id === 'flowers'
-            ? g.bouquet
-              ? '收起'
-              : '抱起'
-            : id === 'moonbell'
-              ? g.away
-                ? '返回'
-                : '摇铃'
-              : id === 'shell'
-                ? '听潮'
-                : '使用'
-    use.disabled = !id || id === pack.suit || empty
+    byId('item-name').textContent = id ? describe(id)[0] + ' × ∞' : '空格'
+    byId('item-info').textContent = id ? describe(id)[1] : '把物品拖到这里，或点选一件衣服试穿。'
+    use.textContent =
+      id === 'camera'
+        ? '拿起相机'
+        : isSuit(id)
+          ? id === pack.suit
+            ? '已穿戴'
+            : '穿上'
+          : id === 'lantern'
+            ? g.lamp
+              ? '熄灯'
+              : '点灯'
+            : id === 'clip' || id === 'crown'
+              ? (id === 'clip' ? g.hairStar : g.wreath)
+                ? '摘下'
+                : '戴上'
+              : id === 'flowers'
+                ? g.bouquet
+                  ? '收起'
+                  : '抱起'
+                : id === 'moonbell'
+                  ? g.away
+                    ? '返回'
+                    : '摇铃'
+                  : id === 'shell'
+                    ? '听潮'
+                    : '使用'
+    const disableUse = !id || id === pack.suit
+    if (disableUse && document.activeElement === use) buttons[index].focus({ preventScroll: true })
+    use.disabled = disableUse
     move.textContent = index < BELT ? '放回背包' : '放入快捷栏'
     move.disabled = !id
     preview ??= fittingRoom(g)
@@ -236,10 +230,6 @@ export function bagUI(g: Game, activate: (id: Item) => void) {
     const id = pack.slots[i]
     if (!id) return
     index = i
-    if (isSupply(id) && !g.freePyro && !pack.stock[id]) {
-      inspect()
-      return
-    }
     if (!isSuit(id) && i < BELT) pack.select(i)
     activate(id)
     sync()

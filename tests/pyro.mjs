@@ -1,0 +1,155 @@
+import assert from 'node:assert/strict'
+import { writeFile } from 'node:fs/promises'
+import { createServer } from 'vite'
+import { launch, output, watch } from './browser-support.mjs'
+import { boxes, rockets } from '../src/inventory.ts'
+
+const server = await createServer({
+  mode: 'debug',
+  server: { host: '127.0.0.1', port: 5237, hmr: false },
+  logLevel: 'error',
+})
+let browser
+await server.listen()
+try {
+  browser = await launch()
+  const page = await browser.newPage({ viewport: { width: 1136, height: 660 } })
+  const errors = watch(page)
+  await page.goto(server.resolvedUrls.local[0])
+  await page.waitForFunction(() => window.game?.sources.size === 5)
+  await page.evaluate(() => {
+    game.clock.set(Date.parse('2026-12-31T22:13:52+08:00'), Date.now())
+    game.clock.pause(true, Date.now())
+    game.first = true
+    game.quality = 'high'
+    game.resize()
+  })
+  for (const id of boxes) {
+    await page.evaluate((id) => {
+      game.home()
+      game.pack.equip(id)
+      game.hideActor = false
+    }, id)
+    await page.waitForFunction((id) => game.pack.hand === id && game.hero.toolFirst.visible, id)
+    const amount = page.locator('#belt [data-item="' + id + '"] b')
+    assert.equal(await amount.innerText(), '∞')
+    await page.keyboard.press('r')
+    await page.waitForFunction(
+      (id) => (id === 'sparkler' ? game.spark > 0 : game.toys.active[0]?.id === id),
+      id
+    )
+    assert.equal(await amount.innerText(), '∞')
+    if (id === 'sparkler') continue
+    const times =
+      id === 'crackers'
+        ? [0.29, 1.11, 1.87, 2.35]
+        : id === 'rosette'
+          ? [0.29, 0.98, 1.72]
+          : id === 'thunder'
+            ? [0.24, 1.131]
+            : rockets.includes(id)
+              ? [1.09, id === 'willow' ? 3.37 : 2.744]
+              : [2.534]
+    const shots = await page.evaluate(
+      async ({ id, times, rocket }) => {
+        const { neutral } = await import('/src/game.ts')
+        const canvas = game.renderer.domElement
+        game.hideActor = true
+        const captured = []
+        for (const t of times) {
+          const toy = game.toys.active[0]
+          // Use a zero-dt step for an exact simulation time on slow GPUs.
+          game.pitch = rocket
+            ? t < 1.5
+              ? 0.77
+              : 1.23
+            : id === 'fountain'
+              ? -0.139
+              : id === 'thunder'
+                ? -0.244
+                : -0.418
+          toy.age = t
+          game.step(0, neutral(), Date.now())
+          const { mesh, pos } = toy
+          captured.push({
+            image: canvas.toDataURL('image/jpeg', 0.94).split(',')[1],
+            count: mesh.geometry.instanceCount,
+            visible: mesh.visible,
+            stage: toy.stage,
+            center: [mesh.position.x - pos.x, mesh.position.z - pos.z],
+            scale: mesh.scale.toArray(),
+            dots: game.details.count,
+          })
+        }
+        return captured
+      },
+      { id, times, rocket: rockets.includes(id) }
+    )
+    for (const [i, { image, count, scale, center, dots }] of shots.entries()) {
+      const jpeg = Buffer.from(image, 'base64')
+      assert.ok(jpeg.length > 12500, id)
+      await writeFile(output + 'pyro-' + id + '-' + i + '.jpg', jpeg)
+      assert.deepEqual(center, [0, 0])
+      if (id !== 'fountain') assert.deepEqual(scale, [1, 1, 1])
+      if (i && !rockets.includes(id)) assert.ok(count < shots[i - 1].count)
+      if (i > 0 && rockets.includes(id)) assert.ok(dots > 125 && shots[i].stage === 2)
+    }
+    console.log(
+      id,
+      shots.map((s) => [s.stage, s.count, s.dots])
+    )
+  }
+  const high = await page.evaluate(async () => {
+    const { neutral } = await import('/src/game.ts')
+    const { shellHeight } = await import('/src/shells.ts')
+    game.home()
+    game.first = false
+    game.pack.dress('nova')
+    game.pack.equip('sakura')
+    game.hideActor = false
+    game.pitch = 1.06
+    game.step(0.1, neutral(), Date.now())
+    const error = game.toys.launch(game, 'sakura')
+    if (error) throw Error(error)
+    const toy = game.toys.active[0]
+    toy.age = 2.74
+    game.step(0, neutral(), Date.now())
+    const hat = game.pos.clone()
+    hat.y += 2.3
+    hat.z += 0.6
+    const burst = toy.pos.clone()
+    burst.y += shellHeight(1)
+    return {
+      hat: hat.project(game.camera).y,
+      burst: burst.project(game.camera).y,
+      image: game.renderer.domElement.toDataURL('image/jpeg', 0.94).split(',')[1],
+    }
+  })
+  await writeFile(output + 'pyro-sky-view.jpg', Buffer.from(high.image, 'base64'))
+  assert.ok(high.hat < -0.79 && Math.abs(high.burst) < 0.15, JSON.stringify([high.hat, high.burst]))
+  const maximum = await page.evaluate(async () => {
+    const { neutral } = await import('/src/game.ts')
+    game.home()
+    game.spark = 0
+    const sky = ['sakura', 'comet', 'willow', 'frost', 'peony', 'willow', 'peony']
+    let max = 0
+    for (const id of sky) {
+      game.step(0.65, neutral(), Date.now())
+      const error = game.toys.launch(game, id)
+      if (error) throw Error(error)
+    }
+    for (const q of game.toys.active) q.age = 2.5
+    game.step(0, neutral(), Date.now())
+    max = game.details.count
+    const cap = game.toys.launch(game, 'sakura')
+    game.toys.clear()
+    return { max, cap }
+  })
+  assert.ok(maximum.max < 6144 && maximum.max > 700, maximum.max)
+  assert.match(maximum.cap, /等/)
+  assert.deepEqual(errors, [])
+  console.log('PASS 十一种烟花道具、逐帧形态和七组同场粒子上限', maximum.max)
+} finally {
+  await browser?.close()
+  await server.close()
+}

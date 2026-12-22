@@ -6,6 +6,7 @@ import { launch, watch } from './browser-support.mjs'
 // Render the game's actual instruments into an offline stereo context. This
 // works on a muted machine and never changes the user's volume or microphone.
 const server = await createServer({
+  mode: 'debug',
   server: { host: '127.0.0.1', port: 5215, hmr: false },
   logLevel: 'error',
 })

@@ -108,18 +108,11 @@ body.aiming #world:active {
   right: 3px;
   bottom: 2px;
 }
-.slot.out i {
-  filter: grayscale(0.8);
-  opacity: 0.4;
-}
-.slot.out b {
-  color: #ff99a7;
-}
 .slot.equipped:after {
   content: '';
   position: absolute;
   right: 3px;
-  bottom: 4px;
+  top: 4px;
   width: 11px;
   height: 6px;
   rotate: -45deg;

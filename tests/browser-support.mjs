@@ -4,9 +4,23 @@ import { mkdir } from 'node:fs/promises'
 
 export const output = fileURLToPath(new URL('../artifacts/checks/', import.meta.url))
 
+// Test processes only. Do not import the desktop proxy environment or
+// change the user's system, Edge profile, DNS or machine-wide settings.
+export function directEnvironment() {
+  const env = { ...process.env }
+  for (const key of Object.keys(env))
+    if (/^(?:(?:http|https|all|ftp|socks|no)_proxy|node_use_env_proxy)$/i.test(key)) delete env[key]
+  env.NO_PROXY = '*'
+  return env
+}
+
 export async function launch() {
   await mkdir(output, { recursive: true })
-  const options = { headless: true, args: ['--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'] }
+  const options = {
+    headless: true,
+    env: directEnvironment(),
+    args: ['--no-proxy-server', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'],
+  }
   if (process.env.BROWSER_CHANNEL)
     return chromium.launch({ ...options, channel: process.env.BROWSER_CHANNEL })
   if (process.platform === 'win32') {

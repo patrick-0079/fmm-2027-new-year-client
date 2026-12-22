@@ -1,16 +1,19 @@
 import { defineConfig, loadEnv } from 'vite'
 import { createHash } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync, readdirSync, unlinkSync } from 'node:fs'
+import { obsolete } from './scripts/pack-policy.ts'
 import { join, resolve } from 'node:path'
 import { construct } from './src/world.ts'
 import { zoneKeys } from './src/rules.ts'
-import { bake } from './src/lighting.ts'
+import { shadows } from './src/lighting.ts'
 import { encode, type PackIndex } from './src/pack-format.ts'
 
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
-  const channel = env.PACK_CHANNEL || (env.WORKERS_CI_BRANCH === 'preview' ? 'preview' : 'main')
+  // A compile-time flag only. URLs and saved preferences cannot enable it.
+  const debug = mode === 'debug' || /^(1|true)$/i.test(env.VITE_DEBUG ?? '')
+  const channel = env.PACK_CHANNEL || (debug || env.WORKERS_CI_BRANCH === 'preview' ? 'preview' : 'main')
   if (!['main', 'preview'].includes(channel)) throw Error('PACK_CHANNEL 只能是 main 或 preview')
   if (env.VITE_PACK_BASE_URL) {
     const url = new URL(env.VITE_PACK_BASE_URL)
@@ -24,7 +27,8 @@ export default defineConfig(({ command, mode }) => {
     mkdirSync(root, { recursive: true })
     for (const zone of zoneKeys) {
       const { build } = construct(zone)
-      const baked = zone === 'meadow' ? undefined : bake(build.bricks, build.lights, zone === 'garden')
+      const baked =
+        zone === 'meadow' ? undefined : { lamps: build.lights, ...shadows(build.bricks, zone === 'garden') }
       const raw = encode(zone, { bricks: build.bricks, baked })
       const compressed = gzipSync(raw, { level: 6 })
       const hash = createHash('sha256').update(compressed).digest('hex')
@@ -42,6 +46,9 @@ export default defineConfig(({ command, mode }) => {
       )
     }
     writeFileSync(join(root, 'game-packs.json'), JSON.stringify(index, null, 2))
+    // This is only the local staging area. Live objects are retired after
+    // the deployed site, backup URLs and CDN have all been verified.
+    for (const file of obsolete(index, channel, readdirSync(root))) unlinkSync(join(root, file))
   }
   return {
     base: './',
@@ -50,7 +57,10 @@ export default defineConfig(({ command, mode }) => {
     server: {
       watch: { ignored: ['tmp', 'artifacts'].map((dir) => resolve(dir).replaceAll('\\', '/') + '/**') },
     },
-    define: { __PACKS__: JSON.stringify(command === 'build' ? index : null) },
+    define: {
+      __GAME_DEBUG__: JSON.stringify(debug),
+      __PACKS__: JSON.stringify(command === 'build' ? index : null),
+    },
     build: {
       target: 'es2020',
       license: { fileName: 'third-party-licenses.md' },

@@ -18,7 +18,7 @@ import { type Uniforms, blockMaterial } from './lighting.ts'
 import { balloon, flower, bouquet } from './props.ts'
 import { FLOOR } from './rules.ts'
 import { costume, heldModel } from './apparel.ts'
-import type { Slot, Suit } from './inventory.ts'
+import { isRocket, type Slot, type Suit } from './inventory.ts'
 
 const rose = 0xfd779b,
   hair = 0xff91af,
@@ -303,7 +303,15 @@ export function player(scene: T.Scene, camera: T.Camera, u: Uniforms) {
           .applyEuler(hand.rotation)
           .add(hand.position)
         toolFirst.rotation.set(-0.328 - 0.691 * arc, -0.147 + arc * 0.41, -0.154 + arc * 0.22)
-        toolFirst.scale.setScalar(held === 'sakura' || held === 'comet' ? 0.492 : 0.62)
+        toolFirst.scale.setScalar(isRocket(held) ? 0.492 : 0.62)
+        if (held === 'camera') {
+          tool.rotation.set(-0.04 - 0.4 * arc, 0, 0)
+          toolFirst.position.x -= 0.043
+          toolFirst.position.y += 0.073
+          toolFirst.position.z -= 0.041
+          toolFirst.scale.setScalar(0.513)
+          toolFirst.rotation.set(-0.184 - 0.36 * arc, Math.PI + 0.277, 0.047 + arc * 0.15)
+        }
       }
       balloons.forEach((b, i) => {
         b.visible = balloonIndex === i

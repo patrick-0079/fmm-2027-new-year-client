@@ -155,9 +155,13 @@ export function interact(game: Game, a: Action): [string, string, string] | unde
       ]
     case 'sparks':
       game.ignite()
-      return ['花园烟花摊', '烟花和鞭炮补满啦。按 B 查看背包，选好后在空地上点右键。', 'firework']
+      return ['花园烟花摊', '手心里也能开花。按 B 打开背包，里面的烟花想放多少就放多少。', 'firework']
     case 'pyro':
-      return ['焰火铺', '礼花、鞭炮和仙女棒都补满了。找片空地，试试你最喜欢的颜色吧。', 'firework']
+      return [
+        '焰火铺',
+        '想看空中落雪，就放六角冰花。喜欢热闹的话，把双喜盘炮和流光风车摆在一起试试。',
+        'firework',
+      ]
     case 'memory':
       return ['阁楼日历', '第一页画着一颗小星星，背后写着「去年的最后一天，也要记得抬头」。', 'book']
     case 'guide':

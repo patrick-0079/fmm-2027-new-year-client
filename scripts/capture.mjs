@@ -3,12 +3,13 @@ import { mkdir } from 'node:fs/promises'
 import { createServer } from 'vite'
 import { launch, watch } from '../tests/browser-support.mjs'
 import { MIDNIGHT } from '../src/rules.ts'
-import { marks } from '../src/debug.ts'
+import { marks } from '../src/landmarks.ts'
 
 // Take all stills from the playable scenes. No photograph, model or lighting
 // is substituted for the real gameplay renderer. The browser profile is fresh.
 export async function capture() {
   const server = await createServer({
+    mode: 'debug',
     server: { host: '127.0.0.1', port: 5217, hmr: false },
     logLevel: 'error',
   })
@@ -93,10 +94,10 @@ export async function capture() {
       '按 B 打开背包。拖动模型可以转身，双击衣服穿戴，也可以把它拖到快捷栏。'
     )
     await key('b')
-    await view(['garden', 0, 10, 0, 0.508], { suit: 'nova', slot: 1 })
+    await view(['garden', 0, 10, 0, 1.06], { suit: 'nova', slot: 1 })
     await key('r')
     await wait(() => game.toys.active.length > 0)
-    await p.evaluate(() => (game.toys.active[0].age = 2.37))
+    await p.evaluate(() => (game.toys.active[0].age = 2.606))
     await still(
       'heart',
       '亲手点燃烟花',
@@ -112,9 +113,60 @@ export async function capture() {
       'gold',
       '金穗喷泉',
       '初雪花园 · 手持视角',
-      '脚边的小火树会喷出一簇簇金光。花园的烟花摊和小镇的焰火铺都能补充烟花。',
+      '脚边的小火树会喷出一簇簇金光。背包里的烟花可以无限次燃放。',
       174
     )
+    for (const [id, title, description, pitch, age] of [
+      ['willow', '鎏金垂柳', '抬头等一等，金色的柳枝会慢慢垂落。', 1.23, 3.24],
+      ['frost', '六角冰花', '冰蓝色的光沿着六条晶枝展开，在枝尖碎成星点。', 1.23, 2.6],
+      ['peony', '锦绣牡丹', '金色花蕊外，紫色和红色的花瓣一层层散开。', 1.23, 2.6],
+      ['wheel', '流光风车', '架在雪地上的风车转起来，洒出青绿和金橙两色的火星。', -0.27, 2.31],
+      ['rosette', '双喜盘炮', '两簇火光沿着炮盘追逐，身后的红鞭逐个燃尽。', -0.418, 0.85],
+      ['thunder', '步步高双响', '先听见地面的一声脆响，再看一朵金花跃到半空。', -0.232, 1.05],
+    ]) {
+      await view(['garden', 0, 11.09, 0, pitch], { first: true, clean: true })
+      const slot = await p.evaluate((id) => {
+        const source = game.pack.slots.indexOf(id)
+        game.pack.swap(0, source)
+        return source
+      }, id)
+      await key('r')
+      await wait((id) => game.toys.active[0]?.id === id, id)
+      await p.evaluate((age) => (game.toys.active[0].age = age), age)
+      await still(id, title, '初雪花园 · ' + (pitch > 0 ? '高空礼花' : '雪地焰火'), description, 95)
+      await p.evaluate((slot) => game.pack.swap(0, slot), slot)
+    }
+    await view('花拱门', { hud: true, time: -20620, suit: 'spring', first: true })
+    const cameraSlot = await p.evaluate(() => game.pack.slots.indexOf('camera'))
+    await key('p')
+    await wait(() => game.hero.toolFirst.visible && game.pack.hand === 'camera')
+    await still(
+      'camera',
+      '雪夜取景',
+      '照相机 · 第一人称',
+      '按 P 拿出相机，右键或再按 P 拍照。保存的照片里不会出现取景框和第一人称手臂。'
+    )
+    await key('r')
+    await p.waitForSelector('#last-shot:visible')
+    await key('t')
+    await wait(() => game.selfie && game.hero.root.visible)
+    await p.waitForTimeout(500)
+    await key('p')
+    await key('k')
+    await wait(
+      () =>
+        document.getElementById('photo-count').innerText === '2 / 2' &&
+        document.getElementById('photo').naturalWidth > 0
+    )
+    await still(
+      'photos',
+      '新年合影',
+      '照相机 · 本机相册',
+      '按 T 切换自拍。按 K 打开相册，翻看照片并下载 PNG 原图。'
+    )
+    await key('k')
+    await key('t')
+    await p.evaluate((source) => game.pack.swap(game.pack.slots.indexOf('camera'), source), cameraSlot)
     await view(['garden', 7.029, 1.696, -0.513, 0.221], { first: true, clean: true, time: -7.1 })
     await still(
       'screen',
@@ -225,8 +277,8 @@ export async function capture() {
     await still(
       'debug',
       '验收调试',
-      '调试面板 · F3',
-      '快速定位、调节时间、试用月光铃或打开碰撞体。按 H 可以隐藏游戏界面。'
+      '预览站 · F3',
+      '仅在调试构建中提供。可以快速定位、调节时间、试用月光铃或查看碰撞体。'
     )
     await key('F3')
     for (const id of ['silver', 'ribbon', 'stone']) {

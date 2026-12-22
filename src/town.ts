@@ -3,6 +3,7 @@ import {
   WOOD,
   BEAM,
   SNOW,
+  LEAF,
   LIGHT,
   SOFT,
   R,
@@ -247,7 +248,7 @@ function shop(m: Motion, p: Part, accent: number, title: string, id: string) {
   if (id === 'tailor' || id === 'pyro')
     for (let i = -1; i <= 1; i++) displayItem(counter.at(i * 0.742, 1.201, 0), id, i + 2, accent)
   const actions: Record<string, string> = {
-    pyro: '补满烟花与鞭炮',
+    pyro: '听店主介绍焰火',
     tailor: '试穿新年服装',
     baker: '吹灭蛋糕蜡烛',
     post: '写一张元旦贺卡',
@@ -443,6 +444,49 @@ function fountain(m: Motion, p: Part) {
   )
 }
 
+// Only a narrow strip remains between the shops' angled eaves and the
+// tower windows. Keep every tier and bauble within the planting bed.
+export function towerFirs(p: Part) {
+  for (const side of [-1, 1]) {
+    const tree = p.at(side * 7.02, 0, TOWER.z + 4.79)
+    tree.solid(0, 0.638, 0, 0.347, 1.281, 0.347, pine, BEAM)
+    tree.solid(0, 0.216, 0, 0.862, 0.432, 0.862, cinnabar, WOOD)
+    tree.box(0, 0.371, 0, 0.908, 0.077, 0.908, gold)
+    tree.box(0, 0.464, 0, 0.929, 0.112, 0.929, snow, SNOW)
+    for (let j = 0; j < 5; j++) {
+      const y = 1.311 + 0.699 * j,
+        w = 1.563 - 0.239 * j
+      const shade = [0x1c5246, 0x235f4b, 0x286351, 0x347158, 0x387e69][j]
+      for (const a of [0, R]) {
+        const q = tree.at(0, y, 0, a)
+        const dy = a === 0 ? 0 : 0.005
+        q.box(0, dy, 0, w, 0.626, w * 0.546, shade, LEAF)
+        q.box(0, dy + 0.318, 0, w + 0.039, 0.169, w * 0.58, snow, SNOW)
+        q.box(0, dy + 0.496, 0, w * 0.692, 0.203, w * 0.442, tint(shade, 1.124), LEAF)
+        for (const k of [-1, 1]) {
+          q.box(k * w * 0.424, 0.197, -k * w * 0.199, 0.181, 0.163, 0.182, snow, SNOW)
+          if (j < 4) {
+            q.box(k * (w / 2 + 0.019), 0.069, 0, 0.026, 0.334, 0.025, gold)
+            q.cube(
+              k * (w / 2 + 0.019),
+              -0.104,
+              0,
+              0.145,
+              (a === 0) === (j % 2 === 0) ? 0xffbf53 : 0xf15d63,
+              LIGHT
+            )
+          }
+        }
+      }
+      tree.block(0, 0, w + 0.092, w + 0.092, y + 0.548, y - 0.313)
+    }
+    tree.box(0, 4.721, 0, 0.482, 0.175, 0.465, snow, SNOW)
+    tree.glyph(star, 0, 5.043, 0, 0.087, 0.109, gold, LIGHT)
+    tree.glow(0, 5.043, 0, 0.778, 0.133)
+    tree.block(0, 0, 0.539, 0.454, 5.351, 4.64)
+  }
+}
+
 export function town(m: Motion) {
   const p = m.b.root
   outskirts(p, 'town')
@@ -491,7 +535,6 @@ export function town(m: Motion) {
       blossoms(q, 1.27, 0.936)
     }
     deciduous(p.at(side * 4.22, 0, 10.233), 4.725, 0xe296b8)
-    deciduous(p.at(side * 6.336, 0, -17.35), 5.16, 0x598674)
     deciduous(p.at(side * 20.644, 0, 14.513), 4.43, 0xf491b7)
     bench(p.at(side * 5.582, 0, 1.738, -side * 1.299), 'town' + side)
     cafe(p.at(side * 8.947, 0, 1.878), 'Town' + side + '_')
@@ -499,6 +542,7 @@ export function town(m: Motion) {
     for (let j = 0; j < 4; j++) planter(p.at(side * (6.962 + j * 1.659), 0, 16.138), 1.532, 0.961)
   }
   festoon(p.at(-3.217, 3.351, -4.448), 6.434, 9, 0.502, true)
+  towerFirs(p)
   traveler(m, p.at(-5.676, 0, -2.812, 0.7), 'postman', '红笺', 0xec6883)
   route(m, p.at(21.21, 0, 12.527, -2.63), 'hill')
   route(m, p.at(-21.21, 0, 12.681, 2.76), 'courage')

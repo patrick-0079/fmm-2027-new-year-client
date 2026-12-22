@@ -3,7 +3,7 @@
 import { createServer } from 'vite'
 import { launch, watch } from '../tests/browser-support.mjs'
 import { MIDNIGHT } from '../src/rules.ts'
-import { marks } from '../src/debug.ts'
+import { marks } from '../src/landmarks.ts'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import assert from 'node:assert/strict'
@@ -12,6 +12,7 @@ const folder = 'tmp/tour/'
 const file = 'artifacts/fufu-2027-tour.mp4'
 await mkdir(folder, { recursive: true })
 const server = await createServer({
+  mode: 'debug',
   server: { host: '127.0.0.1', port: 5223, hmr: false, watch: null },
   logLevel: 'error',
 })
@@ -125,7 +126,7 @@ try {
         key('KeyW', false)
         info.where = g.location
         info.y = g.pos.y
-        info.stock = Object.values(g.pack.stock)
+        info.effects = g.toys.active.map((q) => q.id)
       }
       await shot('初雪花园 · 走过花拱门', '花拱门', 4.1, {
         tilt: 0.202,
@@ -232,10 +233,39 @@ try {
       await shot('亲手点燃樱心礼花', ['garden', 0, 10, 0, -0.15], 4.266, {
         suit: 'nova',
         slot: 2,
-        tilt: 0.681,
+        tilt: 1.21,
         move: [0.184, 0.539],
         events: [[0.268, 'KeyR']],
       })
+      g.pack.equip('rosette')
+      await shot('双喜盘炮', ['garden', 0, 11.09, 0, -0.418], 2.95, {
+        first: true,
+        clean: true,
+        slot: g.pack.selected + 1,
+        events: [[0.32, 'KeyR']],
+      })
+      g.pack.equip('wheel')
+      await shot('流光风车', ['garden', 0, 11.09, 0, -0.304], 3.53, {
+        first: true,
+        clean: true,
+        slot: g.pack.selected + 1,
+        tilt: 0.18,
+        events: [[0.13, 'KeyR']],
+      })
+      g.pack.equip('camera')
+      await shot('花拱门下留影', '花拱门', 3.9, {
+        suit: 'spring',
+        first: true,
+        slot: g.pack.selected + 1,
+        time: -20620,
+        events: [
+          [1.2, 'KeyT'],
+          [2.96, 'KeyR'],
+        ],
+      })
+      const selfie = g.selfie
+      g.selfie = false
+      g.pack.swap(g.pack.selected, g.pack.slots.indexOf(null, 10))
       await shot('零点 · 新年快乐', '大屏观赏位', 10.57, {
         suit: 'berry',
         time: -3.34,
@@ -251,7 +281,7 @@ try {
       a.download = 'take.webm'
       a.href = URL.createObjectURL(new Blob(chunks, { type: 'video/webm' }))
       a.click()
-      return { end, cuts, hits, bell, camp, pre, pet }
+      return { end, cuts, hits, bell, camp, pre, pet, selfie }
     },
     { marks, midnight: MIDNIGHT }
   )
@@ -262,8 +292,10 @@ try {
   assert.deepEqual(errors, [])
   assert.deepEqual(log.camp, [8, 12.5])
   assert.ok(log.hits === 2 && log.bell === 1 && log.pet > 0)
-  assert.equal(log.cuts[12].stock[2], 5)
-  assert.equal(log.cuts[13].stock[0], 7)
+  assert.ok(log.cuts[12].effects.includes('fountain'))
+  assert.ok(log.cuts[13].effects.includes('sakura'))
+  assert.ok(log.cuts[15].effects.includes('wheel'))
+  assert.ok(log.selfie)
   assert.ok(log.cuts[3].y > 5.7)
 } finally {
   await browser?.close()

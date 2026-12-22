@@ -7,10 +7,34 @@ import { construct } from '../src/world.ts'
 import { lightUniforms } from '../src/lighting.ts'
 import { Game } from '../src/game.ts'
 import { encode, decode } from '../src/pack-format.ts'
+import { irradiance } from '../src/probes.ts'
 import { pieces } from '../src/bell.ts'
 import { heightAt, collider } from '../src/rules.ts'
 
 const kit = construct('meadow').build.bricks
+test('compact light tables reconstruct the original volume and reject broken headers and layers', () => {
+  const lamps = construct('garden').build.lights
+  assert.ok(lamps.length > 10)
+  const occupancy = new Uint8Array(416 * 80 * 416)
+  const contact = new Uint8Array(832 * 832)
+  occupancy[12345] = 5
+  contact[contact.length - 1] = 133
+  const { buffer } = encode('garden', { bricks: kit.slice(0, 1), baked: { lamps, occupancy, contact } })
+  const decoded = decode('garden', buffer)
+  assert.deepEqual(decoded.baked.lamps, lamps)
+  assert.deepEqual(irradiance(decoded.baked.lamps), irradiance(lamps))
+  assert.deepEqual(decoded.baked.contact, contact)
+  assert.deepEqual(decoded.baked.occupancy, occupancy)
+  assert.throws(() => decode('garden', buffer.slice(0, 24)), /头部/)
+  const header = new Uint32Array(buffer, 0, 8)
+  header[4] -= 1
+  assert.throws(() => decode('garden', buffer), /格式/)
+  header[4] += 1
+  new DataView(buffer).setFloat64(32 + 9 * 4 + 3 * 8, NaN, true)
+  assert.throws(() => decode('garden', buffer), /光源/)
+  new DataView(buffer).setFloat32(32 + 3 * 4, -1, true)
+  assert.throws(() => decode('garden', buffer), /尺寸/)
+})
 function setup() {
   const u = lightUniforms(
     { light: new Uint8Array(4), contact: new Uint8Array(1), occupancy: new Uint8Array(1) },

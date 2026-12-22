@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as T from 'three'
-import { Backpack, boxes, supplies, suits, SLOT_COUNT, secrets } from '../src/inventory.ts'
+import { Backpack, boxes, rockets, fuses, suits, SLOT_COUNT, secrets } from '../src/inventory.ts'
+import { reach as rocketReach, shellHeight } from '../src/shells.ts'
+import { fuses as plans } from '../src/fuses.ts'
 import { Wonders } from '../src/wonders.ts'
 import { Toys } from '../src/toys.ts'
 import { lightUniforms } from '../src/lighting.ts'
@@ -53,7 +55,7 @@ test('backpack keeps one stack per item and restores only legitimately acquired 
   for (const suit of suits.slice(1, -1)) assert.ok(bag.dress(suit))
   assert.ok(bag.swap(bag.slots.indexOf('forest'), 0))
   assert.equal(bag.hand, 'forest')
-  assert.ok(bag.swap(0, 21))
+  assert.ok(bag.swap(0, 35))
   assert.equal(bag.hand, null)
   assert.ok(!bag.swap(-1, 5) && !bag.swap(9, 36) && !bag.swap(1, 1))
   for (const i of [NaN, Infinity, 4.967]) assert.equal(bag.select(i), false)
@@ -73,16 +75,11 @@ test('backpack keeps one stack per item and restores only legitimately acquired 
   }
   assert.ok(bag.slots.includes('shell'))
   assert.ok(bag.dress('tide'))
-  for (const id of boxes) {
-    for (let i = 0; i < supplies[id]; i++) assert.ok(bag.spend(id))
-    assert.equal(bag.spend(id), false)
-    assert.equal(bag.stock[id], 0)
-  }
+  for (const id of boxes) assert.ok(bag.slots.includes(id))
   bag.select(2)
   const copy = new Backpack(bag.encode(), new Set(['stone', 'silver', 'ribbon']))
   assert.equal(copy.encode(), bag.encode())
-  copy.refill()
-  assert.deepEqual(copy.stock, supplies)
+  assert.ok(!('stock' in JSON.parse(copy.encode())))
   assert.equal(copy.hand, 'comet')
   const bad = new Backpack(
     JSON.stringify({
@@ -94,7 +91,8 @@ test('backpack keeps one stack per item and restores only legitimately acquired 
     }),
     new Set(['stone'])
   )
-  assert.deepEqual(bad.stock, { ...supplies, comet: 0 })
+  assert.equal(bad.stock, undefined)
+  assert.ok(bad.slots.includes('comet'))
   assert.equal(bad.suit, 'berry')
   assert.equal(bad.selected, 0)
   assert.equal(bad.seen.size, 0)
@@ -103,6 +101,29 @@ test('backpack keeps one stack per item and restores only legitimately acquired 
     assert.ok(!bad.slots.includes(id))
   const owned = bad.slots.filter(Boolean)
   assert.equal(new Set(owned).size, owned.length)
+})
+
+test('an exhausted save upgrades in place and camera equip never loses another item', () => {
+  const old = new Backpack(
+    JSON.stringify({ slots: ['comet', null, null, 'sakura'], stock: { comet: 0, sakura: 0 }, selected: 3 })
+  )
+  assert.equal(old.hand, 'sakura')
+  assert.equal(old.slots[0], 'comet')
+  assert.equal(old.equip('tide'), false)
+  const original = old.slots.filter(Boolean).sort()
+  assert.ok(old.equip('camera'))
+  assert.equal(old.hand, 'camera')
+  assert.equal(old.selected, 1)
+  assert.ok(!old.slots[8])
+  assert.ok(!old.equip('camera'))
+  const copy = new Backpack(old.encode())
+  assert.equal(copy.hand, 'camera')
+  for (const id of [...boxes, 'camera']) {
+    copy.equip(id)
+    assert.equal(copy.hand, id)
+    assert.deepEqual(copy.slots.filter(Boolean).sort(), original)
+  }
+  assert.equal(JSON.parse(copy.encode()).stock, undefined)
 })
 
 test('the loft and the tower can each be climbed and descended step by step without jumping', () => {
@@ -246,14 +267,13 @@ test('fuses check clearances, placed props are solid and timed effects recycle a
   g.build.blocks.push(collider(0, 9.04, 1, 0.07, 0, 0, 2))
   assert.ok(toys.launch(g, 'fountain'))
   g.build.blocks.pop()
-  for (const id of ['sakura', 'comet', 'fountain', 'crackers']) {
+  for (const id of boxes.filter((id) => id !== 'sparkler')) {
     sounds.length = 0
     assert.equal(toys.launch(g, id), '')
     assert.equal(toys.blocks.length, 1)
     assert.equal(scene.children.length, 1)
     assert.ok(toys.launch(g, id))
     assert.equal(sounds[0], 'fuse')
-    if (id === 'sakura' || id === 'comet') assert.ok(toys.active[0].travel > 12)
     let peak = 0
     for (let i = 0; i < 120; i++) {
       tick(0.063)
@@ -263,9 +283,15 @@ test('fuses check clearances, placed props are solid and timed effects recycle a
     assert.equal(toys.active.length, 0)
     assert.equal(toys.blocks.length, 0)
     assert.equal(scene.children.length, 0)
-    if (id === 'crackers') assert.equal(sounds.filter((s) => s === 'crackle').length, 14)
+    if (fuses.includes(id))
+      assert.equal(
+        sounds.filter((s) => s === (id === 'thunder' ? 'double' : 'crackle')).length,
+        plans[id].beats.length
+      )
     else if (id === 'fountain') assert.ok(sounds.includes('gold'))
-    else assert.deepEqual(sounds, ['fuse', 'lift', 'bloom'])
+    else if (id === 'wheel') assert.ok(sounds.includes('wheel'))
+    else
+      assert.deepEqual(sounds, ['fuse', 'lift', id === 'frost' ? 'ice' : id === 'peony' ? 'petals' : 'bloom'])
   }
   assert.ok(!toys.launch(g, 'comet'))
   toys.clear()
@@ -295,6 +321,86 @@ test('low fireworks clear the third-person silhouette and the fuse collision ret
   g.build.blocks.push(collider(0.299, 10, 0.02, 0.3, 0, 0, 2.4))
   assert.equal(toys.launch(g, 'snowball'), '')
   assert.ok(toys.active[0].pos.x < 0.19)
+})
+
+test('all rockets travel straight up on every heading and never pass through a thin roof', () => {
+  const { g, toys, sounds, tick } = toyWorld()
+  for (const [i, id] of rockets.entries()) {
+    g.yaw = i * 1.239
+    g.build.blocks = [
+      collider(
+        -Math.sin(g.yaw) * rocketReach,
+        10 - Math.cos(g.yaw) * rocketReach,
+        0.1,
+        0.1,
+        0,
+        12.891,
+        12.895
+      ),
+    ]
+    assert.match(toys.launch(g, id), /遮挡/)
+    g.build.blocks = []
+    assert.equal(toys.launch(g, id), '')
+    const q = toys.active[0],
+      origin = q.pos.clone()
+    let y0 = origin.y
+    for (let k = 0; k < 135; k++) {
+      tick(1 / 60)
+      const p = q.mesh.position
+      assert.equal(p.x, origin.x)
+      assert.equal(p.z, origin.z)
+      assert.equal(Math.abs(q.mesh.rotation.x), 0)
+      assert.ok(p.y >= y0)
+      y0 = p.y
+      if (q.stage === 2) assert.equal(p.y, origin.y + shellHeight(1))
+    }
+    assert.equal(q.stage, 2)
+    assert.equal(q.mesh.visible, false)
+    assert.ok(sounds.includes('lift'))
+    assert.equal(toys.blocks.length, 0)
+    toys.clear()
+  }
+})
+
+test('each firecracker removes whole charges, without scaling or moving any survivor', () => {
+  const { g, toys, tick } = toyWorld()
+  g.build.blocks = []
+  for (const id of fuses) {
+    g.yaw = 0
+    assert.equal(toys.launch(g, id), '')
+    const q = toys.active[0]
+    const { counts, beats, delay } = plans[id]
+    const { geometry } = q.mesh
+    const origin = q.mesh.position.clone()
+    const initial = geometry.attributes.offset.array.slice()
+    const shape = geometry.attributes.extent.array.slice()
+    assert.equal(geometry.instanceCount, counts[0])
+    tick(0.317)
+    g.yaw = Math.PI / 2
+    assert.equal(toys.launch(g, id), '')
+    const second = toys.active[1]
+    assert.notEqual(geometry, second.mesh.geometry)
+    tick(0.104)
+    assert.equal(q.stage, 1)
+    assert.equal(second.mesh.geometry.instanceCount, counts[0])
+    for (let i = 1; i <= beats.length; i++) {
+      if (i > 1) tick(delay)
+      assert.equal(q.stage, i)
+      assert.equal(geometry.instanceCount, counts[i])
+      assert.ok(counts[i] < counts[i - 1])
+      assert.deepEqual(q.mesh.scale.toArray(), [1, 1, 1])
+      assert.deepEqual(q.mesh.position, origin)
+      assert.deepEqual(geometry.attributes.offset.array, initial)
+      assert.deepEqual(geometry.attributes.extent.array, shape)
+      assert.equal(q.mesh.visible, i !== beats.length)
+    }
+    assert.equal(q.solid, undefined)
+    toys.clear()
+    assert.equal(toys.launch(g, id), '')
+    assert.equal(toys.active[0].mesh.geometry.instanceCount, counts[0])
+    assert.ok(toys.active[0].mesh.visible)
+    toys.clear()
+  }
 })
 
 test('snowballs cannot tunnel through a two-centimetre wall or miss the floor during a long frame', () => {

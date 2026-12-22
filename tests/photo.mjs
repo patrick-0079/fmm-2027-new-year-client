@@ -1,0 +1,237 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { createServer } from 'vite'
+import { launch, output, watch } from './browser-support.mjs'
+
+const server = await createServer({
+  mode: 'debug',
+  server: { host: '127.0.0.1', port: 5231, hmr: false },
+  logLevel: 'error',
+})
+await server.listen()
+const url = server.resolvedUrls.local[0]
+let browser
+try {
+  browser = await launch()
+  const p = await browser.newPage({ viewport: { width: 1280, height: 720 } })
+  const errors = watch(p)
+  const key = (k) => p.keyboard.press(k)
+  const click = (id) => p.click('#' + id)
+  const ready = () => p.waitForFunction(() => window.game?.sources.size === 5)
+  const snap = async (name) => p.screenshot({ path: output + 'camera-' + name + '.jpg', quality: 93 })
+  const photoCount = async (n) => {
+    await p.waitForFunction((n) => document.getElementById('photo-count').textContent === n + ' / ' + n, n)
+    await p.waitForFunction(() => document.getElementById('photo').naturalWidth > 260)
+  }
+  const download = async (name) => {
+    const pending = p.waitForEvent('download')
+    await click('download-photo')
+    const file = await pending
+    assert.match(file.suggestedFilename(), /芙芙的跨年夜-.*\.png$/)
+    const path = output + 'capture-' + name + '.png'
+    await file.saveAs(path)
+    const bytes = await readFile(path)
+    assert.equal(bytes.readUInt32BE(0), 0x89504e47)
+    const dimensions = [bytes.readUInt32BE(16), bytes.readUInt32BE(20)]
+    assert.deepEqual(
+      dimensions,
+      await p.evaluate(() => [
+        document.querySelector('#world').width,
+        document.querySelector('#world').height,
+      ])
+    )
+    assert.ok(bytes.byteLength > 40000)
+    console.log('PNG', name, dimensions, bytes.length)
+  }
+  await p.addInitScript(() => {
+    if (!localStorage.getItem('fufu2027.inventory')) {
+      localStorage.setItem(
+        'fufu2027.inventory',
+        JSON.stringify({
+          slots: [
+            null,
+            'sakura',
+            'comet',
+            'fountain',
+            'crackers',
+            'sparkler',
+            'lantern',
+            'snowball',
+            null,
+            'spring',
+          ],
+          stock: { sakura: 0, crackers: 0 },
+          suit: 'spring',
+        })
+      )
+    }
+  })
+  await p.goto(url)
+  await ready()
+  await p.evaluate(() => {
+    game.clock.set(Date.parse('2026-12-31T18:21:45+08:00'), Date.now())
+    // Inspect the scene at the moment it is drawn, before PNG encoding.
+    const render = game.renderer.render.bind(game.renderer)
+    window.framesSaved = []
+    game.renderer.render = (scene, cam) => {
+      if (game.takingPhoto && scene === game.scene && cam === game.camera)
+        framesSaved.push({
+          hand: game.hero.hand.visible,
+          tool: game.hero.toolFirst.visible,
+          actor: game.hero.root.visible,
+          debug: scene.children.some((c) => c.isLineSegments && c.visible),
+        })
+      return render(scene, cam)
+    }
+  })
+  await key('k')
+  await p.waitForSelector('#photo-empty:visible')
+  await snap('empty')
+  await key('k')
+  await key('b')
+  const slots = await p
+    .locator('#backpack .slot')
+    .evaluateAll((nodes) => nodes.map((n) => [n.dataset.item, n.querySelector('b').textContent]))
+  assert.equal(slots.length, 36)
+  for (const [id, quantity] of slots) assert.equal(quantity, id ? '∞' : '')
+  assert.equal(slots.filter(([id]) => id === 'camera').length, 1)
+  assert.equal(slots.filter(([id]) => id === 'moonbell').length, 0)
+  await click('storage [data-item=camera]')
+  await snap('inventory')
+  await click('use-slot')
+  await p.waitForSelector('#shutter:visible')
+  await p.waitForFunction(() => game.pack.hand === 'camera' && game.hero.tool.visible)
+  assert.equal(await p.evaluate(() => game.pack.suit), 'spring')
+  await key('v')
+  await p.waitForFunction(() => game.hero.toolFirst.visible)
+  await p.waitForTimeout(300)
+  await snap('first')
+  await key('F3')
+  await click('wire')
+  await p.waitForFunction(() => game.scene.children.some((c) => c.isLineSegments && c.visible))
+  await p.focus('#world')
+  await key('r')
+  await p.waitForSelector('#last-shot:visible')
+  await p.waitForFunction(() => game.scene.children.some((c) => c.isLineSegments && c.visible))
+  assert.deepEqual(await p.evaluate(() => framesSaved[0]), {
+    hand: false,
+    tool: false,
+    actor: false,
+    debug: false,
+  })
+  await click('wire')
+  await key('F3')
+  await click('last-shot')
+  await photoCount(1)
+  await download('first')
+  await click('continue-photo')
+  await key('t')
+  await p.waitForFunction(() => game.selfie && game.hero.root.visible && !game.hero.tool.visible)
+  await p.waitForTimeout(460)
+  await snap('selfie')
+  await p.mouse.click(630, 373, { button: 'right' })
+  await p.waitForSelector('#last-shot:visible')
+  assert.deepEqual(await p.evaluate(() => framesSaved[1]), {
+    hand: false,
+    tool: false,
+    actor: true,
+    debug: false,
+  })
+  await snap('after')
+  await key('k')
+  await photoCount(2)
+  await snap('album')
+  await download('selfie')
+  await key('ArrowLeft')
+  await p.waitForFunction(() => document.getElementById('photo-count').innerText === '1 / 2')
+  await click('remove-photo')
+  assert.equal(await p.innerText('#remove-photo'), '确认删除')
+  await click('newer')
+  await photoCount(2)
+  assert.equal(await p.innerText('#remove-photo'), '删除')
+  await click('continue-photo')
+  await key('2')
+  await p.waitForFunction(() => !game.selfie && game.eyeMode && !game.hero.root.visible)
+  await key('p')
+  await p.waitForFunction(() => game.pack.hand === 'camera')
+  await key('v')
+  await p.waitForFunction(() => game.distance > 5)
+  await snap('third')
+  await key('p')
+  await p.waitForSelector('#last-shot:visible')
+  await p.reload()
+  await ready()
+  await key('k')
+  await photoCount(3)
+  await click('remove-photo')
+  await click('remove-photo')
+  await photoCount(2)
+  await key('k')
+  await p.reload()
+  await ready()
+  await key('k')
+  await photoCount(2)
+  await key('k')
+  if (!(await p.evaluate(() => game.pack.hand === 'camera'))) await key('p')
+  await p.waitForFunction(() => game.pack.hand === 'camera')
+  await p.evaluate(() => {
+    const canvas = document.getElementById('world')
+    canvas.toBlob = (callback) => {
+      delete canvas.toBlob
+      callback(null)
+    }
+  })
+  await key('r')
+  await p.waitForFunction(() => document.getElementById('tip').innerText.includes('未能拍下'))
+  await key('r')
+  await p.waitForSelector('#last-shot:visible')
+  await key('k')
+  await photoCount(3)
+  assert.deepEqual(errors, [])
+  await p.close()
+  console.log('PASS 背包迁移、相机手持、第一人称去手臂和线框、自拍、相册持久化和二次确认删除')
+
+  const tablet = await browser.newPage({
+    viewport: { width: 1024, height: 768 },
+    isMobile: true,
+    hasTouch: true,
+  })
+  const warnings = watch(tablet)
+  await tablet.addInitScript(() => {
+    Object.defineProperty(window, 'indexedDB', {
+      get() {
+        throw new Error('Storage unavailable')
+      },
+    })
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw new Error('Storage unavailable')
+      },
+    })
+  })
+  await tablet.goto(url)
+  await tablet.waitForFunction(() => window.game?.sources.size === 5)
+  await tablet.tap('#bag')
+  await tablet.tap('#storage [data-item=camera]')
+  await tablet.tap('#use-slot')
+  await tablet.waitForSelector('#use:visible')
+  await tablet.tap('#selfie')
+  await tablet.waitForFunction(() => game.selfie && game.hero.root.visible)
+  await tablet.tap('#use')
+  await tablet.waitForSelector('#last-shot:visible')
+  await tablet.screenshot({ path: output + 'camera-tablet.jpg' })
+  await tablet.tap('#open-photos')
+  await tablet.waitForFunction(() => document.getElementById('photo').naturalWidth > 0)
+  assert.match(await tablet.innerText('#photo-message'), /仅本次/)
+  const pending = tablet.waitForEvent('download')
+  await tablet.tap('#download-photo')
+  assert.equal(await (await pending).failure(), null)
+  await tablet.tap('#remove-photo')
+  await tablet.tap('#remove-photo')
+  await tablet.waitForSelector('#photo-empty:visible')
+  assert.deepEqual(warnings, [])
+  console.log('PASS 触控自拍及浏览器禁用存储后的照片预览、下载和删除')
+} finally {
+  await browser?.close()
+  await server.close()
+}

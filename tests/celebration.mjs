@@ -7,6 +7,7 @@ import { MIDNIGHT, SHOW } from '../src/rules.ts'
 
 let browser
 const server = await createServer({
+  mode: 'debug',
   server: { host: '127.0.0.1', port: 5213, hmr: false },
   logLevel: 'error',
 })

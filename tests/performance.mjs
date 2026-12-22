@@ -3,11 +3,12 @@ import assert from 'node:assert/strict'
 import { launch, watch } from './browser-support.mjs'
 import { MIDNIGHT } from '../src/rules.ts'
 import { writeFile } from 'node:fs/promises'
-import { marks } from '../src/debug.ts'
+import { marks } from '../src/landmarks.ts'
 
 // Frame times are informational. Differences in display refresh rate and
 // software rasterization make them unsuitable for hard pass/fail thresholds.
 const server = await createServer({
+  mode: 'debug',
   server: { host: '127.0.0.1', port: 5218, hmr: false },
   logLevel: 'error',
 })

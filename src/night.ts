@@ -423,7 +423,7 @@ function fireworks(scene: T.Scene, u: Uniforms) {
         const rgb = color3(q.color)
         for (let j = 0; j < 23; j++) {
           const k = clamp(1 + age - j * 0.021, 0, 1)
-          point(q.x + (1 - k) * 1.42, 2.78 + (q.y - 2.78) * k, q.z, rgb, (0.224 - j * 0.0096) * weight)
+          point(q.x, 2.78 + (q.y - 2.78) * k, q.z, rgb, (0.224 - j * 0.0096) * weight)
         }
       } else burst(q, age, low, weight)
     }

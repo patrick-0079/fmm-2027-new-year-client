@@ -6,6 +6,7 @@ import { arrival } from '../src/wild.ts'
 import { MIDNIGHT } from '../src/rules.ts'
 
 const server = await createServer({
+  mode: 'debug',
   server: { host: '127.0.0.1', port: 5207, hmr: false },
   logLevel: 'error',
 })

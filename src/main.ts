@@ -1,8 +1,9 @@
 import { clues } from './wonders.ts'
 import { Game } from './game.ts'
 import './backpack.css'
-import { Backpack, describe, isSupply, isSuit, type Item } from './inventory.ts'
+import { Backpack, describe, isRocket, isSupply, isSuit, type Item } from './inventory.ts'
 import { bagUI } from './bag-ui.ts'
+import { cameraUI } from './photos.ts'
 import { fullscreen } from './display.ts'
 import { releaseGraphics } from './world.ts'
 import { pieces, isPiece } from './bell.ts'
@@ -13,9 +14,10 @@ import { paint, paintAll } from './icons.ts'
 import { deviceNotice, MIDNIGHT, zoneAt, zoneKeys, type Zone } from './rules.ts'
 import { drawMap } from './atlas.ts'
 import { journal, interact, load, save, drawSecrets } from './journal.ts'
-import { debug } from './debug.ts'
 import { postOffice } from './postcard.ts'
 import type { Action } from './blocks.ts'
+
+declare const __GAME_DEBUG__: boolean
 
 function failed(message: string, error?: unknown) {
   byId('boot').hidden = false
@@ -31,7 +33,12 @@ async function start() {
     failed('需要 WebGL 2 才能进入花园。请开启浏览器硬件加速，或换用支持 WebGL 2 的电脑、平板。')
     return
   }
-  const initial = await fetchPack('garden')
+  const initial = await fetchPack('garden', (received, total) => {
+    byId('loading').textContent =
+      received === total
+        ? '正在点亮花园的灯笼…'
+        : '正在铺上初雪　' + Math.floor((100 * received) / total) + '%'
+  })
   byId('loading').textContent = '正在布置跨年花园…'
   const game = new Game(canvas, initial)
   const pending = new Map<Zone, Promise<void>>()
@@ -55,7 +62,7 @@ async function start() {
   const stored = load('seed')
   const seed = stored ? Number(stored) : Math.floor(Math.random() * 4294967296)
   game.seed = Number.isInteger(seed) ? seed >>> 0 : 2027
-  save('seed', String(game.seed))
+  const canSave = save('seed', String(game.seed))
   for (const id of load('pieces').split(',')) if (isPiece(id)) game.pieces.add(id)
   game.pack = new Backpack(load('inventory'), game.pieces)
   paintAll()
@@ -177,11 +184,25 @@ async function start() {
     say(name, text, icon)
     audio.discovery(key)
   }
-  const inspector = debug(game, tip, controls.release, () => ring(true))
+  const inspector = __GAME_DEBUG__
+    ? await import('./debug.ts')
+        .then(({ debug }) => debug(game, tip, controls.release, () => ring(true)))
+        .catch(() => {
+          tip('调试面板加载失败，可以继续游玩')
+          return null
+        })
+    : null
   const close = () => {
     panel.close()
     canvas.focus({ preventScroll: true })
   }
+  const photos = cameraUI(game, {
+    tip,
+    open: () => open('photo-page'),
+    close,
+    click: () => audio.action('shutter'),
+    sync: pockets.sync,
+  })
   let transitioning = false
   function displayBell() {
     const available = game.away || game.ready
@@ -235,19 +256,22 @@ async function start() {
     panel.querySelectorAll('section').forEach((el) => (el.hidden = el.id !== section))
     panel.classList.toggle('map-mode', section === 'map-page')
     panel.classList.toggle('bag-mode', section === 'backpack')
+    panel.classList.toggle('photo-mode', section === 'photo-page')
     if (section === 'backpack') pockets.open(fitting)
     const heading =
-      section === 'backpack'
-        ? ['旅行背包', 'bag']
-        : section === 'options'
-          ? ['芙芙的跨年夜', 'firework']
-          : section === 'mailbox'
-            ? ['元旦贺卡', 'letter']
-            : section === 'album'
-              ? ['跨年手帐', 'book']
-              : section === 'bell-page'
-                ? ['月光铃', 'bell']
-                : ['散步地图', 'map']
+      section === 'photo-page'
+        ? ['本机相册', 'lens']
+        : section === 'backpack'
+          ? ['旅行背包', 'bag']
+          : section === 'options'
+            ? ['芙芙的跨年夜', 'firework']
+            : section === 'mailbox'
+              ? ['元旦贺卡', 'letter']
+              : section === 'album'
+                ? ['跨年手帐', 'book']
+                : section === 'bell-page'
+                  ? ['月光铃', 'bell']
+                  : ['散步地图', 'map']
     panel.querySelector('h2')!.textContent = heading[0]
     paint(byId('panel-icon'), heading[1])
     if (section === 'bell-page') {
@@ -264,6 +288,7 @@ async function start() {
     if (section === 'map-page') drawMap(game)
     if (section === 'album') drawSecrets(game)
     if (!panel.open) panel.showModal()
+    if (section === 'photo-page') void photos.load()
     panel.scrollTop = 0
   }
   let mailbox: Action | undefined
@@ -298,7 +323,6 @@ async function start() {
         balloons: 'helium',
       }
       if (pickup[a.id]) game.pack.add(pickup[a.id])
-      if (a.id === 'pyro' || a.id === 'sparks') game.pack.refill()
     }
     if (a.id === 'tailor' || a.id === 'wardrobe') open('backpack', true)
     pockets.sync()
@@ -322,14 +346,13 @@ async function start() {
       pockets.sync()
       return
     }
+    if (id === 'camera') return photos.shoot()
     if (panel.open) close()
     if (id === 'moonbell') return ring()
     if (isPiece(id)) return open('bell-page')
-    if (isSupply(id) && !game.freePyro && pack.stock[id] === 0) return tip('用完啦，去花园烟花摊或焰火铺补满')
     if (id === 'sparkler') {
       if (game.spark > 0) return tip('手上的仙女棒还亮着呢')
       game.ignite()
-      if (!game.freePyro) pack.spend(id)
       audio.action('sparks')
     } else if (id === 'lantern') {
       game.lamp = !game.lamp
@@ -348,8 +371,7 @@ async function start() {
     } else if (isSupply(id) || id === 'snowball') {
       const problem = game.toys.launch(game, id)
       if (problem) return tip(problem)
-      if (isSupply(id) && !game.freePyro) pack.spend(id)
-      if (id === 'comet' || id === 'sakura') tip('抬头看看，烟花要开了')
+      if (isRocket(id)) tip('抬头看，烟花会在发射点正上方绽放')
     }
     game.swing()
     pockets.sync()
@@ -399,7 +421,17 @@ async function start() {
       case 'KeyL':
         ring()
         break
+      case 'KeyP':
+        photos.shoot()
+        break
+      case 'KeyK':
+        open('photo-page')
+        break
+      case 'KeyT':
+        photos.toggle()
+        break
       case 'KeyV':
+        game.selfie = false
         game.first = !game.first
         save('view', game.first ? 'first' : 'third')
         tip(game.first ? '第一人称' : '第三人称')
@@ -430,11 +462,8 @@ async function start() {
       case 'KeyH':
         hud.hidden = !hud.hidden
         break
-      case 'F3':
-        inspector.toggle()
-        break
       case 'Escape':
-        if (!byId('debug').hidden) {
+        if (inspector?.isOpen()) {
           inspector.toggle()
           return
         }
@@ -458,6 +487,9 @@ async function start() {
     full: 'KeyZ',
     bell: 'KeyL',
     camera: 'KeyV',
+    shutter: 'KeyP',
+    selfie: 'KeyT',
+    'open-photos': 'KeyK',
     sound: 'KeyM',
     map: 'KeyG',
     menu: 'Tab',
@@ -488,34 +520,40 @@ async function start() {
     close()
     void fullScreen()
   }
-  byId('debug-open').onclick = () => {
-    close()
-    if (byId('debug').hidden) inspector.toggle()
-  }
   panel.addEventListener('click', (e) => {
     if (e.target !== panel) return
     const r = panel.getBoundingClientRect()
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close()
   })
-  panel.addEventListener('keydown', (e) => {
-    if (e.isComposing || e.target instanceof HTMLTextAreaElement) return
-    if (e.code === 'F3') {
-      e.preventDefault()
-      e.stopPropagation()
-      close()
-      inspector.toggle()
-    }
-    if (
-      ((e.code === 'KeyB' || e.code === 'KeyI') && !byId('backpack').hidden) ||
-      (e.code === 'KeyL' && !byId('bell-page').hidden) ||
-      (e.code === 'KeyG' && panel.classList.contains('map-mode')) ||
-      (e.code === 'KeyJ' && !byId('album').hidden)
-    ) {
-      e.preventDefault()
-      e.stopPropagation()
-      close()
-    }
-  })
+  // A button that has just become disabled can move focus to <body>
+  // while the modal stays open. Route its close keys by panel state.
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (
+        !panel.open ||
+        e.repeat ||
+        e.isComposing ||
+        e.altKey ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.target instanceof HTMLTextAreaElement
+      )
+        return
+      if (
+        ((e.code === 'KeyB' || e.code === 'KeyI') && !byId('backpack').hidden) ||
+        (e.code === 'KeyL' && !byId('bell-page').hidden) ||
+        (e.code === 'KeyG' && panel.classList.contains('map-mode')) ||
+        (e.code === 'KeyK' && panel.classList.contains('photo-mode')) ||
+        (e.code === 'KeyJ' && !byId('album').hidden)
+      ) {
+        e.preventDefault()
+        e.stopPropagation()
+        close()
+      }
+    },
+    true
+  )
   let last = performance.now(),
     view = '',
     lastTime = '',
@@ -532,8 +570,11 @@ async function start() {
     if (transitioning) controls.release()
     const input = controls.read(dt, value('sensitivity').valueAsNumber / 10)
     const time = Date.now()
+    if (game.takingPhoto) inspector?.hideLines()
     const f = game.step(dt, input, time)
-    document.body.classList.toggle('view-first', game.first)
+    photos.finishFrame()
+    photos.sync()
+    document.body.classList.toggle('view-first', game.eyeMode)
     if (byId('stance').hidden === game.crouching) {
       byId('stance').hidden = !game.crouching
       byId('crouch').setAttribute('aria-pressed', String(game.crouching))
@@ -573,7 +614,7 @@ async function start() {
     }
     if (game.speed > 0) hintEnd = Math.min(hintEnd, game.time + 4.3)
     hints.style.opacity = game.time < hintEnd && !a && speech.hidden && !f.preview ? '1' : '0'
-    inspector.tick(delta, a)
+    inspector?.tick(delta, a)
     raf = requestAnimationFrame(render)
   }
   document.addEventListener('visibilitychange', () => {
@@ -589,6 +630,7 @@ async function start() {
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault()
     locked = true
+    game.takingPhoto = false
     cancelAnimationFrame(raf)
     raf = 0
     controls.release()
@@ -607,10 +649,11 @@ async function start() {
     last = performance.now()
     if (!raf && !document.hidden) raf = requestAnimationFrame(render)
   })
-  if (import.meta.env.DEV) Object.assign(window, { game, audio })
+  if (__GAME_DEBUG__ && import.meta.env.DEV) Object.assign(window, { game, audio })
   render(performance.now())
   byId('boot').hidden = true
   hud.hidden = false
+  if (!canSave) tip('浏览器存储不可用，收集进度可能无法保存')
   // One scene, staged construction. Walking to an unfinished area always
   // takes priority, even if a request for its pack is still pending.
   for (const id of zoneKeys.slice(1)) {

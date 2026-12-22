@@ -1,5 +1,4 @@
-// Inventory data is independent of DOM, Three and storage. Each kind occupies
-// one stack. Spent fireworks retain their assigned slot until a refill.
+// Slots describe ownership and placement only. Ignore finite counts in old saves.
 export const outfits = {
   berry: {
     name: '莓糖初雪',
@@ -63,17 +62,27 @@ export const suits = Object.keys(outfits) as Suit[]
 export function isSuit(id: unknown): id is Suit {
   return typeof id === 'string' && Object.hasOwn(outfits, id)
 }
-export const supplies = { sakura: 8, comet: 8, fountain: 6, crackers: 6, sparkler: 12 }
-export type Supply = keyof typeof supplies
-export const boxes = Object.keys(supplies) as Supply[]
-export function isSupply(id: unknown): id is Supply {
-  return typeof id === 'string' && Object.hasOwn(supplies, id)
-}
+export const rockets = ['sakura', 'comet', 'willow', 'frost', 'peony'] as const
+export type Rocket = (typeof rockets)[number]
+export const fuses = ['crackers', 'rosette', 'thunder'] as const
+export type Fuse = (typeof fuses)[number]
+export const boxes = [...rockets, ...fuses, 'fountain', 'wheel', 'sparkler'] as const
+export type Supply = (typeof boxes)[number]
+export const isRocket = (id: unknown): id is Rocket => (rockets as readonly unknown[]).includes(id)
+export const isFuse = (id: unknown): id is Fuse => (fuses as readonly unknown[]).includes(id)
+export const isSupply = (id: unknown): id is Supply => (boxes as readonly unknown[]).includes(id)
 export const objects = {
   sakura: ['樱心礼花', '飞上夜空，散开成粉色爱心。到开阔的室外使用。', 'sakura'],
   comet: ['星河火箭', '升空后绽开两重蓝金星环。到开阔的室外使用。', 'comet'],
+  willow: ['鎏金垂柳', '升到高处才绽开，长长的金丝像柳枝一样垂落。', 'willow'],
+  frost: ['六角冰花', '向上绽出一片六角雪晶，枝尖闪着冰蓝的光。', 'frost'],
+  peony: ['锦绣牡丹', '一朵由内到外盛开的烟花，金色花心外叠着胭脂与紫藤色花瓣。', 'peony'],
   fountain: ['金穗喷泉', '在脚前放下一座持续喷涌的金色火树。', 'fireball'],
   crackers: ['迎春鞭炮', '在脚前铺一串小红炮，依次响起，留下纷飞的红纸。', 'crackers'],
+  rosette: ['双喜盘炮', '铺开一圈红炮，两簇火光沿着圆环追逐。', 'rosette'],
+  thunder: ['步步高双响', '五枚筒炮逐一鸣响，每一声之后，半空都跟着绽开一朵小金花。', 'thunder'],
+  wheel: ['流光风车', '放下一架会旋转的小风车，洒出青绿和金橙两色的火星。', 'wheel'],
+  camera: ['照相机', '拿起后右键或按 P 拍照。T 切换自拍，K 翻看相册。照片仅保存在本机。', 'lens'],
   sparkler: ['仙女棒', '点亮掌心十六秒的小星火。', 'wand'],
   lantern: ['提灯', '点亮或熄灭手提灯。去花海时可以带上它。', 'lantern'],
   snowball: ['雪球', '对准十字抛出雪球。试试雪人、苹果树和铜钟。', 'snowball'],
@@ -102,7 +111,6 @@ export type Secret = (typeof secrets)[number]
 
 export class Backpack {
   slots: Slot[] = new Array(SLOT_COUNT).fill(null)
-  stock = { ...supplies }
   selected = 0
   suit: Suit = 'berry'
   seen = new Set<Secret>()
@@ -113,7 +121,6 @@ export class Backpack {
       slots: unknown[]
       selected: number
       suit: Suit
-      stock: Record<Supply, number>
       seen: Secret[]
     }> = {}
     try {
@@ -131,6 +138,7 @@ export class Backpack {
       'forest',
       'nova',
       'ember',
+      'camera',
       ...boxes,
       'snowball',
       'lantern',
@@ -169,10 +177,6 @@ export class Backpack {
       data.selected < BELT
     )
       this.selected = data.selected
-    for (const id of boxes) {
-      const n = data.stock?.[id]
-      if (n !== undefined && Number.isInteger(n)) this.stock[id] = Math.max(0, Math.min(supplies[id], n))
-    }
   }
   get hand() {
     return this.slots[this.selected]
@@ -180,7 +184,6 @@ export class Backpack {
   encode() {
     return JSON.stringify({
       slots: this.slots,
-      stock: this.stock,
       selected: this.selected,
       suit: this.suit,
       seen: [...this.seen],
@@ -230,13 +233,15 @@ export class Backpack {
     this.suit = s
     return this.changed()
   }
-  spend(id: Supply) {
-    if (!this.slots.includes(id) || this.stock[id] < 1) return false
-    this.stock[id]--
-    return this.changed()
-  }
-  refill() {
-    this.stock = { ...supplies }
-    return this.changed()
+  equip(id: Item) {
+    const source = this.slots.indexOf(id)
+    if (source < 0) return false
+    if (source < BELT) return this.select(source)
+    // Leave slot nine available for an uncrafted moonbell.
+    const empty = this.slots.slice(0, BELT - 1).indexOf(null)
+    const target = empty < 0 ? this.selected : empty
+    this.swap(source, target)
+    this.select(target)
+    return true
   }
 }

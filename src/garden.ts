@@ -312,7 +312,7 @@ function sides(p: Part) {
     q.glyph(star, 0, h * 0.51, 0.161, 0.031, 0.021, cream)
   }
   fireworks.block(0, 0, 3, 1.33, 0.99)
-  fireworks.action('sparks', '领烟花和仙女棒', 0, 0.59, 0.47, 2.34)
+  fireworks.action('sparks', '点一支仙女棒', 0, 0.59, 0.47, 2.34)
   for (const i of [-1, 1]) {
     parcel(fireworks.at(i * 1.68, 0.074, -0.664), 0.51, pink)
     lantern(fireworks.at(i * 1.683, 0.079, 0.98), 0.842)

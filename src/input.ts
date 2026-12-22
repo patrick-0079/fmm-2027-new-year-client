@@ -97,13 +97,15 @@ export function bindControls(
     'KeyQ',
     'KeyC',
     'KeyR',
-    'F3',
+    'KeyP',
+    'KeyK',
+    'KeyT',
     'Tab',
     'Escape',
     ...Array.from({ length: 9 }, (_, i) => 'Digit' + (i + 1)),
   ]
   window.addEventListener('keydown', (e) => {
-    if (e.metaKey || e.altKey || e.isComposing) return
+    if (e.defaultPrevented || e.metaKey || e.altKey || e.isComposing) return
     if (
       e.ctrlKey &&
       !motions.includes(e.code) &&
@@ -114,7 +116,6 @@ export function bindControls(
     if (panel.open) return
     if (
       (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) &&
-      e.code !== 'F3' &&
       e.code !== 'Escape'
     )
       return

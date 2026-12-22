@@ -5,10 +5,10 @@ import { join } from 'node:path'
 import { zipSync, unzipSync } from 'fflate'
 import { zoneKeys } from '../src/rules.ts'
 
-// Package only the files named by this build. A channel's staging directory
-// can also contain older immutable versions that open clients still request.
+// Archive only the five files named by this channel's current manifest.
 const root = 'artifacts'
-const site = 'dist'
+const debug = process.argv.includes('--debug')
+const site = debug ? 'tmp/debug-dist' : 'dist'
 const manifest = 'game-packs.json'
 const index = JSON.parse(await readFile(join(site, manifest), 'utf8'))
 const channel = index.channel
@@ -64,6 +64,7 @@ async function archive(name, files) {
   )
   records.push(digest(saved) + '  ' + name)
 }
-await archive('fufu-2027-web' + (channel === 'main' ? '' : '-preview') + '.zip', web)
+const suffix = debug ? '-debug' : ''
+await archive('fufu-2027-web' + (debug ? suffix : channel === 'main' ? '' : '-preview') + '.zip', web)
 await archive('fufu-2027-r2-' + channel + '.zip', packs)
-await writeFile(join(root, 'SHA256SUMS-' + channel + '.txt'), records.join('\n') + '\n')
+await writeFile(join(root, 'SHA256SUMS-' + channel + suffix + '.txt'), records.join('\n') + '\n')
