@@ -1,0 +1,52 @@
+import { execFileSync } from 'node:child_process'
+import { readFile, writeFile, readdir } from 'node:fs/promises'
+import { join } from 'node:path'
+import assert from 'node:assert/strict'
+import { loadEnv } from 'vite'
+
+const env = loadEnv('multiplayer', process.cwd(), 'FMM_')
+const api = env.FMM_API_ORIGIN
+assert(api && new URL(api).origin === api, '请配置 FMM_API_ORIGIN')
+const dir = 'tmp/workers/multiplayer'
+const config = 'wrangler.multiplayer.jsonc'
+const worker = JSON.parse(await readFile(config, 'utf8'))
+const site = 'garden.example.invalid'
+assert.equal(worker.name, 'fmm-2027-new-year-multiplayer')
+assert.equal(worker.assets.directory, './' + dir)
+assert.deepEqual(worker.routes, [{ pattern: site, custom_domain: true }])
+const page = await readFile(join(dir, 'index.html'), 'utf8')
+assert(page.includes('【联机】') && page.includes('network-monitor'))
+assert(!page.includes('debug-hint') && !page.includes('验收调试'))
+const assets = await readdir(join(dir, 'assets'))
+assert(!assets.some((f) => /debug-|\.map$/.test(f)))
+const scripts = (
+  await Promise.all(
+    assets.filter((f) => f.endsWith('.js')).map((f) => readFile(join(dir, 'assets', f), 'utf8'))
+  )
+).join('')
+assert(
+  scripts.includes(api) && scripts.includes('fmm-v2') && !scripts.includes('验收调试'),
+  '请使用同一环境重新构建联机版'
+)
+execFileSync(process.execPath, ['scripts/verify-packs.mjs', '--site=' + dir], { stdio: 'inherit' })
+const headers = await readFile('public/_headers', 'utf8')
+await writeFile(
+  join(dir, '_headers'),
+  headers.trimEnd() +
+    "\n\n/*\n  X-Robots-Tag: noindex, nofollow\n  Referrer-Policy: no-referrer\n  X-Content-Type-Options: nosniff\n  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' " +
+    api +
+    ' ' +
+    api.replace(/^http/, 'ws') +
+    "; media-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'\n"
+)
+if (process.argv[2] === 'deploy') {
+  assert(api.startsWith('https://'), '公网联机必须使用 TLS')
+  const branch =
+    process.env.WORKERS_CI_BRANCH ||
+    execFileSync('git', ['branch', '--show-current'], { encoding: 'utf8' }).trim()
+  assert.equal(branch, 'codex/multiplayer', '仅允许由联机分支部署')
+  execFileSync(process.execPath, ['node_modules/wrangler/bin/wrangler.js', 'deploy', '--config', config], {
+    stdio: 'inherit',
+    timeout: 240000,
+  })
+}

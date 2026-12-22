@@ -1,311 +1,384 @@
-import template from './garden.html?raw'
-import { returnSolo } from './return.ts'
-import { paintAll, paint } from '../.engine/src/icons.ts'
-import { isRocket, isSuit, objects, outfits, type ObjectId } from '../.engine/src/inventory.ts'
-import { createScene } from './scene.ts'
-import { lookColor } from './visuals.ts'
-import { gardenMap } from './atlas.ts'
-import { bag, get } from './bag.ts'
-import { connection } from './link.ts'
-import { nicknameEditor } from './nickname.ts'
-import type { Message, Player } from './types.ts'
+import backdrop from './login-garden.jpg'
+import { paint } from '../../src/icons.ts'
+import type { Find, Hooks } from '../../src/hooks.ts'
+import { Session, ApiError, probe } from './api.ts'
+import { Room, type Resume } from './room.ts'
+import { Monitor } from './monitor.ts'
+import './style.css'
 
-export function startOnline() {
-  document.body.style.background = ''
-  document.body.innerHTML = template
-  paintAll()
-  const canvas = get<HTMLCanvasElement>('world')
-  const error = get('state')
-  get('cancel').onclick = returnSolo
-  function start() {
-    if (
-      !canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' })
-    ) {
-      error.textContent = '需要支持 WebGL 2 的浏览器，请开启硬件加速后刷新。'
+function multiplayer() {
+  let api: Hooks
+  let starting: Promise<Hooks> | undefined
+  let atDoor = true
+  const probing = new AbortController()
+  const stats = new Monitor()
+  document.body.classList.add('at-door')
+  const scene = document.createElement('div')
+  scene.id = 'lobby-scene'
+  scene.style.setProperty('--garden-photo', 'url("' + backdrop + '")')
+  document.body.append(scene)
+  function startGame() {
+    if (!starting)
+      starting = new Promise<Hooks>((resolve, reject) => {
+        void import('../../src/start.ts')
+          .then(({ boot }) =>
+            boot({
+              exposeHooks: false,
+              ready(hooks) {
+                api = hooks
+                stats.attach(api)
+                if (dialog.open) unblock ??= api.suspendInput()
+                resolve(api)
+              },
+            })
+          )
+          .then((result) => {
+            if (!result) reject(Error('无法加载花园'))
+          })
+          .catch(reject)
+      })
+    return starting
+  }
+  const tools = document.getElementById('hud-tools')!
+  const button = document.createElement('button')
+  button.id = 'enter-room'
+  button.className = 'glass'
+  button.innerHTML = '<i aria-hidden="true"></i><strong>进入联机模式</strong><small hidden></small>'
+  paint(button.querySelector('i')!, 'fox')
+  const title = button.querySelector('strong')!,
+    count = button.querySelector('small')!
+  const leave = document.createElement('button')
+  leave.id = 'leave-room'
+  leave.className = 'glass'
+  leave.textContent = '返回单机'
+  leave.hidden = true
+  tools.prepend(button, leave)
+  const labels = document.createElement('div')
+  labels.id = 'guest-tags'
+  labels.setAttribute('aria-hidden', 'true')
+  document.getElementById('hud')!.prepend(labels)
+
+  const dialog = document.createElement('dialog')
+  dialog.id = 'room-dialog'
+  dialog.setAttribute('aria-labelledby', 'room-title')
+  dialog.innerHTML =
+    '<form id="room-form">' +
+    '<div id="room-brand"><span>2027</span><strong>联机版</strong><small id="room-state" role="status">正在连接…</small></div>' +
+    '<div class="room-line"><div class="room-duo" aria-hidden="true"><i></i><i></i></div><h2 id="room-title">一起跨年</h2><button type="button" id="room-back" aria-label="关闭">×</button></div>' +
+    '<p id="room-sub">使用分配给你的账号登录，联机存档与单机分开保存。</p>' +
+    '<div id="room-login">' +
+    '<label>账号<input name="account" autocomplete="username" spellcheck="false" autocapitalize="none" required minlength="3" maxlength="24" placeholder="输入游戏账号"></label>' +
+    '<label>密码<input type="password" name="password" autocomplete="current-password" required maxlength="256" placeholder="输入密码"></label></div>' +
+    '<label id="room-rename" hidden>显示昵称<input name="nickname" spellcheck="false" autocomplete="off" maxlength="24" placeholder="输入昵称"></label>' +
+    '<p id="room-error" role="status" aria-live="polite" hidden></p>' +
+    '<div class="room-actions"><button type="button" id="room-cancel">继续单机</button><button type="submit" id="room-submit">登录并进入</button></div></form>'
+  document.body.append(dialog)
+  const el = <T extends HTMLElement = HTMLElement>(selector: string) => dialog.querySelector<T>(selector)!
+  paint(el('.room-duo i'), 'fox')
+  paint(el('.room-duo i+i'), 'rabbit')
+  const form = el<HTMLFormElement>('form'),
+    submit = el<HTMLButtonElement>('#room-submit')
+  const account = el<HTMLInputElement>('[name=account]'),
+    password = el<HTMLInputElement>('[name=password]'),
+    nickname = el<HTMLInputElement>('[name=nickname]')
+  const error = el('#room-error')
+  let session: Session | undefined, room: Room | undefined, unblock: (() => void) | undefined
+  let retry = 0,
+    timer = 0,
+    waiting = 0,
+    editing = false,
+    restore: Resume | undefined
+  const finds = new Map<string, Find>()
+  const clear = () => {
+    error.hidden = true
+    error.textContent = ''
+    submit.disabled = false
+    submit.textContent = editing ? '保存昵称' : '登录并进入'
+  }
+  function fail(text: string) {
+    clear()
+    error.textContent = text
+    error.hidden = false
+  }
+  function dismiss() {
+    probing.abort()
+    atDoor = false
+    document.body.classList.remove('at-door')
+    scene.remove()
+    if (dialog.open) dialog.close()
+    password.value = ''
+    unblock?.()
+    unblock = undefined
+    document.getElementById('world')?.focus({ preventScroll: true })
+  }
+  function open(rename: boolean) {
+    editing = rename
+    clear()
+    el('#room-title').textContent = rename ? '修改昵称' : atDoor ? '芙芙的跨年夜' : '一起跨年'
+    el('#room-sub').textContent = rename
+      ? '昵称可用 1–12 个汉字、字母或数字，请勿填写 QQ 号。'
+      : '使用分配给你的账号登录，联机存档与单机分开保存。'
+    el('#room-cancel').textContent = rename ? '取消' : '进入单机版'
+    el('#room-login').hidden = rename
+    el('#room-rename').hidden = !rename
+    account.disabled = password.disabled = rename
+    nickname.disabled = !rename
+    nickname.required = rename
+    nickname.value = room?.nameText ?? ''
+    if (api) unblock ??= api.suspendInput()
+    document.exitPointerLock?.()
+    if (!dialog.open) dialog.showModal()
+    const field = rename ? nickname : account.value ? password : account
+    field.focus()
+    field.select()
+  }
+  function solo(message?: string, keepForm = false) {
+    clearTimeout(timer)
+    clearTimeout(waiting)
+    const old = session
+    session = undefined
+    room?.dispose()
+    room = undefined
+    old?.close()
+    button.disabled = false
+    button.removeAttribute('data-online')
+    button.title = '进入联机模式'
+    leave.hidden = count.hidden = true
+    title.textContent = '进入联机模式'
+    stats.status = keepForm && atDoor ? '服务器在线' : '单机模式'
+    stats.online = 0
+    stats.reset()
+    finds.clear()
+    retry = 0
+    restore = undefined
+    if (keepForm) {
+      if (message) fail(message)
       return
     }
-    const scene = createScene(canvas, {
-      send: (value): boolean => link.command({ type: 'presence', value }),
-      signal: (target): boolean => link.command({ type: 'wave', target }),
-      tip: (message) => tip(message),
-    })
-    const events = new AbortController()
-    let disposed = false
-    const offerSolo = (yes: boolean) => {
-      get('solo').hidden = !yes
-      get('cancel').hidden = yes
-      get('offlineNote').hidden = !yes
+    dismiss()
+    void startGame()
+      .then((game) => {
+        if (message) game.notify(message)
+      })
+      .catch(() => {
+        document.getElementById('loading')!.textContent = '花园加载失败，请重新加载。'
+      })
+  }
+  function disconnected(current: Session, code: number) {
+    if (current !== session) return
+    clearTimeout(waiting)
+    stats.code = code
+    const wasOnline = room?.ready || retry > 0
+    if (room?.ready) restore = room.resume()
+    room?.dispose()
+    room = undefined
+    if (!wasOnline) {
+      if (atDoor && ![4001, 4003, 4004].includes(code)) solo('联机暂时不可用，已进入单机版')
+      else solo(code === 4003 ? '花园已满，请稍后再试' : '暂时无法进入联机花园，可以继续单机游玩。', true)
+      return
     }
-    const slowStart = window.setTimeout(() => {
-      if (!ready && !disposed) offerSolo(true)
-    }, 3500)
-    const players = new Map<number, Player>()
-    let id = 0,
-      noticeTimer = 0,
-      ready = false
-    const tip = (text: string) => {
-      const el = get('notice')
-      el.hidden = false
-      el.textContent = text
-      clearTimeout(noticeTimer)
-      noticeTimer = window.setTimeout(() => (el.hidden = true), 3200)
+    if (dialog.open) dismiss()
+    if ([4001, 4003, 4004, 4009].includes(code) || retry >= 2) {
+      solo(code === 4001 || code === 4004 ? '登录已失效，已返回单机' : '联机暂时不可用，已返回单机')
+      return
     }
-    const setWaiting = (text: string) => {
-      ready = false
-      get('notice').hidden = true
-      scene.photos.reset()
-      names.reset()
-      scene.paused(true)
-      get<HTMLDialogElement>('backpack').close()
-      get<HTMLDialogElement>('gardenMap').close()
-      get('state').textContent = text
-      get('loading').hidden = false
-      get('hud').hidden = true
-    }
-    const link = connection({
-      message,
-      snapshot: scene.snapshot,
-      controls: scene.controls,
-      waiting: (text) => {
-        setWaiting(text)
-        offerSolo(true)
-      },
-      latency: (ms) => (get('ping').textContent = ms + ' ms'),
-      ended: (reason) => {
-        if (disposed) return
-        setWaiting(reason)
-        offerSolo(true)
-      },
-    })
-    const names = nicknameEditor(
-      (yes) => {
-        if (disposed) return
-        scene.paused(!ready || yes)
-        if (ready && !yes) canvas.focus()
-      },
-      (nickname) => link.command({ type: 'rename', nickname })
-    )
-    const backpack = bag({
-      pause: (yes) => scene.paused(!ready || yes),
-      select: scene.select,
-      photo: scene.photos.shoot,
-      command: (body) => {
-        if ('item' in body && typeof body.item === 'string') {
-          const shot = scene.plan(body.item)
-          if (typeof shot === 'string') {
-            tip(shot)
-            return false
-          }
-          return link.command({ ...body, ...shot })
-        }
-        return link.command(body)
-      },
-      tip,
-    })
-    const atlas = gardenMap(scene, players, (yes) => scene.paused(!ready || yes))
-    get('openMap').onclick = () => atlas.toggle(id)
-    function count() {
-      atlas.refresh()
-      get('online').textContent = players.size + ' 人在线'
-    }
-    function message(msg: Message) {
-      switch (msg.type) {
-        case 'welcome': {
-          const reconnecting = id !== 0
-          id = msg.id
-          players.clear()
-          for (const p of msg.players) players.set(p.id, p)
-          const self = players.get(id)!
-          scene.reset(msg)
-          names.update(self.nickname)
-          get('name').style.borderBottom = '2px solid ' + lookColor(self.look)
-          count()
-          backpack.outfits(msg.wardrobe)
-          backpack.setStock(msg.stock)
-          backpack.wear(self.suit)
-          backpack.select(backpack.index)
-          clearTimeout(slowStart)
-          offerSolo(false)
-          ready = true
-          scene.paused(false)
-          get('hud').hidden = false
-          get('loading').hidden = true
-          canvas.focus()
-          tip(
-            reconnecting
-              ? '已重新连接'
-              : msg.first
-                ? '见面礼已放入背包，按 B 查看。'
-                : '欢迎回来，' + self.nickname
-          )
-          break
-        }
-        case 'join':
-          players.set(msg.player.id, msg.player)
-          scene.join(msg.player)
-          count()
-          break
-        case 'leave':
-          players.delete(msg.id)
-          scene.leave(msg.id)
-          count()
-          break
-        case 'renamed': {
-          const p = players.get(msg.id)
-          if (!p) break
-          p.nickname = msg.nickname
-          if (msg.id === id) {
-            names.update(msg.nickname)
-            tip('昵称已改为「' + msg.nickname + '」')
-          } else {
-            scene.rename(msg.id, msg.nickname)
-            atlas.refresh()
-          }
-          break
-        }
-        case 'renameError':
-          if (names.visible) names.fail(msg.error)
-          else tip(msg.error)
-          break
-        case 'presence':
-          scene.presence(msg.id, msg.presence)
-          break
-        case 'wave': {
-          const player = players.get(msg.id)
-          if (!player) break
-          scene.wave(msg.id, msg.at)
-          if (msg.gesture) scene.gesture(msg.gesture, msg.id === id)
-          else if (msg.id === id) tip('你向大家挥了挥手')
-          else if (players.size <= 8) tip(player.nickname + ' 向大家挥了挥手')
-          break
-        }
-        case 'dress': {
-          const p = players.get(msg.id)
-          if (p) p.suit = msg.suit
-          scene.dress(msg.id, msg.suit)
-          if (msg.id === id) backpack.wear(msg.suit)
-          else if (players.size <= 8 && p && isSuit(msg.suit))
-            tip(p.nickname + ' 换上了' + outfits[msg.suit].name)
-          break
-        }
-        case 'effect': {
-          scene.effect(msg)
-          const p = players.get(msg.id)
-          if (msg.id !== id && p && players.size <= 8)
-            tip(p.nickname + ' 使用了' + objects[msg.item as ObjectId][0])
-          else if (msg.id === id && isRocket(msg.item)) tip('抬头看！向上拖动画面或按 ↑')
-          break
-        }
-        case 'show':
-          scene.show(msg.showAt)
-          tip('全服一起倒数，向上拖动画面看烟花。')
-          break
-        case 'result':
-          scene.setStock(msg.stock)
-          backpack.setStock(msg.stock)
-          if (!msg.ok) tip(msg.error ?? '操作失败')
-          break
-        case 'error':
-          tip(msg.error)
-          break
+    retry++
+    stats.reconnects++
+    stats.status = '重连中 · ' + retry + '/2'
+    button.disabled = true
+    title.textContent = '正在重连'
+    count.hidden = true
+    leave.hidden = false
+    // Gameplay is temporarily frozen. The return button stays operable
+    // through a separate native dialog while the game HUD is inert.
+    unblock ??= api.suspendInput()
+    reconnect.hidden = false
+    reconnect.showModal()
+    timer = window.setTimeout(() => void connect(current), retry * 800)
+  }
+  const reconnect = document.createElement('dialog')
+  reconnect.id = 'room-retry'
+  reconnect.innerHTML = '<strong>连接中断，正在重连…</strong><button type="button">返回单机</button>'
+  document.body.append(reconnect)
+  function closeRetry() {
+    if (reconnect.open) reconnect.close()
+    reconnect.hidden = true
+  }
+  reconnect.oncancel = (e) => {
+    e.preventDefault()
+    closeRetry()
+    solo()
+  }
+  reconnect.querySelector('button')!.onclick = () => {
+    closeRetry()
+    solo()
+  }
+  async function connect(current: Session) {
+    if (session !== current) return
+    try {
+      if (!retry) stats.status = '正在入场'
+      if (!api) {
+        submit.textContent = '正在加载花园…'
+        await startGame()
+        if (current !== session) return
+      }
+      const socket = await current.open()
+      if (current !== session) {
+        socket.close()
+        return
+      }
+      const active = new Room(
+        api,
+        socket,
+        stats,
+        {
+          roster(name, n) {
+            title.textContent = name
+            button.title = name + '，点击修改昵称'
+            button.dataset.online = 'true'
+            count.textContent = n + ' 人在线'
+            count.hidden = leave.hidden = false
+          },
+          renamed(reason) {
+            if (!dialog.open || !editing) return
+            if (reason) fail(reason)
+            else {
+              dismiss()
+              api.notify('昵称已更新')
+            }
+          },
+        },
+        finds
+      )
+      room = active
+      const lost = (code: number) => {
+        if (active !== room || current !== session) return
+        closeRetry()
+        disconnected(current, code)
+      }
+      stats.reset()
+      socket.onclose = (e) => lost(e.code)
+      waiting = window.setTimeout(() => lost(1006), 6500)
+      active.start(
+        restore,
+        () => {
+          clearTimeout(waiting)
+          stats.status = socket.url.startsWith('wss:') ? 'WSS · 已连接' : 'WS · 本地连接'
+          retry = 0
+          restore = undefined
+          button.disabled = false
+          closeRetry()
+          dismiss()
+          account.value = ''
+        },
+        () => lost(4009)
+      )
+    } catch (e) {
+      if (current !== session) return
+      closeRetry()
+      if (retry) disconnected(current, e instanceof ApiError && e.status === 401 ? 4001 : 1006)
+      else if (atDoor && (!(e instanceof ApiError) || e.status >= 500)) solo('联机暂时不可用，已进入单机版')
+      else {
+        if (atDoor) el('#room-state').textContent = '服务器在线'
+        solo(e instanceof ApiError ? e.message : '暂时无法连接，可以继续单机游玩。', true)
       }
     }
-    const show = get<HTMLButtonElement>('show')
-    const clock = get('showClock')
-    function frame() {
-      if (disposed) return
-      requestAnimationFrame(frame)
-      const now = ready ? link.now() : undefined
-      if (now === undefined) return
-      const festival = scene.frame(now)
-      if (!festival) return
-      atlas.frame(now)
-      const { live, preview, seconds } = festival
-      const left = Math.ceil(-seconds)
-      clock.hidden = (!live && !preview) || left <= -2
-      const time = left > 0 ? String(left) : '2027'
-      if (!clock.hidden && clock.textContent !== time) clock.textContent = time
-      show.disabled = live || preview
-      const text = live ? '跨年进行中' : preview ? '全服预演中' : '一起预演'
-      if (get('showLabel').textContent !== text) get('showLabel').textContent = text
-    }
-    requestAnimationFrame(frame)
-    get('camera').onclick = scene.camera
-    const sound = get('sound')
-    sound.onclick = () => {
-      const on = scene.toggleSound()
-      sound.setAttribute('aria-pressed', String(on))
-      sound.title = on ? '关闭声音（M）' : '开启声音（M）'
-      sound.setAttribute('aria-label', sound.title)
-      paint(sound.querySelector('i')!, on ? 'sound' : 'mute')
-      canvas.focus()
-    }
-    get('sit').onclick = scene.interact
-    get('selfie').onclick = scene.photos.selfie
-    get('wave').onclick = () => link.command({ type: 'wave' })
-    show.onclick = () => link.command({ type: 'show' })
-    canvas.oncontextmenu = (e) => {
-      e.preventDefault()
-      if (ready && !names.visible && !backpack.open && !atlas.open && !scene.photos.open) backpack.use()
-    }
-    window.addEventListener(
-      'keydown',
-      (e) => {
-        if (
-          !ready ||
-          names.visible ||
-          scene.photos.open ||
-          e.repeat ||
-          e.isComposing ||
-          e.altKey ||
-          e.metaKey ||
-          e.ctrlKey
-        )
-          return
-        if (e.code === 'KeyN' && !backpack.open && !atlas.open) return names.open()
-        if (e.code === 'KeyG' && !backpack.open) return atlas.toggle(id)
-        if (atlas.open) return
-        if (e.code === 'KeyB' || e.code === 'KeyI') return backpack.toggle()
-        if (backpack.open) return
-        if (e.code === 'KeyM') sound.click()
-        if (e.code === 'KeyE') scene.interact()
-        if (e.code === 'KeyH') get('wave').click()
-        if (e.code === 'KeyR') backpack.use()
-        if (e.code === 'KeyV') scene.camera()
-        if (e.code === 'KeyF' && !show.disabled) show.click()
-        if (e.code === 'KeyQ') backpack.nextPage()
-        if (e.code === 'KeyP') backpack.camera()
-        if (e.code === 'KeyT') scene.photos.selfie()
-        if (/^Digit[1-7]$/.test(e.code)) backpack.selectSlot(Number(e.code.slice(-1)) - 1)
-      },
-      { signal: events.signal }
-    )
-    function dispose() {
-      if (disposed) return
-      disposed = true
-      ready = false
-      clearTimeout(slowStart)
-      clearTimeout(noticeTimer)
-      events.abort()
-      link.stop()
-      scene.dispose()
-      players.clear()
-    }
-    get('solo').onclick =
-      get('leave').onclick =
-      get('cancel').onclick =
-        () => {
-          dispose()
-          returnSolo()
-        }
-    void link.open()
-    window.addEventListener('pagehide', dispose, { once: true, signal: events.signal })
-    window.frameElement?.addEventListener('fmm:dispose', dispose, { once: true, signal: events.signal })
   }
-  try {
-    start()
-  } catch (e) {
-    error.textContent = '花园加载失败，请检查 WebGL 2 后刷新。'
-    console.error(e)
+
+  button.onclick = () => {
+    open(!!room?.ready)
   }
+  leave.onclick = () => solo('已返回单机')
+  const cancel = () => {
+    if (editing) dismiss()
+    else solo()
+  }
+  el('#room-back').onclick = el('#room-cancel').onclick = cancel
+  dialog.oncancel = (e) => {
+    e.preventDefault()
+    if (!atDoor) cancel()
+  }
+  form.oninput = () => {
+    if (!submit.disabled) clear()
+  }
+  form.onsubmit = async (e) => {
+    e.preventDefault()
+    if (submit.disabled) return
+    clear()
+    if (editing) {
+      const value = nickname.value.trim()
+      if (value === room?.nameText) {
+        dismiss()
+        return
+      }
+      if (!/^[\p{Script=Han}A-Za-z0-9]{1,12}$/u.test(value) || /\d{5}/.test(value)) {
+        fail('请输入有效昵称，不能含连续 5 位数字。')
+        return
+      }
+      if (!room?.rename(value)) {
+        fail('连接中断，请稍后再试。')
+        return
+      }
+      submit.disabled = true
+      submit.textContent = '正在保存…'
+      return
+    }
+    const user = account.value.trim()
+    if (!/^[A-Za-z0-9_]{3,24}$/.test(user)) {
+      fail('请输入分配给你的游戏账号。')
+      return
+    }
+    if (atDoor) {
+      probing.abort()
+      el('#room-state').textContent = '联机登录中'
+    }
+    const current = new Session()
+    session = current
+    submit.disabled = true
+    submit.textContent = '正在登录…'
+    stats.status = '登录中'
+    try {
+      const login = current.login(user, password.value)
+      password.value = ''
+      await login
+      if (session === current) await connect(current)
+    } catch (e) {
+      if (session !== current) return
+      if (atDoor && (!(e instanceof ApiError) || e.status >= 500)) {
+        solo('联机暂时不可用，已进入单机版')
+        return
+      }
+      if (atDoor) el('#room-state').textContent = '服务器在线'
+      solo(e instanceof ApiError ? e.message : '暂时无法连接，可以继续单机游玩。', true)
+    }
+  }
+  window.addEventListener('pagehide', () => {
+    if (!api) {
+      probing.abort()
+      session?.close()
+      session = undefined
+      return
+    }
+    closeRetry()
+    solo()
+  })
+  // BFCache may freeze an aborted request or an in-flight login.
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) location.reload()
+  })
+  stats.status = '探测中'
+  open(false)
+  void probe(probing.signal).then((ok) => {
+    if (probing.signal.aborted || !atDoor || session) return
+    if (!ok) {
+      solo('联机暂时不可用，已进入单机版')
+      return
+    }
+    stats.status = '服务器在线'
+    const status = el('#room-state')
+    status.dataset.ready = 'true'
+    status.textContent = '服务器在线'
+  })
 }
+
+multiplayer()

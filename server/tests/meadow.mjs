@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict'
+import { setTimeout as delay } from 'node:timers/promises'
+
+// Run only against the isolated, restored test database from session.mjs.
+export async function meadowChecks({ login, connect }, password) {
+  const token = await login('test_extra', password)
+  const closed = await connect(token)
+  const origin = { x: 618000002.125, y: 1, z: -315000002.75, yaw: 0, crouching: false, grounded: true }
+  const loc = (d) => ({ ...origin, x: origin.x + d })
+  closed.pose(origin, true)
+  assert.equal(await closed.closed, 4009, 'a player without all bell pieces cannot enter')
+  const log = []
+  const a = await connect(token, (m) => log.push(m))
+  const b = await connect(await login('test_host', password))
+  assert.equal(a.welcome.meadowSeed, b.welcome.meadowSeed)
+  assert.equal(a.welcome.meadowSeed, 123456)
+  for (const id of ['ribbon', 'silver', 'stone']) {
+    for (const user of [a, b]) assert(!(await user.request({ type: 'find', category: 'pieces', id })).error)
+  }
+  a.pose(origin, true)
+  const first = await a.wait((m) => m.type === 'zone')
+  assert(first.meadow)
+  assert.equal(first.peers.length, 0)
+  await b.wait((m) => m.type === 'leave' && m.id === a.welcome.id)
+  log.length = 0
+  const wave = () => b.go({ type: 'gesture', kind: 'wave' })
+  await wave()
+  b.pose(loc(61), true)
+  assert((await b.wait((m) => m.type === 'zone')).meadow)
+  await delay(260)
+  assert(!log.some((m) => m.type === 'join' || m.type === 'event' || m.type === 'positions'))
+  b.pose(loc(60), true)
+  const near = await a.wait((m) => m.type === 'join' && m.peer.id === b.welcome.id && m.peer.pose)
+  assert.equal(near.peer.pose.x, origin.x + 60)
+  await b.wait((m) => m.type === 'join' && m.peer.id === a.welcome.id && m.peer.pose)
+  const watch = async (x) =>
+    a.wait(
+      (m) =>
+        m.type === 'positions' &&
+        m.meadow &&
+        m.positions.some((i) => i.id === b.welcome.id && Math.abs(i.pose.x - origin.x - x) < 0.01)
+    )
+  await watch(60)
+  b.pose({ ...loc(75), yaw: -2.75, crouching: true }, true)
+  const next = await watch(75)
+  assert(next.positions[0].pose.crouching)
+  assert(Math.abs(next.positions[0].pose.yaw + 2.75) < 0.001)
+  assert(!(await wave()).error)
+  await a.wait((m) => m.type === 'event' && m.event.kind === 'wave')
+  b.pose(loc(75.01), true)
+  await a.wait((m) => m.type === 'leave' && m.id === b.welcome.id)
+  log.length = 0
+  b.pose(loc(69), true)
+  await wave()
+  await delay(260)
+  assert(!log.some((m) => ['join', 'event', 'positions'].includes(m.type)))
+  const fire = (d) =>
+    b.go({
+      type: 'launch',
+      flight: {
+        item: 'sakura',
+        pos: { x: origin.x + d, y: 1, z: origin.z },
+        velocity: { x: 0, y: 0, z: 0 },
+        yaw: 0.5,
+        seed: 1,
+      },
+    })
+  b.pose(loc(150), true)
+  const accepted = await fire(150)
+  assert.deepEqual(accepted.spent, ['sakura', 79])
+  const far = await a.wait((m) => m.type === 'event' && m.event.type === 'launch')
+  assert.deepEqual(far.event, accepted.event)
+  assert(!log.some((m) => m.type === 'join'))
+  log.length = 0
+  await delay(2030)
+  b.pose(loc(150.01), true)
+  assert.deepEqual((await fire(150.01)).spent, ['sakura', 78])
+  await delay(200)
+  assert(!log.some((m) => m.type === 'event' || m.type === 'positions'))
+  b.pose(loc(1), true)
+  await a.wait((m) => m.type === 'join' && m.peer.id === b.welcome.id && m.peer.pose?.x === origin.x + 1)
+  await watch(1)
+  const camp = { ...origin, x: 7, y: 0, z: 11 }
+  a.pose(camp, true)
+  b.pose(camp, true)
+  await delay(200)
+  assert(!(await a.go({ type: 'sit', key: 'benchcamp/0' })).error)
+  assert((await b.go({ type: 'sit', key: 'benchcamp/0' })).error)
+  assert(!(await b.go({ type: 'sit', key: 'benchcamp/1' })).error)
+  assert(!(await a.go({ type: 'rise' })).error)
+  assert(!(await b.go({ type: 'rise' })).error)
+  const yard = { ...origin, x: 1, y: 0, z: 2 }
+  b.pose(yard)
+  assert(!(await b.wait((m) => m.type === 'zone')).meadow)
+  assert((await b.go({ type: 'use', item: 'sparkler' })).error.includes('2'))
+  await a.wait((m) => m.type === 'leave' && m.id === b.welcome.id)
+  a.pose(yard)
+  const back = await a.wait((m) => m.type === 'zone')
+  assert(!back.meadow && back.peers.length === 1 && back.peers[0].id === b.welcome.id)
+  await a.close()
+  await b.close()
+  console.log(
+    'OK meadow seed, unlock, wide coordinates, 60/75m hysteresis, 150m fireworks, cross-map cooldown and return'
+  )
+}

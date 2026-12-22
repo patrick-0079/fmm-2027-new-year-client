@@ -4,8 +4,8 @@
 set -eu
 umask 077
 [ "$(id -u)" = 0 ]
-grep -Fxq 'FMM_DB=/var/lib/fmm/game.sqlite' /etc/fmm/game.env
-[ -f /var/lib/fmm/game.sqlite ]
+grep -Fxq 'FMM_DB=/var/lib/fmm/game-v3.sqlite' /etc/fmm/game.env
+[ -f /var/lib/fmm/game-v3.sqlite ]
 /usr/local/sbin/fmm-backup
 systemctl disable --now fmm-game.service
 /usr/local/sbin/fmm-backup

@@ -1,0 +1,284 @@
+//! WSS subprotocol fmm-v2. All application frames end in CRC32/IEEE, LE.
+//! Pose samples have their own fixed layout. Controls are bounded MessagePack.
+use crate::{catalog::GAME, game::Flight};
+use axum::body::Bytes;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::{f64::consts::PI, io::Cursor};
+pub const MAX_INPUT: usize = 24 * 1024;
+pub const PROTOCOL: &str = "fmm-v2";
+
+fn seal(mut data: Vec<u8>) -> Bytes {
+    data.extend_from_slice(&crc32fast::hash(&data).to_le_bytes());
+    data.into()
+}
+
+pub fn payload(data: &[u8]) -> Option<&[u8]> {
+    if !(5..=MAX_INPUT).contains(&data.len()) {
+        return None;
+    }
+    let (body, crc) = data.split_at(data.len() - 4);
+    (crc32fast::hash(body).to_le_bytes() == crc).then_some(body)
+}
+
+pub fn control(value: &Value) -> Bytes {
+    let mut frame = vec![0x60];
+    rmp_serde::encode::write_named(&mut frame, value).expect("serialize server control");
+    seal(frame)
+}
+
+// A single packed public frame per volley. Retain f64 coordinates so a
+// firework placed flush against a surface stays on the same side on every client.
+pub fn volley(at: i64, shots: &[(u16, Flight)]) -> Bytes {
+    let mut data = Vec::with_capacity(13 + 64 * shots.len());
+    data.push(0x55);
+    data.extend_from_slice(&at.to_le_bytes());
+    for (id, f) in shots {
+        let index = GAME
+            .supplies
+            .iter()
+            .position(|item| item == &f.item)
+            .expect("paid supply");
+        data.extend_from_slice(&id.to_le_bytes());
+        data.push(index as u8);
+        data.push(match f.mount.as_deref() {
+            Some("wall") => 1,
+            Some("ceiling") => 2,
+            _ => 0,
+        });
+        for n in [
+            f.pos.x,
+            f.pos.y,
+            f.pos.z,
+            f.velocity.x,
+            f.velocity.y,
+            f.velocity.z,
+            f.yaw,
+        ] {
+            data.extend_from_slice(&n.to_le_bytes());
+        }
+        data.extend_from_slice(&(f.seed as u32).to_le_bytes());
+    }
+    seal(data)
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
+pub enum Request {
+    Ping {
+        ts: u32,
+    },
+    Go {
+        seq: u32,
+        command: Value,
+    },
+    Rename {
+        seq: u32,
+        name: String,
+    },
+    Find {
+        seq: u32,
+        category: String,
+        id: String,
+    },
+}
+
+pub fn parse(body: &[u8]) -> Option<Request> {
+    let input = body.strip_prefix(&[0x60])?;
+    if !matches!(input.first(), Some(0x80..=0x8f | 0xde | 0xdf)) {
+        return None;
+    }
+    let mut de = rmp_serde::Deserializer::new(Cursor::new(input));
+    de.set_max_depth(14);
+    let value = Request::deserialize(&mut de).ok()?;
+    (de.position() == input.len() as u64).then_some(value)
+}
+
+#[derive(Debug, Default, Clone, Copy, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Point {
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+}
+impl Point {
+    pub fn distance(self, other: Self) -> f64 {
+        (self.x - other.x)
+            .hypot(self.z - other.z)
+            .hypot(self.y - other.y)
+    }
+    pub fn valid_in(self, meadow: bool) -> bool {
+        let (mx, mz) = if meadow {
+            (FIELD_LIMIT, FIELD_LIMIT)
+        } else {
+            (100.0, 120.0)
+        };
+        self.x.abs() <= mx && self.z.abs() <= mz && self.y.abs() <= 40.0
+    }
+    pub fn range2(self, other: Self) -> f64 {
+        (self.x - other.x).powi(2) + (self.z - other.z).powi(2)
+    }
+}
+
+#[derive(Debug, Copy, Clone, Serialize)]
+pub struct Pose {
+    #[serde(flatten)]
+    pub pos: Point,
+    pub yaw: f64,
+    pub crouching: bool,
+    pub grounded: bool,
+}
+// At this limit f64 keeps sub-millimetre precision and cm values are JS-safe.
+pub const FIELD_LIMIT: f64 = (1_u64 << 40) as f64;
+pub type State = (u16, [i64; 4]);
+
+fn read24(data: &[u8], offset: usize) -> f64 {
+    f64::from(i32::from_le_bytes([0, data[offset], data[offset + 1], data[offset + 2]]) >> 8)
+}
+impl Pose {
+    pub fn read(body: &[u8]) -> Option<Self> {
+        let (x, z, offset, meadow) = match body.first()? & 0xfc {
+            0x40 if body.len() == 13 => {
+                (read24(body, 1) / 1000.0, read24(body, 4) / 1000.0, 7, false)
+            }
+            0x44 if body.len() == 23 => (
+                f64::from_le_bytes(body[1..9].try_into().ok()?),
+                f64::from_le_bytes(body[9..17].try_into().ok()?),
+                17,
+                true,
+            ),
+            _ => return None,
+        };
+        let pos = Point {
+            x,
+            z,
+            y: read24(body, offset) / 1000.0,
+        };
+        let yaw = read24(body, offset + 3) / 100000.0;
+        (pos.valid_in(meadow) && yaw.abs() <= PI + 0.00001).then_some(Self {
+            pos,
+            yaw,
+            crouching: body[0] & 1 != 0,
+            grounded: body[0] & 2 != 0,
+        })
+    }
+    pub fn quantize(self, id: u16) -> State {
+        // Same rounding at negative ties as Math.round in the browser.
+        let round = |x: f64| (x + 0.5).floor() as i64;
+        let flags = id | u16::from(self.crouching) << 10 | u16::from(self.grounded) << 11;
+        (
+            flags,
+            [
+                round(self.pos.x * 100.0),
+                round(self.pos.z * 100.0),
+                round(self.pos.y * 100.0),
+                round(self.yaw * 32767.0 / PI),
+            ],
+        )
+    }
+}
+
+pub struct Snapshot {
+    data: Vec<u8>,
+    full: bool,
+    meadow: bool,
+}
+impl Snapshot {
+    pub fn new(at: i64, full: bool, players: usize) -> Self {
+        let mut data = Vec::with_capacity(13 + players * 10);
+        data.push(if full { 0x51 } else { 0x54 });
+        data.extend_from_slice(&at.to_le_bytes());
+        Self {
+            data,
+            full,
+            meadow: false,
+        }
+    }
+    pub fn meadow(at: i64, full: bool, players: usize) -> Self {
+        let mut data = Vec::with_capacity(13 + players * if full { 22 } else { 9 });
+        data.push(if full { 0x52 } else { 0x56 });
+        data.extend_from_slice(&at.to_le_bytes());
+        Self {
+            data,
+            full,
+            meadow: true,
+        }
+    }
+    fn absolute(&mut self, j: usize, v: i64) {
+        if self.meadow && j < 2 {
+            self.data.extend_from_slice(&v.to_le_bytes());
+        } else {
+            self.data.extend_from_slice(&(v as i16).to_le_bytes());
+        }
+    }
+    pub fn write(&mut self, state: State, old: Option<State>) {
+        let (mut bits, values) = state;
+        if self.full {
+            self.data.extend_from_slice(&bits.to_le_bytes());
+            for (j, x) in values.into_iter().enumerate() {
+                self.absolute(j, x)
+            }
+            return;
+        }
+        if old == Some(state) {
+            return;
+        }
+        let at = self.data.len();
+        self.data.extend_from_slice(&[0, 0]);
+        for (j, v) in values.iter().copied().enumerate() {
+            if old.is_some_and(|prev| prev.1[j] == v) {
+                continue;
+            }
+            bits |= 1 << (12 + j);
+            if j < 3 {
+                if let Some(previous) = old {
+                    let n = v - previous.1[j];
+                    if (-127..=127).contains(&n) {
+                        self.data.push(n as u8);
+                        continue;
+                    }
+                }
+                self.data.push(128);
+            }
+            self.absolute(j, v);
+        }
+        self.data[at..at + 2].copy_from_slice(&bits.to_le_bytes());
+    }
+    pub fn finish(self) -> Option<Bytes> {
+        (self.full || self.data.len() > 9).then(|| seal(self.data))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn crc_rejects_every_corrupt_bit() {
+        let msg = control(&serde_json::json!({"type":"ping","ts":7}));
+        assert!(matches!(
+            parse(payload(&msg).unwrap()),
+            Some(Request::Ping { ts: 7 })
+        ));
+        for i in 0..msg.len() * 8 {
+            let mut copy = msg.to_vec();
+            copy[i / 8] ^= 1 << (i % 8);
+            assert!(payload(&copy).is_none());
+        }
+        assert!(parse(&[0x60, 0x81, 0xa4, 116, 121, 112, 101, 0x90]).is_none());
+        let mut trailing = payload(&msg).unwrap().to_vec();
+        trailing.push(0);
+        assert!(parse(&trailing).is_none());
+    }
+    #[test]
+    fn deltas_are_signed_and_skip_unchanged_fields() {
+        let mut snap = Snapshot::new(100, false, 1);
+        snap.write((9, [-130, 8, 5, -32767]), Some((9, [0, 10, 5, 32767])));
+        assert_eq!(
+            &payload(&snap.finish().unwrap()).unwrap()[9..],
+            &[9, 0xb0, 128, 126, 255, 254, 1, 128]
+        );
+        let mut snap = Snapshot::new(100, false, 1);
+        snap.write((9, [0; 4]), Some((9, [0; 4])));
+        assert!(snap.finish().is_none());
+    }
+}

@@ -11,3 +11,6 @@ backups/
 *.key
 *.pem
 .env*
+/target/
+*.sqlite.lock
+*.sqlite.sock

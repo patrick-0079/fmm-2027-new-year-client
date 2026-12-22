@@ -1,53 +1,46 @@
-import type { Supply, Suit } from '../.engine/src/inventory.ts'
-export type Stock = Record<Supply, number>
-export type Pose = {
-  id: number
-  x: number
-  y: number
-  z: number
-  yaw: number
-  grounded: boolean
-  crouching: boolean
-}
-export type Presence = { value: string; order: number; x: number; y: number; z: number } | null
-export type Player = Pose & {
-  presence: Presence
-  nickname: string
-  look: number
-  suit: string
-  lantern: boolean
-  sparkEnd: number
-}
+import type { ActorUpdate, Profile, Mark, RoomEvent, Supply } from '../../src/hooks.ts'
+import type { LandZone } from '../../src/rules.ts'
+export type Other = ActorUpdate & { id: number; name: string }
+export type Publication = { event: RoomEvent; at: number }
 export type Welcome = {
   type: 'welcome'
   id: number
-  players: Player[]
-  wardrobe: Suit[]
-  stock: Stock
+  name: string
   first: boolean
-  now: number
-  showAt: number | null
-}
-export type Effect = Omit<Pose, 'grounded'> & {
-  type: 'effect'
-  item: string
+  profile: Profile
   at: number
-  first: boolean
-  pitch: number
-  lantern?: boolean
-  flight?: { pos: number[]; velocity?: number[]; yaw: number }
+  peers: Other[]
+  scenes: Record<LandZone, Mark[]>
+  hanging: (Publication & { actor: number })[]
+  fireReady: number
+  meadowSeed: number
+  online: number
 }
-export type Message =
+export type ZoneChange = {
+  type: 'zone'
+  meadow: boolean
+  at: number
+  peers: Other[]
+  hanging: Welcome['hanging']
+  scenes?: Welcome['scenes']
+}
+export type Reply = {
+  type: 'result'
+  seq: number
+  at: number
+  event?: RoomEvent
+  error?: string
+  name?: string
+  spent?: [Supply, number]
+}
+export type ServerMessage =
   | Welcome
-  | Effect
-  | { type: 'join'; player: Player }
+  | ZoneChange
+  | { type: 'count'; online: number }
+  | Reply
+  | { type: 'join'; peer: Other; at: number }
   | { type: 'leave'; id: number }
-  | { type: 'renamed'; id: number; nickname: string }
-  | { type: 'renameError'; error: string }
-  | { type: 'presence'; id: number; presence: Presence }
-  | { type: 'wave'; id: number; at: number; gesture?: { target: string; x: number; y: number; z: number } }
-  | { type: 'dress'; id: number; suit: string }
-  | { type: 'show'; showAt: number }
-  | { type: 'result'; key: string; ok: boolean; stock: Stock; error?: string }
-  | { type: 'pong'; sent: number; now: number }
-  | { type: 'error'; error: string }
+  | { type: 'renamed'; id: number; name: string }
+  | ({ type: 'event'; id: number } & Publication)
+  | { type: 'volley'; at: number; shots: [number, Extract<RoomEvent, { type: 'launch' }>][] }
+  | { type: 'pong'; at: number; ts: number }

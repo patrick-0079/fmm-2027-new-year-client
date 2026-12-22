@@ -6,6 +6,10 @@ lineage=/etc/letsencrypt/live/fmm-game
 umask 077
 dest=/etc/fmm/tls
 openssl x509 -in "$lineage/fullchain.pem" -checkend 600 -noout
+# Verify the renewed key matches the leaf before replacing either file.
+certkey=$(openssl x509 -in "$lineage/fullchain.pem" -pubkey -noout)
+privatekey=$(openssl pkey -in "$lineage/privkey.pem" -pubout)
+[ -n "$certkey" ] && [ "$certkey" = "$privatekey" ] || exit 1
 install -o root -g fmm-game -m 0640 "$lineage/privkey.pem" "$dest/key.new"
 install -o root -g fmm-game -m 0640 "$lineage/fullchain.pem" "$dest/chain.new"
 mv -f "$dest/key.new" "$dest/key.pem"

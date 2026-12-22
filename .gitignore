@@ -4,8 +4,7 @@ dist/
 tmp/
 *.log
 .DS_Store
-.env*.local
+.env*
 
 artifacts/
 *.pack
-.env

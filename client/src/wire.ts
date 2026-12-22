@@ -1,0 +1,194 @@
+import { encode, decode } from '@msgpack/msgpack'
+import { boxes } from '../../src/core/items.ts'
+import type { Pose } from '../../src/hooks.ts'
+
+// CRC32/IEEE covers the frame tag and payload. Authentication is performed
+// separately by the server on every message. Multi-byte fields are LE.
+const table = Uint32Array.from({ length: 256 }, (_, i) => {
+  let crc = i
+  for (let b = 0; b < 8; b++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0)
+  return crc
+})
+export function crc32(data: Uint8Array) {
+  let crc = -1
+  for (let i = 0; i < data.length; i++) crc = (crc >>> 8) ^ table[(crc ^ data[i]) & 255]
+  return (crc ^ -1) >>> 0
+}
+const view = (data: Uint8Array) => new DataView(data.buffer, data.byteOffset, data.byteLength)
+function seal(data: Uint8Array) {
+  view(data).setUint32(data.length - 4, crc32(data.subarray(0, -4)), true)
+  return data
+}
+export function command(value: object) {
+  const body = encode(value, { ignoreUndefined: true, maxDepth: 14 })
+  if (body.length > 24 * 1024 - 5) throw Error('消息太长')
+  const data = new Uint8Array(body.length + 5)
+  data[0] = 0x60
+  data.set(body, 1)
+  return seal(data)
+}
+function int24(data: Uint8Array, offset: number, value: number) {
+  const n = Math.round(value)
+  data[offset] = n
+  data[offset + 1] = n >> 8
+  data[offset + 2] = n >> 16
+}
+const fieldLimit = 2 ** 40
+export function move(pose: Pose, meadow = false) {
+  const data = new Uint8Array(meadow ? 27 : 17)
+  data[0] = (meadow ? 0x44 : 0x40) | Number(pose.crouching) | (Number(pose.grounded) << 1)
+  const yaw = Math.atan2(Math.sin(pose.yaw), Math.cos(pose.yaw))
+  if (meadow) {
+    const v = view(data)
+    v.setFloat64(1, pose.x, true)
+    v.setFloat64(9, pose.z, true)
+  } else {
+    int24(data, 1, pose.x * 1000)
+    int24(data, 4, pose.z * 1000)
+  }
+  int24(data, meadow ? 17 : 7, pose.y * 1000)
+  int24(data, meadow ? 20 : 10, yaw * 100000)
+  return seal(data)
+}
+type State = [number, number, number, number]
+export type Position = { id: number; pose: Pose }
+export type Frame<T> =
+  | { type: 'positions'; at: number; full: boolean; meadow: boolean; positions: Position[] }
+  | { type: 'control'; value: T }
+export class Decoder<T> {
+  private baseline = new Map<number, State>()
+  forget(id: number) {
+    this.baseline.delete(id)
+  }
+  read(data: Uint8Array): Frame<T> {
+    if (data.length < 5 || data.length > 2 * 1024 * 1024) throw Error('消息长度错误')
+    const body = data.subarray(0, -4),
+      v = view(body)
+    if (crc32(body) !== view(data).getUint32(body.length, true)) throw Error('消息校验失败')
+    if (body[0] === 0x60) {
+      const value = decode(body.subarray(1), {
+        maxStrLength: 4096,
+        maxMapLength: 512,
+        maxArrayLength: 1024,
+        maxBinLength: 0,
+        maxExtLength: 0,
+      })
+      if (!value || typeof value !== 'object' || !('type' in value)) throw Error('无效游戏消息')
+      if (value.type === 'zone' || value.type === 'welcome') this.baseline.clear()
+      return { type: 'control', value: value as T }
+    }
+    if (body[0] === 0x55) {
+      if (body.length < 73 || body.length > 9 + 100 * 64 || (body.length - 9) % 64 !== 0)
+        throw Error('烟花帧长度错误')
+      const at = Number(v.getBigUint64(1, true))
+      if (!Number.isSafeInteger(at)) throw Error('时间戳错误')
+      const seen = new Set<number>(),
+        shots = []
+      for (let i = 9; i < body.length; i += 64) {
+        const id = v.getUint16(i, true),
+          item = boxes[body[i + 2]],
+          mount = body[i + 3]
+        if (!id || id > 768 || seen.has(id) || !item || item === 'sparkler' || mount > 2)
+          throw Error('烟花帧错误')
+        seen.add(id)
+        const point = (n: number) => ({
+          x: v.getFloat64(n, true),
+          y: v.getFloat64(n + 8, true),
+          z: v.getFloat64(n + 16, true),
+        })
+        const flight = {
+          item,
+          pos: point(i + 4),
+          velocity: point(i + 28),
+          yaw: v.getFloat64(i + 52, true),
+          seed: v.getUint32(i + 60, true),
+          ...(mount ? { mount: mount === 1 ? 'wall' : 'ceiling' } : {}),
+        }
+        const { pos: p, velocity: s, yaw } = flight
+        if (!(
+          Math.abs(p.x) <= fieldLimit &&
+          Math.abs(p.y) <= 40 &&
+          Math.abs(p.z) <= fieldLimit &&
+          Math.hypot(s.x, s.y, s.z) < 64 &&
+          Number.isFinite(yaw)
+        ))
+          throw Error('烟花参数错误')
+        shots.push([id, { type: 'launch', flight }] as const)
+      }
+      const value =
+        shots.length === 1
+          ? { type: 'event', at, id: shots[0][0], event: shots[0][1] }
+          : { type: 'volley', at, shots }
+      return { type: 'control', value: value as T }
+    }
+    const meadow = body[0] === 0x52 || body[0] === 0x56
+    const full = body[0] === 0x51 || body[0] === 0x52
+    if (
+      (!full && body[0] !== 0x54 && body[0] !== 0x56) ||
+      body.length < 9 ||
+      body.length > 9 + 100 * (meadow ? 25 : 13)
+    )
+      throw Error('位置帧错误')
+    const at = Number(v.getBigUint64(1, true))
+    if (!Number.isSafeInteger(at)) throw Error('时间戳错误')
+    const next = full ? new Map<number, State>() : new Map(this.baseline)
+    const positions: Position[] = []
+    const seen = new Set<number>()
+    let i = 9
+    while (i < body.length) {
+      const flags = v.getUint16(i, true)
+      i += 2
+      const id = flags & 1023
+      if (!id || id > 768 || seen.has(id) || (full && flags >>> 12)) throw Error('玩家编号错误')
+      seen.add(id)
+      const prev = full ? undefined : this.baseline.get(id)
+      const state: State = prev ? [...prev] : [0, 0, 0, 0]
+      for (let j = 0; j < 4; j++) {
+        if (!full) {
+          if (!(flags & (1 << (12 + j)))) {
+            if (!prev) throw Error('缺少位置基准')
+            continue
+          }
+          if (j !== 3) {
+            const delta = v.getInt8(i++)
+            if (delta !== -128) {
+              if (!prev) throw Error('缺少位置基准')
+              state[j] += delta
+              continue
+            }
+          }
+        }
+        if (meadow && j < 2) {
+          state[j] = Number(v.getBigInt64(i, true))
+          i += 8
+        } else {
+          state[j] = v.getInt16(i, true)
+          i += 2
+        }
+      }
+      const [x, z, y, yaw] = state
+      if (
+        (meadow
+          ? Math.max(Math.abs(x), Math.abs(z)) > fieldLimit * 100
+          : Math.abs(x) > 10000 || Math.abs(z) > 12000) ||
+        Math.abs(y) > 4000 ||
+        yaw === -32768
+      )
+        throw Error('位置超出范围')
+      next.set(id, state)
+      positions.push({
+        id,
+        pose: {
+          x: x / 100,
+          y: y / 100,
+          z: z / 100,
+          yaw: (yaw * Math.PI) / 32767,
+          crouching: !!(flags & 1024),
+          grounded: !!(flags & 2048),
+        },
+      })
+    }
+    this.baseline = next
+    return { type: 'positions', at, full, meadow, positions }
+  }
+}

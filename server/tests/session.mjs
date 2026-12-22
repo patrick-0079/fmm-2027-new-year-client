@@ -1,0 +1,266 @@
+// Isolated Linux integration test, using a new private directory and real
+// browser-compatible OPAQUE records. No connection to the live game database.
+import { strict as assert } from 'node:assert'
+import { execFileSync, spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { resolve, join } from 'node:path'
+import { createServer } from 'node:net'
+import { setTimeout as delay } from 'node:timers/promises'
+import { randomBytes } from 'node:crypto'
+import { DatabaseSync } from 'node:sqlite'
+import { meadowChecks } from './meadow.mjs'
+import { driver } from '../../client/tests/driver.mjs'
+import { command } from '../../client/src/wire.ts'
+const bin = resolve(process.argv[2] || 'target/release/fmm-game')
+const temp = mkdtempSync(join(tmpdir(), 'fmm-session-'))
+const listener = createServer().listen(0, '127.0.0.1')
+await once(listener, 'listening')
+const port = listener.address().port
+listener.close()
+const origin = 'http://localhost:4390'
+const { call, post, login, challenge, ticket, dial, connect } = driver('http://127.0.0.1:' + port, origin)
+const env = {
+  ...process.env,
+  FMM_DB: join(temp, 'game.sqlite'),
+  FMM_BACKUPS: join(temp, 'backups'),
+  FMM_HOST_ACCOUNT: 'test_host',
+  FMM_BIND: '127.0.0.1',
+  FMM_CLIENT_ORIGINS: origin,
+  FMM_CAPACITY: '2',
+  PORT: String(port),
+}
+env.FMM_MEADOW_SEED = '123456'
+delete env.FMM_CERT
+delete env.FMM_KEY
+const password = randomBytes(20).toString('hex')
+const run = (args, input) =>
+  execFileSync(bin, args, { env, input, encoding: 'utf8', timeout: 8000, stdio: ['pipe', 'pipe', 'pipe'] })
+const add = (account, name) =>
+  run(['account', 'add', account, ...(name ? [name] : []), '--password-stdin'], password)
+let proc
+async function start() {
+  proc = spawn(bin, ['serve'], { env, stdio: ['ignore', 'ignore', 'inherit'] })
+  for (let i = 0; i < 120; i++) {
+    if (proc.exitCode !== null) throw Error('server exited')
+    try {
+      if ((await call('/api/me')).status === 401) return
+    } catch {}
+    await delay(30)
+  }
+  throw Error('server did not start')
+}
+async function stop() {
+  if (!proc || proc.exitCode !== null) return
+  const exit = once(proc, 'exit')
+  proc.kill('SIGTERM')
+  await exit
+}
+const pose = { x: 0, y: 0, z: 5, yaw: 2.137, crouching: false, grounded: true }
+const flight = (item) => ({
+  type: 'launch',
+  flight: { item, pos: { x: 0, y: 0, z: 1 }, velocity: { x: 0, y: 0, z: 0 }, seed: 12, yaw: 0.5 },
+})
+async function rejected(key, from) {
+  const ws = dial(key, from)
+  const result = await new Promise((resolve, reject) => {
+    ws.once('unexpected-response', (_req, res) => {
+      res.resume()
+      resolve(res.statusCode)
+    })
+    ws.once('open', () => reject(Error('unexpected upgrade')))
+    ws.once('error', reject)
+  })
+  ws.on('error', () => {})
+  ws.terminate()
+  return result
+}
+try {
+  add('test_host')
+  add('test_guest', '来客')
+  await start()
+  const probe = await call('/api/login', { method: 'HEAD' })
+  assert.equal(probe.status, 204)
+  assert.equal(probe.headers.get('x-fmm-protocol'), 'fmm-v2')
+  assert.equal(await probe.text(), '')
+  add('test_extra', '阿星')
+  assert.throws(() => add('test_extra', '重名'))
+  assert.throws(() => add('test_bad', '芙芙'))
+  assert.equal((await call('/api/login', { from: 'https://untrusted.invalid', body: {} })).status, 403)
+  for (const path of [
+    '/',
+    '/index.html',
+    '/login',
+    '/main.js',
+    '/app.css',
+    '/api/register',
+    '/api/ticket',
+    '/api/logout',
+    '/api/me',
+    '/ws',
+  ]) {
+    const response = await call(path, {
+      ...(path.includes('ticket') || path.includes('logout') ? { body: {} } : {}),
+    })
+    assert.equal(response.status, 401, path)
+    assert.doesNotMatch(response.headers.get('content-type') || '', /html|javascript|css/)
+  }
+  assert.equal(
+    (await call('/api/ticket', { method: 'OPTIONS', headers: { 'Access-Control-Request-Method': 'POST' } }))
+      .status,
+    204
+  )
+  await assert.rejects(login('test_guest', password + 'x'))
+  const proof = await challenge('test_guest', password)
+  const { token } = await post('login', proof)
+  assert.equal((await call('/api/login', { body: proof })).status, 401)
+  for (const path of ['/', '/index.html', '/login', '/main.js', '/app.css', '/api/register']) {
+    assert.equal((await call(path, { token })).status, 404)
+  }
+  const key = await ticket(token)
+  assert.equal(await rejected(key, 'https://untrusted.invalid'), 403)
+  const old = dial(key)
+  await once(old, 'open')
+  old.close()
+  await once(old, 'close')
+  assert.equal(await rejected(key), 401)
+  console.log('OK origin, no frontend, OPAQUE, single-use challenge and ticket')
+  const a = await connect(token)
+  const seen = []
+  const b = await connect(await login('test_host', password), (m) => {
+    if (m.event?.type === 'launch') seen.push(m)
+  })
+  assert.equal(a.welcome.profile.stock.sakura, 8)
+  assert.equal(b.welcome.profile.stock.sakura, 80)
+  assert.equal(b.welcome.profile.dress.badge, 101)
+  assert.notEqual(a.welcome.profile.dress.badge, 101)
+  assert.equal(b.welcome.profile.dress.look.pin, 'heart')
+  assert.equal(Object.keys(a.welcome.profile.stock).length, 44)
+  assert.equal(b.welcome.peers[0].profile, undefined)
+  assert.equal(b.welcome.peers[0].stock, undefined)
+  assert.equal(b.welcome.peers[0].collection, undefined)
+  assert.equal(b.welcome.peers[0].account, undefined)
+  const extra = await login('test_extra', password)
+  assert.equal((await call('/api/ticket', { token: extra, body: {} })).status, 409)
+  a.pose(pose)
+  b.pose(pose)
+  const pos = await b.wait((q) => q.type === 'positions' && q.positions.some((i) => i.id === a.welcome.id))
+  assert(Math.abs(pos.positions.find((i) => i.id === a.welcome.id).pose.yaw - pose.yaw) < 0.0001)
+  a.pose({ ...pose, x: -0.1, yaw: -2.71, crouching: true })
+  await b.wait(
+    (q) =>
+      q.type === 'positions' &&
+      q.positions.some(
+        (i) => i.id === a.welcome.id && i.pose.x === -0.1 && i.pose.crouching && i.pose.yaw < -2.709
+      )
+  )
+  a.send({ type: 'ping', ts: 201 })
+  assert(Math.abs((await a.wait((q) => q.type === 'pong')).at - Date.now()) < 1000)
+  assert((await a.go({ type: 'dress', dress: b.welcome.profile.dress })).error)
+  assert((await a.go({ type: 'gesture', kind: 'wave', actor: 99 })).error)
+  assert((await a.go({ type: 'launch', flight: { ...flight('sakura').flight, item: 'invalid' } })).error)
+  const db = new DatabaseSync(env.FMM_DB)
+  db.exec(
+    "CREATE TRIGGER fail_write AFTER UPDATE OF stock ON players BEGIN SELECT RAISE(ROLLBACK,'test'); END"
+  )
+  const lost = await a.go(flight('sakura'))
+  assert.match(lost.error, /存档失败/)
+  assert.equal(lost.spent, undefined)
+  assert.equal(lost.event, undefined)
+  assert.equal(
+    db.prepare("SELECT json_extract(stock,'$.sakura') AS n FROM players WHERE id=?").get(a.welcome.id).n,
+    8
+  )
+  db.exec('DROP TRIGGER fail_write')
+  db.close()
+  b.send({ type: 'ping', ts: 345 })
+  await b.wait((q) => q.type === 'pong' && q.ts === 345)
+  assert.equal(seen.length, 0, 'failed write must not broadcast')
+  assert((await a.go(flight('sakura'))).spent[1] === 7)
+  console.log('OK rolled back write, no launch or cooldown consumed')
+  const effect = await b.wait((q) => q.type === 'event' && q.event.type === 'launch')
+  assert.equal(effect.id, a.welcome.id)
+  assert.equal(effect.spent, undefined)
+  assert((await a.go(flight('willow'))).error.includes('2'))
+  assert((await a.go({ type: 'use', item: 'sparkler' })).error.includes('2'))
+  assert(!(await b.go(flight('willow'))).error)
+  assert(!(await a.go(flight('snowball'))).error)
+  assert(!(await a.go({ type: 'use', item: 'palace' })).error)
+  await a.close()
+  const c = await connect(token)
+  c.pose(pose)
+  assert((await c.go(flight('sakura'))).error.includes('2'))
+  assert.equal(c.welcome.profile.stock.sakura, 7)
+  assert.equal(c.welcome.profile.stock.willow, 4)
+  assert(!(await c.request({ type: 'find', category: 'pieces', id: 'silver' })).error)
+  assert(!(await c.request({ type: 'find', category: 'pieces', id: 'silver' })).error)
+  assert((await c.request({ type: 'find', category: 'pieces', id: 'invented' })).error)
+  assert((await c.request({ type: 'rename', name: '芙芙' })).error)
+  assert((await c.request({ type: 'rename', name: '123456' })).error)
+  assert.equal((await c.request({ type: 'rename', name: '冬青' })).name, '冬青')
+  assert.equal((await b.wait((q) => q.type === 'renamed')).name, '冬青')
+  const dress = structuredClone(c.welcome.profile.dress)
+  dress.form.stature = 104
+  dress.look.designs.top = { pattern: 'wave', base: 0xabc123, thread: 0xff22ee, pixels: { 0: 3, 255: 9934 } }
+  assert(!(await c.go({ type: 'dress', dress })).error)
+  const seat = Object.entries(JSON.parse(readFileSync(new URL('../catalog.json', import.meta.url))).seats)[0]
+  const [seatKey, p] = seat
+  b.pose({ ...pose, ...p })
+  c.pose({ ...pose, ...p })
+  assert(!(await b.go({ type: 'sit', key: seatKey })).error)
+  assert((await c.go({ type: 'sit', key: seatKey })).error)
+  assert(!(await b.go({ type: 'rise' })).error)
+  assert(!(await c.go({ type: 'sit', key: seatKey })).error)
+  assert(!(await c.go({ type: 'rise' })).error)
+  c.pose(pose)
+  console.log(
+    'OK binary deltas, privacy, appearances, collection, name, seats, cooldown across items and reconnect'
+  )
+  await delay(2040)
+  assert.deepEqual((await c.go(flight('willow'))).spent, ['willow', 3])
+  const oldTicket = await ticket(token)
+  const pending = await challenge('test_guest', password)
+  run(['account', 'disable', 'test_guest'])
+  assert.equal(await c.closed, 4001)
+  assert.equal(await rejected(oldTicket), 401)
+  assert.equal((await call('/api/login', { body: pending })).status, 401)
+  assert.equal((await call('/api/me', { token })).status, 401)
+  await assert.rejects(login('test_guest', password))
+  run(['account', 'enable', 'test_guest'])
+  const again = await connect(await login('test_guest', password))
+  assert.deepEqual(again.welcome.profile.collection.pieces, ['silver'])
+  assert.deepEqual(again.welcome.profile.dress, dress)
+  const reset = password + 'NEW'
+  run(['account', 'reset', 'test_guest', '--password-stdin'], reset)
+  assert.equal(await again.closed, 4001)
+  await assert.rejects(login('test_guest', password))
+  const latest = await login('test_guest', reset)
+  const active = await connect(latest)
+  assert.equal(active.welcome.name, '冬青')
+  const damaged = command({ type: 'ping', ts: 12 })
+  damaged[1] ^= 1
+  active.ws.send(damaged)
+  assert.equal(await active.closed, 4009)
+  const text = await connect(latest)
+  text.ws.send('{"type":"ping"}')
+  assert.equal(await text.closed, 4009)
+  const logged = await connect(latest)
+  await post('logout', {}, latest)
+  assert.equal(await logged.closed, 4001)
+  await b.close()
+  const backup = run(['backup']).trim()
+  assert(existsSync(backup))
+  await stop()
+  env.FMM_DB = backup
+  await start()
+  const restored = await connect(await login('test_guest', reset))
+  assert.equal(restored.welcome.profile.stock.willow, 3)
+  assert.equal(restored.welcome.first, false)
+  await restored.close()
+  await meadowChecks({ login, connect }, password)
+  console.log('OK live disable, enable, reset, logout, CRC corruption, invalid text, backup/restore')
+} finally {
+  await stop()
+  rmSync(temp, { recursive: true, force: true })
+}

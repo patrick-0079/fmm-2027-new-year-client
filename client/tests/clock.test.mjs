@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ServerClock } from '../src/clock.ts'
-import { MIDNIGHT, Festival, beijing } from '../.engine/src/rules.ts'
+import { MIDNIGHT, festivalFrame, beijing } from '../../src/rules.ts'
 
 const t = MIDNIGHT - 3000
 
@@ -13,33 +13,13 @@ test('only the room sets the time, even across different monotonic origins and d
   assert.equal(a.now(10), undefined)
   a.welcome(t, 100, 120)
   b.welcome(t, 5000, 5140)
-  const showA = new Festival(),
-    showB = new Festival()
   for (const elapsed of [1000, 2999, 3000, 9014, 35000]) {
     const x = a.now(110 + elapsed),
       y = b.now(5070 + elapsed)
     assert.equal(x, t + elapsed)
     assert.equal(y, x)
     assert.deepEqual(beijing(x), beijing(y))
-    assert.deepEqual(showA.frame(x), showB.frame(y))
-    assert.equal(showA.isLive(x), elapsed < 35000)
-  }
-})
-
-test('late joiners use the original rehearsal timestamp and return to server time', () => {
-  const a = new ServerClock(),
-    b = new ServerClock()
-  const start = t - 86400000
-  a.welcome(start, 0, 20)
-  b.welcome(start + 9000, 100, 140)
-  const showA = new Festival(),
-    showB = new Festival()
-  showA.rehearsal = showB.rehearsal = start + 10000
-  for (const elapsed of [9010, 9999, 10000, 25000, 42000]) {
-    const x = showA.frame(a.now(10 + elapsed)),
-      y = showB.frame(b.now(120 + elapsed - 9000))
-    assert.deepEqual(x, y)
-    assert.equal(x.preview, elapsed < 42000)
+    assert.deepEqual(festivalFrame(x), festivalFrame(y))
   }
 })
 
