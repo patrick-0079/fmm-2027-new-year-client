@@ -1,3 +1,4 @@
+import { keycap, physicalKey } from './keyboard.ts'
 import { byId } from './input.ts'
 import { paint } from './icons.ts'
 import { load, save } from './journal.ts'
@@ -47,6 +48,8 @@ export function postOffice(open: (page: string) => void, close: () => void, post
     const shape = document.createElement('i')
     paint(shape, icon)
     option.appendChild(shape)
+    keycap(option, 'Digit' + (i + 1))
+    option.dataset.key = 'Digit' + (i + 1)
     picker.appendChild(option)
     option.onclick = () => choose(i)
     return option
@@ -55,22 +58,28 @@ export function postOffice(open: (page: string) => void, close: () => void, post
     selection = i
     paint(byId('frank'), designs[i][0])
     byId('stationery').dataset.stamp = String(i)
-    options.forEach((b, j) => b.setAttribute('aria-pressed', String(i === j)))
+    options.forEach((b, j) => {
+      b.setAttribute('aria-pressed', String(i === j))
+      b.tabIndex = i === j ? 0 : -1
+    })
+    if (picker.contains(document.activeElement)) options[i].focus()
   }
   function changed() {
     seal.disabled = !input.value.trim()
     byId('mail-count').textContent = input.readOnly ? '新年邮局 · 已盖章' : input.value.length + ' / 100'
   }
   input.oninput = changed
-  input.addEventListener('keydown', (e) => {
-    if (e.code === 'Enter' && (e.metaKey || e.ctrlKey) && !e.isComposing && !input.readOnly) {
+  picker.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.altKey || e.metaKey || e.ctrlKey) return
+    const code = physicalKey(e)
+    if (code === 'ArrowLeft' || code === 'ArrowRight') {
       e.preventDefault()
-      seal.click()
+      choose((selection + (code === 'ArrowLeft' ? -1 : 1) + designs.length) % designs.length)
     }
   })
   function show(view: boolean) {
     input.readOnly = view
-    picker.hidden = byId('compose').hidden = view
+    picker.hidden = byId('compose').hidden = byId('stamp-help').hidden = view
     byId('album-back').hidden = !view
     input.value = card?.message ?? greeting
     choose(card?.stamp ?? 0)

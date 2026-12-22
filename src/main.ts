@@ -1,3 +1,4 @@
+import { bindDialog, focusPage, hudBindings, initKeycaps } from './keyboard.ts'
 import { clues } from './wonders.ts'
 import { Game } from './game.ts'
 import './backpack.css'
@@ -16,18 +17,23 @@ import { drawMap } from './atlas.ts'
 import { journal, interact, load, save, drawSecrets } from './journal.ts'
 import { postOffice } from './postcard.ts'
 import type { Action } from './blocks.ts'
+import './keyboard.css'
 
 declare const __GAME_DEBUG__: boolean
 
 function failed(message: string, error?: unknown) {
+  const dialog = byId<HTMLDialogElement>('panel')
+  if (dialog.open) dialog.close()
   byId('boot').hidden = false
   byId('loading').textContent = message
   byId('reload').hidden = false
   byId('reload').onclick = () => location.reload()
+  byId('reload').focus({ preventScroll: true })
   if (error) console.error(error)
 }
 
 async function start() {
+  initKeycaps()
   const canvas = byId<HTMLCanvasElement>('world')
   if (!canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' })) {
     failed('需要 WebGL 2 才能进入花园。请开启浏览器硬件加速，或换用支持 WebGL 2 的电脑、平板。')
@@ -80,7 +86,8 @@ async function start() {
   const value = (id: string) => byId<HTMLInputElement>(id)
   const reduced = value('reduce')
   game.first = load('view') === 'first'
-  game.quality = load('quality', 'auto')
+  const qualitySetting = load('quality', 'auto')
+  game.quality = ['high', 'low', 'auto'].includes(qualitySetting) ? qualitySetting : 'auto'
   game.reduced = reduced.checked =
     load('motion', String(matchMedia('(prefers-reduced-motion: reduce)').matches)) === 'true'
   reduced.onchange = () => {
@@ -90,7 +97,13 @@ async function start() {
   for (const key of ['sensitivity', 'music', 'sfx']) {
     const slider = value(key)
     slider.value = load(key, slider.value)
+    const reading = slider.parentElement!.querySelector('output')!
+    const update = () =>
+      (reading.value =
+        key === 'sensitivity' ? (slider.valueAsNumber / 10).toFixed(1) + '×' : slider.value + '%')
+    update()
     slider.oninput = () => {
+      update()
       save(key, slider.value)
       updateLevels()
     }
@@ -104,6 +117,7 @@ async function start() {
       .querySelectorAll('button')
       .forEach((b) => {
         b.setAttribute('aria-pressed', String(game.quality === b.dataset.value))
+        b.tabIndex = game.quality === b.dataset.value ? 0 : -1
         b.onclick = () => {
           game.quality = b.dataset.value!
           save('quality', game.quality)
@@ -213,7 +227,8 @@ async function start() {
     button.querySelector('span')!.textContent = description
     byId('pieces').hidden = available
     byId('pieces').textContent = game.pieces.size + ' / ' + pieces.length
-    byId('home').textContent = game.away ? '摇铃返回' : '回到花拱门'
+    byId('home').querySelector('span')!.textContent = game.away ? '摇铃返回' : '回到花拱门'
+    byId('open-bell').querySelector('span')!.textContent = description
     document.body.classList.toggle('in-field', game.away)
   }
   displayBell()
@@ -254,24 +269,28 @@ async function start() {
     controls.release()
     game.halt()
     panel.querySelectorAll('section').forEach((el) => (el.hidden = el.id !== section))
+    panel.classList.toggle('settings-mode', section === 'options')
+    panel.classList.toggle('guide-mode', section === 'key-page')
     panel.classList.toggle('map-mode', section === 'map-page')
     panel.classList.toggle('bag-mode', section === 'backpack')
     panel.classList.toggle('photo-mode', section === 'photo-page')
     if (section === 'backpack') pockets.open(fitting)
     const heading =
-      section === 'photo-page'
-        ? ['本机相册', 'lens']
-        : section === 'backpack'
-          ? ['旅行背包', 'bag']
-          : section === 'options'
-            ? ['芙芙的跨年夜', 'firework']
-            : section === 'mailbox'
-              ? ['元旦贺卡', 'letter']
-              : section === 'album'
-                ? ['跨年手帐', 'book']
-                : section === 'bell-page'
-                  ? ['月光铃', 'bell']
-                  : ['散步地图', 'map']
+      section === 'key-page'
+        ? ['按键指南', 'keys']
+        : section === 'photo-page'
+          ? ['本机相册', 'lens']
+          : section === 'backpack'
+            ? ['旅行背包', 'bag']
+            : section === 'options'
+              ? ['游戏设置', 'firework']
+              : section === 'mailbox'
+                ? ['元旦贺卡', 'letter']
+                : section === 'album'
+                  ? ['跨年手帐', 'book']
+                  : section === 'bell-page'
+                    ? ['月光铃', 'bell']
+                    : ['散步地图', 'map']
     panel.querySelector('h2')!.textContent = heading[0]
     paint(byId('panel-icon'), heading[1])
     if (section === 'bell-page') {
@@ -289,7 +308,7 @@ async function start() {
     if (section === 'album') drawSecrets(game)
     if (!panel.open) panel.showModal()
     if (section === 'photo-page') void photos.load()
-    panel.scrollTop = 0
+    focusPage(byId(section))
   }
   let mailbox: Action | undefined
   const writeCard = postOffice(open, close, (saved) => {
@@ -398,10 +417,13 @@ async function start() {
     if (transitioning) return
     if (/^Digit[1-9]$/.test(key)) return pockets.select(Number(key.slice(-1)) - 1)
     switch (key) {
+      case 'BracketLeft':
+      case 'BracketRight':
       case 'Next':
       case 'Prev':
-        pockets.select(game.pack.selected + (key === 'Next' ? 1 : -1))
+        pockets.select(game.pack.selected + (key === 'Next' || key === 'BracketRight' ? 1 : -1))
         break
+      case 'KeyX':
       case 'Swing':
         if (game.swing()) audio.action('swing')
         break
@@ -410,6 +432,16 @@ async function start() {
         if (game.pack.hand) use(game.pack.hand)
         else if (game.near()) act()
         else tip('按数字键或滚轮选中物品，按 B 整理背包')
+        break
+      case 'Slash':
+        open('key-page')
+        break
+      case 'Home':
+        if (game.away) ring()
+        else {
+          controls.release()
+          game.home()
+        }
         break
       case 'KeyI':
       case 'KeyB':
@@ -444,7 +476,12 @@ async function start() {
           const enabled = audio.toggle()
           sound.title = enabled ? '关闭声音（M）' : '开启声音（M）'
           sound.setAttribute('aria-label', sound.title)
-          paint(sound.querySelector('i')!, enabled ? 'sound' : 'mute')
+          const audioMode = byId('audio-mode')
+          audioMode.querySelector('span')!.textContent = enabled ? '关闭声音' : '开启声音'
+          for (const btn of [sound, audioMode]) {
+            paint(btn.querySelector('i')!, enabled ? 'sound' : 'mute')
+            btn.setAttribute('aria-pressed', String(enabled))
+          }
           tip(enabled ? '已开启声音' : '声音已关闭')
         } catch {
           tip('当前浏览器未能启用声音')
@@ -471,43 +508,42 @@ async function start() {
           speech.hidden = true
           return
         }
+        if (!notice.hidden) {
+          byId('accept').click()
+          return
+        }
         if (hud.hidden) {
           hud.hidden = false
           return
         }
         open()
         break
+      case 'KeyO':
       case 'Tab':
         open()
         break
     }
   }
-  for (const [id, code] of Object.entries({
-    bag: 'KeyB',
-    full: 'KeyZ',
-    bell: 'KeyL',
-    camera: 'KeyV',
-    shutter: 'KeyP',
-    selfie: 'KeyT',
-    'open-photos': 'KeyK',
-    sound: 'KeyM',
-    map: 'KeyG',
-    menu: 'Tab',
-    journal: 'KeyJ',
-    preview: 'KeyF',
-    action: 'KeyE',
-  })) {
+  for (const [id, code] of Object.entries(hudBindings)) {
     byId(id).onclick = () => {
       run(code)
       if (!panel.open) canvas.focus({ preventScroll: true })
     }
   }
-  for (const id of ['resume', 'back', 'explore', 'map-close']) byId(id).onclick = close
-  byId('home').onclick = () => {
-    close()
-    if (game.away) ring()
-    else game.home()
+  for (const id of ['resume', 'back', 'explore', 'map-close', 'guide-return']) byId(id).onclick = close
+  for (const [id, command] of Object.entries({
+    'view-mode': 'KeyV',
+    'audio-mode': 'KeyM',
+    home: 'Home',
+    'open-bell': 'KeyL',
+  })) {
+    byId(id).onclick = () => {
+      close()
+      run(command)
+    }
   }
+  byId('guide').onclick = () => open('key-page')
+  byId('guide-settings').onclick = () => open()
   byId('locate').onclick = () => open('map-page')
   byId('show').onclick = () => {
     close()
@@ -525,35 +561,7 @@ async function start() {
     const r = panel.getBoundingClientRect()
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close()
   })
-  // A button that has just become disabled can move focus to <body>
-  // while the modal stays open. Route its close keys by panel state.
-  window.addEventListener(
-    'keydown',
-    (e) => {
-      if (
-        !panel.open ||
-        e.repeat ||
-        e.isComposing ||
-        e.altKey ||
-        e.ctrlKey ||
-        e.metaKey ||
-        e.target instanceof HTMLTextAreaElement
-      )
-        return
-      if (
-        ((e.code === 'KeyB' || e.code === 'KeyI') && !byId('backpack').hidden) ||
-        (e.code === 'KeyL' && !byId('bell-page').hidden) ||
-        (e.code === 'KeyG' && panel.classList.contains('map-mode')) ||
-        (e.code === 'KeyK' && panel.classList.contains('photo-mode')) ||
-        (e.code === 'KeyJ' && !byId('album').hidden)
-      ) {
-        e.preventDefault()
-        e.stopPropagation()
-        close()
-      }
-    },
-    true
-  )
+  bindDialog(panel, { close, bagKey: pockets.keydown })
   let last = performance.now(),
     view = '',
     lastTime = '',
@@ -645,6 +653,7 @@ async function start() {
     game.sunlight.invalidate()
     locked = false
     byId('boot').hidden = true
+    canvas.focus({ preventScroll: true })
     audio.focus(!document.hidden)
     last = performance.now()
     if (!raf && !document.hidden) raf = requestAnimationFrame(render)

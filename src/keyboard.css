@@ -1,0 +1,741 @@
+/* Warm keycaps stay legible against snow, lamplight and the night sky. */
+#hud header button {
+  position: relative;
+  overflow: visible;
+}
+#hud header nav {
+  gap: 12px;
+}
+#hud header nav button kbd {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  min-width: 21px;
+  padding: 2px 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffe6b0;
+  text-shadow: none;
+  background: #1c2448;
+  border-color: #d9ccab;
+  border-radius: 5px;
+  box-shadow: 0 1px 3px #14112570;
+  pointer-events: none;
+}
+#journal kbd,
+#hud-tools kbd,
+#speech button kbd,
+#notice button kbd {
+  min-width: 20px;
+  padding: 2px 4px;
+  font-size: 12px;
+  color: #ffe6b0;
+}
+#hud-tools {
+  position: absolute;
+  top: calc(max(var(--edge), env(safe-area-inset-top)) + 62px);
+  right: max(var(--edge), env(safe-area-inset-right));
+  display: flex;
+  gap: 9px;
+}
+#hud-tools button {
+  border-radius: 11px;
+  gap: 7px;
+  padding: 7px 10px;
+  font-size: 13px;
+}
+#hud-tools i {
+  width: 21px;
+  height: 21px;
+}
+.photographing #hud-tools #equip-camera {
+  display: none;
+}
+#hud header #camera span,
+#hud header #menu span,
+#hud header #bag span {
+  display: none;
+}
+#hud #speech button,
+#hud #notice button {
+  flex-direction: column;
+  width: 32px;
+  gap: 5px;
+  height: auto;
+  padding: 3px;
+}
+#hud #tip {
+  top: calc(max(var(--edge), env(safe-area-inset-top)) + 65px);
+  width: max-content;
+  max-width: min(480px, calc(100% - 500px));
+}
+body.photographing #hud #tip {
+  max-width: min(480px, calc(100% - 700px));
+}
+#hud #notice {
+  top: calc(max(var(--edge), env(safe-area-inset-top)) + 112px);
+}
+#hud #notice:not([hidden]) + #tip {
+  top: calc(max(var(--edge), env(safe-area-inset-top)) + 227px);
+}
+#hud #hints {
+  gap: 18px;
+}
+@media (max-width: 947px) {
+  #hud #hints .motion-hint {
+    display: none;
+  }
+}
+#panel:focus-visible {
+  outline: none;
+}
+:is(#panel, .keyboard-panel) :is(button, input, summary, select, textarea):focus-visible,
+#reload:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+  scroll-margin-block: 16px;
+}
+#panel #wish-text:focus-visible {
+  outline-color: var(--ink);
+}
+#panel .slot:focus-visible {
+  outline: 2px solid #ffdda3;
+  outline-offset: 0;
+}
+#panel:has(:focus-visible) {
+  scroll-padding: 10px;
+}
+#panel kbd,
+.keyboard-panel kbd,
+#reload kbd {
+  font-size: 12px;
+  padding: 3px 5px;
+  min-width: 21px;
+  line-height: 1;
+  border-color: #c7d6ff63;
+  border-bottom-color: #b6c2eb9e;
+  background: #121b394f;
+  color: #ffdfaa;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+#panel .accent kbd {
+  color: #5d3241;
+  background: #fffff625;
+  border-color: #7a455588;
+}
+#panel #back {
+  align-items: center;
+  align-self: center;
+  width: auto;
+  padding: 0 8px;
+  gap: 10px;
+}
+#panel .key-help,
+#panel .setting-keys {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 18px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #d9e0fa;
+  flex-wrap: wrap;
+}
+#panel .key-help > span,
+#panel .setting-keys > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+#panel .key-help kbd + kbd,
+#panel .setting-keys kbd + kbd {
+  margin-left: -3px;
+}
+#panel.settings-mode {
+  width: min(810px, 94vw);
+}
+#panel.settings-mode .date {
+  margin: 7px 0 17px 1px;
+}
+#panel h3 {
+  margin: 0 0 10px;
+  color: #ffe0a8;
+  font-size: 15px;
+  letter-spacing: 0.05em;
+}
+.options-layout {
+  display: grid;
+  grid-template-columns: 1fr 1.04fr;
+  gap: 22px;
+}
+.tuning,
+#key-groups > div {
+  min-width: 0;
+  border-radius: 13px;
+  padding: 14px 16px;
+  background: linear-gradient(140deg, #142048cf, #0e1733b0);
+  border: 1px solid #8294ce47;
+}
+.tuning {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.tuning .setting {
+  margin: 0;
+  min-height: 41px;
+  gap: 8px;
+  white-space: nowrap;
+}
+.tuning .setting:focus-within {
+  color: var(--gold);
+}
+.tuning #quality button {
+  padding: 6px 13px;
+  font-size: 13px;
+}
+.tuning input[type='range'] {
+  margin-left: auto;
+  width: 48%;
+  min-width: 0;
+}
+.tuning output {
+  text-align: right;
+  color: #ffdfaa;
+  min-width: 38px;
+  font:
+    600 14px/1 Consolas,
+    monospace;
+}
+#panel .setting-keys {
+  font-size: 12px;
+  gap: 10px;
+  padding-top: 11px;
+  margin-top: 6px;
+  border-top: 1px solid #8294ce47;
+}
+#panel .setting-keys kbd {
+  padding: 2px 4px;
+  min-width: 18px;
+}
+.quick {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+#shortcuts {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  flex: 1;
+}
+#shortcuts button,
+#panel .quick-extra {
+  justify-content: flex-start;
+  text-align: left;
+  min-height: 43px;
+  border-radius: 9px;
+  font-size: 14px;
+  padding: 6px 11px;
+  letter-spacing: 0.01em;
+  background: #344474;
+  border: 1px solid #8d9ed14f;
+}
+#shortcuts button i {
+  width: 22px;
+  height: 22px;
+}
+#shortcuts kbd,
+.quick-extra kbd {
+  margin-left: auto;
+}
+#options .key-help {
+  margin: 15px 0;
+}
+#options .touch-guide {
+  color: #d8dffa;
+  font-size: 13px;
+  margin: 12px 0;
+}
+#panel.guide-mode {
+  width: min(924px, 95vw);
+  padding: 20px 23px;
+}
+#key-groups {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0 12px;
+}
+#key-groups > div {
+  padding: 11px 14px 13px;
+}
+#key-groups h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 7px;
+  font-size: 15px;
+}
+#key-groups h3 i {
+  height: 21px;
+  width: 21px;
+}
+#key-groups p {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 25px;
+  font-size: 13px;
+  color: #d6dff8;
+  font-weight: 500;
+}
+#key-groups p span {
+  text-align: right;
+}
+#key-groups kbd {
+  font-size: 12px;
+  padding-block: 2px;
+}
+.key-note {
+  font-size: 13px;
+  font-weight: 500;
+  text-align: center;
+  margin: 0 0 14px;
+  color: #cdd5ef;
+}
+#panel #bag-layout #portrait small kbd {
+  padding: 2px 4px;
+  min-width: 18px;
+}
+#panel .slot.carried {
+  background: #793e60;
+  border: 2px dashed #ffb8d3;
+}
+#panel .slot.carried i {
+  opacity: 0.6;
+}
+#bag-status {
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 8px auto 0;
+  text-align: center;
+  color: #ffdab5;
+}
+#panel #bag-help {
+  font-size: 13px;
+}
+#panel #inspect button {
+  padding: 7px 11px;
+  gap: 7px;
+}
+#panel #inspect > div {
+  min-width: 100px;
+}
+#panel #inspect #move-slot {
+  background-color: #314374;
+}
+#panel #inspect #use-slot {
+  min-width: 106px;
+}
+#panel #photo-pager button {
+  padding: 0;
+}
+#panel #photo-pager kbd {
+  font-size: 20px;
+  background: none;
+  border: none;
+  font-weight: 700;
+  color: inherit;
+  padding: 0;
+}
+#photo-tools button {
+  gap: 6px;
+}
+#photo-tools #remove-photo kbd {
+  color: inherit;
+}
+#panel #stamp-help {
+  font-size: 12px;
+  margin-top: 12px;
+}
+#panel #seal {
+  flex: 1.45;
+  gap: 7px;
+}
+#panel #seal kbd {
+  font-size: 11px;
+}
+#panel #choose-stamp kbd {
+  min-width: 18px;
+  padding: 2px 3px;
+}
+#panel #discoveries summary kbd {
+  margin-left: 8px;
+}
+#panel #choose-stamp button {
+  gap: 6px;
+}
+#panel .touch-guide {
+  text-align: center;
+  font-size: 13px;
+  color: #d6ddf2;
+}
+
+@media (min-width: 680px) {
+  #panel:has(#album:not([hidden])) {
+    width: min(685px, 94vw);
+  }
+  #album #collection {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  #album .stamp {
+    padding: 10px 4px;
+  }
+  #album #note,
+  #album .date {
+    margin: 10px 0;
+  }
+  #panel #album #discoveries {
+    margin-bottom: 16px;
+  }
+}
+@media (min-width: 1130px) {
+  #hud header #bag {
+    width: auto;
+    padding: 0 20px 0 13px;
+    gap: 8px;
+  }
+  #hud header #bag span {
+    display: inline;
+  }
+}
+@media (min-width: 1000px) {
+  #hud header #camera,
+  #hud header #menu {
+    width: auto;
+    padding: 0 20px 0 13px;
+    gap: 8px;
+  }
+  #hud header #camera span,
+  #hud header #menu span {
+    display: inline;
+  }
+}
+@media (max-width: 1080px) {
+  body.photographing #hud #tip {
+    top: calc(var(--edge) + 112px);
+    max-width: 52%;
+  }
+}
+@media (max-width: 990px) {
+  #hud header nav {
+    gap: 9px;
+  }
+  #hud #tip {
+    top: calc(var(--edge) + 112px);
+    max-width: 80vw;
+  }
+  #panel #inspect button {
+    font-size: 13px;
+  }
+}
+@media (max-height: 810px) and (min-width: 761px) {
+  #panel.guide-mode {
+    padding: 13px 17px;
+  }
+  #key-groups {
+    margin: 8px 0;
+  }
+  #key-groups > div {
+    padding: 9px 12px;
+  }
+  #key-groups p {
+    min-height: clamp(20px, 3.05dvh, 25px);
+  }
+  #key-groups h3 {
+    font-size: 14px;
+    margin-bottom: 5px;
+  }
+  #key-groups kbd {
+    font-size: 11px;
+    padding-block: 2px;
+  }
+  .key-note {
+    margin-bottom: 8px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 760px) {
+  #key-groups {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 800px) {
+  #panel.settings-mode {
+    padding: 16px;
+  }
+  .options-layout {
+    gap: 12px;
+  }
+  .tuning {
+    padding: 9px 11px;
+  }
+  .tuning #quality button {
+    padding: 6px 9px;
+  }
+  #shortcuts button {
+    padding: 4px 6px;
+    min-height: 39px;
+    font-size: 13px;
+    gap: 6px;
+  }
+  #panel .setting-keys {
+    gap: 8px;
+  }
+  #panel .key-help {
+    gap: 7px 12px;
+    font-size: 12px;
+  }
+  #panel #photo-tools {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  #hud #hints {
+    gap: 13px;
+  }
+  #panel #inspect button {
+    padding: 7px;
+  }
+}
+@media (max-height: 640px) and (min-width: 711px) {
+  #panel.settings-mode {
+    padding: 12px 17px;
+  }
+  #panel.settings-mode .date {
+    margin-bottom: 8px;
+  }
+  #options .key-help {
+    margin: 10px 0;
+  }
+  .tuning {
+    padding: 9px 12px;
+  }
+  .tuning .setting {
+    min-height: 36px;
+  }
+  #shortcuts button {
+    min-height: 37px;
+    font-size: 13px;
+  }
+  #shortcuts {
+    gap: 6px;
+  }
+  #options .menu-actions button {
+    min-height: 40px;
+  }
+}
+@media (max-height: 645px) and (min-width: 761px) {
+  #panel.guide-mode {
+    padding: 9px 15px;
+  }
+  #key-groups {
+    gap: 6px;
+    margin: 5px 0;
+  }
+  #key-groups > div {
+    padding: 6px 9px;
+  }
+  #key-groups p {
+    min-height: 18px;
+    font-size: 12px;
+  }
+  #key-groups h3 {
+    margin-bottom: 3px;
+  }
+  #key-page .menu-actions button {
+    min-height: 37px;
+  }
+}
+@media (max-height: 710px) and (min-width: 680px) {
+  #panel:has(#album:not([hidden])) {
+    padding: 14px 20px;
+  }
+  #album .stamp {
+    padding: 6px 4px 5px;
+    gap: 3px;
+  }
+  #album .stamp i {
+    width: 33px;
+    height: 33px;
+    margin-bottom: 1px;
+  }
+  #album #note,
+  #album .date {
+    margin: 6px 0;
+    line-height: 1.45;
+    font-size: 13px;
+  }
+  #panel #album #discoveries {
+    margin: 8px 0 11px;
+    padding: 8px 12px;
+  }
+  #album .menu-actions button {
+    min-height: 40px;
+  }
+}
+@media (max-width: 710px) {
+  .options-layout {
+    grid-template-columns: 1fr;
+  }
+  #panel.settings-mode {
+    width: min(435px, 94vw);
+  }
+  #hud header nav {
+    gap: 6px;
+  }
+  #hud #hints {
+    display: none;
+  }
+  #hud header nav button kbd {
+    font-size: 10px;
+    right: -2px;
+    min-width: 16px;
+    padding: 1px 3px;
+  }
+  #panel #inspect > div {
+    min-width: 70%;
+  }
+  #panel #inspect button {
+    flex: 1;
+  }
+  #panel #back {
+    gap: 5px;
+    padding: 0 4px;
+  }
+  #panel #back kbd {
+    font-size: 11px;
+  }
+  #panel #choose-stamp kbd {
+    display: none;
+  }
+}
+@media (max-width: 590px) {
+  #panel.guide-mode {
+    padding: 15px;
+  }
+  #key-groups {
+    grid-template-columns: 1fr;
+  }
+  #panel #key-groups p {
+    min-height: 29px;
+  }
+  #panel .menu-actions button {
+    gap: 6px;
+  }
+  #panel #seal {
+    flex: 1.7;
+  }
+  #panel #discoveries summary small {
+    display: none;
+  }
+  #hud-tools {
+    gap: 5px;
+  }
+  #hud-tools span {
+    display: none;
+  }
+  #hud-tools button {
+    gap: 5px;
+    padding: 6px;
+  }
+  #hud #speech button,
+  #hud #notice button {
+    gap: 2px;
+  }
+}
+@media (max-width: 640px) {
+  #hud header .place {
+    max-width: none;
+    white-space: nowrap;
+  }
+  #hud header nav button {
+    width: 35px;
+    height: 35px;
+  }
+  body:not(.touch) #belt {
+    width: min(90vw, 395px);
+  }
+  body:not(.touch) #belt .slot small,
+  body:not(.touch) #panel .slot small {
+    display: block;
+    font-size: 9px;
+  }
+}
+@media (max-width: 460px) {
+  #hud header nav {
+    display: grid;
+    grid-template-columns: repeat(4, 35px);
+    gap: 6px;
+  }
+  #hud-tools {
+    top: calc(var(--edge) + 92px);
+  }
+  #hud #tip,
+  #hud #notice {
+    top: calc(var(--edge) + 136px);
+  }
+  #hud #camera-bar {
+    top: calc(var(--edge) + 136px);
+  }
+  #hud #last-shot {
+    top: calc(var(--edge) + 187px);
+  }
+  body.photographing #hud #tip,
+  body.photographing #hud #notice {
+    top: calc(var(--edge) + 190px);
+  }
+  #hud #notice:not([hidden]) + #tip {
+    top: calc(var(--edge) + 295px);
+  }
+  #panel #compose {
+    flex-wrap: wrap;
+    gap: 9px;
+  }
+  #panel #compose button {
+    min-width: max-content;
+  }
+}
+@media (max-width: 355px) {
+  #hud #bell {
+    padding: 6px;
+    gap: 5px;
+    font-size: 12px;
+  }
+  #hud #bell i {
+    width: 17px;
+    height: 17px;
+  }
+}
+.touch #hud header kbd,
+.touch #hud-tools kbd,
+.touch #hud #notice kbd,
+.touch #hud #speech kbd,
+.touch #panel:not(.guide-mode) .key-help,
+.touch #panel .setting-keys,
+.touch #back kbd,
+.touch #panel #shortcuts kbd,
+.touch #panel .quick-extra kbd,
+.touch #panel .menu-actions kbd,
+.touch #panel #inspect kbd,
+.touch #panel #portrait small:not(.touch-guide),
+.touch #panel .pocket-title small:has(kbd),
+.touch #panel #choose-stamp kbd,
+.touch #panel #photo-tools > button kbd,
+.touch #panel #locate kbd,
+.touch #panel #album-back kbd,
+.touch #panel #discoveries kbd {
+  display: none;
+}

@@ -81,6 +81,19 @@ try {
       await p.keyboard.press('F3')
     }
     assert.ok(!errors.length, errors.join('\n'))
+    for (const [id, k] of Object.entries({ menu: 'Tab', camera: 'V', bag: 'B', 'open-keys': '/' }))
+      assert.equal(await p.innerText('#' + id + ' kbd'), k)
+    await p.keyboard.press('Tab')
+    await p.waitForSelector('#options:visible')
+    await p.keyboard.press('/')
+    await p.waitForSelector('#key-page:visible')
+    assert.equal((await p.innerText('#key-groups')).includes('F3'), debug)
+    await p.keyboard.press('Escape')
+    await p.keyboard.press('b')
+    await p.keyboard.press('Home')
+    await p.keyboard.press('ArrowRight')
+    await p.waitForSelector('#backpack [data-item="spring"]:focus')
+    await p.keyboard.press('b')
     await p.keyboard.press('p')
     await p.waitForSelector('#shutter:visible')
     await p.keyboard.press('t')
@@ -93,7 +106,7 @@ try {
     await p.screenshot({ path: output + 'live-' + channel + '-album.jpg', quality: 92 })
     assert.deepEqual(errors, [])
     await p.close()
-    console.log('PASS', channel, '线上构建、资源分区、调试入口与相机')
+    console.log('PASS', channel, '线上构建、资源分区、调试入口、按键指南、键盘背包与相机')
   }
 } finally {
   await browser.close()

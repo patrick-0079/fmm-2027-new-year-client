@@ -1,5 +1,18 @@
 import { isSuit, outfits, type Item, describe } from './inventory.ts'
 const shapes: Record<string, string[]> = {
+  keys: [
+    '...bbbbbbbbbb...',
+    '..awwwwwwwwwwa..',
+    '.awddddddddddwa.',
+    '.awdwwawwawwdwa.',
+    '.awdwwawwawwdwa.',
+    '.awddddddddddwa.',
+    '.awdyyayyayydwa.',
+    '.awddddddddddwa.',
+    '.awdawwwwwwadwa.',
+    '.awddddddddddwa.',
+    '..bbbbbbbbbbbb..',
+  ],
   lens: [
     '.....hhhhh..yy.',
     '....hwwwwwh.oo.',

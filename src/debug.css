@@ -1,10 +1,24 @@
+#panel #debug-open {
+  margin-top: 8px;
+  color: #ffdfaa;
+  min-height: 35px;
+  background: #101b38;
+}
+#debug .debug-hint {
+  display: block;
+  padding-top: 7px;
+  color: #d1daf9;
+}
+#debug.mode-small .debug-hint {
+  display: none;
+}
 #debug {
   position: fixed;
   right: max(14px, env(safe-area-inset-right));
-  top: 84px;
+  top: calc(var(--edge) + 110px);
   z-index: 5;
   width: min(344px, 94vw);
-  max-height: calc(100dvh - 105px);
+  max-height: calc(100dvh - var(--edge) - 126px);
   overflow: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;

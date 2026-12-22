@@ -1,3 +1,4 @@
+import { focusNext, keycap } from './keyboard.ts'
 import * as T from 'three'
 import { type Game } from './game.ts'
 import { byId } from './input.ts'
@@ -45,13 +46,18 @@ function colliderLines(game: Game) {
 export function debug(game: Game, tip: (s: string) => void, release: () => void, trial: () => void) {
   const panel = document.createElement('aside')
   panel.id = 'debug'
+  panel.className = 'keyboard-panel'
   panel.hidden = true
   panel.setAttribute('aria-label', '调试面板')
   document.body.append(panel)
   const opener = document.createElement('button')
   opener.id = 'debug-open'
-  opener.textContent = '调试面板 · F3'
-  opener.className = 'wide'
+  opener.textContent = '调试面板'
+  keycap(opener, 'F3')
+  const help = document.createElement('p')
+  help.innerHTML = '<kbd>F3</kbd><span>验收调试</span>'
+  byId('key-groups').lastElementChild!.append(help)
+  opener.className = 'wide quick-extra'
   byId('atlas').parentElement!.after(opener)
   const dialog = byId<HTMLDialogElement>('panel')
   opener.onclick = () => {
@@ -59,6 +65,7 @@ export function debug(game: Game, tip: (s: string) => void, release: () => void,
     if (panel.hidden) toggle()
   }
   window.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || e.target instanceof HTMLTextAreaElement || !byId('boot').hidden) return
     if (e.code !== 'F3' || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return
     e.preventDefault()
     if (e.repeat || byId('crossfade').classList.contains('active')) return
@@ -67,6 +74,7 @@ export function debug(game: Game, tip: (s: string) => void, release: () => void,
   })
   panel.innerHTML = `
     <div class="title">验收调试 <span><button id="swap">换边</button> <button id="fold">收起</button> <button id="debug-close">关闭</button></span></div>
+    <small class="debug-hint"><kbd>Tab</kbd> 选项　<kbd>Enter</kbd> 执行　<kbd>F3</kbd> 关闭</small>
     <output id="stats"></output>
     <div id="tools">
     <hr>
@@ -91,6 +99,14 @@ export function debug(game: Game, tip: (s: string) => void, release: () => void,
     <div class="row"><button id="dv">切换视角</button><button id="dg">回花拱门</button></div>
     <small>粉线为实体，蓝线为镜头边界，绿圈为互动距离。模拟时间只在本次打开期间生效。</small>
     </div>`
+  panel.addEventListener('keydown', (e) => {
+    // Let the browser visit each part of the local date and time.
+    if (e.target instanceof HTMLInputElement && e.target.type === 'datetime-local') return
+    if (e.code === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.isComposing) {
+      e.preventDefault()
+      focusNext(panel, e.shiftKey)
+    }
+  })
   let lines: ReturnType<typeof colliderLines> | undefined
   let blocks = ''
   const input = byId<HTMLInputElement>('date')
@@ -98,7 +114,11 @@ export function debug(game: Game, tip: (s: string) => void, release: () => void,
     release()
     if (document.pointerLockElement) document.exitPointerLock()
     panel.hidden = !panel.hidden
-    if (!panel.hidden) input.value = game.clockView.input
+    if (!panel.hidden) {
+      input.value = game.clockView.input
+      byId('swap').focus({ preventScroll: true })
+      panel.scrollTop = 0
+    }
     if (panel.hidden) {
       byId('world').focus()
       if (lines) lines.visible = false

@@ -81,6 +81,16 @@
   object-fit: contain;
   background: #161a3b;
 }
+#last-shot kbd {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  min-width: 18px;
+  padding: 2px 4px;
+  background: #192342;
+  color: #ffe7b4;
+  font-size: 11px;
+}
 #panel.photo-mode {
   width: min(984px, 94vw);
   padding: 18px clamp(17px, 2vw, 27px);
@@ -209,7 +219,8 @@
 #photo-empty:not([hidden]) ~ #photo-message {
   text-align: center;
 }
-.touch #camera-bar kbd {
+.touch #camera-bar kbd,
+.touch #last-shot kbd {
   display: none;
 }
 @media (max-width: 1080px) {

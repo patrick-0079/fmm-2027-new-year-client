@@ -484,19 +484,6 @@ input[type='checkbox'] {
   height: 23px;
   accent-color: var(--pink);
 }
-.instructions {
-  border-top: 1px solid #848cb54d;
-  margin: 16px 0;
-  padding-top: 11px;
-  font-size: 13px;
-  font-weight: 500;
-  color: #ced4ea;
-  line-height: 2.1;
-}
-.instructions kbd {
-  font-size: 12px;
-  padding: 3px 5px;
-}
 #collection {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -625,9 +612,17 @@ input[type='checkbox'] {
 #map-art svg {
   display: block;
   width: 100%;
+  max-height: max(320px, 93dvh - 230px);
   border-radius: 14px;
   background: #192344;
   border: 1px solid #a2b3f054;
+}
+#panel.map-mode {
+  padding: 16px 20px;
+}
+#map-page .date {
+  margin: 10px 0;
+  line-height: 1.55;
 }
 #time {
   color: #cbd5ff;
@@ -749,9 +744,6 @@ input[type='checkbox'] {
   #bell {
     padding: 6px 10px;
     top: 70px;
-  }
-  #bell kbd {
-    display: none;
   }
 }
 body.in-field #bell {

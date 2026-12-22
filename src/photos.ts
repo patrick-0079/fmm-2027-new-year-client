@@ -44,7 +44,7 @@ export function cameraUI(game: Game, actions: Actions) {
   function clearConfirm() {
     window.clearTimeout(confirming)
     confirming = 0
-    remove.textContent = '删除'
+    remove.querySelector('span')!.textContent = '删除'
     remove.classList.remove('confirm')
   }
   function reset() {
@@ -125,17 +125,10 @@ export function cameraUI(game: Game, actions: Actions) {
   }
   previous.onclick = () => navigate(-1)
   next.onclick = () => navigate(1)
-  window.addEventListener('keydown', (e) => {
-    if (!isOpen() || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return
-    if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
-      e.preventDefault()
-      navigate(e.code === 'ArrowLeft' ? -1 : 1)
-    }
-  })
   remove.onclick = async () => {
     if (!selected) return
     if (!confirming) {
-      remove.textContent = '确认删除'
+      remove.querySelector('span')!.textContent = '确认删除'
       remove.classList.add('confirm')
       confirming = window.setTimeout(clearConfirm, 3500)
       return
@@ -265,6 +258,5 @@ export function cameraUI(game: Game, actions: Actions) {
   }
   byId('continue-photo').onclick = equip
   byId('pictures').onclick = actions.open
-  preview.onclick = actions.open
   return { load, shoot, toggle, sync, finishFrame }
 }

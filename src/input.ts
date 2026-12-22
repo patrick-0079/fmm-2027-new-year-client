@@ -1,3 +1,4 @@
+import { gameKeys, physicalKey } from './keyboard.ts'
 import { neutral } from './game.ts'
 import { clamp } from './rules.ts'
 
@@ -15,6 +16,7 @@ export function bindControls(
   const axis = { x: 0, y: 0 }
   let sneak = false,
     freeLook = false,
+    needAnchor = false,
     pending = false,
     lastWheel = 0
   const aiming = () => document.pointerLockElement === canvas || freeLook
@@ -31,9 +33,10 @@ export function bindControls(
     sight()
     tip('浏览器限制了鼠标锁定。按 Q 释放，也可以拖动画面或用方向键')
   }
-  function lock() {
+  function lock(fromPointer = false) {
     if (panel.open || aiming() || pending) return
     pending = true
+    needAnchor = !fromPointer
     if (!canvas.requestPointerLock) {
       fallback()
       return
@@ -58,6 +61,14 @@ export function bindControls(
     stick.hidden = jumpButton.hidden = !active
   }
   touch(hasTouch())
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (!e.isComposing && !e.ctrlKey && !e.altKey && !e.metaKey && stickId === -1 && !stick.hidden)
+        touch(false)
+    },
+    true
+  )
   function release() {
     unlock()
     sneak = false
@@ -82,68 +93,58 @@ export function bindControls(
     'ArrowDown',
     'Space',
   ]
-  const shortcuts = [
-    'KeyE',
-    'KeyL',
-    'KeyV',
-    'KeyF',
-    'KeyJ',
-    'KeyM',
-    'KeyH',
-    'KeyG',
-    'KeyB',
-    'KeyI',
-    'KeyZ',
-    'KeyQ',
-    'KeyC',
-    'KeyR',
-    'KeyP',
-    'KeyK',
-    'KeyT',
-    'Tab',
-    'Escape',
-    ...Array.from({ length: 9 }, (_, i) => 'Digit' + (i + 1)),
-  ]
   window.addEventListener('keydown', (e) => {
-    if (e.defaultPrevented || e.metaKey || e.altKey || e.isComposing) return
+    if (
+      e.defaultPrevented ||
+      e.metaKey ||
+      e.altKey ||
+      e.isComposing ||
+      e.keyCode === 229 ||
+      !byId('boot').hidden
+    )
+      return
+    const code = physicalKey(e)
     if (
       e.ctrlKey &&
-      !motions.includes(e.code) &&
-      !e.code.startsWith('Digit') &&
-      !((held.has('ControlLeft') || held.has('ControlRight')) && e.code === 'KeyE')
+      !motions.includes(code) &&
+      !code.startsWith('Digit') &&
+      !((held.has('ControlLeft') || held.has('ControlRight')) && code === 'KeyE')
     )
       return
-    if (panel.open) return
-    if (
-      (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) &&
-      e.code !== 'Escape'
-    )
+    if (panel.open || e.target instanceof HTMLTextAreaElement) return
+    if ((e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) && code !== 'Escape')
       return
-    if (e.code === 'Space' && e.target instanceof HTMLButtonElement) return
-    if (motions.includes(e.code)) {
-      if (stickId === -1 && !stick.hidden) touch(false)
+    if (code === 'Space' && e.target instanceof HTMLButtonElement) return
+    if (motions.includes(code)) {
       e.preventDefault()
-      if (e.repeat && !held.has(e.code)) return
-      if (e.code === 'Space' && !e.repeat) jump = true
-      held.add(e.code)
+      if (e.repeat && !held.has(code)) return
+      if (code === 'Space' && !e.repeat) jump = true
+      held.add(code)
     }
-    if (shortcuts.includes(e.code) && !e.repeat) {
-      if (e.code === 'KeyQ' || (e.code === 'Escape' && aiming())) {
+    if (gameKeys.has(code)) {
+      if (e.repeat) {
         e.preventDefault()
-        release()
         return
       }
-      if (e.code === 'KeyC') {
+      if (code === 'KeyQ' || (code === 'Escape' && (aiming() || pending))) {
+        e.preventDefault()
+        if (aiming() || pending) release()
+        else {
+          canvas.focus({ preventScroll: true })
+          lock()
+        }
+        return
+      }
+      if (code === 'KeyC') {
         e.preventDefault()
         sneak = !sneak
         return
       }
-      if (e.code === 'Tab' && e.target instanceof HTMLButtonElement) return
       e.preventDefault()
-      run(e.code)
+      run(code)
     }
   })
-  window.addEventListener('keyup', (e) => held.delete(e.code))
+  window.addEventListener('keyup', (e) => held.delete(physicalKey(e)))
   window.addEventListener('blur', release)
   document.addEventListener('visibilitychange', release)
   document.addEventListener('pointerlockchange', () => {
@@ -162,10 +163,14 @@ export function bindControls(
   document.addEventListener('mousemove', (e) => {
     if (!aiming() || panel.open) return
     // Without pointer lock some embedded browsers omit movementX/Y.
-    // The last pointer-up provides the initial client-space anchor.
+    // A keyboard lock has no initial mouse position. Wait for the first
+    // absolute coordinate instead of turning the camera from (0, 0).
     if (freeLook) {
-      dx += e.clientX - px
-      dy += e.clientY - py
+      if (!needAnchor) {
+        dx += e.clientX - px
+        dy += e.clientY - py
+      }
+      needAnchor = false
       px = e.clientX
       py = e.clientY
     } else {
@@ -231,7 +236,7 @@ export function bindControls(
       px = e.clientX
       py = e.clientY
       run('Swing')
-      lock()
+      lock(true)
     } else if (e.pointerType === 'touch' && drag < 5) run('Swing')
   })
   canvas.addEventListener('lostpointercapture', (e) => {

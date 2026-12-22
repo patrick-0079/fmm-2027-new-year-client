@@ -76,10 +76,12 @@ export async function capture() {
       'entry',
       '从花拱门出发',
       '初雪花园 · 夜晚',
-      '点击画面锁定鼠标，按 Esc 或 Q 释放。数字键和滚轮切换物品，右键使用。'
+      'WASD 移动，方向键环顾，V 切换视角，Q 锁定或释放鼠标。按 / 查看完整按键。'
     )
     await key('b')
-    await p.click('#storage [data-item="nova"]')
+    await key('Home')
+    for (let i = 0; i < 4; i++) await key('ArrowRight')
+    await p.waitForSelector('#storage [data-item="nova"]:focus')
     await wait(() =>
       document
         .querySelector('#doll')
@@ -91,7 +93,7 @@ export async function capture() {
       'bag',
       '星河魔法师',
       '旅行背包 · 试穿',
-      '按 B 打开背包。拖动模型可以转身，双击衣服穿戴，也可以把它拖到快捷栏。'
+      'B 打开背包，方向键试穿，A、D 旋转人物，Enter 穿上。按空格拿起物品，选好位置再按一次放下。'
     )
     await key('b')
     await view(['garden', 0, 10, 0, 1.06], { suit: 'nova', slot: 1 })
@@ -272,6 +274,21 @@ export async function capture() {
       '按 G 找到青色菱形标记的三件信物。靠近按 E 拾取，集齐后自动合成月光铃。'
     )
     await key('g')
+    await key('Tab')
+    await still(
+      'settings',
+      '画面与声音',
+      '预览站 · 游戏设置',
+      'Tab 或 O 打开设置。用上下键选择，左右键调节。按 Tab 切换焦点，Enter 确认。'
+    )
+    await key('/')
+    await still(
+      'keys',
+      '按键指南',
+      '预览站 · 快捷键',
+      '按 / 或 ? 查看按键指南，按 Esc 回到游戏。长面板可以用 Page Up 和 Page Down 翻页。'
+    )
+    await key('Escape')
     await key('F3')
     await wait(() => document.getElementById('stats').textContent.includes('5/5'))
     await still(

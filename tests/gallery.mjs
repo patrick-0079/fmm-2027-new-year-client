@@ -10,8 +10,10 @@ try {
   await wait(() => document.querySelector('#frame').naturalWidth > 1000)
   const thumbs = p.locator('nav button')
   const count = await thumbs.count()
-  assert.ok(count >= 32)
+  assert.ok(count >= 34)
   for (const title of [
+    '按键指南',
+    '画面与声音',
     '鎏金垂柳',
     '六角冰花',
     '锦绣牡丹',
@@ -27,7 +29,11 @@ try {
   await key('ArrowLeft')
   await p.waitForFunction((n) => document.querySelector('output').textContent.startsWith(n + ' /'), count)
   await key('ArrowRight')
-  await p.click('#secrets')
+  await key('/')
+  assert.equal(await p.innerText('h2'), '按键指南')
+  await key('Tab')
+  await key('Tab')
+  await key('Enter')
   assert.equal(await thumbs.count(), count + 1)
   assert.match(await p.innerText('h2'), /鲸/)
   for (let i = 0; i <= count; i++) {
@@ -41,11 +47,11 @@ try {
       [1440, 810]
     )
   }
-  await p.click('#frame')
+  await key('z')
   await wait(() => !!document.fullscreenElement)
   await p.click('#frame')
   await wait(() => !document.fullscreenElement)
-  await p.click('#listen')
+  await key('m')
   await wait(() => document.querySelector('audio').currentTime > 0.18)
   await p.click('#listen')
   assert.equal(await p.evaluate(() => document.querySelector('audio').paused), true)

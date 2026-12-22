@@ -71,10 +71,16 @@ function fittingRoom(g: Game) {
     x = e.clientX
     redraw()
   }
-  return (s: Suit) => {
-    suit = s
-    byId('wearing').textContent = (s === g.pack.suit ? '已穿戴 · ' : '试穿 · ') + outfits[s].name
-    redraw()
+  return {
+    rotate(direction: number) {
+      angle += (direction * Math.PI) / 12
+      redraw()
+    },
+    show(s: Suit) {
+      suit = s
+      byId('wearing').textContent = (s === g.pack.suit ? '已穿戴 · ' : '试穿 · ') + outfits[s].name
+      redraw()
+    },
   }
 }
 
@@ -84,6 +90,8 @@ export function bagUI(g: Game, activate: (id: Item) => void) {
     bag = byId('backpack')
   const move = byId<HTMLButtonElement>('move-slot'),
     use = byId<HTMLButtonElement>('use-slot')
+  let heldSlot = -1,
+    hoverWins = false
   let index = pack.selected,
     last = -1,
     timer = 0
@@ -108,8 +116,13 @@ export function bagUI(g: Game, activate: (id: Item) => void) {
       }
     } else {
       buttons[i] = b
+      b.tabIndex = -1
+      b.addEventListener('pointermove', (e) => {
+        if (e.pointerType === 'mouse') hoverWins = true
+      })
       b.onclick = (e) => {
         if (suppressClick) return
+        if (heldSlot >= 0) return drop(i)
         if (e.shiftKey) {
           index = i
           quick()
@@ -129,7 +142,7 @@ export function bagUI(g: Game, activate: (id: Item) => void) {
         apply(i)
       }
       b.onpointerdown = (e) => {
-        if (e.button !== 0 || !pack.slots[i] || drag) return
+        if (e.button !== 0 || !pack.slots[i] || drag || heldSlot >= 0) return
         suppressClick = false
         drag = { pointer: e.pointerId, x: e.clientX, y: e.clientY, source: i }
         b.setPointerCapture(e.pointerId)
@@ -144,7 +157,13 @@ export function bagUI(g: Game, activate: (id: Item) => void) {
     const equipped = id === pack.suit
     const title = id ? describe(id)[0] + ' × ∞' : '空格'
     b.title = (i < BELT ? i + 1 + ' · ' : '') + title + (equipped ? ' · 已穿戴' : '')
-    b.setAttribute('aria-label', b.title)
+    b.setAttribute(
+      'aria-label',
+      b.parentElement === belt
+        ? b.title
+        : (i < BELT ? '快捷栏 ' : '背包第 ' + (i - BELT + 1) + ' 格 · ') + b.title
+    )
+    if (b.parentElement === belt) b.setAttribute('aria-keyshortcuts', String(i + 1))
     b.setAttribute('aria-pressed', String(i === pack.selected))
     b.classList.toggle('equipped', equipped)
     b.querySelector('b')!.textContent = id ? '∞' : ''
@@ -182,12 +201,16 @@ export function bagUI(g: Game, activate: (id: Item) => void) {
     const id = pack.slots[index]
     const mark = byId('inspect').querySelector('i')!
     byId('capacity').textContent = pack.slots.slice(BELT).filter(Boolean).length + ' / ' + (SLOT_COUNT - BELT)
-    buttons.forEach((b, i) => b.classList.toggle('picked', index === i))
+    buttons.forEach((b, i) => {
+      b.classList.toggle('picked', index === i)
+      b.tabIndex = i === index ? 0 : -1
+      b.setAttribute('aria-current', String(i === index))
+    })
     if (id) paintItem(mark, id)
     else paint(mark, 'bag')
     byId('item-name').textContent = id ? describe(id)[0] + ' × ∞' : '空格'
     byId('item-info').textContent = id ? describe(id)[1] : '把物品拖到这里，或点选一件衣服试穿。'
-    use.textContent =
+    use.querySelector('span')!.textContent =
       id === 'camera'
         ? '拿起相机'
         : isSuit(id)
@@ -216,12 +239,14 @@ export function bagUI(g: Game, activate: (id: Item) => void) {
     const disableUse = !id || id === pack.suit
     if (disableUse && document.activeElement === use) buttons[index].focus({ preventScroll: true })
     use.disabled = disableUse
-    move.textContent = index < BELT ? '放回背包' : '放入快捷栏'
+    move.querySelector('span')!.textContent = index < BELT ? '放回背包' : '放入快捷栏'
     move.disabled = !id
     preview ??= fittingRoom(g)
-    preview(isSuit(id) ? id : pack.suit)
+    preview.show(isSuit(id) ? id : pack.suit)
   }
   function open(outfit = false) {
+    hold(-1)
+    hoverWins = false
     index = outfit ? pack.slots.indexOf(pack.suit) : pack.selected
     buttons.forEach(paintSlot)
     inspect()
@@ -248,8 +273,14 @@ export function bagUI(g: Game, activate: (id: Item) => void) {
       transfer(index, free < 0 ? pack.selected : free)
     }
   }
-  move.onclick = quick
-  use.onclick = () => apply(index)
+  move.onclick = () => {
+    hold(-1)
+    quick()
+  }
+  use.onclick = () => {
+    hold(-1)
+    apply(index)
+  }
 
   let drag: { pointer: number; x: number; y: number; source: number } | undefined
   let suppressClick = false
@@ -291,18 +322,82 @@ export function bagUI(g: Game, activate: (id: Item) => void) {
     if (!byId<HTMLDialogElement>('panel').open) bag.hidden = true
     stop()
   })
-  byId('panel').addEventListener('keydown', (e) => {
-    if (bag.hidden || e.altKey || e.ctrlKey || e.metaKey) return
-    if (/^Digit[1-9]$/.test(e.code)) {
-      e.preventDefault()
-      const target = buttons.find((b) => b.matches(':hover')) ?? buttons[index]
-      transfer(Number(target.dataset.slot), Number(e.code.slice(-1)) - 1)
+  function point(i: number) {
+    if (i < 0 || i >= SLOT_COUNT) return
+    hoverWins = false
+    index = i
+    inspect()
+    buttons[index].focus()
+  }
+  function hold(i: number) {
+    heldSlot = i
+    const id = pack.slots[i]
+    const status = byId('bag-status')
+    status.hidden = !id
+    status.textContent = id ? '已拿起「' + describe(id)[0] + '」 · 空格放下，Esc 取消' : ''
+    byId('swap-help').textContent = id ? '确认换位' : '拿起 / 放下'
+    buttons.forEach((b, j) => b.classList.toggle('carried', i === j))
+  }
+  function drop(target: number) {
+    const from = heldSlot
+    hold(-1)
+    transfer(from, target)
+    point(target)
+  }
+  function keydown(code: string, e: KeyboardEvent) {
+    const slotEvent = e.target === document.body || buttons.includes(e.target as HTMLButtonElement)
+    if (heldSlot >= 0 && code === 'Escape') {
+      const original = heldSlot
+      hold(-1)
+      point(original)
+      return true
     }
-    if (e.code === 'KeyR') {
-      e.preventDefault()
-      apply(index)
+    if (code === 'KeyA' || code === 'KeyD') {
+      preview?.rotate(code === 'KeyA' ? -1 : 1)
+      return true
     }
-  })
+    if (slotEvent) {
+      const col = index % BELT
+      // Stored indices 0–8 form the last visual row. Wrap at each edge.
+      const movement: Record<string, number> = {
+        ArrowLeft: index - col + ((col + BELT - 1) % BELT),
+        ArrowRight: index - col + ((col + 1) % BELT),
+        ArrowDown: (index + BELT) % SLOT_COUNT,
+        ArrowUp: (index - BELT + SLOT_COUNT) % SLOT_COUNT,
+        Home: BELT,
+        End: BELT - 1,
+      }
+      if (Object.hasOwn(movement, code)) {
+        if (!drag) point(movement[code])
+        return true
+      }
+    }
+    if (!(
+      /^Digit[1-9]$/.test(code) ||
+      code === 'KeyR' ||
+      (slotEvent && code === 'Space') ||
+      ((slotEvent || e.shiftKey) && code === 'Enter')
+    ))
+      return false
+    if (e.repeat || drag) return true
+    if (code.startsWith('Digit')) {
+      const hovered = hoverWins ? buttons.findIndex((b) => b.matches(':hover')) : -1
+      const target = Number(code.slice(-1)) - 1
+      if (heldSlot >= 0) drop(target)
+      else {
+        transfer(hovered < 0 ? index : hovered, target)
+        point(target)
+      }
+    } else if (heldSlot >= 0) {
+      drop(index)
+    } else if (code === 'Space') {
+      if (pack.slots[index]) hold(index)
+    } else if (code === 'Enter' && e.shiftKey) {
+      quick()
+      point(index)
+    } else apply(index)
+    return true
+  }
   sync()
-  return { sync, select, open }
+  return { sync, select, open, keydown }
 }

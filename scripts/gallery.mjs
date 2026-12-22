@@ -23,16 +23,21 @@ header{gap:12px}
 header h1{margin-right:auto}
 header button{border:1px solid #7b88ac80;border-radius:22px;padding:6px 13px;background:#233359;white-space:nowrap;font-size:13px;color:#ffdfaa;transition:background .15s}
 header button:hover{background:#3d5185}
+.gallery-keys{display:flex;align-items:center;gap:8px;color:#d9e3ff;font-size:12px;white-space:nowrap;margin-right:6px}
+kbd{font:600 12px/1 Consolas,monospace;border:1px solid #9db1eb85;border-bottom-width:2px;border-radius:5px;color:#ffdfa6;padding:2px 5px}
+@media(max-width:1010px){header{flex-wrap:wrap;gap:7px}.gallery-keys{order:5;width:100%;justify-content:flex-end}}
 #sound-label{font-size:12px;color:#c1d2fe;min-width:100px;text-align:right}
 @media(max-width:740px){header{flex-wrap:wrap;gap:6px}header span,#sound-label{display:none}header button{padding:4px 8px;font-size:12px}}
 </style>
 </head>
 <body><main>
-<header><h1><img alt="" src="data:image/svg+xml;base64,${icon}">芙芙的跨年夜</h1><span id="sound-label">2027 · 实机画面</span><button id="listen" title="四种脚步、坐下、起身和烟花的游戏内合成音效">▷ 试听音效</button><button id="secrets">查看花海彩蛋</button></header>
+<header><h1><img alt="" src="data:image/svg+xml;base64,${icon}">芙芙的跨年夜</h1>
+<div class="gallery-keys"><kbd>← →</kbd>翻页 <kbd>Z</kbd>全屏 <kbd>M</kbd>试听 <kbd>/</kbd>按键指南</div>
+<span id="sound-label">2027 · 实机画面</span><button id="listen" aria-keyshortcuts="M" title="四种脚步、坐下、起身和烟花的游戏内合成音效">▷ 试听音效</button><button id="secrets">查看花海彩蛋</button></header>
 <audio preload="none" src="data:audio/wav;base64,${sound}"></audio>
-<figure><img id="frame" alt="" title="点击查看大图" tabindex="0" role="button"></figure>
+<figure><img id="frame" alt="" title="点击或按 Z 查看大图" tabindex="0" role="button" aria-keyshortcuts="Z Enter Space"></figure>
 <div class="row"><section aria-live="polite"><div class="small"><h2></h2><span></span></div><p></p></section>
-<div class="controls"><button id="previous" aria-label="上一张">‹</button><output></output><button id="next" aria-label="下一张">›</button></div></div>
+<div class="controls"><button id="previous" aria-label="上一张" aria-keyshortcuts="ArrowLeft">‹</button><output></output><button id="next" aria-label="下一张" aria-keyshortcuts="ArrowRight">›</button></div></div>
 <nav aria-label="选择画面"></nav></main>
 <script>
 const all=${JSON.stringify(data)}
@@ -87,9 +92,19 @@ function show(i){
 document.getElementById('previous').onclick=()=>show(cursor-1)
 document.getElementById('next').onclick=()=>show(cursor+1)
 window.onkeydown=e=>{
- if(e.key==='ArrowLeft')show(cursor-1)
- if(e.key==='ArrowRight')show(cursor+1)
- if(e.key==='Enter'&&e.target===big)big.click()
+ if(e.ctrlKey||e.altKey||e.metaKey||e.isComposing)return
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+  e.preventDefault()
+  show(cursor+(e.key==='ArrowLeft'?-1:1))
+  return
+ }
+ const fullscreen=e.code==='KeyZ'||(e.target===big&&(e.key==='Enter'||e.key===' '))
+ if(!fullscreen&&e.code!=='KeyM'&&e.code!=='Slash')return
+ e.preventDefault()
+ if(e.repeat)return
+ if(fullscreen)big.click()
+ else if(e.code==='KeyM')listen.click()
+ else show(frames.findIndex(f=>f.title==='按键指南'))
 }
 big.onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await big.requestFullscreen?.()}catch{}}
 show(0)
