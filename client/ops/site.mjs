@@ -117,13 +117,13 @@ function zipSite(source, archive) {
 }
 if (import.meta.main && process.argv[2] === '--preview') {
   const origin = process.argv[3] || process.env.FMM_API_ORIGIN
-  if (!origin || !origin.startsWith('https://')) throw Error('请指定预览版的 HTTPS API 地址')
+  if (!origin || !origin.startsWith('https://')) throw Error('请指定联机站的 HTTPS API 地址')
   const dir = resolve(root, '../tmp/workers/preview')
   const packs = JSON.parse(readFileSync(join(dir, 'game-packs.json'), 'utf8'))
   assert.equal(packs.channel, 'preview')
   assert.match(readFileSync(join(dir, '_headers'), 'utf8'), /X-Robots-Tag: noindex/)
   attach(origin, dir)
-  console.log('预览站已加入联机模块', dir)
+  console.log('联机站已加入登录入口', dir)
 } else if (import.meta.main) {
   const origin = process.argv[2] || process.env.FMM_ORIGIN
   if (!origin) throw Error('请使用 npm run site -- https://公网IP:15790')
