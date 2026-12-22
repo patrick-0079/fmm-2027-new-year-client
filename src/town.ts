@@ -1,3 +1,5 @@
+import { workshop } from './presentation/workshops.ts'
+import type { ShopId } from './core/scene-events.ts'
 import {
   type Part,
   WOOD,
@@ -38,7 +40,7 @@ import { smooth } from './rules.ts'
 import { TOWER, TOWN } from './rules.ts'
 import { clockTower } from './tower.ts'
 import { garland, paperLamp, festiveGate, cinnabar, lanternLine } from './festive.ts'
-import { shopData, townPath } from './surfaces.ts'
+import { SHOP, shopData, townPath } from './surfaces.ts'
 
 function displayItem(q: Part, id: string, i: number, c: number) {
   const colors = [pink, 0x72b5bb, gold, violet, 0xda5e6a, 0x547897, cream]
@@ -102,9 +104,9 @@ function displayItem(q: Part, id: string, i: number, c: number) {
 function showroom(p: Part, id: string, accent: number) {
   // Shelves, goods and the back panel leave the gaps above short stock open.
   for (const [x, z, a, cols, rows] of [
-    [0, -3.349, 0, 10, 3],
-    [-4.309, -0.039, R, 6, 3],
-    [4.309, 0.293, -R, 5, 2],
+    [0, -5.25, 0, 14, 3],
+    [-6.515, -1.881, R, 7, 3],
+    [6.515, -1.881, -R, 7, 2],
   ]) {
     const shelf = p.at(x, 0, z, a),
       w = 0.693 * cols + 0.215
@@ -119,77 +121,113 @@ function showroom(p: Part, id: string, accent: number) {
     }
     garland(shelf.at(0, 0.679 + rows * 0.828, 0.474), w, false)
   }
-  const mat = p.at(0, 0, 1.933)
-  mat.box(0, 0.092, 0, 5.469, 0.056, 2.382, accent, SOFT)
+  const mat = p.at(0, 0, 2.061)
+  mat.box(0, 0.092, 0, 4.454, 0.056, 6.063, accent, SOFT)
   for (const s of [-1, 1]) {
-    mat.box(0, 0.128, s * 0.998, 5.293, 0.018, 0.075, cream)
-    mat.box(s * 2.433, 0.128, 0, 0.081, 0.017, 2.22, cream)
-    for (let k = -2; k <= 2; k++)
-      mat.box(2.583 * s, 0.127, 0.431 * k, 0.146, 0.018, 0.149, gold, SOFT, Math.PI * 0.25)
-    const stool = p.at(s * 3.384, 0, 2.76, -s * 0.324)
+    mat.box(0, 0.128, s * 2.773, 4.108, 0.018, 0.075, cream)
+    mat.box(s * 1.883, 0.128, 0, 0.081, 0.017, 5.53, cream)
+    for (let k = -6; k <= 6; k++)
+      mat.box(2.053 * s, 0.127, 0.431 * k, 0.146, 0.018, 0.149, gold, SOFT, Math.PI * 0.25)
+    const stool = p.at(s * 5.985, 0.076, 4.822, -s * 0.324)
     stool.solid(0, 0.415, 0, 0.901, 0.796, 0.886, 0xbb7853, WOOD)
     if (id === 'florist') bouquet(stool.at(0, 0.813, 0), 1.771)
     else if (id === 'post') parcel(stool.at(0, 0.813, 0), 0.69, accent)
     else lantern(stool.at(0, 0.813, 0), 0.908)
-    paperLamp(p.at(s * 2.397, 3.528, 0.691), 0.918)
-    p.box(s * 2.397, 4.066, 0.691, 0.061, 0.451, 0.059, walnut)
+    paperLamp(p.at(s * 2.671, 3.944, 0), 1.081)
+    p.box(s * 2.671, 4.632, 0, 0.061, 0.65, 0.059, walnut)
+    p.light(s * 4.62, 2.721, 0.934, 6.711, 1.636)
+    p.light(s * 3.965, 2.527, -4.179, 5.871, 1.422)
   }
   p.light(0, 2.815, 1.425, 6.8, 2.283)
   p.light(-2.23, 2.579, -1.726, 4.926, 1.817)
   p.light(2.23, 2.544, -1.599, 4.926, 1.817)
-  pennants(p.at(0, 4.063, -2.578), 8.256, 15)
+  pennants(p.at(0, 4.453, -4.328), 11.81, 19)
 }
-function shop(m: Motion, p: Part, accent: number, title: string, id: string) {
-  p.solid(0, -0.011, 0, 9.778, 0.161, 7.872, 0xb67851, WOOD)
-  for (let j = 0; j < 18; j++)
-    p.box(0, 0.064, (j - 8.5) * 0.431, 9.68, 0.036, 0.423, j % 2 ? 0xd59063 : 0xc48661, WOOD)
-  p.solid(0, 2.208, -3.815, 9.698, 4.458, 0.245, cream, BEAM)
+function shop(m: Motion, p: Part, accent: number, title: string, id: ShopId) {
+  const w = SHOP.width,
+    d = SHOP.depth,
+    h = SHOP.height,
+    front = d / 2 - 0.166
+  p.solid(0, -0.011, 0, w, 0.161, d, 0xb67851, WOOD)
+  for (let j = 0; j < 28; j++) {
+    const z = ((j + 0.5) / 28 - 0.5) * d
+    p.box(0, 0.064, z, w - 0.071, 0.036, d / 28 - 0.007, j % 2 ? 0xd59063 : 0xc48661, WOOD)
+  }
+  p.solid(0, h / 2, -d / 2 + 0.124, w - 0.044, h, 0.248, cream, BEAM)
   for (const side of [-1, 1]) {
-    const wall = p.at(side * 4.732, 0, 0, side * R)
-    wall.solid(0, 2.193, 0, 7.806, 4.422, 0.269, 0xffd5ae, BEAM)
-    for (const k of [-1, 0, 1]) {
-      const pane = wall.at(k * 2.35, 2.14, 0.138)
-      pane.block(0, 0.04, 1.51, 0.268, 1.124, -1.124)
-      pane.box(0, 0, 0, 1.494, 2.224, 0.144, walnut)
-      pane.box(0, 0, 0.094, 1.297, 2.017, 0.063, 0xffc773, LIGHT)
-      pane.box(0, 0.219, 0.136, 1.352, 0.083, 0.066, pine)
-      pane.box(0, 0, 0.136, 0.084, 2.14, 0.067, pine)
+    const wall = p.at(side * (w / 2 - 0.142), 0, 0, side * R)
+    wall.solid(0, h / 2, 0, d - 0.064, h, 0.281, 0xffd5ae, BEAM)
+    for (const k of [-2, -1, 0, 1, 2]) {
+      const pane = wall.at(k * 2.239, 2.665, 0.154)
+      pane.block(0, 0.067, 1.627, 0.304, 1.261, -1.261)
+      pane.box(0, 0, 0, 1.614, 2.479, 0.144, walnut, WOOD)
+      pane.box(0, 0, 0.094, 1.38, 2.254, 0.063, 0xffc773, LIGHT)
+      pane.box(0, 0.219, 0.136, 1.408, 0.083, 0.066, pine)
+      pane.box(0, 0, 0.136, 0.084, 2.282, 0.067, pine)
+      pane.box(0, -1.173, 0.103, 1.739, 0.151, 0.248, oak, WOOD)
     }
-    for (const k of [-1, 1]) wall.solid(k * 3.754, 2.271, 0.066, 0.396, 4.581, 0.361, pine, BEAM)
-    const q = p.at(3.014 * side, 0, 3.724)
-    q.solid(0, 0.537, 0, 3.409, 1.134, 0.282, 0xc37b5b, WOOD)
-    q.solid(0, 3.778, 0, 3.422, 1.486, 0.256, cream, BEAM)
-    q.solid(0, 2.044, -0.01, 3.4, 2.056, 0.127, 0xffce79, LIGHT)
-    for (const k of [-2, -1, 0, 1, 2]) q.box(k * 0.612, 2.043, 0.023, 0.114, 2.155, 0.337, walnut, BEAM)
-    q.box(0, 2.217, 0.04, 3.18, 0.135, 0.339, walnut, WOOD)
-    q.box(0, 1.051, 0.103, 3.495, 0.197, 0.51, pine, WOOD)
-    q.box(0, 3.134, 0.109, 3.498, 0.18, 0.411, pine, WOOD)
-    q.glow(0, 1.987, 0.197, 3.573, 0.286)
-    q.light(0, 1.931, 0.722, 4.233, 1.887)
-    planter(q.at(0, 0, 0.618), 2.857, 1.049)
-    for (const k of [-1, 1]) q.solid(1.644 * k, 2.192, 0.11, 0.27, 4.397, 0.407, pine, BEAM)
-    paperLamp(q.at(-side * 1.461, 2.415, 0.624), 0.844)
-    q.box(-side * 1.461, 2.973, 0.621, 0.067, 0.451, 0.067, walnut)
-    lantern(q.at(side * 1.364, 0.616, 0.621), 0.776)
+    for (const y of [0.849, 4.503]) wall.solid(0, y, 0.124, d - 0.05, 0.179, 0.166, oak, WOOD)
+    for (const k of [-1, 1]) wall.solid(k * (d / 2 - 0.182), h / 2, 0.046, 0.375, h + 0.055, 0.33, pine, BEAM)
+    const span = w / 2 - SHOP.doorHalf
+    const q = p.at((w / 2 - span / 2) * side, 0, front)
+    q.solid(0, 0.511, 0, span, 1.073, 0.303, 0xc17a55, WOOD)
+    q.solid(0, (h + 3.424) / 2, 0, span, h - 3.424, 0.305, cream, BEAM)
+    for (const i of [-1, 1]) {
+      const pane = q.at((i * span) / 4, 2.216, 0)
+      pane.solid(0, 0, -0.028, span / 2, 2.421, 0.137, 0xffce88, LIGHT)
+      for (const t of [-1, 1]) pane.box(t * 0.439, 0, 0.026, 0.096, 2.374, 0.297, walnut, BEAM)
+      for (const y of [-0.672, 0.671]) pane.box(0, y, 0.032, span / 2, 0.11, 0.308, walnut, WOOD)
+      pane.glow(0, 0, 0.233, 2.793, 0.188)
+      pane.light(0, 0.055, 0.828, 4.111, 1.452)
+      pane.light(0, 0.055, -1.042, 4.291, 1.384)
+    }
+    for (const y of [1.028, 3.427]) q.solid(0, y, 0.074, span, 0.161, 0.447, pine, WOOD)
+    for (const k of [-1, 0, 1]) q.solid(k * (span / 2 - 0.051), h / 2, 0.051, 0.213, h, 0.331, pine, BEAM)
+    for (const k of [-1, 1]) planter(q.at(k * 1.287, 0, 0.618), 2.496, 1.046)
+    paperLamp(q.at(-side * 2.515, 2.613, 0.684), 0.936)
+    q.box(-side * 2.515, 3.284, 0.684, 0.061, 0.683, 0.061, walnut)
+    lantern(q.at(side * 2.66, 0, 0.654), 0.793)
+    q.solid(0, 4.94, 0.106, span, 0.218, 0.359, pine, WOOD)
+    // Each post also carries the diagonal end of an interior truss.
+    for (const z of [-3.981, 0, 3.981]) {
+      const truss = p.at(side * (w / 2 - 0.338), 0, z)
+      truss.solid(0, h / 2, 0, 0.236, h, 0.278, pine, BEAM)
+      for (let j = 0; j < 5; j++)
+        truss.solid(-side * (j + 0.5) * 0.26, 4.152 + 0.163 * j, 0, 0.26, 0.353, 0.267, oak, BEAM)
+      if (side > 0) p.solid(0, 4.999, z, w - 0.44, 0.276, 0.28, pine, WOOD)
+    }
   }
-  p.solid(0, 4.397, 0, 9.81, 0.277, 7.979, pine, WOOD)
-  p.solid(0, 3.782, 3.732, 2.923, 1.235, 0.289, cream, BEAM)
-  for (let i = -12; i <= 12; i++) {
-    const y = 4.611 + (12 - Math.abs(i)) * 0.286
-    p.solid(i * 0.407, (y + 4.403) / 2, 0, 0.408, y - 4.2, 7.76, cream, BEAM)
-    p.solid(i * 0.407, y - 0.063, 3.963, 0.409, 0.459, 0.213, oak, WOOD)
-    p.solid(i * 0.407, y + 0.094, 0, 0.417, 0.417, 8.466, tint(accent, 0.903 + p.rnd() * 0.151), WOOD)
-    for (let j = 0; j < 8; j++)
-      if (p.rnd() > 0.573 || j === 0 || j === 7 || i % 7 === 0)
-        p.solid(i * 0.407, y + 0.352, j * 1.05 - 3.676, 0.42, 0.123, 1.069, snow, SNOW)
+  p.solid(0, h, 0, w + 0.044, 0.274, d + 0.08, pine, WOOD)
+  p.solid(0, (h + 3.48) / 2, front, SHOP.doorHalf * 2, h - 3.48, 0.309, cream, BEAM)
+  // The stepped gable and each irregular patch of snow share collision shapes.
+  const step = 0.407,
+    n = 18
+  for (let i = -n; i <= n; i++) {
+    const y = h + 0.215 + (n - Math.abs(i)) * 0.253
+    const x = i * step
+    p.solid(x, (y + h) / 2, 0, step + 0.001, y - h + 0.173, d - 0.051, cream, BEAM)
+    p.solid(x, y - 0.063, d / 2 + 0.111, step + 0.002, 0.459, 0.252, oak, WOOD)
+    p.solid(x, y + 0.094, 0, step + 0.01, 0.417, d + 0.711, tint(accent, 0.916 + p.rnd() * 0.119), WOOD)
+    for (let j = 0; j < 11; j++) {
+      if (p.rnd() > 0.611 || j === 0 || j === 10 || i % 8 === 0)
+        p.solid(x, y + 0.352, (j - 5) * 1.154, 0.42, 0.123, 1.166, snow, SNOW)
+    }
   }
-  p.solid(-2.659, 6.8, -2.158, 1.021, 2.684, 1.081, 0xb56b53)
-  p.solid(-2.659, 8.132, -2.158, 1.219, 0.318, 1.252, cream)
+  p.solid(-4.019, 8.546, -3.57, 1.135, 3.16, 1.212, 0xb56b53)
+  p.solid(-4.019, 10.165, -3.57, 1.278, 0.321, 1.323, cream)
+  p.solid(-4.019, 10.349, -3.57, 1.294, 0.105, 1.364, snow, SNOW)
   for (const k of [-1, 1]) {
-    p.solid(k * 1.874, 5.658, 3.943, 0.175, 2.42, 0.204, oak, BEAM)
-    p.glyph(star, k * 1.878, 5.74, 4.089, 0.126, 0.105, gold, LIGHT)
+    p.solid(k * 2.057, 6.84, 6.047, 0.19, 3.332, 0.221, oak, BEAM)
+    p.glyph(star, k * 2.057, 6.847, 6.204, 0.122, 0.128, gold, LIGHT)
+    const v = p.at(3.96 * k, 6.311, 6.032)
+    v.solid(0, 0, 0, 1.585, 1.392, 0.219, walnut, WOOD)
+    v.box(0, 0, 0.133, 1.338, 1.175, 0.106, 0xffcb82, LIGHT)
+    v.box(0, 0, 0.217, 1.362, 0.093, 0.132, pine)
+    v.box(0, 0, 0.217, 0.107, 1.221, 0.126, pine)
+    v.glow(0, 0, 0.285, 2.793, 0.255)
   }
-  const sign = p.at(0, 5.992, 3.951)
+  p.solid(0, 8.493, 6.049, 4.124, 0.186, 0.214, oak, WOOD)
+  const sign = p.at(0, 7.037, 6.052)
   sign.solid(0, 0, 0, 2.569, 1.934, 0.18, pine, WOOD)
   sign.solid(0, 0, 0.103, 2.339, 1.689, 0.128, accent, SOFT)
   if (id === 'pyro') {
@@ -232,24 +270,27 @@ function shop(m: Motion, p: Part, accent: number, title: string, id: string) {
     }
   }
   sign.light(0, 0.314, 1, 3.897, 1.764)
-  for (let j = -9; j <= 9; j++) {
-    const x = j * 0.468,
+  const awning = p.at(0, 0.414, d / 2 - 3.903)
+  for (let j = -14; j <= 14; j++) {
+    const x = j * 0.478,
       c = j % 2 ? cream : accent
-    for (let i = 0; i < 4; i++) p.box(x, 4.247 - i * 0.195, 3.963 + i * 0.357, 0.469, 0.211, 0.412, c, SOFT)
-    p.box(x, 3.511, 5.219, 0.471, 0.379, 0.216, c, SOFT)
-    p.box(x, 3.292, 5.219, 0.336, 0.13, 0.214, c, SOFT)
-    if (j % 2 === 0) p.cube(x, 3.294, 5.32, 0.092, gold, LIGHT)
+    for (let i = 0; i < 4; i++)
+      awning.box(x, 4.247 - i * 0.195, 3.963 + i * 0.357, 0.479, 0.211, 0.412, c, SOFT)
+    awning.box(x, 3.511, 5.219, 0.48, 0.379, 0.216, c, SOFT)
+    awning.box(x, 3.292, 5.219, 0.336, 0.13, 0.214, c, SOFT)
+    if (j % 2 === 0) awning.cube(x, 3.294, 5.32, 0.092, gold, LIGHT)
   }
-  // A stepped fabric awning with a hanging valance. Keep its underside clear.
   for (let i = 0; i < 4; i++)
-    p.block(0, 3.963 + i * 0.357, 8.896, 0.412, 4.3525 - i * 0.195, 4.1415 - i * 0.195)
-  p.block(0, 5.219, 8.896, 0.216, 3.701, 3.227)
-  p.solid(0, 4.584, 4.72, 3.823, 1.078, 0.212, oak, WOOD)
-  p.box(0, 4.551, 4.847, 3.674, 0.964, 0.065, walnut)
-  m.label(p.at(0, 4.558, 4.89), title, 3.394)
-  garland(p.at(0, 5.113, 4.856), 4.124)
+    awning.block(0, 3.963 + i * 0.357, 13.864, 0.412, 4.3525 - i * 0.195, 4.1415 - i * 0.195)
+  awning.block(0, 5.219, 13.864, 0.216, 3.701, 3.227)
+  const board = p.at(0, 5.247, d / 2 + 0.829)
+  board.solid(0, 0, 0, 4.879, 1.278, 0.241, oak, WOOD)
+  board.box(0, 0, 0.142, 4.62, 1.128, 0.087, walnut)
+  m.label(board.at(0, 0.014, 0.201), title, 4.028)
+  garland(board.at(0, 0.661, 0.073), 5.143)
   showroom(p, id, accent)
-  const counter = p.at(0, 0.071, -0.946)
+  workshop(m, p, id, accent)
+  const counter = p.at(0, 0.071, SHOP.counterZ)
   counter.solid(0, 0.539, 0, 4.928, 1.068, 1.089, oak, WOOD)
   counter.solid(0, 1.128, 0, 5.033, 0.145, 1.182, cream, WOOD)
   counter.box(0, 0.539, 0.578, 4.616, 0.767, 0.078, accent, SOFT)
@@ -511,18 +552,18 @@ export function town(m: Motion) {
   field(p, 0xe8bd96, townPath, undefined, true)
   fountain(m, p)
   clockTower(m, p.at(0, 0, TOWER.z))
-  festiveGate(p.at(0, 0, 14.814, Math.PI), 7.494)
+  festiveGate(p.at(0, 0, TOWN.front - 2.234, Math.PI), 7.494)
   for (const side of [-1, 1]) {
-    for (const z of [-11.872, 4.715]) {
-      const post = p.at(13.284 * side, 0, z)
+    for (const z of [-17.888, 6.319]) {
+      const post = p.at(14.791 * side, 0, z)
       post.solid(0, 2.421, 0, 0.217, 4.842, 0.217, cinnabar, BEAM)
       post.box(0, 4.826, 0, 0.481, 0.14, 0.48, snow, SNOW)
       post.solid(0, 0.27, 0, 0.51, 0.613, 0.512, walnut)
     }
-    lanternLine(p.at(13.284 * side, 4.698, -11.872, -R), 16.587, 7, 0.808, 0.648)
+    lanternLine(p.at(14.791 * side, 4.698, -17.888, -R), 24.207, 10, 0.808, 0.648)
     for (let i = 0; i < 4; i++) {
-      const x = (7.49 + i * 1.661) * side
-      planter(p.at(x, 0, -13.746), 1.511, 0.977)
+      const x = (7.469 + i * 1.702) * side
+      if (side < 0) planter(p.at(x, 0, -19.112), 1.511, 0.977)
     }
   }
   for (const [x, z, a, c, name, id] of shopData) shop(m, p.at(x, 0, z, a), c, name, id)
@@ -552,16 +593,16 @@ export function town(m: Motion) {
       }
       blossoms(q, 1.27, 0.936)
     }
-    deciduous(p.at(side * 4.22, 0, 10.233), 4.725, 0xe296b8)
-    deciduous(p.at(side * 20.644, 0, 14.513), 4.43, 0xf491b7)
+    deciduous(p.at(side * 3.982, 0, 14.796), 4.725, 0xe296b8)
+    deciduous(p.at(side * 27.781, 0, 14.593), 4.43, 0xf491b7)
     bench(p.at(side * 5.582, 0, 1.738, -side * 1.299), 'town' + side)
     cafe(p.at(side * 8.947, 0, 1.878), 'Town' + side + '_')
-    waylight(p.at(side * 2.796, 0, 10.734), 0.942)
-    for (let j = 0; j < 4; j++) planter(p.at(side * (6.962 + j * 1.659), 0, 16.138), 1.532, 0.961)
+    waylight(p.at(side * 2.794, 0, 17.224), 0.942)
+    for (let j = 0; j < 4; j++) planter(p.at(side * (7.481 + j * 1.659), 0, 25.561), 1.532, 0.961)
   }
   festoon(p.at(-3.217, 3.351, -4.448), 6.434, 9, 0.502, true)
   towerFirs(p)
   traveler(m, p.at(-5.676, 0, -2.812, 0.7), 'postman', '红笺', 0xec6883)
-  route(m, p.at(21.21, 0, 12.527, -2.63), 'hill')
-  route(m, p.at(-21.21, 0, 12.681, 2.76), 'courage')
+  route(m, p.at(27.416, 0, 21.542, -2.63), 'hill')
+  route(m, p.at(-27.416, 0, 21.542, 2.76), 'courage')
 }

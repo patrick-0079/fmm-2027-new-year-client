@@ -1,3 +1,4 @@
+import { Session } from '../src/core/session.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
@@ -15,8 +16,8 @@ const kit = construct('meadow').build.bricks
 test('compact light tables reconstruct the original volume and reject broken headers and layers', () => {
   const lamps = construct('garden').build.lights
   assert.ok(lamps.length > 10)
-  const occupancy = new Uint8Array(416 * 80 * 416)
-  const contact = new Uint8Array(832 * 832)
+  const occupancy = new Uint8Array(384 * 112 * 448)
+  const contact = new Uint8Array(768 * 896 * 2)
   occupancy[12345] = 5
   contact[contact.length - 1] = 133
   const { buffer } = encode('garden', { bricks: kit.slice(0, 1), baked: { lamps, occupancy, contact } })
@@ -38,7 +39,7 @@ test('compact light tables reconstruct the original volume and reject broken hea
 function setup() {
   const u = lightUniforms(
     { light: new Uint8Array(4), contact: new Uint8Array(1), occupancy: new Uint8Array(1) },
-    false,
+    'garden',
     true
   )
   const meadow = new Meadow(u, kit, 10002)
@@ -128,6 +129,7 @@ test('active meadow memory is bounded, rebasing preserves world coordinates and 
 test('bell requires all three items, remembers mainland pose and always re-enters at the camp', () => {
   const { meadow, u } = setup()
   const game = Object.assign(Object.create(Game.prototype), {
+    session: new Session(),
     field: meadow,
     land: { blocks: [] },
     u,

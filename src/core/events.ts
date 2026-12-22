@@ -1,0 +1,179 @@
+import { buds, type Challenge } from './trials.ts'
+import { targets } from './hoops.ts'
+import { readForm, type Form } from '../avatar-models.ts'
+import { readLook, type Appearance, type Unlock } from '../wardrobe.ts'
+import { landZones, type LandZone, type Zone } from '../rules.ts'
+import { isItem, isSupply, type Secret, type Slot } from './items.ts'
+import { actionScope, type SceneIntent, type SceneEvent } from './scene-events.ts'
+import type { Point3 } from './seats.ts'
+import type { Mark } from './timeline.ts'
+import type { Flight } from './flight.ts'
+
+// Only the current look belongs to a public actor. A wardrobe also contains private
+// favorites and unlocks. Commands never include an actor or a room sequence.
+export type Dress = Readonly<{ form: Form; look: Appearance }>
+export type Pose = Readonly<Point3 & { yaw: number; grounded: boolean; crouching: boolean }>
+export type PoseSample = Readonly<{ actor: number; at: number; pose: Pose }>
+export type Carry = Readonly<{ lamp: boolean; balloon: number; bouquet: boolean; sparkUntil: number }>
+export const emptyCarry = (): Carry => ({ lamp: false, balloon: -1, bouquet: false, sparkUntil: 0 })
+export type VisibleItem = 'sparkler' | 'flowers' | 'helium' | 'lantern'
+export type Player = Readonly<{
+  actor: number
+  visible: boolean
+  seat: string | null
+  hand: Slot
+  dress?: Dress
+  carry: Carry
+  pose?: PoseSample
+}>
+export type PlayCommand =
+  | { type: 'gesture'; kind: 'wave' | 'swing' }
+  | { type: 'held'; item: Slot }
+  | { type: 'presence'; visible: boolean }
+  | { type: 'dress'; dress: Dress }
+  | { type: 'launch'; flight: Flight }
+  | { type: 'use'; item: VisibleItem }
+  | { type: 'sit'; key: string }
+  | { type: 'rise' }
+export type GameCommand = PlayCommand | SceneIntent
+export type RoomEvent =
+  | Exclude<PlayCommand, { type: 'use' }>
+  | { type: 'use'; item: VisibleItem; carry: Carry }
+  | (SceneEvent & { carry?: Carry })
+  | { type: 'join' }
+  | { type: 'leave' }
+export type Envelope = Readonly<{ scope: 'room'; actor: number; seq: number; at: number; event: RoomEvent }>
+// Private notifications are local observations, never client commands. No
+// pictures, free text, local storage, credentials or UI objects belong here.
+export type LocalEvent =
+  | Challenge
+  | { type: 'travel'; zone: Zone }
+  | { type: 'district'; zone: Zone }
+  | { type: 'menu'; page: string | null }
+  | { type: 'view'; first: boolean }
+  | { type: 'context'; state: 'lost' | 'restored' }
+  | { type: 'inventory'; revision: number }
+  | { type: 'respawn'; zone: Zone }
+  | { type: 'secret'; key: Secret }
+  | { type: 'collect'; piece: string; ready: boolean }
+  | { type: 'camera'; action: 'tripod' | 'pack' | 'timer' | 'cancel' | 'shutter' | 'saved' | 'error' }
+  | { type: 'postcard'; action: 'write' | 'send' }
+  | { type: 'shell' }
+  | { type: 'wardrobe'; target: string }
+  | { type: 'festival'; phase: 'countdown' | 'midnight' | 'finish' }
+export type Notice =
+  Envelope | Readonly<{ scope: 'private'; actor: number; at: number; event: LocalEvent | RoomEvent }>
+export type Snapshot = Readonly<{
+  seq: number
+  at: number
+  players: readonly Player[]
+  scenes: Record<LandZone, readonly Mark[]>
+}>
+
+const unlocked = new Set<Unlock>(['tide', 'clip', 'crown'])
+export const publicDress = (state: Dress): Dress => ({
+  form: readForm(state.form),
+  look: readLook(state.look, unlocked),
+})
+export const validId = (n: number) => Number.isSafeInteger(n) && n > 0
+export const validTime = (n: number) => Number.isSafeInteger(n) && n >= 0
+export const validPoint = (p: Point3) =>
+  !!p && [p.x, p.y, p.z].every((v) => Number.isFinite(v) && Math.abs(v) < 1e5)
+export const validPose = (p: Pose) =>
+  validPoint(p) &&
+  Number.isFinite(p.yaw) &&
+  typeof p.grounded === 'boolean' &&
+  typeof p.crouching === 'boolean'
+export const validCarry = (p: Carry) =>
+  !!p &&
+  typeof p.lamp === 'boolean' &&
+  typeof p.bouquet === 'boolean' &&
+  Number.isInteger(p.balloon) &&
+  p.balloon >= -1 &&
+  p.balloon <= 3 &&
+  validTime(p.sparkUntil)
+const point = ({ x, y, z }: Point3) => ({ x, y, z })
+export function poseSample({ actor, at, pose }: PoseSample): PoseSample {
+  return {
+    actor,
+    at,
+    pose: { ...point(pose), yaw: pose.yaw, crouching: pose.crouching, grounded: pose.grounded },
+  }
+}
+export function validFlight(f: Flight) {
+  return (
+    !!f &&
+    (f.item === 'snowball' || (isSupply(f.item) && (f.item as string) !== 'sparkler')) &&
+    validPoint(f.pos) &&
+    validPoint(f.velocity) &&
+    Math.hypot(f.velocity.x, f.velocity.y, f.velocity.z) < 64 &&
+    Number.isFinite(f.yaw) &&
+    validTime(f.seed)
+  )
+}
+export const validHand = (id: unknown) => id === null || isItem(id)
+export function sceneKey(key: string) {
+  return (
+    actionScope(key) === 'scene' ||
+    buds.some((b) => key === b.key) ||
+    ['hoopsWin', 'bloom', 'drumWin', 'lotusFlow'].includes(key)
+  )
+}
+export function validMark(row: Mark) {
+  return (
+    !!row && typeof row.key === 'string' && sceneKey(row.key) && validTime(row.at) && validTime(row.count)
+  )
+}
+
+// Rebuild values from allowed fields for both outbound and inbound messages.
+// The application owns authentication, inventory and rate policy.
+export function readCommand(raw: unknown): GameCommand | undefined {
+  if (!raw || typeof raw !== 'object') return
+  const m = raw as GameCommand
+  const { type } = m
+  switch (type) {
+    case 'align':
+      if (m.zone === 'courage' && buds.some((b) => b.id === m.target))
+        return { type, zone: m.zone, target: m.target }
+      break
+    case 'interact':
+    case 'impact':
+      if (type === 'interact' && targets.includes(m.target)) return
+      if (
+        landZones.includes(m.zone as LandZone) &&
+        typeof m.target === 'string' &&
+        actionScope(m.target) === 'scene'
+      )
+        return { type, zone: m.zone, target: m.target }
+      break
+    case 'presence':
+      if (typeof m.visible === 'boolean') return { type, visible: m.visible }
+      break
+    case 'gesture':
+      if (m.kind === 'wave' || m.kind === 'swing') return { type, kind: m.kind }
+      break
+    case 'held':
+      if (validHand(m.item)) return { type, item: m.item }
+      break
+    case 'dress':
+      if (m.dress?.form && m.dress.look) return { type, dress: publicDress(m.dress) }
+      break
+    case 'launch': {
+      const f = m.flight
+      if (validFlight(f))
+        return {
+          type,
+          flight: { item: f.item, pos: point(f.pos), velocity: point(f.velocity), yaw: f.yaw, seed: f.seed },
+        }
+      break
+    }
+    case 'use':
+      if (['sparkler', 'flowers', 'helium', 'lantern'].includes(m.item)) return { type, item: m.item }
+      break
+    case 'rise':
+      return { type }
+    case 'sit':
+      if (typeof m.key === 'string' && /^(?:seat|bench|bed)[\w-]{0,60}\/\d$/.test(m.key))
+        return { type, key: m.key }
+  }
+}

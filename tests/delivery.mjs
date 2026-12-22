@@ -1,40 +1,51 @@
-// Build with a second HTTP origin serving the same bytes an R2 bucket would
-// serve. No account, real uploads or changes to the user's .env are needed.
+// Serve a real build over one origin, injecting faults only into the pack responses.
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
-import { build, preview } from 'vite'
+import { build } from 'vite'
 import { launch, output, watch } from './browser-support.mjs'
-
 const outDir = 'tmp/delivery'
+await build({ mode: 'debug', build: { outDir, emptyOutDir: true }, logLevel: 'warn' })
 let mode = 'good'
 let hits = []
-let runtimeHits = 0
-const remote = createServer(async (req, res) => {
-  const name = req.url.split('/').at(-1)
-  if (!/^preview-(garden|town|courage|hill|meadow)-[0-9a-f]{64}\.pack$/.test(name)) {
-    res.writeHead(404).end()
+const types = {
+  js: 'text/javascript',
+  css: 'text/css',
+  html: 'text/html; charset=utf-8',
+  json: 'application/json',
+  svg: 'image/svg+xml',
+}
+const server = createServer(async (req, res) => {
+  const path = req.url.split('?')[0]
+  const name = path.split('/').at(-1)
+  if (!/^\/packs\/preview-(garden|town|courage|hill|meadow)-[0-9a-f]{64}\.pack$/.test(path)) {
+    if (!/^\/(?:assets\/[\w.-]+|star\.svg)?$/.test(path)) return res.writeHead(404).end()
+    const file = name ? path.slice(1) : 'index.html'
+    try {
+      const body = await readFile(join(outDir, file))
+      res.writeHead(200, { 'Content-Type': types[file.split('.').pop()] }).end(body)
+    } catch {
+      res.writeHead(404).end()
+    }
     return
   }
+  const first = !hits.includes(name)
   hits.push(name)
-  if (req.url.startsWith('/manual/')) runtimeHits++
-  if (mode === 'down') {
-    res.writeHead(503, { 'Access-Control-Allow-Origin': '*' }).end()
-    return
-  }
+  if (mode === 'missing') return res.writeHead(404).end()
+  if (mode === 'down' || (mode === 'retry' && first)) return res.writeHead(503).end()
   const bytes = await readFile(join(outDir, 'packs', name))
   if (mode === 'corrupt') bytes[121] ^= 8
   if (mode === 'partial' || (mode === 'stalled' && name.includes('garden'))) {
-    res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Access-Control-Allow-Origin': '*' })
+    res.writeHead(200, { 'Content-Type': 'application/octet-stream' })
     res.write(bytes.subarray(0, 145))
     // Deliberately leave one response open until the browser aborts it.
     if (mode === 'partial') res.end()
     return
   }
   if (mode === 'slow' && name.includes('garden')) {
-    res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Access-Control-Allow-Origin': '*' })
+    res.writeHead(200, { 'Content-Type': 'application/octet-stream' })
     const span = Math.ceil(bytes.length / 5)
     for (let i = 0; i < 5; i++) {
       if (i) await new Promise((resolve) => setTimeout(resolve, 1570))
@@ -42,22 +53,20 @@ const remote = createServer(async (req, res) => {
     }
     return res.end()
   }
-  res
-    .writeHead(200, { 'Content-Type': 'application/octet-stream', 'Access-Control-Allow-Origin': '*' })
-    .end(bytes)
+  res.writeHead(200, { 'Content-Type': 'application/octet-stream' }).end(bytes)
 })
-remote.listen(0, '127.0.0.1')
-await once(remote, 'listening')
-process.env.VITE_PACK_BASE_URL = 'http://127.0.0.1:' + remote.address().port + '/2027-new-year/packs/preview/'
-process.env.PACK_CHANNEL = 'preview'
-let browser, server
+
+server.listen(0, '127.0.0.1')
+await once(server, 'listening')
+let browser
 try {
-  await build({ mode: 'debug', build: { outDir, emptyOutDir: true }, logLevel: 'warn' })
-  server = await preview({ build: { outDir }, preview: { host: '127.0.0.1', port: 4209 }, logLevel: 'warn' })
-  const url = server.resolvedUrls.local[0]
+  const url = 'http://127.0.0.1:' + server.address().port + '/'
   browser = await launch()
   const page = await browser.newPage({ viewport: { width: 1200, height: 720 } })
   const errors = watch(page)
+  page.on('request', (req) => {
+    if (/^https?:/.test(req.url()) && !req.url().startsWith(url)) errors.push(req.url())
+  })
   async function load(source) {
     await page.goto(url)
     await page.waitForSelector('#hud', { state: 'visible' })
@@ -69,76 +78,35 @@ try {
     console.log(
       mode,
       info.split('\n').find((line) => line.includes('5/5')),
-      '远端请求',
+      '站内请求',
       hits.length
     )
     assert.ok(info.replace(/\s+/g, ' ').includes('5/5 ' + source), info + ' 预期 ' + source)
     assert.ok(await page.evaluate(() => !window.game))
     assert.deepEqual(errors, [])
   }
-  await load('R2')
-  assert.equal(hits.length, 5)
-  await page.screenshot({ path: output + 'remote-pack.png' })
-  await page.evaluate(() => caches.delete('fufu-new-year-2027-v1'))
-  mode = 'slow'
-  hits = []
-  await load('R2')
-  assert.equal(hits.length, 5)
-  console.log('PASS 慢速持续下载不会重新请求')
-  hits = []
-  mode = 'down'
-  await load('缓存')
-  assert.deepEqual(hits, [])
+
+  const clear = () => page.evaluate(() => caches.delete('fufu-new-year-2027-v1'))
+  async function check(state, source, n, flush = true) {
+    if (flush) await clear()
+    hits = []
+    mode = state
+    await load(source)
+    assert.equal(hits.length, n, state)
+  }
+  await check('good', '站内包', 5, false)
+  await page.screenshot({ path: output + 'local-pack.png' })
+  await check('slow', '站内包', 5)
+  await check('down', '缓存', 0, false)
   await page.evaluate(async () => {
     const cache = await caches.open('fufu-new-year-2027-v1')
     for (const req of await cache.keys())
       if (req.url.includes('garden')) await cache.put(req, new Response('bad-cache'))
   })
-  mode = 'good'
-  await load('R2')
-  assert.equal(hits.length, 1)
-  await page.evaluate(async () => {
-    await caches.delete('fufu-new-year-2027-v1')
-  })
-  hits = []
-  mode = 'corrupt'
-  await load('站内包')
-  assert.equal(hits.length, 5)
-  await page.evaluate(async () => {
-    await caches.delete('fufu-new-year-2027-v1')
-  })
-  hits = []
-  const index = join(outDir, 'index.html')
-  const html = await readFile(index, 'utf8')
-  const manual = 'http://127.0.0.1:' + remote.address().port + '/manual/'
-  await writeFile(
-    index,
-    html.replace('name="fufu-pack-base" content=""', 'name="fufu-pack-base" content="' + manual + '"')
-  )
-  mode = 'good'
-  await load('R2')
-  assert.equal(runtimeHits, 5)
-  await page.evaluate(async () => {
-    await caches.delete('fufu-new-year-2027-v1')
-  })
-  await writeFile(
-    index,
-    html.replace('name="fufu-pack-base" content=""', 'name="fufu-pack-base" content="::INVALID"')
-  )
-  hits = []
-  await load('站内包')
-  assert.equal(hits.length, 0)
-  await page.evaluate(async () => {
-    await caches.delete('fufu-new-year-2027-v1')
-  })
-  await writeFile(index, html)
-  for (const fault of ['partial', 'stalled']) {
-    hits = []
-    mode = fault
-    await load('站内包')
-    assert.equal(hits.length, 5)
-    await page.evaluate(() => caches.delete('fufu-new-year-2027-v1'))
-  }
+  await check('good', '站内包', 1, false)
+  await check('retry', '站内包', 10)
+  for (const fault of ['corrupt', 'partial', 'down']) await check(fault, '生成回退', 10)
+  for (const fault of ['missing', 'stalled']) await check(fault, '生成回退', 5)
   await page.addInitScript(() => {
     if (sessionStorage.blockedCache) return
     sessionStorage.blockedCache = '1'
@@ -151,25 +119,13 @@ try {
     })
     Object.defineProperty(window, 'caches', { value: { open: () => new Promise(() => {}) } })
   })
-  hits = []
-  mode = 'good'
-  await load('R2')
-  assert.equal(hits.length, 5)
-  console.log('PASS 部分包、下载停滞、缓存无响应、禁用工作线程')
-  mode = 'down'
-  hits = []
-  await page.route(url + 'packs/**', (r) => r.abort())
-  await load('生成回退')
-  assert.ok(hits.length >= 5)
-  await page.unroute(url + 'packs/**')
+
+  await check('good', '站内包', 5)
   await page.addInitScript(() => Object.defineProperty(window, 'DecompressionStream', { value: undefined }))
-  hits = []
-  await load('生成回退')
-  assert.equal(hits.length, 0)
-  console.log('PASS 跨域资源、运行时地址、缓存复用与修复、损坏、站内和本地生成回退')
+  await check('good', '生成回退', 0, false)
+  console.log('PASS 站内加载、缓存复用与修复、失败重试、下载停滞、缓存不可用及本地生成')
 } finally {
   await browser?.close()
-  await server?.close()
-  remote.closeAllConnections()
-  remote.close()
+  server.closeAllConnections()
+  server.close()
 }

@@ -4,7 +4,6 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#101835" />
-    <meta name="fufu-pack-base" content="" />
     <title>芙芙的跨年夜 · 2027</title>
     <link rel="icon" href="./star.svg" />
     <link rel="stylesheet" href="/src/style.css" />
@@ -20,6 +19,7 @@
       <noscript>请开启 JavaScript 后重新加载。</noscript>
     </div>
     <main id="hud" hidden>
+      <aside id="trail-cue" hidden><strong></strong><span></span></aside>
       <div id="crosshair" aria-hidden="true"></div>
       <div id="viewfinder" hidden>
         <div class="focus-mark" aria-hidden="true"></div>
@@ -106,22 +106,22 @@
           <strong></strong>
           <p></p>
         </div>
-        <button id="dismiss" data-key="Escape" aria-label="关闭消息"><i data-icon="close"></i></button>
+        <button id="dismiss" data-key="KeyF" aria-label="关闭消息"><i data-icon="close"></i></button>
       </div>
       <div id="notice" role="status" class="glass" hidden>
         <div>
           <strong></strong>
           <p></p>
         </div>
-        <button id="accept" data-key="Escape" aria-label="关闭提示"><i data-icon="close"></i></button>
+        <button id="accept" data-key="KeyF" aria-label="关闭提示"><i data-icon="close"></i></button>
       </div>
       <div id="tip" role="status" hidden></div>
     </main>
-    <dialog id="panel" aria-labelledby="panel-title">
+    <dialog closedby="none" id="panel" aria-labelledby="panel-title">
       <div class="title">
         <i id="panel-icon" data-icon="firework"></i>
         <h2 id="panel-title">芙芙的跨年夜</h2>
-        <button id="back" data-key="Escape" aria-label="返回游戏"><i data-icon="close"></i></button>
+        <button id="back" data-key="KeyF" aria-label="返回游戏"><i data-icon="close"></i></button>
       </div>
       <section id="options">
         <p class="date">北京时间 2027 年 1 月 1 日零点，烟花会自动绽放。</p>
@@ -178,12 +178,12 @@
         </div>
         <div class="key-help">
           <span><kbd>Tab</kbd> 切换焦点</span><span><kbd>Enter</kbd> 确认</span
-          ><span><kbd>Esc</kbd> 返回游戏</span>
+          ><span><kbd>F</kbd> 返回游戏</span>
         </div>
         <p class="touch-guide">左手推摇杆，右手拖动转向。选好道具，点「用」使用。</p>
         <div class="menu-actions">
           <button id="home" data-key="Home"><span>回到花拱门</span></button
-          ><button id="resume" class="accent" data-key="Escape">继续散步</button>
+          ><button id="resume" class="accent" data-key="KeyF">继续散步</button>
         </div>
       </section>
       <section id="key-page" hidden>
@@ -408,7 +408,7 @@
         </div>
         <p class="date" id="mail-info"></p>
         <div class="menu-actions" id="compose">
-          <button id="leave-post" data-key="Escape">稍后再写</button>
+          <button id="leave-post" data-key="KeyF">稍后再写</button>
           <button id="seal" data-key="Control+Enter" class="accent">
             <i data-icon="letter"></i>投入邮筒
           </button>

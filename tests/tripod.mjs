@@ -107,7 +107,7 @@ try {
   await visible('photo')
   assert.match(await page.innerText('#photo-count'), /1 *\/ *1/)
   await shot('album')
-  await key('Escape', 't')
+  await key('f', 't')
   await page.waitForSelector('#selfie[aria-pressed=false]')
   if (!live) {
     assert.deepEqual(await page.evaluate(() => framesTaken), [
@@ -173,7 +173,7 @@ try {
     await key('k')
     await hidden('cancel-capture')
     await visible('photo')
-    await key('Escape')
+    await key('f')
     await page.waitForTimeout(3220)
     assert.equal(await page.evaluate(() => framesTaken.length), 2)
     await key('p')

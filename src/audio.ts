@@ -1,10 +1,12 @@
-import { pads, targets, pitches } from './fair.ts'
+import type { SceneRead as State } from './core/timeline.ts'
+import { activitySound, records } from './presentation/activity-sound.ts'
+import { pads, targets, pitches, recordTime } from './core/scene-events.ts'
 import type { Secret } from './inventory.ts'
 import type { Cue } from './toys.ts'
 import { hearth } from './camp.ts'
 import type { Game } from './game.ts'
 import { bursts } from './night.ts'
-import { clamp, seeded, smooth, SHOW } from './rules.ts'
+import { clamp, seeded, smooth, SHOW, HOUSE_Z } from './rules.ts'
 import { Synth } from './synth.ts'
 
 // Six eighth notes per bar. The same motif returns with small changes in the
@@ -80,15 +82,21 @@ export class GardenSound {
     this.synth?.levels(this.music, this.sfx)
   }
   private musicBoxEnds = 0
-  action(id: string, win = false) {
+  action(id: string, win = false, state?: State) {
     const s = this.synth
     if (!s || s.now - this.lastAction < 0.103) return
     this.lastAction = s.now
+    if (state && activitySound(s, id, state)) return
     const chime = (notes: number[], t = 0.109, vol = 0.042) => {
       notes.forEach((n, i) => s.note(n, 0.93 + i * 0.118, vol / (1 + i * 0.326), i * t, n, 0.31 * (i - 1)))
     }
     if (win) chime([784, 987.77, 1174.66, 1567.98], 0.161, 0.035)
-    if (pads.includes(id) || targets.includes(id)) {
+    if (id.startsWith('stepStar')) {
+      const i = Number(id.slice(8)) - 1,
+        hz = pitches[i % 5] * (i >= 5 ? 2 : 1)
+      s.note(hz, 0.69, 0.039, 0, hz, ((i % 3) - 1) * 0.26)
+      s.note(hz * 1.5, 0.485, 0.019, 0.081)
+    } else if (pads.includes(id) || targets.includes(id)) {
       const bell = targets.includes(id)
       const i = bell ? targets.indexOf(id) * 2 : pads.indexOf(id)
       const f = pitches[i] * (bell ? 1.5 : 1)
@@ -274,9 +282,9 @@ export class GardenSound {
       return
     }
     const dx = (x < 35 ? 18.3 : 52) - x
-    const dz = clamp(z, x < 35 ? -24 : -16, x < 35 ? 14 : 16) - z
+    const dz = clamp(z, x < 35 ? HOUSE_Z - 11 : -16, x < 35 ? 14 : 16) - z
     const fx = -4.68 - x,
-      fz = -19.216 - z
+      fz = HOUSE_Z - 6.216 - z
     const warmth = g.indoors ? 1 - smooth(0.736, 6.48, Math.hypot(fx, fz, g.pos.y - 1.12)) : 0
     s.listen(s.fire, 0.067 * warmth, panTo(fx, fz, g.yaw))
     s.listen(
@@ -354,6 +362,30 @@ export class GardenSound {
       s.brush(1267 * hz, 0.283 * pace, 0.048 * v, 0.048, pan, 0.641, 0.396)
     }
   }
+  private lastGroove = -1
+  // Read one note per beat. Changing a record or leaving the shop never
+  // leaves a long sequence of previously scheduled notes playing.
+  private record(s: Synth, g: Game) {
+    if (g.zone !== 'town') return false
+    const state = g.motion.state,
+      age = state.age('vinyl')
+    if (age >= recordTime) return false
+    const device = g.land.actions.find((a) => a.id === 'vinyl')
+    if (!device) return false
+    const d = Math.hypot(g.pos.x - device.x, g.pos.z - device.z)
+    if (d > 11) return false
+    const i = state.count('vinyl'),
+      line = records[(i - 1) % records.length]
+    const j = Math.floor((age * line.length) / recordTime)
+    if (j >= 0 && j < line.length && this.lastGroove !== i * line.length + j) {
+      const pan = panTo(device.x - g.pos.x, device.z - g.pos.z, g.yaw)
+      const volume = (1 - smooth(3, 12, d)) * 0.047
+      s.note(line[j], 0.786, volume, 0, line[j], pan)
+      if (j % 3 === 0) s.note(line[j] * 0.5, 1.081, volume * 0.65, 0, line[j] * 0.5, pan)
+      this.lastGroove = i * line.length + j
+    }
+    return true
+  }
   frame(g: Game, seconds: number, dt: number) {
     const s = this.synth
     if (!s || s.ctx.state !== 'running') return
@@ -384,7 +416,7 @@ export class GardenSound {
             s.rustle(1682 + this.rng() * 1863, 0.15, vol * 0.065, 0.135 + this.rng() * 0.84, pan)
           }
       }
-    } else if (seconds < -3 || seconds >= SHOW) this.playScore(s, g)
+    } else if ((seconds < -3 || seconds >= SHOW) && !this.record(s, g)) this.playScore(s, g)
     this.last = seconds
   }
 }

@@ -4,7 +4,7 @@ import { launch, output, watch } from './browser-support.mjs'
 import { loadWorld, survey } from './routes.mjs'
 import { secrets } from '../src/inventory.ts'
 import { suits } from '../src/wardrobe.ts'
-import { FLOOR, LOFT, TOWER } from '../src/rules.ts'
+import { FLOOR, LOFT, THIRD, TOWER } from '../src/rules.ts'
 import { arrival } from '../src/wild.ts'
 
 const server = await createServer({
@@ -90,7 +90,7 @@ try {
   await wait(() => !document.pointerLockElement && !document.body.classList.contains('aiming'))
   await p.mouse.click(601, 350)
   await wait(() => document.body.classList.contains('aiming'))
-  await key('Escape')
+  await key('q')
   await wait(() => !document.pointerLockElement && !document.body.classList.contains('aiming'))
   assert.equal(await p.isVisible('#panel'), false)
   await key('z')
@@ -171,7 +171,7 @@ try {
   )
   assert.equal(await p.locator('#storage .slot').count(), 27)
   assert.equal(await p.locator('#hotbar .slot').count(), 9)
-  console.log('PASS 鼠标锁定、移动、双视角挥手、Esc/Q 释放、全屏、跳跃与两种下蹲')
+  console.log('PASS 鼠标锁定、移动、双视角挥手、Q 释放、全屏、跳跃与两种下蹲')
   await put(1, 20)
   assert.equal(await p.evaluate(() => game.pack.slots[20]), 'sakura')
   await put(20, 1)
@@ -207,11 +207,16 @@ try {
   await key('r')
   assert.equal(await p.evaluate(() => game.toys.active.length), 0)
   assert.equal(await p.innerText('#belt [data-item="comet"] b'), '∞')
-  await walk('w', () => game.pos.z < -23.615)
+  await walk('w', () => game.pos.z < -33.71)
   assert.ok(await p.evaluate((y) => Math.abs(game.pos.y - y) < 0.01, FLOOR + LOFT))
   await walk('a', () => game.pos.x < 0.829)
   assert.equal(await p.evaluate(() => game.location), '小屋二楼')
   await take('loft')
+  await walk('a', () => game.pos.x < -5.767)
+  await walk('s', () => game.pos.z > -25.17)
+  assert.ok(await p.evaluate((y) => Math.abs(game.pos.y - y) < 0.01, FLOOR + THIRD))
+  assert.equal(await p.evaluate(() => game.location), '小屋三楼')
+  await take('third')
   await visit('wardrobe')
   assert.ok(await p.isVisible('#wardrobe'))
   await p.click('#ensemble-list [data-choice="ember"]')
@@ -237,17 +242,17 @@ try {
   await visit('tailor')
   assert.ok(await p.isVisible('#wardrobe'))
   await key('y')
-  console.log('PASS 36 格拖动和快捷键，试穿、穿戴、无限物品、持久化，烟花避障与小屋二楼')
+  console.log('PASS 36 格拖动和快捷键，试穿、穿戴、无限物品、持久化，烟花避障与三层小屋')
   await warp('钟楼大门')
-  await walk('w', () => game.pos.z > 53.133)
+  await walk('w', () => game.pos.z > 72.533)
   await walk('d', () => game.pos.x < -3.729)
-  await walk('w', () => game.pos.z > 61.076)
+  await walk('w', () => game.pos.z > 80.476)
   await walk('a', () => game.pos.x > 3.727)
-  await walk('s', () => game.pos.z < 53.764)
+  await walk('s', () => game.pos.z < 73.164)
   await walk('d', () => game.pos.x < 0.439)
   assert.ok(await p.evaluate((y) => Math.abs(game.pos.y - y) < 0.01, TOWER.deck))
   assert.equal(await p.evaluate(() => game.near()?.id), 'bell')
-  await walk('w', () => game.pos.z > 54.178)
+  await walk('w', () => game.pos.z > 73.578)
   for (let j = 0; j < 3; j++) {
     await key('e')
     await p.waitForTimeout(427)
@@ -258,7 +263,7 @@ try {
   await wait(() => game.seated && game.camera.position.y > 1.02)
   await key('e')
   await visit('bed')
-  await wait(() => game.seated && game.camera.position.y > 6.406)
+  await wait(() => game.seated && game.camera.position.y > 10.36)
   await p.keyboard.down('d')
   await wait(() => !game.seated)
   await p.keyboard.up('d')

@@ -65,13 +65,60 @@ try {
   assert.equal(await warning().count(), 0)
   console.log('PASS 默认左键挥手、右键点按一次使用、锁定中拖动提醒且不重复')
 
+  const locked = () =>
+    p.waitForFunction(
+      () =>
+        document.pointerLockElement === document.querySelector('#world') &&
+        document.body.classList.contains('aiming')
+    )
+  const released = () =>
+    p.waitForFunction(() => !document.pointerLockElement && !document.body.classList.contains('aiming'))
+  for (const [hotkey, page] of [
+    ['b', 'backpack'],
+    ['o', 'options'],
+    ['g', 'map-page'],
+    ['j', 'album'],
+    ['k', 'photo-page'],
+    ['l', 'bell-page'],
+    ['/', 'key-page'],
+    ['y', 'wardrobe'],
+  ]) {
+    await key(hotkey)
+    await released()
+    await p.waitForSelector('#' + page + ':visible')
+    if (hotkey === 'b') {
+      await key('y', 'f')
+      await p.waitForSelector('#backpack:visible')
+      assert.equal(await p.evaluate(() => document.pointerLockElement), null)
+      await key('b')
+    } else if (hotkey === 'g') await p.locator('#back').click()
+    else await key('f')
+    await locked()
+  }
+  if (!live) {
+    await key('F3')
+    await released()
+    await key('F3')
+    await locked()
+  }
+  await key('b')
+  await released()
+  await key('Escape')
+  assert.ok(await p.isVisible('#backpack'))
+  await key('f')
+  await locked()
   await unlock()
+  await key('b', 'b')
+  await released()
+  assert.ok(await p.isHidden('#panel'))
+  assert.equal(await p.locator('[data-key=Escape], [aria-keyshortcuts=Escape]').count(), 0)
+  console.log('PASS 八个面板、嵌套衣橱和点击关闭均恢复原生锁定，主动释放后保持自由')
   await key('o', 'ArrowUp', 'Space')
   assert.equal(await p.isChecked('#left-use'), true)
   await shot('settings')
-  await key('Escape', '/')
+  await key('f', '/')
   assert.match(await p.innerText('#mouse-guide'), /左键或 R/)
-  await key('Escape')
+  await key('f')
   await p.reload()
   await ready()
   assert.equal(await p.isChecked('#left-use'), true)
@@ -104,7 +151,7 @@ try {
   await key('o')
   await p.waitForTimeout(450)
   await p.mouse.up(right)
-  await key('Escape')
+  await key('f')
   assert.equal(await warning().count(), 0)
   await p.mouse.down(right)
   await warning().waitFor()
@@ -131,7 +178,7 @@ try {
     })
     assert.deepEqual(overlaps, [], 'gesture warning overlaps at ' + width)
   }
-  await key('o', 'ArrowUp', 'Enter', 'Escape')
+  await key('o', 'ArrowUp', 'Enter', 'f')
   assert.equal(await p.isChecked('#left-use'), false)
   await key('b')
   const wand = p.locator('#backpack [data-item=stardust]')

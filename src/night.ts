@@ -1,8 +1,8 @@
 import * as T from 'three'
 import { type Uniforms, color3 } from './lighting.ts'
 import { horizon } from './meadow-material.ts'
-import { shopData } from './surfaces.ts'
-import { globalPoint } from './rules.ts'
+import { shopData, SHOP } from './surfaces.ts'
+import { globalPoint, TOWER, origins, HOUSE_Z, THIRD, FLOOR } from './rules.ts'
 import { seeded, clamp, smooth, SHOW } from './rules.ts'
 
 function sky(scene: T.Scene, u: Uniforms) {
@@ -132,7 +132,7 @@ function weather(scene: T.Scene, u: Uniforms) {
           p.xz=mod(position.xz-shift-cameraPosition.xz+23.,46.)+cameraPosition.xz-23.;
           p.x+=.66*sin(.72*uTime+position.x+position.z);
           p.z+=.56*sin(.47*uTime+position.y);
-          p.y=mod(position.y-uTime*(.48-5.6*scale),14.)-uMeadow*3.64;
+          p.y=mod(position.y-uTime*(.48-5.6*scale),mix(18.,14.,uMeadow))-uMeadow*3.64;
           vec4 v=viewMatrix*vec4(p,1.);
           gl_Position=projectionMatrix*v;
           float size=clamp(-scale*pixels/max(.21,-v.z),1.1,7.);
@@ -144,16 +144,16 @@ function weather(scene: T.Scene, u: Uniforms) {
             q=mat2(.848,.529,-.529,.848)*q;
             if(abs(q.y)<2.14&&p.y<3.042-abs(q.x)*1.36)ink.a=0.;
           }
-          if(uMeadow<.5&&p.z>20.&&abs(p.x)>4.&&p.y<8.7){
+          if(uMeadow<.5&&p.z>20.&&abs(p.x)>4.&&p.y<10.95){
             for(int i=0;i<${shopData.length};i++){
               vec4 r=roofs[i];
               vec2 local=mat2(-r.z,-r.w,r.w,-r.z)*(p.xz-r.xy);
-              if(abs(local.x)<4.96&&abs(local.y)<4.22&&p.y<8.17-.67*abs(local.x))ink.a=0.;
-              if(abs(local.x)<4.6&&local.y>3.71&&local.y<5.32&&p.y<3.83)ink.a=0.;
+              if(abs(local.x)<${(SHOP.width / 2 + 0.24).toFixed(2)}&&abs(local.y)<${(SHOP.depth / 2 + 0.34).toFixed(2)}&&p.y<10.36-.626*abs(local.x))ink.a=0.;
+              if(abs(local.x)<7.16&&local.y>5.72&&local.y<7.5&&p.y<4.31)ink.a=0.;
             }
           }
-          if(uMeadow<.5&&abs(p.x)<5.59&&abs(p.z-57.4)<5.59&&p.y<14.44)ink.a=0.;
-          if(uMeadow<.5 && uCottage>.5 && abs(p.x)<8.22 && p.z< -11.48 && p.z> -26.64 && p.y<13.18-.465*abs(p.z+19.46)) ink.a=0.;
+          if(uMeadow<.5&&abs(p.x)<5.59&&abs(p.z-${(origins.town.z - TOWER.z).toFixed(2)})<5.59&&p.y<14.44)ink.a=0.;
+          if(uMeadow<.5 && uCottage>.5 && abs(p.x)<8.22 && p.z< ${(HOUSE_Z + 1.52).toFixed(2)} && p.z> ${(HOUSE_Z - 13.64).toFixed(2)} && p.y<${(FLOOR + THIRD + 7.44).toFixed(2)}-.465*abs(p.z+${(6.46 - HOUSE_Z).toFixed(2)})) ink.a=0.;
         }
       }`,
     fragmentShader: `
@@ -175,7 +175,7 @@ function weather(scene: T.Scene, u: Uniforms) {
   }
 }
 
-export function stream(scene: T.Scene, u: Uniforms, x = 18.2, z = -5, width = 4.61, depth = 47) {
+export function stream(scene: T.Scene, u: Uniforms, x = 18.2, z = -10, width = 4.61, depth = 57) {
   const water = new T.Mesh(
     new T.PlaneGeometry(width, depth),
     new T.ShaderMaterial({

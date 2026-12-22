@@ -1,3 +1,11 @@
+import { StarTrail, Stargazing } from './core/trials.ts'
+import { Play } from './play.ts'
+import { Session } from './core/session.ts'
+import { districtIndex } from './core/catalog.ts'
+import { movePlayer, shouldStand, type PrepareMovement, type Controls } from './core/movement.ts'
+export { neutral, type Controls } from './core/movement.ts'
+import { nearestAction, seatHeading } from './core/seats.ts'
+import { maxTextureSize } from './probes.ts'
 import * as T from 'three'
 import { Build, type Action, detailAt, type Chunk } from './blocks.ts'
 import { connect, construct } from './world.ts'
@@ -33,13 +41,14 @@ import {
   clamp,
   smooth,
   move,
-  stride,
   CollisionGrid,
   ceiling,
   fitsHull,
-  GRAVITY,
-  JUMP,
   LOFT,
+  THIRD,
+  HOUSE_Z,
+  CINEMA,
+  inPlaza,
   FLOOR,
   TOWER,
   support,
@@ -57,26 +66,11 @@ import {
   onMap,
 } from './rules.ts'
 
-export type Controls = {
-  forward: number
-  right: number
-  lookX: number
-  lookY: number
-  sprint: boolean
-  crouch: boolean
-  jump: boolean
-}
-export const neutral = (): Controls => ({
-  forward: 0,
-  right: 0,
-  lookX: 0,
-  lookY: 0,
-  sprint: false,
-  crouch: false,
-  jump: false,
-})
-
 export class Game {
+  readonly session: Session
+  readonly trail = new StarTrail()
+  readonly focus = new Stargazing()
+  readonly play: Play
   renderer: T.WebGLRenderer
   sunlight = new Sunlight()
   camera = new T.PerspectiveCamera(53.5, 1, 0.047, 165)
@@ -198,8 +192,41 @@ export class Game {
   punch = 0
   swing() {
     if (this.punch > 0.201) return false
+    return this.session.dispatch({ type: 'gesture', kind: 'swing' }, this.away)
+  }
+  animateSwing() {
     this.punch = 0.383
     if (!this.seated) this.heading = this.yaw + Math.PI
+    return true
+  }
+  // Correct a local simulation error without restarting the scene or
+  // destroying active projectiles, the tripod or the player's view.
+  correctPose(p: import('./core/events.ts').Pose) {
+    const { x, y, z, crouching, grounded } = p
+    if (this.away || this.seated || !onMap(x, z) || Math.abs(y) > 200) return false
+    this.addDistrict(zoneAt(x, z))
+    const blocks = this.obstacles(this.nearby(x, z)),
+      body = this.body
+    const base = support(x, z, y, heightAt(x, z), blocks, 0.002, body.radius)
+    if (
+      y < base - 0.002 ||
+      (grounded && Math.abs(y - base) > 0.025) ||
+      !fitsHull(x, z, y, blocks, body, crouching)
+    )
+      return false
+    const far = (this.pos.x - x) ** 2 + (this.pos.y - y) ** 2 + (this.pos.z - z) ** 2 > 4
+    if (far) {
+      this.halt()
+      this.renderedY = y
+      this.play.resetTrials()
+    }
+    this.pos.set(x, y, z)
+    this.grounded = grounded
+    this.crouching = crouching
+    if (grounded || far) this.vy = 0
+    this.heading = p.yaw + Math.PI
+    this.hero.root.rotation.y = this.heading
+    if (this.first && !this.selfie) this.yaw = p.yaw
     return true
   }
   canStand(x: number, z: number) {
@@ -226,14 +253,14 @@ export class Game {
   seated: Action | null = null
   standAt = new T.Vector3()
   speed = 0
-  private velocity = new T.Vector2()
-  private jumpBuffer = 0
-  private grace = 0
+  velocity = new T.Vector2()
+  jumpBuffer = 0
+  grace = 0
   vy = 0
   grounded = true
   crouching = false
   crouchBlend = 0
-  private terrain = (x: number, z: number) => (this.away ? this.field!.floor(x, z) : heightAt(x, z))
+  terrain = (x: number, z: number) => (this.away ? this.field!.floor(x, z) : heightAt(x, z))
   time = 0
   pet = 0
   spark = 0
@@ -245,13 +272,15 @@ export class Game {
   private elapsed = 0
   private samples = 0
   private longFrames = 0
-  private heading = Math.PI
+  heading = Math.PI
   private aim = new T.Vector3()
   private shoulder = 0
   private renderedY = 0
   private lastView = false
   private watchAction = ''
-  constructor(canvas: HTMLCanvasElement, initial?: PackResult) {
+  constructor(canvas: HTMLCanvasElement, initial?: PackResult, session = new Session()) {
+    this.session = session
+
     this.renderer = new T.WebGLRenderer({
       canvas,
       antialias: true,
@@ -262,33 +291,38 @@ export class Game {
     this.scene.add(this.camera)
     const gl = this.renderer.getContext() as WebGL2RenderingContext
     this.compact =
-      gl.getParameter(gl.MAX_3D_TEXTURE_SIZE) < 416 ||
+      gl.getParameter(gl.MAX_3D_TEXTURE_SIZE) < maxTextureSize ||
       ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8) <= 4
+
     this.addDistrict('garden', initial)
     this.effects = night(this.scene, this.u)
     this.actorUniforms = { ...this.u }
     this.toys = new Toys(this.scene, this.actorUniforms)
+    this.play = new Play(this)
+    this.play.catalog.add(districtIndex('garden', this.land.actions, this.land.blocks))
     this.tripod = new Tripod(this.scene, this.actorUniforms)
     this.hero = player(this.scene, this.camera, this.actorUniforms)
     this.resize()
   }
   addDistrict(zone: Zone, pack?: PackResult) {
     if (this.sources.has(zone)) return
-    const { scene, build, screens, motion } = construct(zone, !!pack?.data)
+    const { scene, build, screens, motion } = construct(zone, !!pack?.data, this.session.scenes[zone])
     if (pack?.data) build.bricks = pack.data.bricks
     this.sources.set(zone, pack?.source ?? '本地生成')
     if (zone === 'meadow') {
-      this.field = new Meadow(this.u, build.bricks, this.seed)
+      this.field = new Meadow(this.u, build.bricks, this.seed, this.session.scenes.meadow)
       this.scene.add(this.field.scene)
+      this.session.note({ type: 'district', zone })
       return
     }
-    const u = build.finish(scene, zone === 'garden', pack?.data?.baked, this.compact)
+    const u = build.finish(scene, zone, pack?.data?.baked, this.compact)
     const o = origins[zone]
     u.uOrigin.value.set(o.x, o.z, o.d)
     scene.position.set(o.x, 0, o.z)
     if (o.d === -1) scene.rotation.y = Math.PI
     scene.updateMatrixWorld()
     this.scene.add(scene)
+    if (zone === 'town') motion.state.trail = this.trail
     motion.pieces = this.pieces
     motion.init(u)
     if (zone === 'garden') {
@@ -312,8 +346,15 @@ export class Game {
       u.uSun = this.u.uSun
       if (zone === 'courage') stream(scene, u, 6, -2.5, 5.05, 44)
     }
+    const actionStart = this.land.actions.length,
+      boxStart = this.land.blocks.length
     connect(this.land, zone, build)
+    if (zone !== 'garden')
+      this.play.catalog.add(
+        districtIndex(zone, this.land.actions.slice(actionStart), this.land.blocks.slice(boxStart))
+      )
     this.districts.set(zone, { scene, u, motion, detail: build.detail })
+    this.session.note({ type: 'district', zone })
   }
   go(zone: Zone, x = 0, z = zone === 'garden' ? 11.09 : 12.171, yaw = 0, pitch = -0.106, level?: number) {
     if (zone === 'meadow') {
@@ -368,6 +409,11 @@ export class Game {
   }
   stand() {
     if (!this.seated) return
+    this.session.dispatch({ type: 'rise' }, this.away)
+    if (this.seated) this.leaveSeat()
+  }
+  leaveSeat() {
+    if (!this.seated) return
     this.pos.copy(this.standAt)
     this.seated = null
   }
@@ -379,8 +425,16 @@ export class Game {
     this.grounded = true
     this.crouching = false
     this.velocity.set(0, 0)
-    this.heading =
-      action.angle + (action.id.startsWith('seat') ? Math.PI : action.id === 'bed' ? Math.PI / 2 : 0)
+    this.heading = seatHeading(action)
+    if (action.id.startsWith('seat')) {
+      this.yaw = action.angle
+      this.pitch = this.first
+        ? Math.atan2(
+            2.89 - (action.y + eyeHeight(this.body, 0) - seatOffset(this.body)),
+            Math.hypot(action.x - CINEMA.x, action.z - CINEMA.z)
+          )
+        : 0.097
+    }
   }
   travel(trial = false) {
     if (!this.away && !trial && !this.ready) return false
@@ -416,6 +470,7 @@ export class Game {
     }
     this.u.uMeadow.value = Number(this.away)
     field.scene.visible = this.away
+    this.session?.note({ type: 'travel', zone: this.zone })
     this.wave = 0.644
     return true
   }
@@ -424,9 +479,11 @@ export class Game {
   }
   home() {
     this.go('garden')
+    this.session.note({ type: 'respawn', zone: this.zone })
   }
   teleport(x: number, z: number, yaw = 0, pitch = -0.106, level?: number) {
     this.stand()
+    this.play?.resetTrials()
     this.details?.clear()
     this.toys?.clear()
     this.tripod?.clear()
@@ -462,46 +519,47 @@ export class Game {
   get location() {
     const { x, z } = this.pos
     if (this.away && Math.hypot(this.worldX - hearth.x, this.worldZ - hearth.z) < 7.87) return '花海营地'
-    if (this.zone === 'town' && Math.abs(x) < 5.7 && Math.abs(z - 37 + TOWER.z) < 5.7)
+    if (this.zone === 'town' && Math.abs(x) < 5.7 && Math.abs(z - origins.town.z + TOWER.z) < 5.7)
       return this.pos.y > TOWER.deck - 0.33 ? '钟楼观景台' : '迎新钟楼'
-    if (this.zone === 'town') return shopAt(-x, 37 - z)?.[4] ?? zones.town
+    if (this.zone === 'town') return shopAt(-x, origins.town.z - z)?.[4] ?? zones.town
     if (this.zone !== 'garden') return zones[this.zone]
-    if (this.indoors) return this.pos.y >= FLOOR + LOFT - 0.3 ? '小屋二楼' : '晚安小屋'
-    if (z < -9 && Math.abs(x) < 7.8) return '小屋门廊'
+    if (this.indoors) {
+      if (this.pos.y >= FLOOR + THIRD - 0.3) return '小屋三楼'
+      return this.pos.y >= FLOOR + LOFT - 0.3 ? '小屋二楼' : '晚安小屋'
+    }
+    if (inPlaza(x, z)) return '团圆合照广场'
+    if (z < HOUSE_Z + 4 && z > HOUSE_Z && Math.abs(x) < 7.8) return '小屋门廊'
+    if (x > 5 && z > -8.71 && z < 3.4 && heightAt(x, z) > 0) return '露天放映场'
     if (x > 14.3) return '星光小溪'
-    if (x > 6 && z < 3.34 && z > -6.1) return '露天放映场'
     if (x < -6.2 && Math.abs(z) < 4.9) return '气球小摊'
     if (Math.hypot(x, z - 1) < 5.6) return '爱心广场'
     return '初雪花园'
   }
   near() {
     if (this.seated) return this.seated
-    let best = Infinity,
-      found: Action | undefined
-    for (const q of this.build.actions) {
-      const dx = q.x - this.pos.x,
-        dz = q.z - this.pos.z,
-        dist = Math.hypot(dx, dz)
-      const dy = q.y - (this.pos.y ?? heightAt(this.pos.x, this.pos.z))
-      if (
-        dist > q.range ||
-        dy < -0.62 ||
-        dy > 2.47 ||
-        this.pieces?.has(q.id) ||
-        (!this.away && inHouse(q.x, q.z) !== this.indoors)
-      )
-        continue
-      const dot = (-dx * Math.sin(this.yaw) - dz * Math.cos(this.yaw)) / Math.max(0.1, dist)
-      const priority = dist - 0.51 * dot - (q.id === this.watchAction ? 0.054 : 0)
-      if (priority < best) {
-        found = q
-        best = priority
-      }
-    }
+    const { x, z } = this.pos
+    const found = nearestAction(
+      this.build.actions,
+      { x, y: this.pos.y ?? heightAt(x, z), z },
+      this.yaw,
+      this.away,
+      this.pieces,
+      this.watchAction
+    )
     this.watchAction = found?.id ?? ''
     return found
   }
-  step(dt: number, input: Controls, now: number) {
+  get facing() {
+    return this.hero.root.rotation.y
+  }
+  beforeMove?: (input: Controls, dt: number) => void
+  beforeRender?: (dt: number) => void
+  syncWorldTime = false
+  step(dt: number, input: Controls, now: number, prepare?: PrepareMovement) {
+    const blocks = this.simulate(dt, input, now, prepare)
+    return this.present(dt, now, blocks)
+  }
+  simulate(dt: number, input: Controls, now: number, prepare?: PrepareMovement) {
     this.time += dt
     this.pet = Math.max(0, this.pet - dt)
     this.punch = Math.max(0, this.punch - dt)
@@ -514,94 +572,49 @@ export class Game {
       this.yaw -= input.lookX
       this.pitch = clamp(this.pitch - input.lookY, -1.29, 1.374)
     }
-    if (!this.away)
-      for (const id of landZones) {
-        const o = origins[id]
-        if (!this.districts.has(id) && Math.abs(p.x - o.x) < 31 && Math.abs(p.z - o.z) < 24)
-          this.addDistrict(id)
-      }
+    // Let background packs finish unless the player is about to cross a boundary.
+    // Check actual zone edges so expanding one district won't affect the spawn point.
+    if (!this.away && this.districts.size < landZones.length) {
+      const margin = 4.5
+      this.addDistrict(zoneAt(p.x, p.z))
+      this.addDistrict(zoneAt(p.x - margin, p.z))
+      this.addDistrict(zoneAt(p.x + margin, p.z))
+      this.addDistrict(zoneAt(p.x, p.z - margin))
+      this.addDistrict(zoneAt(p.x, p.z + margin))
+    }
+    if (!this.away) this.beforeMove?.(input, dt)
+    if (this.seated && shouldStand(input)) this.stand()
     const fixed = this.nearby(p.x, p.z)
     const b = this.obstacles(fixed)
+    movePlayer(
+      this,
+      this.body,
+      input,
+      dt,
+      b,
+      this.tripod.viewing ? this.tripod.yaw : this.yaw,
+      this.yaw,
+      this.first,
+      this.away ? undefined : prepare
+    )
+    if (this.away) this.field!.stream(p, this.lightMode)
+    this.session.tick(this.syncWorldTime ? now : this.time * 1000)
+    this.play.festival(festivalFrame(this.clock.now(now)).seconds)
+    this.play.sync()
+    this.play.advance(dt)
+    this.wonders.simulate(this, dt)
+    this.toys.simulate(this, dt)
+    return b
+  }
+  present(dt: number, now: number, b = this.obstacles(this.nearby(this.pos.x, this.pos.z))) {
+    const p = this.pos,
+      shape = this.body,
+      scale = shape.height / standardBody.height
     const sx = Math.sin(this.yaw),
       cz = Math.cos(this.yaw)
-    const length = Math.hypot(input.right, input.forward),
-      limit = Math.max(1, length)
-    const mx = this.tripod.viewing ? Math.sin(this.tripod.yaw) : sx
-    const mz = this.tripod.viewing ? Math.cos(this.tripod.yaw) : cz
-    const vx = (input.right * mz - input.forward * mx) / limit
-    const vz = (-input.right * mx - input.forward * mz) / limit
-    if (length > 0.025 || input.jump) this.stand()
-    const shape = this.body,
-      scale = shape.height / standardBody.height
-    this.crouching =
-      !this.seated &&
-      (!!input.crouch || ceiling(p.x, p.z, p.y, b, shape.radius) < p.y + shape.height - 0.0001)
+    const ambient = this.session.time / 1000
     this.crouchBlend +=
       (Number(this.crouching) - this.crouchBlend) * (this.reduced ? 1 : 1 - Math.exp(-23 * dt))
-    const speed = this.crouching ? 1.68 : input.sprint ? 6.1 : 3.69
-    const height = this.crouching ? shape.crouch : shape.height
-    this.jumpBuffer = input.jump ? 0.104 : Math.max(0, this.jumpBuffer - dt)
-    this.grace = this.grounded ? 0.077 : Math.max(0, this.grace - dt)
-    let actual = 0
-    if (!this.seated) {
-      if (this.grace > 0 && this.jumpBuffer > 0) {
-        this.vy = JUMP
-        this.grounded = false
-        this.jumpBuffer = this.grace = 0
-      }
-      const prevX = p.x,
-        prevZ = p.z
-      const steps = Math.max(1, Math.ceil(dt * Math.max(80, this.velocity.length() / 0.072)))
-      for (let j = 0; j < steps; j++) {
-        const d = dt / steps
-        const acc = this.grounded ? (length > 0.03 ? 37.2 : 56) : 13.34
-        const ax = vx * speed - this.velocity.x,
-          az = vz * speed - this.velocity.y
-        const k = Math.min(1, (acc * d) / Math.max(0.0001, Math.hypot(ax, az)))
-        this.velocity.x += ax * k
-        this.velocity.y += az * k
-        const px = p.x,
-          pz = p.z
-        const groundY = stride(
-          p,
-          this.velocity.x * d,
-          this.velocity.y * d,
-          this.grounded,
-          this.crouching,
-          b,
-          this.terrain,
-          this.away,
-          shape
-        )
-        // Keep the tangential velocity at a wall. Releasing a key no longer
-        // pushes against the obstacle, even after a sprint or a long frame.
-        if (d > 0) {
-          this.velocity.x = clamp((p.x - px) / d, -speed, speed)
-          this.velocity.y = clamp((p.z - pz) / d, -speed, speed)
-        }
-        const cap = this.vy > 0 ? ceiling(p.x, p.z, p.y, b, shape.radius) - height : Infinity
-        this.vy -= GRAVITY * d
-        p.y += this.vy * d
-        if (p.y > cap) {
-          p.y = cap
-          this.vy = 0
-        }
-        if (p.y <= groundY || (this.grounded && p.y - groundY < 0.24)) {
-          p.y = groundY
-          this.vy = 0
-          this.grounded = true
-        } else this.grounded = false
-      }
-      actual = Math.hypot(p.x - prevX, p.z - prevZ) / Math.max(0.0001, dt)
-      if (length > 0.02) {
-        const target = Math.atan2(vx, vz)
-        this.heading +=
-          Math.atan2(Math.sin(target - this.heading), Math.cos(target - this.heading)) *
-          (1 - Math.exp(-18 * dt))
-      } else if (this.first) this.heading = this.yaw + Math.PI
-    }
-    if (this.away) this.field!.stream(p, this.lightMode)
-    this.speed += (actual - this.speed) * (1 - Math.exp(-18 * dt))
     this.renderedY += (p.y - this.renderedY) * (1 - Math.exp(-(this.grounded ? 22 : 47) * dt))
     const y = this.renderedY
     this.hero.root.position.set(p.x, y, p.z)
@@ -616,8 +629,10 @@ export class Game {
     this.u.uHero.value.set(p.x, p.y, p.z)
     this.u.uHeroSize.value.set(shape.radius / standardBody.radius, scale)
     if (!this.away && this.zone !== this.actorLightRegion) {
-      const { uOrigin, uContact, uCottage, uLight, uOcclusion } = this.districts.get(this.zone)!.u
-      const lights = { uOrigin, uContact, uCottage, uLight, uOcclusion }
+      const { uOrigin, uGridStart, uGridSize, uContact, uCottage, uLight, uOcclusion } = this.districts.get(
+        this.zone
+      )!.u
+      const lights = { uOrigin, uGridStart, uGridSize, uContact, uCottage, uLight, uOcclusion }
       Object.assign(this.actorUniforms, lights)
       Object.assign(this.hero.uniforms, lights)
       this.actorLightRegion = this.zone
@@ -750,11 +765,11 @@ export class Game {
       d.scene.visible = !this.away && (Math.hypot(x, z) < 68 || zone === 'garden')
       if (d.scene.visible) {
         detailAt(d.detail, x, z, this.quality === 'low')
-        d.motion.update(this.time, dt, x, z, hour, day, this.reduced)
+        d.motion.update(ambient, dt, x, z, hour, day, this.reduced)
       }
     }
     this.effects(
-      this.time,
+      ambient % 86400,
       frame.seconds,
       this.renderer.domElement.height,
       this.quality === 'low',
@@ -764,10 +779,11 @@ export class Game {
       this.u.uSun.value
         .set(Math.cos(((hour - 6) * Math.PI) / 12) * day - 0.42 * (1 - day), 0.972, -0.57)
         .normalize()
-      this.field!.update(p, this.time, dt, hour, day, this.reduced)
+      this.field!.update(p, ambient, dt, hour, day, this.reduced)
       this.sunlight.invalidate()
     } else this.sunlight.update(this.renderer, this.scene, this.u, p, this.districts.size, this.compact)
-    this.details.update(this, dt)
+    this.beforeRender?.(dt)
+    this.details.update(this, dt, ambient)
     this.renderer.render(this.scene, throughLens ? this.tripod.lens : cam)
     return frame
   }

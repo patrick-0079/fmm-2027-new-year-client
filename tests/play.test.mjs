@@ -1,3 +1,4 @@
+import { Session } from '../src/core/session.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as T from 'three'
@@ -20,8 +21,10 @@ import { Toys } from '../src/toys.ts'
 import { lightUniforms } from '../src/lighting.ts'
 import {
   FLOOR,
-  LOFT,
+  THIRD,
+  HOUSE_Z,
   TOWER,
+  origins,
   CROUCH,
   BODY,
   CollisionGrid,
@@ -136,7 +139,7 @@ test('camera equip preserves the other items and selected slot across reload', (
   assert.equal(JSON.parse(copy.encode()).stock, undefined)
 })
 
-test('the loft and the tower can each be climbed and descended step by step without jumping', () => {
+test('both flights in the cottage and all three tower flights can each be climbed and descended step by step without jumping', () => {
   const w = loadWorld(),
     grid = new CollisionGrid()
   function walk(path, low, top) {
@@ -163,22 +166,27 @@ test('the loft and the tower can each be climbed and descended step by step with
   }
   walk(
     [
-      [6.084, -14.117],
-      [6.084, -24.284],
-      [0, -24.284],
+      [6.084, HOUSE_Z - 1.117],
+      [6.084, HOUSE_Z - 11.284],
+      [0, HOUSE_Z - 11.284],
+      [-6.08, HOUSE_Z - 11.284],
+      [-6.08, HOUSE_Z - 1.63],
+      [-2.15, HOUSE_Z - 1.63],
+      [-2.15, HOUSE_Z - 6],
+      [0, HOUSE_Z - 6],
     ],
     FLOOR,
-    FLOOR + LOFT
+    FLOOR + THIRD
   )
   walk(
     [
-      [0, 49.77],
-      [0, 53.4],
-      [-4, 53.4],
-      [-4, 61.4],
-      [4, 61.4],
-      [4, 53.4],
-      [0, 53.4],
+      [0, origins.town.z - TOWER.z - 7.63],
+      [0, origins.town.z - TOWER.z - 4],
+      [-4, origins.town.z - TOWER.z - 4],
+      [-4, origins.town.z - TOWER.z + 4],
+      [4, origins.town.z - TOWER.z + 4],
+      [4, origins.town.z - TOWER.z - 4],
+      [0, origins.town.z - TOWER.z - 4],
     ],
     0,
     TOWER.deck
@@ -227,7 +235,7 @@ test('shoes follow the raised stone edging and return to the garden path', () =>
 function toyWorld() {
   const u = lightUniforms(
     { light: new Uint8Array(4), contact: new Uint8Array(1), occupancy: new Uint8Array(1) },
-    false,
+    'garden',
     true
   )
   const scene = new T.Scene()
@@ -464,7 +472,15 @@ test('a rail stops aimed shots without triggering a target behind it', () => {
 })
 
 test('trial visits do not unlock gear, and repeated interactions cannot substitute for different jellyfish', () => {
-  const g = { pack: new Backpack(), trialVisit: true, time: 12, pos: new T.Vector3(), worldX: 0, worldZ: 0 }
+  const g = {
+    session: new Session(),
+    pack: new Backpack(),
+    trialVisit: true,
+    time: 12,
+    pos: new T.Vector3(),
+    worldX: 0,
+    worldZ: 0,
+  }
   const w = new Wonders()
   const meet = (id) => w.meet(g, { id, x: 0, y: 1, z: 0 })
   for (const id of ['jelly1', 'jelly2', 'jelly3', 'echo']) meet(id)

@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'vite'
 import { launch, watch, output } from './browser-support.mjs'
-import { pads, targets, tune } from '../src/fair.ts'
-import { LOFT, FLOOR } from '../src/rules.ts'
+import { pads, targets } from '../src/core/scene-events.ts'
+import { rangeSpot } from '../src/core/hoops.ts'
+import { buds, sightDistance } from '../src/core/trials.ts'
+import { THIRD, FLOOR } from '../src/rules.ts'
 const server = await createServer({
   mode: 'debug',
   server: { host: '127.0.0.1', port: 5287, hmr: false, watch: null },
@@ -49,7 +51,7 @@ try {
           level
         )
       },
-      { id, d, pitch, level: id === 'musicbox' ? LOFT + FLOOR : 0 }
+      { id, d, pitch, level: id === 'musicbox' ? THIRD + FLOOR : 0 }
     )
     await frame()
   }
@@ -62,15 +64,14 @@ try {
   }
   async function hit(id, item, first = true) {
     const data = await p.evaluate(
-      async ({ id, item, first }) => {
+      async ({ id, item, first, spot }) => {
         game.first = first
         game.pack.equip(item)
         const b = game.land.blocks.find((b) => b.impact === id)
-        const { x, z } = b,
-          y = (b.lo + b.hi) / 2
-        const yaw = Math.atan2(b.s, b.c)
-        const lane = id.startsWith('target') ? 3.967 : 3.198
-        game.teleport(x + b.s * lane, z + b.c * lane, yaw, 0)
+        const { x, z, y } = b ? { ...b, y: (b.lo + b.hi) / 2 } : game.play.catalog.target(id)
+        const from = b ? { x: x + b.s * 3.198, z: z + b.c * 3.198 } : spot
+        const yaw = Math.atan2(from.x - x, from.z - z)
+        game.teleport(from.x, from.z, yaw, 0)
         const frame = () => new Promise((done) => requestAnimationFrame(done))
         for (let i = 0; i < (first ? 5 : 22); i++) {
           await frame()
@@ -82,7 +83,7 @@ try {
         await frame()
         return { counts: game.motion.state.count(id), at: game.pos.toArray(), aim: [x, y, z] }
       },
-      { id, item, first }
+      { id, item, first, spot: rangeSpot }
     )
     if (first) await key('r')
     else await p.mouse.click(414, 366, { button: 'right' })
@@ -98,8 +99,8 @@ try {
   await hit(targets[0], 'snowball')
   await hit(targets[1], 'meteor', false)
   await hit(targets[2], 'stardust')
-  assert.equal(await p.evaluate(() => game.motion.state.count('bullseye')), 1)
-  await approach('range', 3.62, -0.078)
+  assert.equal(await p.evaluate(() => game.motion.state.count('hoopsWin')), 1)
+  await p.evaluate(({ x, z }) => game.teleport(x + 1.22, z, 1.623, 0.112), rangeSpot)
   await p.waitForTimeout(450)
   await shot('range')
   await use('range')
@@ -107,8 +108,11 @@ try {
     await p.evaluate((keys) => keys.map((id) => game.motion.state.count(id)), targets),
     [0, 0, 0]
   )
-  for (const step of tune) await use(pads[step - 1])
-  assert.equal(await p.evaluate(() => game.motion.state.count('tuneWin')), 1)
+  for (const id of pads) await use(id)
+  assert.deepEqual(
+    await p.evaluate((ids) => ids.map((id) => game.motion.state.count(id)), pads),
+    [1, 1, 1, 1, 1]
+  )
   await approach('tone3', 3.83, -0.14)
   await shot('chimes')
   await hit('tone4', 'confetti')
@@ -122,10 +126,42 @@ try {
     await p.waitForTimeout(id === 'telescope' ? 1690 : id === 'fortune' ? 1180 : 825)
     await shot(id)
   }
-  await key('Escape', 'g')
+  await use('constellation')
+  assert.equal(await p.evaluate(() => game.pack.hand), 'camera')
+  for (const b of buds) {
+    await p.evaluate(
+      ({ b, d }) => {
+        game.go(
+          'courage',
+          b.x + b.sn * d + 1.765 * b.cs,
+          b.z + b.cs * d - 1.765 * b.sn,
+          b.angle,
+          Math.atan2(b.starY - 1.53, d)
+        )
+      },
+      { b, d: sightDistance }
+    )
+    await frame()
+    await p.waitForTimeout(785)
+    assert.equal(await p.evaluate((key) => game.motion.state.count(key), b.key), 0)
+    await p.evaluate(
+      ({ b, d }) =>
+        game.go('courage', b.x + b.sn * d, b.z + b.cs * d, b.angle, Math.atan2(b.starY - 1.53, d)),
+      { b, d: sightDistance }
+    )
+    await p.waitForFunction((key) => game.motion.state.count(key) === 1, b.key)
+  }
+  assert.equal(await p.evaluate(() => game.motion.state.count('bloom')), 1)
+  await use('constellation')
+  await approach('constellation', 3.257, 0.527)
+  await p.waitForFunction(() => game.motion.state.age('bloom') > 3.68)
+  await shot('rainbow')
+  await use('budDawn')
+  assert.equal(await p.evaluate(() => game.motion.state.count('bloom')), 0)
+  await key('f', 'g')
   await p.waitForSelector('#map-art svg')
   await p.screenshot({ path: output + 'fair-map.jpg', quality: 95 })
-  await key('Escape')
+  await key('f')
   await p.evaluate(() => game.go('meadow'))
   await use('firefly')
   await approach('firefly', 1.72, -0.226)
@@ -134,7 +170,7 @@ try {
   assert.ok(await p.evaluate(() => game.motion.state.age('firefly') < 4.5))
   await p.evaluate(() => game.home())
   assert.deepEqual(errors, [])
-  console.log('PASS 8 处互动布景，双视角命中、重置、五音旋律、地图与营地')
+  console.log('PASS 三环、借景寻星、双视角命中、重置、五座风铃、地图与营地')
 } finally {
   await browser?.close()
   await server.close()

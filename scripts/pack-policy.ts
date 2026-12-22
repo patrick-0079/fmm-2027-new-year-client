@@ -1,10 +1,8 @@
 import { zoneKeys } from '../src/rules.ts'
 import type { PackIndex } from '../src/pack-format.ts'
 
-export const cdn = 'https://cdn.garden.example.invalid/2027-new-year/packs/'
 export const sites = {
   main: 'https://garden.example.invalid',
-  preview: 'https://garden.example.invalid',
 }
 export function checkChannel(value: string) {
   if (value !== 'main' && value !== 'preview') throw Error('无效资源通道')
@@ -35,8 +33,4 @@ export function releaseFiles(index: PackIndex, channel: string) {
       throw Error('资源项无效 ' + zone)
     return p.file
   })
-}
-export function obsolete(index: PackIndex, channel: string, candidates: string[]) {
-  const keep = new Set(releaseFiles(index, channel))
-  return candidates.filter((file) => owned(channel, file) && !keep.has(file))
 }

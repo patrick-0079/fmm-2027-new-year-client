@@ -1,8 +1,9 @@
+import { activityIds } from './core/scene-events.ts'
 import { hearth } from './camp.ts'
 import * as T from 'three'
 import { type Action } from './blocks.ts'
 import { type Game } from './game.ts'
-import { FLOOR, seeded, smooth } from './rules.ts'
+import { FLOOR, THIRD, HOUSE_Z, seeded, smooth } from './rules.ts'
 import { color3 } from './lighting.ts'
 import { isPiece } from './bell.ts'
 import { surface } from './surfaces.ts'
@@ -157,9 +158,10 @@ export class Details {
         )
       }
     } else if (
-      id.startsWith('target') ||
+      id.startsWith('hoop') ||
       id.startsWith('tone') ||
       id === 'musicbox' ||
+      activityIds.has(id) ||
       id === 'windmill' ||
       id === 'fortune' ||
       id === 'gift' ||
@@ -393,7 +395,7 @@ export class Details {
       this.dot(px, py, pz, 0.374, ink, alpha * 0.316, 4)
     }
   }
-  update(g: Game, dt: number) {
+  update(g: Game, dt: number, ambient = g.time) {
     this.pixels.value = g.renderer.domElement.height
     this.count = 0
     this.maxCount = limit
@@ -434,11 +436,11 @@ export class Details {
       if (g.indoors) {
         for (const s of [-1, 1])
           for (let j = 0; j < 8; j++) {
-            const a = (g.time * 0.461 + j * 0.125) % 1
+            const a = (ambient * 0.461 + j * 0.125) % 1
             this.dot(
-              0.392 + s * 0.791 + 0.054 * Math.sin(a * 6.732 + g.time),
+              0.392 + s * 0.791 + 0.054 * Math.sin(a * 6.732 + ambient),
               FLOOR + 0.905 + a * 0.456,
-              -17.85,
+              HOUSE_Z - 4.85,
               0.059 + a * 0.089,
               cream,
               0.27 * (1 - a),
@@ -448,11 +450,11 @@ export class Details {
       }
       if (!g.away && g.zone === 'garden' && !g.indoors) {
         for (let j = 0; j < 15; j++) {
-          const a = (g.time * 0.135 + j / 15) % 1
+          const a = (ambient * 0.135 + j / 15) % 1
           this.dot(
             -4.68 - 0.96 * a + 0.245 * Math.sin(a * 12),
-            13.641 + a * 3.415,
-            -19.216 + 0.774 * a,
+            FLOOR + THIRD + 7.901 + a * 3.415,
+            HOUSE_Z - 6.216 + 0.774 * a,
             0.389 + 0.782 * a,
             dust,
             0.132 * (1 - a),
@@ -461,8 +463,8 @@ export class Details {
         }
       }
     }
-    g.wonders.update(g, dt)
-    g.toys.update(g, dt)
+    g.wonders.present(g)
+    g.toys.present(g)
     this.mesh.geometry.setDrawRange(0, this.count)
     this.mesh.visible = this.count > 0
     if (this.count)

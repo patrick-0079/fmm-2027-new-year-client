@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { createServer } from 'vite'
 import { launch, watch } from '../tests/browser-support.mjs'
-import { MIDNIGHT } from '../src/rules.ts'
+import { MIDNIGHT, FLOOR, THIRD, HOUSE_Z } from '../src/rules.ts'
 import { marks } from '../src/landmarks.ts'
 
 // Take all stills from the playable scenes. No photograph, model or lighting
@@ -134,8 +134,8 @@ export async function capture() {
       '角色衣橱 · 定制',
       '选择上衣、裤裙、鞋子、帽子或背饰，自选款式、底色和花纹。用画笔点缀或直接用方向键和空格绘画，按 Z 撤销。'
     )
-    await key('Escape')
-    await key('Escape')
+    await key('f')
+    await key('f')
     await view(['garden', 0, 10, 0, 1.06], { suit: 'nova', slot: 1 })
     await key('r')
     await wait(() => game.toys.active.length > 0)
@@ -251,17 +251,17 @@ export async function capture() {
     for (const [id, title, place, description, pose] of [
       [
         'range',
-        '雪花靶场',
+        '飞雪穿环',
         '初雪花园',
-        '靠近按 E 领取雪球，往后走几步，看看能不能把三块靶子都翻过来。',
-        ['garden', -4.924, -5.82, Math.PI / 2, -0.073],
+        '从取球台领一捧雪，退到金圈，瞄准远近高低不同的三个环心投掷。',
+        ['garden', -3.273, -6.12, 1.624, 0.113],
       ],
       [
         'musicbox',
         '雪兔八音盒',
-        '晚安小屋 · 二楼',
-        '走到衣橱边的北窗，按 E 拧动发条，听一首小小的圆舞曲。',
-        ['garden', -4.168, -22.54, 0, -0.269, 5.74],
+        '晚安小屋 · 三楼',
+        '走到三楼北窗，按 E 拧动发条，听一首小小的圆舞曲。',
+        ['garden', -6.03, HOUSE_Z - 9.522, 0, -0.233, FLOOR + THIRD],
       ],
       [
         'cocoa',
@@ -279,9 +279,9 @@ export async function capture() {
       ],
       [
         'chimes',
-        '五音台',
+        '五色风铃',
         '勇气花园',
-        '按牌子上的数字依次敲响五音台。可以走近按 E，也可以站远些投雪球。',
+        '走进弧形的五色风铃阵，按 E 敲响身边的风铃，也能从远处用雪球演奏。',
         ['courage', 13.38, 0.474, -Math.PI, -0.102],
       ],
       [
@@ -301,9 +301,49 @@ export async function capture() {
     ]) {
       await view(pose, { first: true, clean: true })
       if (['musicbox', 'cocoa', 'fortune', 'windmill'].includes(id))
-        await p.evaluate((id) => game.motion.trigger(id), id)
+        await p.evaluate((id) => game.session.dispatch({ type: 'interact', zone: game.zone, target: id }), id)
       await still(id, title, place, description, id === 'fortune' ? 1187 : 741)
     }
+    await view(['garden', 0, -5.418, 0, 0.342], { first: true, clean: true })
+    await p.evaluate(() => game.play.act(game.play.catalog.target('photoLights')))
+    await still(
+      'family',
+      '团圆合照广场',
+      '晚安小屋 · 门前',
+      '踩着广场上的金星排好队，到两侧看台附近点亮合影灯。'
+    )
+    await view(['town', 14.04, -10.216, 0.598, 0.237], { first: true, clean: true })
+    await still(
+      'course',
+      '雪夜踏星',
+      '迎新小镇 · 钟楼前',
+      '踩上第一颗星开始计时。转身、起跳，落到下一只礼盒上。'
+    )
+    await view('借景寻星 · 朝霞', { first: true, hud: true })
+    await key('p')
+    await wait(() => game.focus.held > 0)
+    await still(
+      'alignment',
+      '借景寻星',
+      '勇气花园 · 朝霞',
+      '沿着雪地脚印调整机位，透过光环瞄准星星，稳住片刻唤醒花灯。',
+      90
+    )
+    await wait(() => game.motion.state.count('lightDawn') === 1)
+    for (const lamp of ['暖阳', '月色']) {
+      await view('借景寻星 · ' + lamp, { first: true })
+      await p.evaluate(() => game.pack.equip('camera'))
+      await wait((key) => game.motion.state.count(key) > 0, lamp === '暖阳' ? 'lightSun' : 'lightDusk')
+    }
+    await view(['courage', -8.992, 9.132, -0.294, 0.527], { first: true, clean: true })
+    await wait(() => game.motion.state.age('bloom') > 3.62)
+    await still(
+      'cascade',
+      '花灯与星河',
+      '勇气花园 · 观星台',
+      '点亮三盏花灯，三色星光在古树下汇成一条小小的星河。',
+      101
+    )
     await view(['garden', 7.029, 1.696, -0.513, 0.221], { first: true, clean: true, time: -7.1 })
     await still(
       'screen',
@@ -311,14 +351,14 @@ export async function capture() {
       '露天放映场 · 矢量大屏',
       '元旦海报、最后十秒和新年祝福各有一幅画面。屋里的粉色电视也会同步倒数。'
     )
-    await view(['garden', 0.055, -14.46, 0, 0.168], { first: true, clean: true })
+    await view(['garden', 0.055, HOUSE_Z - 1.46, 0, 0.148], { first: true, clean: true })
     await still(
       'parlour',
       '壁炉旁的热可可',
       '晚安小屋 · 一楼',
       '客厅中央挑空，火光照着方格沙发。走到窗前，可以从屋里看烟花。'
     )
-    await view(['garden', -1.13, -15.756, 0.013, -0.421], { first: true, suit: 'ember' })
+    await view(['garden', -1.13, HOUSE_Z - 2.756, 0.013, -0.421], { first: true, suit: 'ember' })
     await still(
       'fox',
       '等你回家的狐狸',
@@ -337,10 +377,21 @@ export async function capture() {
       'loft',
       '从回廊望向客厅',
       '晚安小屋 · 二楼',
-      '沿着回廊去卧室，找到衣橱和书桌。楼上还藏着一张特别的日历。'
+      '二层只留墙上的画。沿回廊走到另一头，那里有通向三楼的楼梯。'
     )
     await view('星光卧室', { first: true, clean: true })
-    await still('room', '星光卧室', '晚安小屋 · 二楼', '床边能坐下来歇脚。离开时按移动键或再次互动起身。')
+    await still('room', '星光卧室', '晚安小屋 · 三楼', '床边能坐下来歇脚。离开时按移动键或再次互动起身。')
+    await view('二楼画廊', { first: true, clean: true })
+    await still('gallery', '雪夜画廊', '晚安小屋 · 二楼', '挑空两侧是宽敞的走廊，四周的画框里有熟悉的景色。')
+    await view(['garden', -0.244, HOUSE_Z - 5.954, 1.531, 0.187, FLOOR + THIRD], { first: true, clean: true })
+    await p.evaluate(() => game.play.act(game.play.catalog.target('projector')))
+    await still(
+      'ceiling',
+      '三楼的星空灯',
+      '晚安小屋 · 三楼',
+      '在床边按 E 打开星空灯，抬头看星座在屋梁间流动。',
+      1253
+    )
     await view(['garden', -3.912, 7.623, 0.936, -0.166], { first: true, clean: true, time: -43200 })
     await still(
       'day',
@@ -355,20 +406,40 @@ export async function capture() {
       '迎新小镇 · 广场',
       '沿着广场逛八家店铺。喷泉旁有新年邮局、烘焙屋、焰火铺和衣坊。'
     )
-    await view(['town', -8.571, -4.432, 1.147, 0.079], { first: true, clean: true })
+    await view(['town', -10.132, -5.42, 1.011, 0.075], { first: true, clean: true })
     await still(
       'shops',
       '雪街上的橱窗',
       '迎新小镇 · 店铺',
       '店铺都能走进去。在新年邮局写一张本地贺卡，之后可以在手帐重读。'
     )
-    await view(['town', -16.36, -9.933, Math.PI / 2, 0.052], { first: true, clean: true })
+    await view(['town', -21.516, -14.31, Math.PI / 2, 0.052], { first: true, clean: true })
     await still(
       'inside',
       '等候投递的信',
       '迎新小镇 · 邮局',
       '靠近柜台按 E，写下给新年的话。挑好邮票后，就能把贺卡留在这台设备上。'
     )
+    for (const [id, title, shop, caption] of [
+      ['oven', '栗子烤炉', '栗栗烘焙屋', '等面包鼓起来、灯亮了，再按 E 取出。'],
+      ['trailGuide', '礼盒沙盘', '星饰工坊', '跟着沙盘上的星光看路线，去店外的钟楼方向找第一颗星。'],
+      ['popup', '雪国立体书', '相册书屋', '故事从一间雪屋开始。再按 E，下一页会立起一棵小树。'],
+      ['loom', '织花机', '初雪衣坊', '按 E 推动织梭，在织布机上换一匹花布。'],
+    ]) {
+      const pose = await p.evaluate((id) => {
+        const a = game.play.catalog.target(id)
+        return [a.x + Math.sin(a.angle) * 2.856, a.z + Math.cos(a.angle) * 2.856, a.angle, 0.061, 0.07]
+      }, id)
+      await view('许愿喷泉', { first: true, clean: true })
+      await p.evaluate(
+        ({ pose, id }) => {
+          game.teleport(...pose)
+          game.play.act(game.play.catalog.target(id))
+        },
+        { pose, id }
+      )
+      await still(id, title, shop, caption, id === 'oven' ? 2869 : 839)
+    }
     await view(['town', 0, -6.13, 0, 0.549], { first: true, clean: true })
     await still(
       'tower',
@@ -413,23 +484,23 @@ export async function capture() {
     await still(
       'settings',
       '画面与声音',
-      '预览站 · 游戏设置',
+      '本机调试版 · 游戏设置',
       'Tab 或 O 打开设置。用上下键选择，左右键调节。按 Tab 切换焦点，Enter 确认。'
     )
     await key('/')
     await still(
       'keys',
       '按键指南',
-      '预览站 · 快捷键',
-      '按 / 或 ? 查看按键指南，按 Esc 回到游戏。长面板可以用 Page Up 和 Page Down 翻页。'
+      '本机调试版 · 快捷键',
+      '按 / 或 ? 查看按键指南，按 F 回到游戏。长面板可以用 Page Up 和 Page Down 翻页。'
     )
-    await key('Escape')
+    await key('f')
     await key('F3')
     await wait(() => document.getElementById('stats').textContent.includes('5/5'))
     await still(
       'debug',
       '验收调试',
-      '预览站 · F3',
+      '本机调试版 · F3',
       '仅在调试构建中提供。可以快速定位、调节时间、试用月光铃或查看碰撞体。'
     )
     await key('F3')

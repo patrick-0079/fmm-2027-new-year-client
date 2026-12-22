@@ -14,7 +14,7 @@ import {
 } from './blocks.ts'
 import { type Uniforms, blockMaterial } from './lighting.ts'
 import { balloon, flower, bouquet } from './props.ts'
-import { FLOOR } from './rules.ts'
+import { FLOOR, HOUSE_Z } from './rules.ts'
 import { accessory, heldModel } from './apparel.ts'
 import { isLauncher, isDisplay, isRocket, type Slot } from './inventory.ts'
 import { standardBody, rigFor, type AvatarModel } from './avatar-models.ts'
@@ -240,6 +240,18 @@ export function player(scene: T.Scene, camera: T.Camera, u: Uniforms) {
   return {
     root,
     uniforms: mat.uniforms,
+    dispose() {
+      const shapes = new Set<T.BufferGeometry>()
+      for (const part of [root, hand, wandFirst, lampFirst, toolFirst]) {
+        part.removeFromParent()
+        part.traverse((child) => {
+          if (child instanceof T.Mesh) shapes.add(child.geometry)
+        })
+      }
+      for (const shape of shapes) shape.dispose()
+      textile.dispose()
+      mat.dispose()
+    },
     hand,
     wreath,
     starClip,
@@ -464,7 +476,7 @@ export function residents(scene: T.Scene, u: Uniforms) {
   })
   fox.add(foxHead, curl)
   fox.scale.setScalar(0.612)
-  fox.position.set(-1.204, FLOOR + 0.071, -17.493)
+  fox.position.set(-1.204, FLOOR + 0.071, HOUSE_Z - 4.493)
   scene.add(fox)
 
   const folk = villagers.map(({ x, z, hat, coat, rabbit }) => {

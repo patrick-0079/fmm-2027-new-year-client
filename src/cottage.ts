@@ -24,7 +24,8 @@ import {
 } from './blocks.ts'
 import { festoon, lantern, planter, blossoms, waylight, bouquet, flower, parcel, balloon } from './props.ts'
 import { balustrade, paperLamp, luckyKnot, garland, stairs, year, cinnabar } from './festive.ts'
-import { FLOOR, LOFT } from './rules.ts'
+import { painting, library, readingNook, skyRug } from './home-decor.ts'
+import { FLOOR, LOFT, THIRD, HOUSE_Z } from './rules.ts'
 import { tint } from './lighting.ts'
 import { Screen } from './cinema.ts'
 
@@ -126,7 +127,7 @@ function entrance(p: Part) {
     p.box(0, -0.065, 0.153 + j * 0.292, 15.62, 0.13, 0.289, j % 2 ? 0xefbd93 : 0xfbcda9, WOOD)
   for (const side of [-1, 1]) {
     p.block(side * 4.89, 1.626, 5.83, 0.194, 0.85, -FLOOR)
-    p.block(side * 7.693, -6.478, 0.307, 12.98, 8.32, -FLOOR)
+    p.block(side * 7.693, -6.478, 0.307, 12.98, THIRD + 3.7, -FLOOR)
     p.block(side * 2.1, 2.954, 0.223, 2.58, 0.34, -FLOOR)
     p.block(side * 4.46, -0.051, 6.678, 0.346, LOFT)
     p.box(side * 4.464, LOFT / 2, -0.086, 6.683, LOFT, 0.317, 0xffdbb3, BEAM)
@@ -191,7 +192,7 @@ function entrance(p: Part) {
 }
 
 function tallWindow(p: Part, width: number, height: number, upper = false) {
-  // Real apertures preserve the moon and fireworks through both storeys.
+  // Real apertures preserve the moon and fireworks on all three floors.
   for (const side of [-1, 1]) {
     const curtain = p.at(side * (width / 2 - 0.17), 0, 0.282)
     for (let j = 0; j < 16; j++) {
@@ -244,32 +245,43 @@ function shell(p: Part) {
         WOOD
       )
     }
+  const height = THIRD + 3.67
   for (const side of [-1, 1]) {
     const wall = p.at(7.686 * side, 0, -6.478, -side * R)
-    wall.box(0, 4.14, 0, 12.98, 8.29, 0.254, cream, BEAM)
+    wall.box(0, height / 2, 0, 12.98, height, 0.254, cream, BEAM)
     wall.box(0, 0.53, 0.135, 12.978, 1.08, 0.122, 0xbd7750, BEAM)
-    for (const y of [0.176, 1.081, 4.351, 5.576, 7.73]) wall.box(0, y, 0.162, 13, 0.18, 0.186, oak, WOOD)
-    for (let j = -2; j <= 2; j++) wall.solid(j * 3.114, 4.156, 0.195, 0.188, 8.316, 0.211, pine, BEAM)
-    for (const y of [2.35, 6.536])
+    for (const y of [0.176, 1.081, 4.351, 5.576, 7.73, THIRD + 0.91, THIRD + 3.1])
+      wall.box(0, y, 0.162, 13, 0.18, 0.186, oak, WOOD)
+    for (let j = -2; j <= 2; j++) wall.solid(j * 3.114, height / 2, 0.195, 0.188, height, 0.211, pine, BEAM)
+    for (const y of [2.35, 6.536, THIRD + 1.878])
       for (const z of [-2.07, -6.433, -10.704]) {
         windowFrame(p.at(7.823 * side, y, z, side * R), 1.748, 1.768)
       }
     // The stair wall has recessed panels so the railing stays clear.
     if (side < 0) for (const z of [-3.083, -7.945]) windowFrame(p.at(7.54 * side, 2.657, z, R), 1.517, 1.933)
-    for (const level of [0, LOFT]) {
+    for (const level of [0, LOFT, THIRD]) {
       const rear = p.at(0, level, -12.813)
-      const h = level === 0 ? LOFT : 3.879
+      const h = level === 0 ? LOFT : level === LOFT ? THIRD - LOFT : 3.84
       rear.box(side * 5.533, h / 2, 0, 4.535, h, 0.299, 0xffd7ae, BEAM)
       rear.box(side * 5.533, 0.558, 0.148, 4.535, 1.116, 0.167, oak, WOOD)
       for (const x of [3.442, 7.172]) rear.box(side * x, h / 2, 0.158, 0.247, h, 0.202, pine, BEAM)
       festoon(rear.at(side * 5.358 - 1.813, h - 0.58, 0.414), 3.626, 6, 0.524, true)
     }
-    const front = p.at(side * 4.436, LOFT, -0.063)
-    front.box(0, 1.811, 0, 6.676, 3.637, 0.311, 0xffd8ac, BEAM)
-    for (const x of [-3.2, 0, 3.2]) front.box(x, 1.692, 0.181, 0.198, 3.411, 0.212, pine, BEAM)
-    windowFrame(front.at(0.82 * side, 1.72, 0.175), 1.517, 1.862)
-    planter(front.at(0.82 * side, 0.279, 0.469), 2.15, 0.827)
-    luckyKnot(front.at(-1.944 * side, 1.736, 0.279), 0.916)
+    for (const level of [LOFT, THIRD]) {
+      const front = p.at(side * 4.436, level, -0.063)
+      const h = level === LOFT ? THIRD - LOFT : 3.637
+      front.box(0, h / 2, 0, 6.676, h, 0.311, 0xffd8ac, BEAM)
+      for (const x of [-3.2, 0, 3.2]) front.box(x, h / 2, 0.181, 0.198, h, 0.212, pine, BEAM)
+      if (level === LOFT) {
+        windowFrame(front.at(0.82 * side, 1.72, 0.175), 1.517, 1.862)
+        planter(front.at(0.82 * side, 0.279, 0.469), 2.15, 0.827)
+        luckyKnot(front.at(-1.944 * side, 1.736, 0.279), 0.916)
+      } else {
+        for (const x of [1.524, -1.524]) windowFrame(front.at(x, 1.745, 0.175), 1.416, 1.58)
+        paperLamp(front.at(0, 1.722, 0.654), 0.982)
+        front.solid(0, 2.78, 0.643, 0.054, 0.79, 0.054, walnut, BEAM)
+      }
+    }
     for (const z of [-1.323, -8.846]) {
       const q = p.at(side * 3.381, 0, z)
       if (side > 0) continue
@@ -277,27 +289,33 @@ function shell(p: Part) {
       for (const y of [0.214, 4.057]) q.box(0, y, 0, 0.435, 0.43, 0.445, oak, WOOD)
     }
   }
-  p.solid(0, LOFT + 1.796, -0.1, 2.33, 3.591, 0.309, cream, BEAM)
-  p.block(0, -0.067, 15.56, 0.324, 8.271, LOFT)
-  windowFrame(p.at(0, LOFT + 1.857, 0.184), 1.847, 1.689)
-  garland(p.at(0, LOFT + 0.872, 0.51), 2.421)
-  p.block(0, -12.815, 15.588, 0.341, 8.579, -FLOOR)
-  for (const level of [0, LOFT]) {
-    const h = level === 0 ? LOFT : 3.84
+  p.block(0, -0.067, 15.56, 0.324, height, LOFT)
+  for (const level of [LOFT, THIRD]) {
+    p.box(0, 1.966 + level, -0.1, 2.33, 3.962, 0.309, cream, BEAM)
+    windowFrame(p.at(0, level + 1.857, 0.184), 1.847, 1.689)
+    garland(p.at(0, level + 0.872, 0.51), 2.421)
+  }
+  // A snow-capped string course separates the gallery from the top floor.
+  p.solid(0, THIRD - 0.32, 0.459, 16.064, 0.22, 1.119, 0x9263a3, WOOD)
+  p.solid(0, THIRD - 0.162, 0.473, 16.076, 0.11, 1.14, snow, SNOW)
+  festoon(p.at(-7.745, THIRD - 0.398, 1.08), 15.49, 24, 0.47, true)
+  p.block(0, -12.815, 15.588, 0.341, THIRD + 3.93, -FLOOR)
+  for (const level of [0, LOFT, THIRD]) {
+    const h = level === 0 ? LOFT : level === LOFT ? THIRD - LOFT : 3.84
     const q = p.at(0, level, -12.795)
     q.box(0, 0.369, 0, 6.636, 0.778, 0.327, oak, WOOD)
     q.solid(0, 0.791, 0.054, 6.791, 0.147, 0.68, 0xd6936b, WOOD)
     q.box(0, h - 0.248, 0, 6.73, 0.503, 0.398, 0xb66845, WOOD)
     tallWindow(q.at(0, (h + 0.31) * 0.5, 0), 6.58, h - 1.326, level > 0)
   }
-  for (const y of [4.4, 7.904]) {
+  for (const y of [4.4, THIRD - 0.224, THIRD + 3.284]) {
     p.solid(0, y, 0.136, 15.789, 0.268, 0.379, walnut, WOOD)
     p.solid(0, y, -12.955, 15.781, 0.297, 0.43, pine, WOOD)
     for (const s of [-1, 1]) p.box(s * 7.78, y, -6.43, 0.34, 0.322, 13.24, pine, WOOD)
   }
   // Exposed ceiling beams above the upper floor.
   for (let i = 0; i < 6; i++) {
-    const q = p.at(0, 7.946, -0.541 - 2.369 * i)
+    const q = p.at(0, THIRD + 3.326, -0.541 - 2.369 * i)
     q.solid(0, 0, 0, 15.377, 0.222, 0.255, pine, WOOD)
     if (i % 2 === 1) festoon(q.at(-7.261, -0.135, 0.104), 14.522, 20, 0.664, true)
   }
@@ -308,34 +326,37 @@ function shell(p: Part) {
   p.light(-4.764, 6.876, -4.789, 5.313, 2.344)
   p.light(0, 6.914, -11.434, 6.872, 1.987)
   p.light(5.993, 7.077, -10.825, 4.913, 1.643)
+  p.light(0, LOFT + 2.44, -1.54, 6.3, 1.61)
+  p.light(4.95, LOFT + 2.3, -4.38, 5.27, 1.58)
+}
+
+function floor(q: Part, left: number, right: number, back: number, front: number) {
+  const w = right - left,
+    d = front - back,
+    mid = (left + right) / 2
+  q.solid(mid, -0.206, (front + back) * 0.5, w, 0.412, d, 0xa66949, WOOD)
+  const n = Math.ceil(d / 0.366)
+  for (let j = 0; j < n; j++) {
+    q.box(
+      mid,
+      0.001,
+      back + (d * (j + 0.5)) / n,
+      w,
+      0.022,
+      d / n - 0.005,
+      j % 3 === 0 ? 0xd89364 : 0xe2a976,
+      WOOD
+    )
+  }
+  q.box(mid, -0.261, front, w, 0.31, 0.197, pine, WOOD)
 }
 
 function upperFloor(p: Part) {
   const q = p.at(0, LOFT, 0)
-  function floor(left: number, right: number, back: number, front: number) {
-    const w = right - left,
-      d = front - back,
-      mid = (left + right) / 2
-    q.solid(mid, -0.206, (front + back) * 0.5, w, 0.412, d, 0xa66949, WOOD)
-    const n = Math.ceil(d / 0.366)
-    for (let j = 0; j < n; j++) {
-      q.box(
-        mid,
-        0.001,
-        back + (d * (j + 0.5)) / n,
-        w,
-        0.022,
-        d / n - 0.005,
-        j % 3 === 0 ? 0xd89364 : 0xe2a976,
-        WOOD
-      )
-    }
-    q.box(mid, -0.261, front, w, 0.31, 0.197, pine, WOOD)
-  }
-  floor(-7.704, 7.704, -12.949, -9.684)
-  floor(-7.704, -3.219, -9.684, -0.02)
-  floor(-3.219, 4.736, -2.223, -0.02)
-  floor(3.049, 4.74, -9.684, -2.223)
+  floor(q, -7.704, 7.704, -12.949, -9.684)
+  floor(q, -7.704, -3.219, -9.684, -0.02)
+  floor(q, -3.219, 4.736, -2.223, -0.02)
+  floor(q, 3.049, 4.74, -9.684, -2.223)
   balustrade(q.at(-3.246, 0, -5.926, R), 7.504, true)
   balustrade(q.at(-0.113, 0, -9.726), 6.216, true)
   balustrade(q.at(-0.113, 0, -2.176, Math.PI), 6.216)
@@ -351,32 +372,18 @@ function upperFloor(p: Part) {
   lantern(start.at(0, 1.255, 0), 0.737)
   start.box(0, 1.013, 0.153, 0.71, 0.383, 0.091, cinnabar)
   start.glyph(['..#..', '.###.', '#####', '..#..', '..#..'], 0, 1.015, 0.217, 0.062, 0.058, cream, LIGHT)
-  // Bedroom and a dressed wardrobe on the west landing.
-  bed(q.at(-6.069, 0, -5.103))
-  const night = q.at(-6.836, 0, -1.653)
-  drawers(night, 0.971, 0.839, 1.015, 1)
-  lamp(night.at(0, 0.856, 0), 0.828)
-  windowFrame(q.at(-7.503, 1.827, -6.13, R), 1.942, 1.518)
-  const cabinet = q.at(-6.818, 0, -10.449, R)
-  cabinet.solid(0, 1.309, 0, 3.261, 2.618, 1.132, pine, WOOD)
-  for (let k = -1; k <= 1; k++) {
-    const c = cabinet.at(1.026 * k, 1.309, 0.604)
-    c.block(0, 0.045, 0.979, 0.199, 1.17, -1.17)
-    c.box(0, 0, 0, 0.961, 2.334, 0.091, 0xcc8057, BEAM)
-    c.box(0, 0, 0.058, 0.753, 2.05, 0.058, k ? 0x864556 : 0x8e689d, SOFT)
-    c.box(0.211, 0, 0.12, 0.102, 0.27, 0.093, gold)
-    c.glyph(k ? heart : star, 0, 0.563, 0.128, 0.065, 0.065, k ? pink : cream, LIGHT)
-  }
-  garland(cabinet.at(0, 2.544, 0.634), 3.293, false)
-  cabinet.action('wardrobe', '打开二楼衣橱', 0, 1.455, 0.793, 2.175)
-  const chest = q.at(0.227, 0, -0.943, Math.PI)
-  drawers(chest, 2.976, 0.893, 0.846, 3)
-  bouquet(chest.at(-0.964, 0.902, 0), 0.846)
-  lamp(chest.at(1.014, 0.902, 0), 0.861)
-  chest.solid(0, 1.17, 0, 0.851, 0.592, 0.074, pine, WOOD)
-  chest.box(0, 1.172, 0.06, 0.717, 0.474, 0.075, cinnabar)
-  year(chest.at(0, 1.173, 0.112), 0.025)
-  chest.action('memory', '翻看阁楼里的日历', 0, 1.124, 0.582, 1.874)
+
+  // The west flight returns towards the front of the house. Keep all of
+  // the gallery landings free, including the turns at both stairheads.
+  stairs(q.at(-6.105, 0, -9.9, Math.PI), 18, 7.2, 2.646, -1)
+  painting(q.at(-5.27, 1.875, -12.39), 0)
+  painting(q.at(5.27, 1.875, -12.39), 1)
+  for (const i of [-1, 0, 1]) painting(q.at(i * 3.296, 1.766, -0.333, Math.PI), i + 2)
+  painting(q.at(-7.317, 1.755, -1.823, R), 1, 0.88)
+  painting(q.at(7.319, 1.944, -11.209, -R), 0, 0.89)
+  // Two small prints follow the slope without encroaching on the steps.
+  for (const t of [0.25, 0.69])
+    painting(q.at(-7.32, 1.68 + 3.96 * t, -9.9 + t * 7.2, R), t < 0.5 ? 3 : 2, 0.72)
   // A tall hanging star mobile leaves a double-height sightline from the doorway.
   for (let i = -2; i <= 2; i++) {
     const h = 5.79 + 0.53 * Math.sin(i * 2.135)
@@ -387,6 +394,54 @@ function upperFloor(p: Part) {
     a.block(0, 0, w, 0.179, w / 2, -w / 2)
     a.glow(0, 0.052, 0, 2.369, 0.218)
   }
+}
+
+function bedroom(q: Part) {
+  // The only opening hugs the west wall. The entire centre is load-bearing.
+  floor(q, -4.78, 7.704, -12.949, -0.02)
+  floor(q, -7.704, -4.78, -12.949, -8.7)
+  floor(q, -7.704, -4.78, -2.7, -0.02)
+  balustrade(q.at(-4.764, 0, -5.712, -R), 6.028, true)
+  balustrade(q.at(-6.08, 0, -8.731), 2.652)
+  bed(q.at(4.51, 0, -10.011))
+  const night = q.at(2.531, 0, -11.61)
+  drawers(night, 1, 0.839, 1.015, 1)
+  lamp(night.at(0, 0.856, 0), 0.828)
+  windowFrame(q.at(7.52, 1.919, -9.822, -R), 1.828, 1.555)
+  windowFrame(q.at(7.52, 1.919, -3.776, -R), 1.828, 1.555)
+  const cabinet = q.at(4.964, 0, -0.974, Math.PI)
+  cabinet.solid(0, 1.309, 0, 3.261, 2.618, 1.132, pine, WOOD)
+  for (let k = -1; k <= 1; k++) {
+    const c = cabinet.at(1.026 * k, 1.309, 0.604)
+    c.block(0, 0.045, 0.979, 0.199, 1.17, -1.17)
+    c.box(0, 0, 0, 0.961, 2.334, 0.091, 0xcc8057, BEAM)
+    c.box(0, 0, 0.058, 0.753, 2.05, 0.058, k ? 0x864556 : 0x8e689d, SOFT)
+    c.box(0.211, 0, 0.12, 0.102, 0.27, 0.093, gold)
+    c.glyph(k ? heart : star, 0, 0.563, 0.128, 0.065, 0.065, k ? pink : cream, LIGHT)
+  }
+  garland(cabinet.at(0, 2.544, 0.634), 3.293, false)
+  cabinet.action('wardrobe', '打开三楼衣橱', 0, 1.455, 0.793, 2.175)
+  const chest = q.at(0.227, 0, -0.943, Math.PI)
+  drawers(chest, 2.976, 0.893, 0.846, 3)
+  bouquet(chest.at(-0.964, 0.902, 0), 0.846)
+  lamp(chest.at(1.014, 0.902, 0), 0.861)
+  chest.solid(0, 1.17, 0, 0.851, 0.592, 0.074, pine, WOOD)
+  chest.box(0, 1.172, 0.06, 0.717, 0.474, 0.075, cinnabar)
+  year(chest.at(0, 1.173, 0.112), 0.025)
+  chest.action('memory', '翻看阁楼里的日历', 0, 1.124, 0.582, 1.874)
+
+  desk(q.at(0, 0, -11.693), true)
+  library(q.at(-3.395, 0, -11.981))
+  readingNook(q.at(6.58, 0, -5.249, -R))
+  skyRug(q.at(0.057, 0, -5.953))
+  painting(q.at(4.59, 2.457, -12.378), 2, 0.786)
+  painting(q.at(-3.61, 1.825, -0.366, Math.PI), 0)
+  for (const x of [-3.385, 2.534]) {
+    q.light(x, 2.606, -6.519, 6.919, 1.952)
+    q.light(x, 2.178, -1.808, 5.302, 1.36)
+  }
+  q.light(-4.6, 2.063, -10.559, 5.443, 1.834)
+  q.light(5.3, 2.135, -9.446, 5.295, 1.29)
 }
 
 function parlour(p: Part) {
@@ -447,10 +502,11 @@ function parlour(p: Part) {
   tree.light(0, 1.657, 0.527, 3.357, 1.681)
 }
 export function cottage(scene: T.Scene, b: Build) {
-  const p = b.root.at(0, FLOOR, -13)
+  const p = b.root.at(0, FLOOR, HOUSE_Z)
   entrance(p)
   shell(p)
-  roof(p.at(0, LOFT, 0))
+  roof(p.at(0, THIRD, 0))
+  bedroom(p.at(0, THIRD, 0))
   upperFloor(p)
   parlour(p)
   return furniture(scene, p)
@@ -605,7 +661,7 @@ function tea(p: Part) {
   p.block(-1.204, 0.471, 0.713, 0.535, 0.425, 0.022, false)
 }
 
-function desk(p: Part) {
+function desk(p: Part, study = false) {
   p.box(0, 0.94, 0, 2.88, 0.132, 1.081, 0xd08b57, WOOD)
   for (const i of [-1, 1]) drawers(p.at(i * 1.028, 0, 0), 0.728, 0.9, 0.961, 1)
   lamp(p.at(-0.991, 1.008, -0.147), 0.93)
@@ -627,8 +683,10 @@ function desk(p: Part) {
   }
   chair.block(0, 0, 0.78, 0.711, 0.755)
   chair.block(0, 0.29, 0.793, 0.139, 1.336, 0.75)
-  chair.at(0, 0, 0, Math.PI).action('benchDesk', '坐到书桌前', 0, 0.763, 0.033, 1.245)
-  p.action('letter', '读桌上的信', 0, 1.12, 0.489, 2.087)
+  chair
+    .at(0, 0, 0, Math.PI)
+    .action(study ? 'benchStudy' : 'benchDesk', study ? '坐在月窗前' : '坐到书桌前', 0, 0.763, 0.033, 1.245)
+  p.action(study ? 'diary' : 'letter', study ? '翻开星空手记' : '读桌上的信', 0, 1.12, 0.489, 2.087)
 }
 
 function furniture(scene: T.Scene, p: Part) {

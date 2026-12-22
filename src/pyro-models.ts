@@ -1,13 +1,7 @@
 import { type Part, BEAM, WOOD, LIGHT, SOFT, gold, cream, walnut, pine, star, heart } from './blocks.ts'
 import type { Display, Launcher } from './inventory.ts'
 
-export const platforms = {
-  fan: { w: 0.564, d: 0.238, height: 0.597, clear: 4.25 },
-  lotus: { w: 0.439, d: 0.439, height: 0.31, clear: 3.44 },
-  waterfall: { w: 1.022, d: 0.194, height: 2.05, clear: 2.36 },
-  pinwheel: { w: 0.61, d: 0.256, height: 1.476, clear: 2.63 },
-  spiral: { w: 0.328, d: 0.328, height: 0.427, clear: 4.87 },
-} as const
+export { platforms } from './core/pyro.ts'
 const aqua = 0x34c7cc,
   rose = 0xff7193,
   violet = 0x7953c3,

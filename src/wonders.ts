@@ -1,3 +1,4 @@
+import { Discoveries } from './core/discoveries.ts'
 import * as T from 'three'
 import { color3 } from './lighting.ts'
 import { smooth } from './rules.ts'
@@ -35,7 +36,7 @@ export const clues: Record<Secret, [string, string, string, string]> = {
   ],
   calendar: [
     '第一颗星',
-    '找找二楼那张刚翻过一页的日历',
+    '找找三楼那张刚翻过一页的日历',
     '日历背后写着「去年的最后一天，也要记得抬头」。',
     'book',
   ],
@@ -49,10 +50,7 @@ const mint = color3(0xa4ffea),
 const colors = [sky, mint, rose]
 const tau = 2 * Math.PI
 export class Wonders {
-  private touched = new Set<string>()
-  private bench = 0
-  private bells = 0
-  private lastBell = -100
+  private rules = new Discoveries()
   private heard = -100
   private whaleAt = -100
   private choirAt = -100
@@ -65,51 +63,35 @@ export class Wonders {
   onReveal?: (key: Secret) => void
   onHint?: (hint: string) => void
   get voices() {
-    return this.touched.size
+    return this.rules.voices
   }
   hasHeard(id: string) {
-    return this.touched.has(id)
+    return this.rules.heard(id)
   }
   clear(visit = false) {
-    if (visit) this.touched.clear()
+    this.rules.clear(visit)
     this.whale?.removeFromParent()
     this.chorus?.removeFromParent()
-    this.bench = this.bells = 0
-    this.lastBell = this.heard = this.whaleAt = this.choirAt = -100
+    this.heard = this.whaleAt = this.choirAt = -100
     this.sign = undefined
   }
   private reveal(g: Game, key: Secret) {
-    if (!g.trialVisit && g.pack.reveal(key)) this.onReveal?.(key)
+    if (!g.trialVisit && g.pack.reveal(key)) {
+      g.session.note({ type: 'secret', key })
+      this.onReveal?.(key)
+    }
   }
   listen(g: Game) {
     this.heard = g.time
   }
   meet(g: Game, a: Action) {
     const id = a.id
-    let event: Secret | undefined
-    if (id === 'echo') {
-      this.listen(g)
-      this.reveal(g, 'echo')
-    } else if (id.startsWith('jelly')) {
-      if (this.touched.size < 3) {
-        this.touched.add(id)
-        if (this.touched.size === 3) {
-          this.choirAt = g.time
-          this.reveal(g, 'choir')
-        } else this.onHint?.('远方的和声 · ' + this.touched.size + ' / 3')
-      }
-    } else if (id.startsWith('lamb') && g.crouching) event = 'flock'
-    else if (id === 'memory') event = 'calendar'
-    else if (id === 'fox' && g.pack.wardrobe.suit === 'ember') event = 'foxnote'
-    else if (id === 'bell') {
-      this.bells = g.time - this.lastBell < 4.8 ? this.bells + 1 : 1
-      this.lastBell = g.time
-      if (this.bells >= 3) {
-        this.bells = 0
-        event = 'midbell'
-      }
-    }
-    if (event) {
+    const event = this.rules.meet(id, g.time, g.crouching, g.pack.wardrobe.suit === 'ember')
+    if (event === 'echo') this.listen(g)
+    if (event === 'choir') this.choirAt = g.time
+    if (id.startsWith('jelly') && this.voices < 3) this.onHint?.('远方的和声 · ' + this.voices + ' / 3')
+    if (event === 'echo' || event === 'choir') this.reveal(g, event)
+    else if (event) {
       this.sign = {
         kind: event,
         x: a.x + g.worldX - g.pos.x,
@@ -120,16 +102,15 @@ export class Wonders {
       this.reveal(g, event)
     }
   }
-  private nightSong(g: Game, dt: number) {
-    if (g.seated?.id === 'benchcamp') {
-      this.bench += dt
-      if (this.bench >= 6 && this.bench - dt < 6) {
-        this.whaleAt = g.time
-        this.whaleOrigin.set(g.worldX, g.pos.y, g.worldZ)
-        this.bearing = g.yaw
-        this.reveal(g, 'aurora')
-      }
-    } else this.bench = 0
+  simulate(g: Game, dt: number) {
+    if (this.rules.rest(g.seated?.id, dt)) {
+      this.whaleAt = g.time
+      this.whaleOrigin.set(g.worldX, g.pos.y, g.worldZ)
+      this.bearing = g.yaw
+      this.reveal(g, 'aurora')
+    }
+  }
+  private nightSong(g: Game) {
     const age = g.time - this.whaleAt
     if (age > 24) {
       if (this.whale?.parent) this.whale.removeFromParent()
@@ -215,7 +196,7 @@ export class Wonders {
       distance = Infinity
     const p = g.pos
     for (const a of g.build.actions) {
-      if (!a.id.startsWith('jelly') || this.touched.has(a.id)) continue
+      if (!a.id.startsWith('jelly') || this.rules.heard(a.id)) continue
       const d = Math.hypot(a.x - p.x, a.z - p.z)
       if (d < distance) {
         nearest = a
@@ -319,9 +300,9 @@ export class Wonders {
       }
     }
   }
-  update(g: Game, dt: number) {
+  present(g: Game) {
     if (g.away) {
-      this.nightSong(g, dt)
+      this.nightSong(g)
       this.guide(g)
       this.chorusFlight(g)
     } else g.u.uAurora.value = 0

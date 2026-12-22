@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert'
 import { loadWorld, survey } from './routes.mjs'
 import {
   FLOOR,
+  HOUSE_Z,
   move,
   ground,
   cameraLimit,
@@ -54,11 +55,11 @@ test('pack data, locally generated terrain and their interaction coordinates agr
 })
 
 test('bridge profiles and stairs have no abrupt step at walking speed', () => {
-  assert.equal(ground(0, -12), FLOOR)
+  assert.equal(ground(0, HOUSE_Z + 1), FLOOR)
   for (const [from, to, sample] of [
     [14, 22, (x) => heightAt(x, -8.4)],
     [48, 56, (x) => heightAt(x, 1)],
-    [-14, -7, (z) => heightAt(0, z)],
+    [HOUSE_Z - 1, HOUSE_Z + 6, (z) => heightAt(0, z)],
   ]) {
     let v = sample(from)
     for (let i = from; i <= to; i += 0.025) {
@@ -82,12 +83,12 @@ test('camera sweeps and circular player contacts honor rotated obstacles', () =>
 })
 
 test('walk surfaces include rug, bridge boards, snow and stone', () => {
-  assert.equal(surface(-0.8, -17), 'rug')
+  assert.equal(surface(-0.8, HOUSE_Z - 4), 'rug')
   assert.equal(surface(18.4, -8.4, false), 'wood')
   assert.equal(surface(-7, 4, false), 'snow')
   assert.equal(surface(0, 2, false), 'stone')
   assert.equal(surface(0, 18), 'stone')
-  assert.equal(surface(13.474, 58.343), 'wood')
+  assert.equal(surface(16.81, 78.038), 'wood')
   assert.equal(surface(7, 37), 'stone')
   assert.equal(surface(52, 1), 'stone')
   assert.equal(surface(-35, -10.4), 'wood')

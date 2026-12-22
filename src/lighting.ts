@@ -1,7 +1,7 @@
 import * as T from 'three'
-import { clamp, seeded } from './rules.ts'
+import { clamp, seeded, HOUSE_Z, FLOOR, THIRD, LOFT, TOWER, origins, type LandZone } from './rules.ts'
 
-import { irradiance, WIDTH, HEIGHT, DEPTH, LEFT, BACK, type Lamp } from './probes.ts'
+import { irradiance, grids, type Lamp } from './probes.ts'
 export type { Lamp } from './probes.ts'
 export type Brick = {
   x: number
@@ -24,8 +24,10 @@ export type Flare = {
   festoon: boolean
 }
 
-function volume(data: Uint8Array, scale: number, single = false) {
-  const t = new T.Data3DTexture(data, WIDTH * scale, HEIGHT * scale, DEPTH * scale)
+function volume(data: Uint8Array, zone: LandZone, single = false) {
+  const { width, height, depth, density } = grids[zone]
+  const scale = single ? density : density / 2
+  const t = new T.Data3DTexture(data, width * scale, height * scale, depth * scale)
   t.format = single ? T.RedFormat : T.RGBAFormat
   t.minFilter = t.magFilter = T.LinearFilter
   t.needsUpdate = true
@@ -34,11 +36,11 @@ function volume(data: Uint8Array, scale: number, single = false) {
 
 // A second, finer occupancy grid gives short-range contact shadows to the
 // many thousands of small static blocks without per-light shadow maps.
-function occupancy(boxes: Brick[]) {
-  const k = 8,
-    w = WIDTH * k,
-    h = HEIGHT * k,
-    d = DEPTH * k
+function occupancy(boxes: Brick[], zone: LandZone) {
+  const { width, height, depth, left, back, density: k } = grids[zone]
+  const w = width * k,
+    h = height * k,
+    d = depth * k
   const grid = new Uint8Array(w * h * d)
   for (const b of boxes) {
     if (b.y + b.h * 0.5 < 0.05 || b.w * b.h * b.d < 0.00045 || (b.kind >= 7 && b.kind <= 9)) continue
@@ -48,8 +50,8 @@ function occupancy(boxes: Brick[]) {
       dz = b.d * 0.5 * k
     const ex = Math.abs(dx * c) + Math.abs(dz * s),
       ez = Math.abs(dz * c) + Math.abs(dx * s)
-    const cx = (b.x - LEFT) * k - 0.5,
-      cz = (b.z - BACK) * k - 0.5
+    const cx = (b.x - left) * k - 0.5,
+      cz = (b.z - back) * k - 0.5
     const lo = Math.max(0, Math.ceil((b.y - b.h * 0.5) * k - 0.5)),
       hi = Math.min(h, (b.y + b.h * 0.5) * k - 0.5)
     for (let z = Math.max(0, Math.ceil(cz - ez)); z < Math.min(d, cz + ez); z++) {
@@ -82,11 +84,13 @@ function noise() {
 
 // A compact ground-contact layer. A partly lifted object casts a wider and
 // softer footprint. The same layer covers the elevated cottage floor.
-function footprints(boxes: Brick[], cottage: boolean) {
+function footprints(boxes: Brick[], zone: LandZone) {
+  const { width, depth, left: originX, back: originZ } = grids[zone]
+  const cottage = zone === 'garden'
   const scale = 16,
-    w = WIDTH * scale,
-    h = DEPTH * scale,
-    pixels = new Uint8Array(w * h)
+    w = width * scale,
+    h = depth * scale,
+    pixels = new Uint8Array(w * h * grids[zone].floors)
   function draw(
     x: number,
     y: number,
@@ -94,58 +98,63 @@ function footprints(boxes: Brick[], cottage: boolean) {
     width: number,
     depth: number,
     angle: number,
-    strength = 0.367
+    strength = 0.367,
+    layer = 0
   ) {
-    if (y < -0.14 || y > 1.48 || Math.abs(x) > 27 || z > 23 || z < -28) return
+    if (y < -0.14 || y > 1.48) return
     const c = Math.cos(angle),
       s = Math.sin(angle)
     const blur = 0.17 + Math.max(0, y) * 0.61
     const rad = Math.hypot(width, depth) * 0.5 + blur
-    const left = Math.max(0, Math.floor((x - LEFT - rad) * scale)),
-      right = Math.min(w, (x - LEFT + rad) * scale)
-    const back = Math.max(0, Math.floor((z - BACK - rad) * scale)),
-      front = Math.min(h, (z - BACK + rad) * scale)
+    const left = Math.max(0, Math.floor((x - originX - rad) * scale)),
+      right = Math.min(w, (x - originX + rad) * scale)
+    const back = Math.max(0, Math.floor((z - originZ - rad) * scale)),
+      front = Math.min(h, (z - originZ + rad) * scale)
     const value = (255 * strength) / (1 + Math.max(0, y) * 1.93)
     for (let j = back; j < front; j++) {
-      const dz = (j + 0.5) / scale + BACK - z
+      const dz = (j + 0.5) / scale + originZ - z
       for (let i = left; i < right; i++) {
-        const dx = (i + 0.5) / scale + LEFT - x
+        const dx = (i + 0.5) / scale + originX - x
         const a = Math.max(0, Math.abs(dx * c - dz * s) - width * 0.49),
           b = Math.max(0, Math.abs(dx * s + dz * c) - depth * 0.49)
         const f = 1 - (a * a + b * b) / (blur * blur)
-        if (f > 0) pixels[i + j * w] = Math.max(pixels[i + j * w], value * f * f)
+        if (f > 0)
+          pixels[i + j * w + layer * w * h] = Math.max(pixels[i + j * w + layer * w * h], value * f * f)
       }
     }
   }
   for (const b of boxes) {
-    const floor = cottage && Math.abs(b.x) < 7.8 && b.z < -11.3 && b.z > -25.96 ? 1.12 : 0
+    const house = cottage && Math.abs(b.x) < 7.8 && b.z < HOUSE_Z + 1.7 && b.z > HOUSE_Z - 12.96
+    const upstairs = house && b.y >= FLOOR + THIRD
+    const floor = house ? FLOOR + (upstairs ? THIRD : 0) : 0
     if (b.y + b.h * 0.5 - floor < 0.164 || b.w * b.d < 0.014 || b.w * b.d > 24) continue
-    draw(b.x, b.y - b.h * 0.5 - floor, b.z, b.w, b.d, b.angle)
+    draw(b.x, b.y - b.h * 0.5 - floor, b.z, b.w, b.d, b.angle, undefined, upstairs ? 1 : 0)
   }
   if (cottage) {
-    draw(-1.204, 0.075, -17.493, 0.577, 0.453, 0.06, 0.487)
+    draw(-1.204, 0.075, HOUSE_Z - 4.493, 0.577, 0.453, 0.06, 0.487)
     draw(-7.832, 0.185, 1.674, 0.64, 0.4, 0, 0.61)
     draw(12.478, 0.185, -7.823, 0.64, 0.4, 0, 0.61)
   }
   return pixels
 }
-export function shadows(boxes: Brick[], cottage: boolean) {
-  return { occupancy: occupancy(boxes), contact: footprints(boxes, cottage) }
+export function shadows(boxes: Brick[], zone: LandZone) {
+  return { occupancy: occupancy(boxes, zone), contact: footprints(boxes, zone) }
 }
-export function bake(boxes: Brick[], lights: Lamp[], cottage: boolean) {
-  return { light: irradiance(lights), ...shadows(boxes, cottage) }
+export function bake(boxes: Brick[], lights: Lamp[], zone: LandZone) {
+  return { light: irradiance(lights, zone), ...shadows(boxes, zone) }
 }
 export type Baked = ReturnType<typeof bake>
-export function lightUniforms(data: Baked, cottage: boolean, compact = false) {
-  const contact = new T.DataTexture(data.contact, WIDTH * 16, DEPTH * 16, T.RedFormat)
+export function lightUniforms(data: Baked, zone: LandZone, compact = false) {
+  const { width, height, depth, left, back } = grids[zone]
+  const contact = new T.DataTexture(data.contact, width * 16, depth * 16 * grids[zone].floors, T.RedFormat)
   contact.minFilter = contact.magFilter = T.LinearFilter
   contact.needsUpdate = true
   const compactAO = compact ? new Uint8Array(1) : null
-  const ao = compactAO ? new T.Data3DTexture(compactAO, 1, 1, 1) : volume(data.occupancy, 8, true)
+  const ao = compactAO ? new T.Data3DTexture(compactAO, 1, 1, 1) : volume(data.occupancy, zone, true)
   ao.format = T.RedFormat
   ao.needsUpdate = true
   return {
-    uLight: { value: volume(data.light, 4) },
+    uLight: { value: volume(data.light, zone) },
     uOcclusion: { value: ao },
     uNoise: { value: noise() },
     uFlash: { value: new T.Vector3() },
@@ -161,11 +170,13 @@ export function lightUniforms(data: Baked, cottage: boolean, compact = false) {
     uReach: { value: 40 },
     uMeadow: { value: 0 },
     uAurora: { value: 0 },
+    uGridStart: { value: new T.Vector3(left, 0, back) },
+    uGridSize: { value: new T.Vector3(width, height, depth) },
     uOrigin: { value: new T.Vector3(0, 0, 1) },
     uDay: { value: 0 },
     uDusk: { value: 0 },
     uHour: { value: 0 },
-    uCottage: { value: Number(cottage) },
+    uCottage: { value: Number(zone === 'garden') },
     uContact: { value: contact },
     uDepth: { value: null as T.DepthTexture | null },
     uShadowMatrix: { value: new T.Matrix4() },
@@ -214,7 +225,7 @@ export function blockMaterial(uniforms: Uniforms, actor = false) {
       uniform vec3 uSun;
       uniform sampler2D uNoise,uContact;
       uniform float uDay,uDusk,uHour,uCottage,uMeadow;
-      uniform vec3 uOrigin;
+      uniform vec3 uOrigin,uGridStart,uGridSize;
       uniform float uTime,uDim,uQuality;
       uniform vec3 uFlash,uHero,uCamp;
       uniform vec2 uHeroSize;
@@ -304,17 +315,16 @@ export function blockMaterial(uniforms: Uniforms, actor = false) {
         base=base*(1.+grain)+rim*edgeLight*bevel*(1.-smoothstep(11.,37.,dist));
         vec3 local=p;
         local.xz=(p.xz-uOrigin.xy)*uOrigin.z;
-        vec3 grid=(local+vec3(24.,0.,29.))/vec3(52.,10.,52.);
+        vec3 grid=(local-uGridStart)/uGridSize;
         vec3 localNormal=n*vec3(uOrigin.z,1.,uOrigin.z);
-        vec3 dir=localNormal/vec3(52.,10.,52.);
+        vec3 dir=localNormal/uGridSize;
         vec4 lamp=texture(uLight,grid+dir*.09);
         bool outside=uMeadow>.5||any(lessThan(grid,vec3(0.,-.025,0.))) || any(greaterThan(grid,vec3(1.)));
         if(outside) lamp.a=0.;
         float warmth=lamp.a*4.*(.59+.58*dot(localNormal,lamp.rgb*2.-1.));
-        // The upper deck lies above the baked volume. Two lamps cast warm
-        // grazing light onto the bronze bell without increasing texture memory.
-        if (uMeadow<.5 && abs(uOrigin.y-37.)<.1 && p.y>7.9){
-          vec3 source=vec3(1.98*sign(local.x+.00001),11.74,-19.21)-local;
+        // A grazing light brings out the bronze bell above the street lanterns.
+        if (uMeadow<.5 && abs(uOrigin.y-${origins.town.z.toFixed(2)})<.1 && p.y>7.9){
+          vec3 source=vec3(1.98*sign(local.x+.00001),11.74,${(TOWER.z + 1.19).toFixed(2)})-local;
           float reach=max(0.,1.-length(source)/6.7);
           warmth+=smoothstep(7.9,9.8,p.y)*reach*reach*(2.27+.36*dot(localNormal,source));
         }
@@ -338,7 +348,8 @@ export function blockMaterial(uniforms: Uniforms, actor = false) {
           float farAO=texture(uOcclusion,grid+dir*.195+vec3(.001,.006,.001)).r;
           ao=1.-.25*close-.10*farAO;
         }
-        float room=(1.-uMeadow)*uCottage*(1.-smoothstep(7.42,7.82,abs(p.x)))*smoothstep(12.8,13.35,-p.z)*(1.-smoothstep(25.53,26.,-p.z))*(1.-smoothstep(9.11,10.37,p.y));
+        float houseZ=${HOUSE_Z.toFixed(2)}-p.z;
+float room=(1.-uMeadow)*uCottage*(1.-smoothstep(7.42,7.82,abs(p.x)))*smoothstep(-.2,.35,houseZ)*(1.-smoothstep(12.53,13.,houseZ))*(1.-smoothstep(${(9.11 + THIRD - LOFT).toFixed(2)},${(10.37 + THIRD - LOFT).toFixed(2)},p.y));
         vec3 moon=normalize(vec3(-.47,.89,-.27));
         float sun=dot(n,moon);
         vec3 ambient=vec3(.294,.333,.551)+vec3(.148,.181,.214)*sun;
@@ -363,8 +374,11 @@ export function blockMaterial(uniforms: Uniforms, actor = false) {
           col+=pow(silhouette,3.)*vec3(.16,.102,.094);
         #else
           if(n.y>.7 && !outside){
-            float floorHeight=uCottage*step(-p.z,25.96)*step(11.28,-p.z)*step(abs(p.x),7.8)*1.12;
-            ao*=1.-texture2D(uContact,grid.xz).r*(1.-smoothstep(.08,.21,abs(p.y-floorHeight)));
+            float floorHeight=uCottage*step(houseZ,12.96)*step(-1.72,houseZ)*step(abs(p.x),7.8)*1.12;
+            float layer=uCottage*step(${(FLOOR + THIRD - 0.2).toFixed(2)},p.y);
+floorHeight+=layer*${THIRD.toFixed(2)};
+vec2 footprint=vec2(grid.x,(grid.z+layer)/(1.+uCottage));
+ao*=1.-texture2D(uContact,footprint).r*(1.-smoothstep(.08,.21,abs(p.y-floorHeight)));
           }
           vec3 diff=p-uHero;
           if(diff.y<.18 && diff.y> -1.1 && n.y>.9 && dot(diff.xz,diff.xz)<38.){

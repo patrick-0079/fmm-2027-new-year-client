@@ -5,12 +5,13 @@ import { Build, LEAF, SOFT } from '../src/blocks.ts'
 import { Motion } from '../src/district.ts'
 import { camp } from '../src/camp.ts'
 import { construct } from '../src/world.ts'
-import { shopData } from '../src/surfaces.ts'
+import { shopData, SHOP } from '../src/surfaces.ts'
 import {
   collider,
   CollisionGrid,
   FLOOR,
-  LOFT,
+  THIRD,
+  HOUSE_Z,
   STALL,
   TOWER,
   cameraLimit,
@@ -85,29 +86,31 @@ test('all shop pitches, eaves, chimneys and awnings intercept the camera, shots 
   const blocks = loaded.get('town').blocks
   for (const [x, z, angle] of shopData) {
     const top = (u, v) => landing(blocks, ...at(x, z, angle, u, v))
-    assert.ok(top(0, 0) > 8.4)
+    assert.ok(top(0, 0) > 10.37)
     for (const side of [-1, 1]) {
-      assert.ok(top(side * 4.91, 1) > 4.89)
-      assert.ok(top(side * 4.91, 1) < 5.1)
+      assert.ok(top(side * 7.326, 1) > 5.73)
+      assert.ok(top(side * 7.326, 1) < 5.91)
       assert.ok(top(side * 2.4, 0) > top(side * 4.66, 0))
     }
-    assert.ok(Math.abs(top(-2.659, -2.158) - 8.291) < 0.01)
-    const [ax, az] = at(x, z, angle, 2.61, 4.98)
-    assert.ok(ceiling(ax, az, 0, blocks, 0.015) > 3.5)
-    assert.ok(ceiling(ax, az, 0, blocks, 0.015) < 3.6)
-    assert.ok(ceiling(x, z + 0, 0, blocks, 0.03) > 4, 'indoor head room')
+    assert.ok(Math.abs(top(-4.019, -3.57) - 10.4015) < 0.01)
+    const [ax, az] = at(x, z, angle, 2.61, SHOP.depth / 2 + 1.131)
+    assert.ok(ceiling(ax, az, 0, blocks, 0.015) > 3.92)
+    assert.ok(ceiling(ax, az, 0, blocks, 0.015) < 4.02)
+    assert.ok(ceiling(x, z + 0, 0, blocks, 0.03) > 4.8, 'clearance under the ceiling beam')
+    const [ix, iz] = at(x, z, angle, 0, 1)
+    assert.ok(ceiling(ix, iz, 0, blocks, 0.03) > 5, 'indoor head room')
   }
   assert.ok(landing(blocks, 0, TOWER.z) > 21)
   const steps = Array.from({ length: 12 }, (_, i) => landing(blocks, 1.47 + i * 0.419, TOWER.z))
   for (let j = 1; j < steps.length; j++) assert.ok(steps[j] < steps[j - 1], steps)
   assert.ok(landing(blocks, 3.095, TOWER.z) > 16)
 })
-test('cottages have a hollow attic, stepped dormers and a solid chimney, and the tent is not a box', () => {
+test('the cottage has a solid third floor below the vaulted ceiling, stepped dormers and a solid chimney, and the tent is not a box', () => {
   const garden = loaded.get('garden').blocks
-  assert.ok(landing(garden, 0, -19.476) > 13.22)
-  assert.ok(landing(garden, 0, -12.035) > 12.52)
-  assert.ok(landing(garden, -4.68, -19.211) > 13.6)
-  assert.ok(ceiling(1.76, -19.476, FLOOR + LOFT, garden, 0.02) > 12)
+  assert.ok(landing(garden, 0, HOUSE_Z - 6.476) > 17.18)
+  assert.ok(landing(garden, 0, HOUSE_Z + 0.965) > 16.48)
+  assert.ok(landing(garden, -4.68, HOUSE_Z - 6.211) > 17.56)
+  assert.ok(ceiling(1.76, HOUSE_Z - 6.476, FLOOR + THIRD, garden, 0.02) > 15.96)
   const fixed = new Build()
   fixed.skipGeometry = true
   camp(new Motion(fixed, new T.Scene()), fixed.root.at(1.995, 0, 2.924))
@@ -134,7 +137,7 @@ test('a candle, book, fabric stack and radio only block their own section of a c
   const { blocks } = loaded.get('town')
   for (const [x, z, angle, , , id] of shopData) {
     function top(u, v = 0) {
-      const [a, b] = at(x, z, angle, u, -0.946 + v)
+      const [a, b] = at(x, z, angle, u, SHOP.counterZ + v)
       return support(a, b, 2.65, 0, blocks, 0, 0.007)
     }
     assert.ok(Math.abs(top(1.392) - 1.2715) < 0.01, id + ' empty counter')

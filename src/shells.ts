@@ -1,3 +1,5 @@
+import { reach, shellHeight } from './core/pyro.ts'
+export { reach, shellHeight, liftTime } from './core/pyro.ts'
 import type { Rocket } from './inventory.ts'
 import type { Game } from './game.ts'
 import { color3 } from './lighting.ts'
@@ -15,9 +17,6 @@ const pink = color3(0xff648b),
   ice = color3(0xc9f0ff),
   apricot = color3(0xff8341)
 const TAU = 2 * Math.PI
-export const reach = 3.96
-export const shellHeight = (f: number) => 0.31 + f * (17.2 - 4.1 * f)
-export const liftTime = 1.31
 
 type Star = {
   x: number

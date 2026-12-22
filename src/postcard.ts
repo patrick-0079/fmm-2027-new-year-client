@@ -3,12 +3,7 @@ import { byId } from './input.ts'
 import { paint } from './icons.ts'
 import { load, save } from './journal.ts'
 
-const designs = [
-  ['flower', '初雪花园'],
-  ['fox', '粉狐狸'],
-  ['firework', '跨年夜空'],
-  ['moon', '月光花海'],
-] as const
+import { stamps as designs } from './core/scene-events.ts'
 type Card = { stamp: number; message: string }
 const greeting = '愿你有勇气走向很远的地方，也有一盏为你留着的灯。元旦快乐！'
 
@@ -77,12 +72,12 @@ export function postOffice(open: (page: string) => void, close: () => void, post
       choose((selection + (code === 'ArrowLeft' ? -1 : 1) + designs.length) % designs.length)
     }
   })
-  function show(view: boolean) {
+  function show(view: boolean, stamp?: number) {
     input.readOnly = view
     picker.hidden = byId('compose').hidden = byId('stamp-help').hidden = view
     byId('album-back').hidden = !view
     input.value = card?.message ?? greeting
-    choose(card?.stamp ?? 0)
+    choose(stamp ?? card?.stamp ?? 0)
     changed()
     info.textContent = view
       ? stored
@@ -104,5 +99,5 @@ export function postOffice(open: (page: string) => void, close: () => void, post
     close()
     post(stored)
   }
-  return () => show(false)
+  return (stamp?: number) => show(false, stamp)
 }

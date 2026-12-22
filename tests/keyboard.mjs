@@ -119,9 +119,9 @@ try {
   await key('v')
   await closed()
   assert.equal(await p.evaluate(() => game.first), false)
-  await keys('o', 'o', 'Escape')
+  await keys('o', 'o', 'Tab')
   await shown('options')
-  await key('Escape')
+  await key('f')
   await closed()
   await key('m')
   assert.equal(await p.getAttribute('#sound', 'aria-pressed'), 'true')
@@ -159,9 +159,9 @@ try {
   await key('[')
   assert.equal(await p.evaluate(() => game.pack.hand), 'lantern')
   await keys('1', 'Home', 'f')
-  assert.equal(await p.locator('#preview, #show, [data-key="KeyF"]').count(), 0)
+  assert.equal(await p.locator('#preview, #show').count(), 0)
   assert.equal(await p.evaluate(() => game.toys.active.length), 0)
-  console.log('PASS 键盘锁定、环顾、移动、跳跃、蹲姿、挥手、使用物品、快捷栏和 F 键无动作')
+  console.log('PASS 键盘锁定、环顾、移动、跳跃、蹲姿、挥手、使用物品、快捷栏和 F 键不触发烟花')
 
   await key('b')
   await slot(0)
@@ -180,7 +180,7 @@ try {
   await shot('bag')
   const contents = () => p.evaluate(() => game.pack.slots)
   const before = await contents()
-  await keys('Space', 'ArrowLeft', 'Escape')
+  await keys('Space', 'ArrowLeft', 'f')
   await slot(10)
   assert.deepEqual(await contents(), before)
   await keys('Space', 'ArrowRight', 'Space')
@@ -288,7 +288,7 @@ try {
   await key('e')
   await active('#wish-text')
   await key('Control+a')
-  const message = 'BGJK 123/?'
+  const message = 'BFGJK 123/?'
   await p.keyboard.type(message)
   await p.keyboard.insertText(' 元旦快乐')
   assert.equal(await p.inputValue('#wish-text'), message + ' 元旦快乐')
@@ -302,7 +302,7 @@ try {
   await key('Control+Enter')
   await closed()
   await shown('speech')
-  await keys('Escape', 'j', 'n')
+  await keys('f', 'j', 'n')
   await shown('album-back')
   assert.equal(await p.inputValue('#wish-text'), message + ' 元旦快乐')
   assert.equal(await p.getAttribute('#stationery', 'data-stamp'), '3')
@@ -357,7 +357,7 @@ try {
         return [el.scrollWidth - el.clientWidth, f.top >= d.top && f.bottom <= d.bottom]
       })
       assert.deepEqual(bounds, [0, true], id + ' at ' + width + 'x' + height)
-      await key('Escape')
+      await key('f')
     }
   }
   console.log('PASS 7 种窗口下的按钮位置、面板宽度与键盘焦点')

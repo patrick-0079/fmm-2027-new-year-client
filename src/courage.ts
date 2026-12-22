@@ -1,3 +1,4 @@
+import { winterWalk } from './presentation/constellation.ts'
 import {
   type Part,
   BEAM,
@@ -410,12 +411,12 @@ export function courage(m: Motion) {
   bench(p.at(-13.53, 0, 5.47, 0.968), 'ancient')
   for (const [x, z] of [
     [-13, -10],
-    [-16, 1],
+    [-17.094, 1.521],
     [-3, 12],
     [2.32, 7],
-    [2.172, -6],
+    [1.884, -7.49],
     [10, 3.154],
-    [11.138, -8],
+    [11.396, -6.832],
     [15, 9.756],
     [14, -14],
     [-2.323, -10.555],
@@ -423,13 +424,13 @@ export function courage(m: Motion) {
     waylight(p.at(x, 0, z), 0.913)
   }
   for (const [x, z] of [
-    [-16, -12],
+    [-19.18, -15.191],
     [-17, -4],
-    [-16, 9],
+    [-19.21, 7.958],
     [-9, 12],
-    [14, 13],
+    [12.18, 15.386],
     [18, -10],
-    [11, -13],
+    [9.987, -14.864],
     [18, 6],
     [-8, -13],
   ]) {
@@ -439,6 +440,7 @@ export function courage(m: Motion) {
     const x = p.rnd() * 38 - 19,
       z = p.rnd() * 30 - 15
     if (
+      couragePath(x, z) ||
       (x > -1 && x < 10) ||
       Math.abs(z - 1) < 1.621 ||
       Math.abs(x - 13) < 1.269 ||
@@ -531,6 +533,7 @@ export function courage(m: Motion) {
   lily.block(0, 0, 1.85, 0.568, 2.626, 0.743)
   lily.action('lily', '轻触勇气之花', 0, 1.68, 0, 2.787)
 
+  winterWalk(m, p)
   route(m, p.at(-13.776, 0, 12.879, Math.PI), 'town')
   spriteSwarm(m, false)
 }

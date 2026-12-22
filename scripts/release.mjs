@@ -12,13 +12,11 @@ const site = debug ? 'tmp/debug-dist' : 'dist'
 const manifest = 'game-packs.json'
 const index = JSON.parse(await readFile(join(site, manifest), 'utf8'))
 const channel = index.channel
-assert(['main', 'preview'].includes(channel))
-const prefix = '2027-new-year/packs/' + channel + '/'
+assert.equal(channel, debug ? 'preview' : 'main')
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex')
 await mkdir(root, { recursive: true })
 
-const web = {},
-  packs = {}
+const web = {}
 async function walk(folder = '') {
   const entries = await readdir(join(site, folder), { withFileTypes: true })
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
@@ -29,16 +27,12 @@ async function walk(folder = '') {
   }
 }
 await walk()
-assert.ok(web['index.html']?.toString().includes('fufu-pack-base'))
 assert.ok(web['_headers'])
 assert.equal(Object.keys(web).filter((f) => f.endsWith('.pack')).length, zoneKeys.length)
-packs[prefix + manifest] = web[manifest]
 for (const zone of zoneKeys) {
   const { file, hash } = index.packs[zone]
   assert.equal(file, channel + '-' + zone + '-' + hash + '.pack')
   assert.equal(digest(web['packs/' + file]), hash)
-  packs[prefix + file] = await readFile(join(root, 'r2', prefix, file))
-  assert.equal(digest(packs[prefix + file]), hash)
 }
 
 const records = []
@@ -65,6 +59,5 @@ async function archive(name, files) {
   records.push(digest(saved) + '  ' + name)
 }
 const suffix = debug ? '-debug' : ''
-await archive('fufu-2027-web' + (debug ? suffix : channel === 'main' ? '' : '-preview') + '.zip', web)
-await archive('fufu-2027-r2-' + channel + '.zip', packs)
+await archive('fufu-2027-web' + suffix + '.zip', web)
 await writeFile(join(root, 'SHA256SUMS-' + channel + suffix + '.txt'), records.join('\n') + '\n')

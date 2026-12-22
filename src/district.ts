@@ -1,3 +1,5 @@
+import type { StarTrail } from './core/trials.ts'
+import { Timeline, type SceneRead } from './core/timeline.ts'
 import * as T from 'three'
 import {
   type Part,
@@ -18,11 +20,12 @@ import {
   star,
   model,
 } from './blocks.ts'
-import { type Zone, zones, seeded, TOWN } from './rules.ts'
+import { type Zone, zones, seeded, TOWN, origins } from './rules.ts'
 import { tint, type Uniforms, blockMaterial } from './lighting.ts'
 import { flower, blossoms } from './props.ts'
 
-export interface State {
+export interface State extends SceneRead {
+  trail?: Readonly<StarTrail>
   t: number
   dt: number
   x: number
@@ -30,14 +33,12 @@ export interface State {
   hour: number
   day: number
   slow: boolean
-  age: (key: string) => number
-  count: (key: string) => number
 }
 type Animate = (frame: State) => void
 export class Motion {
   updates: Animate[] = []
   pieces = new Set<string>()
-  events = new Map<string, { time: number; n: number }>()
+  readonly timeline: Timeline
   state: State = {
     t: 0,
     dt: 0,
@@ -46,11 +47,8 @@ export class Motion {
     hour: 0,
     day: 0,
     slow: false,
-    age: (key) => this.state.t - (this.events.get(key)?.time ?? -999),
-    count: (key) => this.events.get(key)?.n ?? 0,
-  }
-  trigger(key: string) {
-    this.events.set(key, { time: this.state.t, n: this.state.count(key) + 1 })
+    age: (key) => this.timeline.age(key),
+    count: (key) => this.timeline.count(key),
   }
   update(t: number, dt: number, x: number, z: number, hour: number, day: number, slow: boolean) {
     Object.assign(this.state, { t, dt, x, z, hour, day, slow })
@@ -58,7 +56,8 @@ export class Motion {
   }
   b: Build
   scene: T.Scene
-  constructor(build: Build, scene: T.Scene) {
+  constructor(build: Build, scene: T.Scene, timeline = new Timeline()) {
+    this.timeline = timeline
     this.b = build
     this.scene = scene
   }
@@ -120,7 +119,7 @@ export function routes(m: Motion, zone: Zone) {
     route(m, p.at(-14.865, 0, 3.031, 0.626), 'hill')
   }
   if (zone === 'courage') snowman(m, p.at(2.171, 0, 4.894, -0.784), 'snow3', 0.78)
-  if (zone === 'town') route(m, p.at(4.784, 0, 16.096, 0.134), 'garden')
+  if (zone === 'town') route(m, p.at(3.21, 0, TOWN.front - 0.94, 0.134), 'garden')
 
   if (zone === 'courage') route(m, p.at(-18.351, 0, -6.042, 2.409), 'garden')
 }
@@ -166,7 +165,8 @@ export function outskirts(p: Part, zone: Zone) {
     const side = p.at(0, 0, center, i * R),
       d = i % 2 ? width : depth,
       w = (i % 2 ? depth : width) * 2
-    const gap = town ? [0, center - 10, 99, 10 - center][i] : [-12, 99, 99, -8.4][i]
+    const sideEntry = origins.town.z - TOWN.sideZ
+    const gap = town ? [0, center - sideEntry, 99, sideEntry - center][i] : [-12, 99, 99, -8.4][i]
     for (let j = 0; j < Math.ceil(w); j++) {
       const x = w * ((j + 0.5) / Math.ceil(w) - 0.5)
       if (Math.abs(x - gap) < 2.19) continue
@@ -195,8 +195,11 @@ export function field(
   gap?: (x: number, z: number) => boolean,
   town = false
 ) {
-  for (let i = town ? -42 : -35; i < (town ? 42 : 35); i++) {
-    for (let j = town ? -46 : -29; j < 29; j++) {
+  const radius = town ? Math.round(TOWN.width / 0.6) : 35
+  const back = town ? Math.round(TOWN.back / 0.6) : 29
+  const front = town ? Math.round(TOWN.front / 0.6) : 29
+  for (let i = -radius; i < radius; i++) {
+    for (let j = -back; j < front; j++) {
       const x = i * 0.6 + 0.3,
         z = j * 0.6 + 0.3
       if (gap?.(x, z)) continue
@@ -250,7 +253,7 @@ export function spriteSwarm(m: Motion, meadow: boolean) {
   })
   m.scene.add(new T.Points(geo, mat))
   m.updates.push(({ t, day, slow }) => {
-    mat.uniforms.time.value = slow ? 0 : t
+    mat.uniforms.time.value = slow ? 0 : t % (400 * Math.PI)
     mat.uniforms.day.value = day
   })
   for (let i = 0; i < (meadow ? 9 : 4); i++) {

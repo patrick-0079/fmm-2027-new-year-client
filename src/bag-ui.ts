@@ -254,7 +254,7 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     const id = pack.slots[i]
     const status = byId('bag-status')
     status.hidden = !id
-    status.textContent = id ? '已拿起「' + describe(id)[0] + '」 · 空格放下，Esc 取消' : ''
+    status.textContent = id ? '已拿起「' + describe(id)[0] + '」 · 空格放下，F 取消' : ''
     byId('swap-help').textContent = id ? '确认换位' : '拿起 / 放下'
     buttons.forEach((b, j) => b.classList.toggle('carried', i === j))
   }
@@ -266,7 +266,7 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
   }
   function keydown(code: string, e: KeyboardEvent) {
     const slotEvent = e.target === document.body || buttons.includes(e.target as HTMLButtonElement)
-    if (heldSlot >= 0 && code === 'Escape') {
+    if (heldSlot >= 0 && code === 'KeyF') {
       const original = heldSlot
       hold(-1)
       point(original)

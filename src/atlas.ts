@@ -2,7 +2,8 @@ import type { Game } from './game.ts'
 import { byId } from './input.ts'
 import { piecePoints } from './bell.ts'
 import { arrival } from './wild.ts'
-import { seeded } from './rules.ts'
+import { buds } from './core/scene-events.ts'
+import { seeded, origins, TOWER, TOWN, globalPoint } from './rules.ts'
 import { shopData } from './surfaces.ts'
 
 const definitions = `<defs>
@@ -27,18 +28,33 @@ const word = (x: number, z: number, label: string, size = 2.45, color = '#fff4e3
   '</text>'
 
 function mainland(game: Game) {
-  const edges =
-    'M-47 -17H-23V3H-17V-24H-9.2V-28H9.2V-24H16V-10.4H20.5V-17H24V-10.4H25V-17H67V17H36V29H25V64.6H-25V29H-36V17H-47Z M-32 17V25H-25V20H-2V14.4H-17V7H-23V17Z M2 14.4V20H25V25H32V17H25V-6.4H24V10.5H20.5V-6.4H16V14.4Z'
-  const trail =
-    'M0 -12V29L-5 37L0 44L5 37L0 29M-35 -10V5H-17L0 1L9 6M0 1L2 -6L14 -8.4H31L40 -8.24L46 1H60V-5M46 1V-12M46 1L42 10L34 15V27H20L13 37M-35 5L-34 17V27H-20L-13 37H13M-9.5 -1L-8 4M-17 47H17M0 44V56M-13 52H13M-14 36V52M14 36V52'
-  let svg = '<path d="' + edges + '" fill="#3c5377" fill-rule="evenodd" stroke="#899dbe" stroke-width=".42"/>'
-  svg += '<path d="M18.2 -22V14M52 -17V17" fill="none" stroke="#539ebf" stroke-width="3.64"/>'
+  const tz = origins.town.z,
+    cz = origins.courage.x,
+    ratio = 0.776
+  const south = tz + TOWN.back
+  const label = (x: number, z: number, text: string, size = 2.861, color = '#fff4e3') =>
+    word(x, z * ratio, text, size, color)
+  const edges = `M-47 -17H-23V3H-17V-34H-9.2V-38.4H9.2V-34H16V-10.4H20.5V-17H24V-10.4H25V-17H67V17H36V29H31.2V${south}H-31.2V29H-36V17H-47Z M-32 17V25H-31.2V20H-2V14.4H-17V7H-23V17Z M2 14.4V20H31.2V25H32V17H25V-6.4H24V10.5H20.5V-6.4H16V14.4Z`
+  const trail = `M0 -26V${tz - TOWER.z}M-35 -10V5H-17L0 1L9 6M0 1L2 -6L14 -8.4H31L40 -8.24L46 1H60V-5M46 1V-12M46 1L42 10L34 15V27H20L13 37M-35 5L-34 17V27H-20L-13 37M-9.5 -1L-8 4M-21 45H21M-22 61H22M-14 36V68H14V36ZM-24 37L-12 45L0 53L12 45L24 37M-19 78H19M-8 60V82H8V60M29 -13L31 -7V11L39 7L45 0M59 -14V11L63 13`
+  let svg =
+    '<g transform="scale(1 ' +
+    ratio +
+    ')"><path d="' +
+    edges +
+    '" fill="#3c5377" fill-rule="evenodd" stroke="#899dbe" stroke-width=".42"/>'
+  svg += '<path d="M18.2 -31V14M52 -17V17" fill="none" stroke="#539ebf" stroke-width="3.64"/>'
   svg +=
     '<path d="' +
     trail +
     '" fill="none" stroke="#cfa77d" stroke-width="1.354" stroke-linejoin="round" stroke-linecap="round"/>'
   svg +=
-    '<path d="M0 4L-4 0Q-3 -3 0 -.8Q3 -3 4 0Z" fill="#ff8aaf"/><circle cx="0" cy="37" r="3" fill="#6fa1c2" stroke="#f4bd99" stroke-width=".48"/><circle cy="37" r=".89" fill="#ffaec8"/>'
+    '<path d="M0 4L-4 0Q-3 -3 0 -.8Q3 -3 4 0Z" fill="#ff8aaf"/><circle cy="' +
+    tz +
+    '" r="3" fill="#6fa1c2" stroke="#f4bd99" stroke-width=".48"/><circle cy="' +
+    tz +
+    '" r=".89" fill="#ffaec8"/>'
+  svg +=
+    '<rect x="-7.86" y="-17.75" width="15.72" height="11.513" rx="2" fill="#917190" stroke="#edadb4" stroke-width=".35"/><rect x="-7.87" y="-36.11" width="15.74" height="13.3" rx="1.5" fill="#bc7d79" stroke="#f1bda1" stroke-width=".45"/>'
   for (const [x, z] of [
     [-43, -14],
     [-29, -13],
@@ -47,63 +63,89 @@ function mainland(game: Game) {
     [-31, 10],
     [-43, 1],
     [-13, 10],
-    [-12, -14],
-    [-14, -20],
-    [12, -18],
+    [-13, -14],
+    [-14, -27],
+    [12, -24],
     [11, 11],
-    [28, 13],
-    [34, 10],
-    [31, -13],
-    [62, 10],
-    [57, 11],
-    [64, 14],
+    [35, 13],
+    [60, 15],
     [62, -12],
-    [-18, 51],
-    [17, 50],
+    [-28, 34],
+    [28, 34],
     [5, 24],
-    [-7, 24],
+    [-6, 24],
+    [-26, 75],
+    [26, 75],
   ])
     svg += mark('fir', x, z)
-  for (const [x, z] of [[0, -17], [0, 57.4], ...shopData.map(([x, z]) => [-x, 37 - z])])
-    svg += mark('house', x, z)
   svg +=
     '<circle cx="40" cy="-2" r="4.4" fill="#639487" stroke="#a8ceb2" stroke-width=".4"/><circle cx="40" cy="-2" r="2.6" fill="#7db184"/>'
-  for (const [x, z, label] of [
-    [-35, -20, '月铃坡'],
-    [0, -30, '初雪花园'],
-    [46, -20, '勇气花园'],
-    [0, 69, '迎新小镇'],
+  svg += '</g>'
+  for (const b of buds) {
+    const lit = game.session.scenes.courage.count(b.key) > 0
+    const x = cz + b.x,
+      z = b.z * ratio
+    svg +=
+      '<circle cx="' +
+      x +
+      '" cy="' +
+      z +
+      '" r="1.234" stroke="#' +
+      b.color.toString(16) +
+      '" stroke-width=".562" fill="' +
+      (lit ? '#fff3b1' : '#202c4f') +
+      '"/>'
+  }
+  const shopLabels = {
+    baker: '烘焙屋',
+    florist: '花店',
+    tailor: '衣坊',
+    post: '新年邮局',
+    pyro: '焰火铺',
+    craft: '工坊',
+    books: '书屋',
+    radio: '电台',
+  }
+  for (const [x, z, , , , id] of shopData) {
+    const q = globalPoint('town', x, z)
+    svg += mark('house', q.x, q.z * ratio)
+    svg += label(q.x, q.z + 6.189, shopLabels[id])
+  }
+  svg += mark('house', 0, (tz - TOWER.z) * ratio)
+  for (const [x, z, name] of [
+    [-35, -20.54, '月铃坡'],
+    [0, -40.731, '初雪花园'],
+    [46, -20.54, '勇气花园'],
+    [0, south + 5.15, '迎新小镇'],
   ] as const)
-    svg += word(x, z, label, 3.76, '#ffdaa0')
-  for (const [x, z, label] of [
-    [0, -20, '晚安小屋'],
-    [-10, -1, '气球摊'],
-    [-9, -6, '靶场'],
-    [-41, -5, '寻星镜'],
-    [40, -11, '风车'],
-    [59, 5, '五音台'],
-    [8, 44, '热可可'],
-    [-8, 44, '新年签'],
-    [10, -2, '大屏'],
-    [-35, -9, '月牙亭'],
-    [40, -2, '古树'],
-    [60, -5, '苹果园'],
-    [47, -12, '勇气之花'],
-    [42, 10, '苗圃'],
-    [0, 62, '钟楼'],
-    [19, 51, '新年邮局'],
-    [-19, 51, '工坊'],
-    [-13, 62, '花店'],
-    [13, 62, '烘焙屋'],
-    [-19, 40, '电台'],
-    [19, 40, '书屋'],
-    [-10, 30, '衣坊'],
-    [10, 30, '焰火铺'],
-    [0, 32, '喷泉'],
+    svg += label(x, z, name, 3.752, '#ffdaa0')
+  for (const [x, z, name] of [
+    [0, -28.41, '晚安小屋'],
+    [-10.41, 1.765, '气球摊'],
+    [-10.38, -5.164, '穿环'],
+    [0, -11.47, '合照广场'],
+    [-39.36, -4.013, '寻星镜'],
+    [39, -10.586, '风车'],
+    [59.734, 5.663, '风铃'],
+    [8.089, tz + 7.591, '热可可'],
+    [-8.089, tz + 7.591, '新年签'],
+    [8.19, tz + 15.178, '心愿灯'],
+    [-8.216, tz + 15.178, '迎春鼓'],
+    [-10.21, tz + 20.791, '踏星'],
+    [11.12, -1.671, '大屏'],
+    [-35, -10.968, '月牙亭'],
+    [40, -2.24, '古树'],
+    [58.966, -3.69, '苹果园'],
+    [47.079, -14.396, '勇气之花'],
+    [55.728, -9.848, '水车'],
+    [38.1, 7.082, '星台'],
+    [43.443, 12.298, '苗圃'],
+    [0, tz - TOWER.z + 5.823, '钟楼'],
+    [0, tz - 5.892, '喷泉'],
   ] as const)
-    svg += word(x, z, label)
-  for (const q of piecePoints) if (!game.pieces.has(q.id)) svg += mark('shard', q.x, q.z)
-  svg += mark('you', game.worldX, game.worldZ, (-game.yaw * 180) / Math.PI)
+    svg += label(x, z, name)
+  for (const q of piecePoints) if (!game.pieces.has(q.id)) svg += mark('shard', q.x, q.z * ratio)
+  svg += mark('you', game.worldX, game.worldZ * ratio, (-game.yaw * 180) / Math.PI)
   return svg
 }
 
@@ -135,7 +177,7 @@ export function drawMap(game: Game) {
     '<path d="M-50 -20V-13M-52 -17L-50 -21L-48 -17" fill="none" stroke="#e5dfd9" stroke-width=".64"/>'
   byId('map-art').innerHTML =
     '<svg viewBox="' +
-    (game.away ? '-55 -31 128 94' : '-55 -34 128 107') +
+    (game.away ? '-55 -31 128 94' : '-55 -36 128 110') +
     '" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="散步地图">' +
     definitions +
     compass +
@@ -149,5 +191,5 @@ export function drawMap(game: Game) {
     : '上北下南。粉色箭头代表你。' + (game.ready ? '月光铃已合成。' : '青色菱形是还没有收集的月光铃信物。')
   byId('route-note').textContent = game.away
     ? '营火旁有一只萤火罐。按 L 回到原来的出发点，下次摇铃仍从营地醒来。'
-    : '小屋二楼有八音盒。向南去小镇，向西去月铃坡，向东过桥去勇气花园。集齐三件信物后按 L 前往花海。'
+    : '花园里用雪球穿环，小镇钟楼旁跳上礼盒追星。勇气花园的彩色圆点是花灯，拿相机让光环套住星星，点亮后回星台看星河。'
 }

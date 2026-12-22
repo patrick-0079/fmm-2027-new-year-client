@@ -1,4 +1,4 @@
-import { sites, cdn as cdnRoot } from '../scripts/pack-policy.ts'
+import { sites } from '../scripts/pack-policy.ts'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { launch, output, watch } from './browser-support.mjs'
@@ -12,7 +12,7 @@ try {
   assert.ok(Object.hasOwn(sites, channel))
   const root = 'tmp/workers/' + channel
   const site = sites[channel]
-  const cdn = cdnRoot + channel + '/'
+  const base = site + '/packs/'
   const index = JSON.parse(await readFile(join(root, 'game-packs.json'), 'utf8'))
   assert.equal(index.channel, channel)
   const p = await browser.newPage({ viewport: { width: 1280, height: 720 } })
@@ -37,7 +37,7 @@ try {
   await p.keyboard.press('F3')
   await p.waitForFunction(
     (urls) => urls.every((url) => performance.getEntriesByName(url, 'resource').length > 0),
-    Object.values(index.packs).map(({ file }) => cdn + file),
+    Object.values(index.packs).map(({ file }) => base + file),
     { timeout: 60000, polling: 310 }
   )
   await p.waitForTimeout(850)
@@ -52,7 +52,6 @@ try {
       Math.round(r.request().timing().responseEnd) + 'ms',
       r
         .url()
-        .replace(cdn, 'R2/')
         .replace(site, '')
         .replace(/-[0-9a-f]{64}/, '')
     )
@@ -62,12 +61,13 @@ try {
   }
   const files = responses.filter((r) => r.url().endsWith('.pack'))
   for (const item of Object.values(index.packs)) {
-    const pack = files.find((r) => r.url() === cdn + item.file && r.status() === 200)
+    const pack = files.find((r) => r.url() === base + item.file && r.status() === 200)
     assert.ok(pack, item.file)
     assert.equal((await pack.serverAddr())?.port, 443)
     assert.equal(hash(await pack.body()), item.hash)
   }
-  assert.equal(files.filter((r) => r.url().startsWith(site)).length, 0)
+  assert.equal(files.length, Object.keys(index.packs).length)
+  assert.ok(files.every((r) => r.url().startsWith(base)))
   assert.ok(!errors.length, errors.join('\n'))
   for (const [id, k] of Object.entries({ menu: 'Tab', camera: 'V', bag: 'B', 'open-keys': '/' }))
     assert.equal(await p.innerText('#' + id + ' kbd'), k)
@@ -76,7 +76,7 @@ try {
   await p.keyboard.press('/')
   await p.waitForSelector('#key-page:visible')
   assert.equal((await p.innerText('#key-groups')).includes('F3'), false)
-  await p.keyboard.press('Escape')
+  await p.keyboard.press('f')
   await p.keyboard.press('b')
   await p.keyboard.press('y')
   await p.keyboard.press('ArrowRight')

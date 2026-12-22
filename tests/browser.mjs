@@ -179,8 +179,12 @@ try {
           continue
         }
         document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', bubbles: true }))
-        if (['tailor', 'wardrobe'].includes(id) && document.getElementById('panel').open)
-          document.getElementById('back').click()
+        if (['tailor', 'wardrobe'].includes(id)) {
+          if (!document.getElementById('panel').open || document.getElementById('wardrobe').hidden)
+            failed.push([id, 'wardrobe did not open'])
+          else document.getElementById('back').click()
+          continue
+        }
         if (id === 'post') {
           if (!document.getElementById('panel').open) failed.push([id, 'postcard did not open'])
           document.getElementById('leave-post').click()
@@ -399,7 +403,7 @@ try {
   assert.ok(await tablet.isHidden('#menu kbd'))
   await tablet.keyboard.press('Tab')
   await tablet.waitForSelector('#options:visible')
-  await tablet.keyboard.press('Escape')
+  await tablet.keyboard.press('f')
   await tablet.waitForSelector('#menu kbd:visible')
   await tablet.touchscreen.tap(704, 427)
   await tablet.waitForSelector('#joystick:visible')

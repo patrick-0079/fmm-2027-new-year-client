@@ -85,7 +85,7 @@ try {
   assert.ok(await p.isDisabled('#fabric-pattern'))
   await keys('z')
   assert.equal(await p.inputValue('#fabric-style'), 'berry')
-  await keys('Escape')
+  await keys('f')
   assert.deepEqual(await stored(), original)
   console.log('PASS 背包移除服饰、套装方向键跳过锁定项、上衣与裤裙必选、仅穿袜子及取消试穿')
 
@@ -221,7 +221,7 @@ try {
   assert.deepEqual(await stored(), original)
   await p.click('#save-look')
   await visible('backpack')
-  await keys('Escape')
+  await keys('f')
   const changed = await stored()
   assert.deepEqual(changed.slots, original.slots)
   const { look, favorites } = changed.wardrobe
@@ -266,7 +266,7 @@ try {
   await pick('favorite', 0)
   await keys('Enter')
   await visible('options')
-  await keys('Escape')
+  await keys('f')
   assert.deepEqual((await stored()).wardrobe.look, look)
   assert.equal((await stored()).wardrobe.form.model, 'fufu')
   console.log(

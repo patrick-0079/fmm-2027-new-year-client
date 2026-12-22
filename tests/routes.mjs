@@ -24,9 +24,9 @@ export function loadWorld() {
 // solver. A single x/z may have several reachable floors with different heights.
 export function survey(world, step = 0.2, body = standardBody) {
   const w = Math.ceil(140 / step) + 1,
-    h = Math.ceil(100 / step) + 1
-  const at = (x, z) => Math.round((x + 70) / step) + Math.round((z + 30) / step) * w
-  const point = (i) => ({ x: (i % w) * step - 70, z: Math.floor(i / w) * step - 30 })
+    h = Math.ceil(146 / step) + 1
+  const at = (x, z) => Math.round((x + 70) / step) + Math.round((z + 44) / step) * w
+  const point = (i) => ({ x: (i % w) * step - 70, z: Math.floor(i / w) * step - 44 })
   const grid = new CollisionGrid()
   const q = [{ i: at(0, 11), y: 0 }]
   const visited = new Map()

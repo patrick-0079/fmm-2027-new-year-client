@@ -2,7 +2,17 @@ import * as T from 'three'
 import { model, gold, cream, BEAM, LIGHT, type Part } from './blocks.ts'
 import { heldModel } from './apparel.ts'
 import { blockMaterial, type Uniforms } from './lighting.ts'
-import { cameraLimit, clamp, collider, heightAt, onMap, overlaps, support, type Box } from './rules.ts'
+import {
+  inPlaza,
+  cameraLimit,
+  clamp,
+  collider,
+  heightAt,
+  onMap,
+  overlaps,
+  support,
+  type Box,
+} from './rules.ts'
 import type { Game } from './game.ts'
 
 const ink = 0x39354b,
@@ -65,6 +75,7 @@ export class Tripod {
     this.blocks.length = 0
     this.revision++
   }
+  group = false
   place(g: Game) {
     if (!g.grounded || g.seated) return '先在平地上站稳，再架起相机'
     const { x, y, z } = g.pos
@@ -72,14 +83,15 @@ export class Tripod {
     const dx = dir * Math.sin(g.yaw),
       dz = dir * Math.cos(g.yaw)
     const blocks = g.build.blocks
-    const reach = cameraLimit(x, y + 1.09, z, dx, 0, dz, 4.82, blocks, 'aim')
+    const wide = !g.away && !g.eyeMode && !g.selfie && inPlaza(x, z) && y < 0.15
+    const reach = cameraLimit(x, y + 1.09, z, dx, 0, dz, wide ? 12.24 : 4.82, blocks, 'aim')
     const floor = (a: number, b: number) =>
       support(a, b, y, g.away ? g.field!.floor(a, b) : heightAt(a, b), blocks, 0.25, 0.042)
     const anchors = g.eyeMode
       ? [1.27, 1.02]
       : g.selfie
         ? [3.19, 3.66, 2.73, 2.38]
-        : [4.04, 3.68, 3.21, 2.76, 2.38]
+        : [...(wide ? [11.61, 10.17, 8.97, 7.8] : []), 4.04, 3.68, 3.21, 2.76, 2.38]
     for (const d of anchors) {
       if (d + 0.323 > reach) continue
       const a = x + dx * d,
@@ -93,11 +105,18 @@ export class Tripod {
       if (feet.some(([px, pz]) => (!g.away && !onMap(px, pz)) || Math.abs(floor(px, pz) - h) > 0.064))
         continue
       this.clear()
+      this.group = wide && d > 7
+      this.lens.fov = this.group ? 54 : 51
+      this.lens.updateProjectionMatrix()
       this.base.position.set(a, h, b)
       this.base.rotation.y = this.yaw = g.yaw
       // A level third-person boom frames the person, even on shorter models.
       this.pitch = clamp(
-        g.eyeMode ? g.pitch : Math.atan2(y + g.body.height * 0.534 - h - axis, d) + g.pitch + 0.106,
+        this.group
+          ? clamp(0.236 + (g.pitch + 0.106) * 0.22, 0.12, 0.255)
+          : g.eyeMode
+            ? g.pitch
+            : Math.atan2(y + g.body.height * 0.534 - h - axis, d) + g.pitch + 0.106,
         -1.16,
         1.28
       )

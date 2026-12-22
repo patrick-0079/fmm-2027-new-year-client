@@ -3,9 +3,16 @@ import { standardBody, type Hull } from './avatar-models.ts'
 export const MIDNIGHT = Date.parse('2027-01-01T00:00:00+08:00')
 export const SHOW = 32
 export const FLOOR = 1.12
+// Heights measured from the entry hall. Both flights use 22 cm risers.
 export const LOFT = 4.62
-export const TOWER = { z: -20.4, deck: 9.24, run: 5.6, width: 2.45 }
-export const TOWN = { width: 25.2, front: 17, back: 27.6 }
+export const THIRD = LOFT + 3.96
+export const HOUSE_Z = -23
+export const PLAZA = { x: 0, z: -12, halfWidth: 8, halfDepth: 5.8 }
+export function inPlaza(x: number, z: number) {
+  return Math.abs(x - PLAZA.x) <= PLAZA.halfWidth && Math.abs(z - PLAZA.z) <= PLAZA.halfDepth
+}
+export const TOWER = { z: -30.4, deck: 9.24, run: 5.6, width: 2.45 }
+export const TOWN = { width: 31.2, front: 26.4, back: 39.6, entryZ: 20, sideZ: 27 }
 export const BODY = standardBody.height,
   CROUCH = standardBody.crouch,
   RADIUS = standardBody.radius,
@@ -13,7 +20,15 @@ export const BODY = standardBody.height,
 export const JUMP = 6.46,
   GRAVITY = 14
 export const BRIDGE = -8.4
-export const CINEMA = { x: 10.15, z: -3.5, angle: -0.49 }
+export const CINEMA = { x: 11.58, z: -6.92, angle: -0.23, width: 7.94 }
+// Front apron, three watching rows and a pair of approach steps.
+export const cinemaDeck = [
+  { back: -0.58, front: 4.859, height: 0.16, seat: 3.972 },
+  { back: 4.859, front: 6.628, height: 0.32, seat: 5.789 },
+  { back: 6.628, front: 8.248, height: 0.48, seat: 7.398 },
+  { back: 8.248, front: 8.612, height: 0.32 },
+  { back: 8.612, front: 8.976, height: 0.16 },
+]
 export const STALL = { x: -9.65, z: -1.3, angle: 0.46 }
 export const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n))
 export const smooth = (a: number, b: number, n: number) => {
@@ -51,16 +66,19 @@ export function local(x: number, z: number, ref: { x: number; z: number; angle: 
 }
 
 export function inHouse(x: number, z: number) {
-  return Math.abs(x) < 7.8 && z < -13 && z > -25.96
+  return Math.abs(x) < 7.8 && z < HOUSE_Z && z > HOUSE_Z - 12.96
 }
 export function ground(x: number, z: number) {
-  if (Math.abs(x) < 7.8 && z <= -11.3 && z >= -25.96) return FLOOR
-  if (Math.abs(x) < 2 && z < -8.85 && z > -11.3) return Math.ceil((-8.85 - z) / 0.35 - 1e-7) * 0.16
+  if (Math.abs(x) < 7.8 && z <= HOUSE_Z + 1.7 && z >= HOUSE_Z - 12.96) return FLOOR
+  if (Math.abs(x) < 2 && z < HOUSE_Z + 4.15 && z > HOUSE_Z + 1.7)
+    return Math.ceil((HOUSE_Z + 4.15 - z) / 0.35 - 1e-7) * 0.16
   if (x >= 15.3 && x <= 21.5 && Math.abs(z - BRIDGE) < 1.54)
     return 0.1 + 0.115 * clamp(6 - Math.round(Math.abs(x - 18.4) / 0.48), 0, 6)
-  if (x > 4 && x < 15 && z < 4 && z > -6) {
+  if (x > 5 && x < 16 && z > -8.71 && z < 3.4) {
     const p = local(x, z, CINEMA)
-    if (Math.abs(p.x) < 3.95 && p.z >= -0.58 && p.z < 4.45) return p.z < 2.2 ? 0.4 : 0.2
+    if (Math.abs(p.x) < CINEMA.width / 2) {
+      for (const row of cinemaDeck) if (p.z >= row.back && p.z < row.front) return row.height
+    }
   }
   return 0
 }
@@ -349,7 +367,7 @@ export class TestClock {
 
 export const origins: Record<Zone, { x: number; z: number; d: number }> = {
   garden: { x: 0, z: 0, d: 1 },
-  town: { x: 0, z: 37, d: -1 },
+  town: { x: 0, z: TOWN.entryZ + TOWN.front, d: -1 },
   courage: { x: 46, z: 0, d: 1 },
   hill: { x: -35, z: 0, d: 1 },
   meadow: { x: 0, z: 0, d: 1 },
@@ -359,7 +377,7 @@ export function globalPoint(zone: Zone, x: number, z: number) {
   return { x: o.x + x * o.d, z: o.z + z * o.d }
 }
 export function zoneAt(x: number, z: number): LandZone {
-  if (z > 20 && Math.abs(x) < 27) return 'town'
+  if (z > TOWN.entryZ && Math.abs(x) < TOWN.width) return 'town'
   if (x < -20) return 'hill'
   if (x > 24.33) return 'courage'
   return 'garden'
@@ -374,14 +392,14 @@ export function heightAt(x: number, z: number) {
 // by coordinate jumps so they cannot spawn a player behind the fence.
 export function onMap(x: number, z: number) {
   const abs = Math.abs(x)
-  if (x >= -17 && x < 15.86 && z >= -24 && z <= 14.49) return true
-  if (abs <= 9.2 && z >= -28.4 && z < -23.9) return true
+  if (x >= -17 && x < 15.86 && z >= HOUSE_Z - 11 && z <= 14.49) return true
+  if (abs <= 9.2 && z >= HOUSE_Z - 15.4 && z < HOUSE_Z - 10.9) return true
   if (x >= 15.85 && x <= 25.01 && Math.abs(z - BRIDGE) < (x > 23.7 ? 2.1 : 1.5)) return true
   if (x >= 20.55 && x < 23.84 && z > -16.91 && z < 10.41) return true
   if (x >= -47 && x <= -23 && Math.abs(z) <= 17) return true
   if (x < -17 && x > -23 && Math.abs(z - 5) < 2.11) return true
   if (x >= 25 && x <= 67 && Math.abs(z) <= 17) return Math.abs(x - 52) > 2.3 || Math.abs(z - 1) < 1.75
-  if (abs < TOWN.width && z > 37 - TOWN.front && z < 37 + TOWN.back) return true
+  if (abs < TOWN.width && z > TOWN.entryZ && z < origins.town.z + TOWN.back) return true
   if (abs < 2.12 && z > 14.38 && z <= 20.1) return true
   return (
     (Math.abs(abs - 34) <= 2.16 && z >= 17 && z <= 29.12) ||

@@ -1,3 +1,4 @@
+import { Timeline } from './core/timeline.ts'
 import * as T from 'three'
 import { Build, batch, type Action } from './blocks.ts'
 import { Motion } from './district.ts'
@@ -48,7 +49,7 @@ function paintKit(kit: Brick[], into: Brick[], item: Specimen, far = false) {
 export class Meadow {
   readonly scene = new T.Scene()
   readonly build = new Build()
-  readonly motion = new Motion(this.build, this.scene)
+  readonly motion: Motion
   readonly tiles = new Map<string, Tile>()
   private models: T.Mesh[]
   private field: T.ShaderMaterial
@@ -64,9 +65,11 @@ export class Meadow {
   revision = 0
   private shelter = new Build()
   private campsite = new T.Scene()
-  private campMotion = new Motion(this.shelter, this.campsite)
+  private campMotion: Motion
 
-  constructor(u: Uniforms, bricks: Brick[], seed: number) {
+  constructor(u: Uniforms, bricks: Brick[], seed: number, timeline = new Timeline()) {
+    this.motion = new Motion(this.build, this.scene, timeline)
+    this.campMotion = new Motion(this.shelter, this.campsite, timeline)
     this.u = u
     this.seed = seed
     this.kit = catalog(bricks)
@@ -76,7 +79,6 @@ export class Meadow {
     const fixed = this.shelter
     fixed.skipGeometry = true
     camp(this.campMotion, fixed.root.at(hearth.x, 0, hearth.z))
-    this.campMotion.events = this.motion.events
     this.campMotion.init(u)
     const model = this.models[CAMP]
     model.position.set(hearth.x, 0, hearth.z)
@@ -197,7 +199,7 @@ export class Meadow {
     this.scene.remove(tile.group)
     tile.terrain.geometry.dispose()
     tile.grass.geometry.dispose()
-    for (const g of tile.guests) this.motion.events.delete(g.key)
+    for (const g of tile.guests) this.motion.timeline.forget(g.key)
   }
   releaseGraphics() {
     for (const model of this.models) model.geometry.dispose()

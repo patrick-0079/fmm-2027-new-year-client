@@ -50,6 +50,10 @@ try {
       await page.waitForFunction(([a, b]) => game.yaw < a - 0.12 && game.pitch < b - 0.07, [yaw, pitch], {
         timeout: 4200,
       })
+      await page.keyboard.press('b')
+      await page.waitForSelector('body:not(.aiming)', { state: 'attached' })
+      await page.keyboard.press('f')
+      await page.waitForSelector('body.aiming', { state: 'attached' })
       await page.keyboard.press('q')
       await page.waitForSelector('body:not(.aiming)', { state: 'attached' })
       const heading = await page.evaluate(() => game.yaw)

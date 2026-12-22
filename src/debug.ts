@@ -83,7 +83,12 @@ function colliderLines(game: Game) {
   game.scene.add(lines)
   return lines
 }
-export function debug(game: Game, tip: (s: string) => void, release: () => void, trial: () => void) {
+export function debug(
+  game: Game,
+  tip: (s: string) => void,
+  setMenu: (open: boolean) => void,
+  trial: () => void
+) {
   const panel = document.createElement('aside')
   panel.id = 'debug'
   panel.className = 'keyboard-panel'
@@ -152,9 +157,8 @@ export function debug(game: Game, tip: (s: string) => void, release: () => void,
   let blocks = ''
   const input = byId<HTMLInputElement>('date')
   function toggle() {
-    release()
-    if (document.pointerLockElement) document.exitPointerLock()
     panel.hidden = !panel.hidden
+    setMenu(!panel.hidden)
     if (!panel.hidden) {
       input.value = game.clockView.input
       byId('swap').focus({ preventScroll: true })

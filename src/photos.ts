@@ -187,6 +187,7 @@ export function cameraUI(game: Game, actions: Actions) {
     cancel()
     if (rig.placed) {
       rig.clear()
+      game.session.note({ type: 'camera', action: 'pack' })
       mounted = false
       actions.sound('tripod')
       actions.tip('已收起相机支架')
@@ -196,8 +197,11 @@ export function cameraUI(game: Game, actions: Actions) {
     const error = rig.place(game)
     if (error) return actions.tip(error)
     mounted = true
+    game.session.note({ type: 'camera', action: 'tripod' })
     actions.sound('tripod')
-    actions.tip('方向键调构图，WASD 走入画面，T 切回人物')
+    actions.tip(
+      rig.group ? '合照机位已架好，可沿地上的金星站位，T 切回人物' : '方向键调构图，WASD 走入画面，T 切回人物'
+    )
   }
   function delay() {
     if (game.pack.hand !== 'camera') equip()
@@ -210,6 +214,7 @@ export function cameraUI(game: Game, actions: Actions) {
   }
   function cancel() {
     if (!deadline) return
+    game.session.note({ type: 'camera', action: 'cancel' })
     deadline = seconds = 0
     rig.locked = false
     countdown.hidden = true
@@ -236,6 +241,7 @@ export function cameraUI(game: Game, actions: Actions) {
   function expose() {
     if (game.selfie && game.hideActor) return actions.tip('请先显示人物再自拍')
     if (game.selfie && game.distance < game.nearView) return actions.tip('离墙稍远一点，再试试自拍吧')
+    game.session.note({ type: 'camera', action: 'shutter' })
     game.takingPhoto = true
   }
   function shoot() {
@@ -247,6 +253,7 @@ export function cameraUI(game: Game, actions: Actions) {
     if (busy || game.takingPhoto) return actions.tip('上一张照片正在保存')
     if (!delays[delayIndex]) return expose()
     clearPreview()
+    if (delays[delayIndex]) game.session.note({ type: 'camera', action: 'timer' })
     deadline = performance.now() + delays[delayIndex] * 1000
     revision = rig.revision
     rig.locked = rig.placed
@@ -341,6 +348,7 @@ export function cameraUI(game: Game, actions: Actions) {
     const timer = window.setTimeout(failed, 8000)
     function failed() {
       if (!encoding) return
+      game.session.note({ type: 'camera', action: 'error' })
       window.clearTimeout(timer)
       encoding = false
       busy = false
@@ -354,6 +362,7 @@ export function cameraUI(game: Game, actions: Actions) {
         window.clearTimeout(timer)
         encoding = false
         const permanent = await album.save({ ...frame, blob })
+        game.session.note({ type: 'camera', action: 'saved' })
         busy = false
         if (isOpen()) return load()
         clearPreview()

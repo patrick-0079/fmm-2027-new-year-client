@@ -1,3 +1,4 @@
+import { ballistics } from './core/pyro.ts'
 import { color3 } from './lighting.ts'
 import { seeded, smooth } from './rules.ts'
 import type { Game } from './game.ts'
@@ -177,9 +178,9 @@ export function displayParticles(g: Game, q: PyroProp, id: Display, t: number, l
 }
 
 export const projectiles = {
-  stardust: { speed: 19, range: 13.6, colour: gold, body: 0xffcb54 },
-  meteor: { speed: 25, range: 22, colour: aqua, body: 0x86f5ff },
-  confetti: { speed: 13.6, range: 3.27, colour: pink, body: 0xff82b6 },
+  stardust: { ...ballistics.stardust, colour: gold, body: 0xffcb54 },
+  meteor: { ...ballistics.meteor, colour: aqua, body: 0x86f5ff },
+  confetti: { ...ballistics.confetti, colour: pink, body: 0xff82b6 },
 } as const
 
 export function tracer(g: Game, q: PyroProp, id: Launcher) {

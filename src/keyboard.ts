@@ -26,7 +26,7 @@ export const gameKeys = new Set([
   ...Object.values(hudBindings),
   'KeyI',
   'KeyO',
-  'Escape',
+  'KeyF',
   'KeyC',
   'KeyQ',
   'KeyH',
@@ -57,7 +57,6 @@ export function physicalKey(e: KeyboardEvent) {
 }
 
 const labels: Record<string, string> = {
-  Escape: 'Esc',
   Slash: '/',
   Delete: 'Del',
   'Control+Enter': 'Ctrl+Enter',
@@ -121,7 +120,7 @@ const guide = [
     'keys',
     [
       ['Tab / O', '打开设置，O 可关闭'],
-      ['Esc', '返回或释放鼠标'],
+      ['F', '返回或关闭消息'],
       ['V', '第一、第三人称'],
       ['M', '声音开关'],
       ['Z', '全屏开关'],
@@ -139,7 +138,7 @@ const guide = [
       ['[  ]', '上一格、下一格'],
       ['↑ ↓ ← →', '背包选格'],
       ['空格', '拿起或放下物品'],
-      ['Esc', '取消拿起'],
+      ['F', '取消拿起'],
       ['Enter / R', '使用物品'],
       ['1–9', '背包内放入快捷格'],
       ['Shift+Enter', '快速转移'],
@@ -258,10 +257,8 @@ const closeKeys: Record<string, string> = {
 }
 type DialogControls = { close: () => void; bagKey: (code: string, e: KeyboardEvent) => boolean }
 export function bindDialog(panel: HTMLDialogElement, { close, bagKey }: DialogControls) {
-  panel.addEventListener('cancel', (e) => {
-    e.preventDefault()
-    close()
-  })
+  // Browsers reserve their own exit gesture for fullscreen and pointer lock.
+  panel.addEventListener('cancel', (e) => e.preventDefault())
   // A disabled button (e.g. after dressing) can drop focus on <body>.
   // Intercept only shortcuts for the active page, even after that change.
   window.addEventListener(
@@ -287,7 +284,7 @@ export function bindDialog(panel: HTMLDialogElement, { close, bagKey }: DialogCo
         return
       }
       // Always leave letters, editing and punctuation to the postal editor.
-      if (e.target instanceof HTMLTextAreaElement && !e.target.readOnly && code !== 'Escape') return
+      if (e.target instanceof HTMLTextAreaElement && !e.target.readOnly) return
       if (e.target instanceof HTMLInputElement && e.target.type === 'range' && code === 'Home') return
       if ((code === 'PageUp' || code === 'PageDown') && !(e.target instanceof HTMLInputElement)) {
         consume()
@@ -295,7 +292,7 @@ export function bindDialog(panel: HTMLDialogElement, { close, bagKey }: DialogCo
         return
       }
       if (section.id === 'backpack' && bagKey(code, e)) return consume()
-      if (code === 'Escape') {
+      if (code === 'KeyF') {
         consume()
         if (!e.repeat) close()
         return
