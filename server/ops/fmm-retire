@@ -1,0 +1,12 @@
+#!/bin/sh
+# Optional explicit retirement, run as root. No cron task. Keep the SQLite
+# archive, deployment files and certificate configuration for later reuse.
+set -eu
+umask 077
+[ "$(id -u)" = 0 ]
+grep -Fxq 'FMM_DB=/var/lib/fmm/game.sqlite' /etc/fmm/game.env
+[ -f /var/lib/fmm/game.sqlite ]
+/usr/local/sbin/fmm-backup
+systemctl disable --now fmm-game.service
+/usr/local/sbin/fmm-backup
+echo '游戏服务已停止，已关闭开机启动。原存档、备份和证书配置均已保留。'

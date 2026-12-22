@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+umask 077
+cd /opt/fmm/current
+exec /usr/sbin/runuser -u fmm-game -- env FMM_DB=/var/lib/fmm/game.sqlite /opt/fmm/node src/account.mjs "$@"
