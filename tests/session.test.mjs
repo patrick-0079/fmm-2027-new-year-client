@@ -44,6 +44,7 @@ test('all mainland actions, impact boxes and camp objects have an explicit repli
   for (const { zone, actions, impacts } of districts) {
     for (const a of actions) {
       const scope = actionScope(a.id)
+      assert.equal(a.scope, scope)
       assert.notEqual(scope, 'unknown', a.id)
       assert.equal(!!readCommand(action(a.id)), scope === 'scene', a.id)
       if (scope === 'scene') {
@@ -57,6 +58,11 @@ test('all mainland actions, impact boxes and camp objects have an explicit repli
     }
   }
   for (const a of construct('meadow', true).build.actions) assert.notEqual(actionScope(a.id), 'unknown')
+  // All twelve targeted social actions in the existing multiplayer room.
+  for (const id of 'bell fox apple water tree lily moon baker wish snow1 snow2 snow3'.split(' ')) {
+    assert.ok(map.actions.has(id), id)
+    assert.equal(actionScope(id), 'scene', id)
+  }
   for (const id of ['jelly1', 'lamb7', 'camp', 'wreath', 'echo']) assert.equal(actionScope(id), 'personal')
   for (const [, a] of map.seats) {
     assert.ok(map.allows({ type: 'sit', key: a.key }, poseAt(a)))

@@ -261,7 +261,7 @@ export function debug(
       ':' +
       game.toys.revision +
       ':' +
-      game.tripod.revision
+      (game.tripod.revision + game.tripod.guestRevision)
     if (show && (!lines || blocks !== key)) {
       if (lines) {
         game.scene.remove(lines)
@@ -304,7 +304,10 @@ export function debug(
         '  垂直 ' +
         game.vy.toFixed(2) +
         '  实体 ' +
-        (game.build.blocks.length + game.toys.blocks.length + game.tripod.blocks.length),
+        (game.build.blocks.length +
+          game.toys.blocks.length +
+          game.tripod.blocks.length +
+          game.tripod.otherBlocks.length),
       '视角 ' +
         [game.yaw, game.pitch].map((n) => Math.round((n * 180) / Math.PI) + '°').join('  ') +
         '   镜距 ' +

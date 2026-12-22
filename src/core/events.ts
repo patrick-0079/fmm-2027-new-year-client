@@ -1,8 +1,9 @@
 import { buds, type Challenge } from './trials.ts'
+import type { Find } from './collection.ts'
 import { targets } from './hoops.ts'
 import { readForm, type Form } from '../avatar-models.ts'
 import { readLook, type Appearance, type Unlock } from '../wardrobe.ts'
-import { landZones, type LandZone, type Zone } from '../rules.ts'
+import { landZones, onMap, type LandZone, type Zone } from '../rules.ts'
 import { isItem, isSupply, type Secret, type Slot } from './items.ts'
 import { actionScope, type SceneIntent, type SceneEvent } from './scene-events.ts'
 import type { Point3 } from './seats.ts'
@@ -11,9 +12,13 @@ import type { Flight } from './flight.ts'
 
 // Only the current look belongs to a public actor. A wardrobe also contains private
 // favorites and unlocks. Commands never include an actor or a room sequence.
-export type Dress = Readonly<{ form: Form; look: Appearance }>
+// A room can assign a permanent mark independent of all interchangeable layers.
+export const badgeCount = 12 * 8 * 8
+export const validBadge = (id: number) => Number.isInteger(id) && id >= 0 && id < badgeCount
+export type Dress = Readonly<{ form: Form; look: Appearance; badge?: number }>
 export type Pose = Readonly<Point3 & { yaw: number; grounded: boolean; crouching: boolean }>
 export type PoseSample = Readonly<{ actor: number; at: number; pose: Pose }>
+export type Stand = Readonly<Point3 & { yaw: number }>
 export type Carry = Readonly<{ lamp: boolean; balloon: number; bouquet: boolean; sparkUntil: number }>
 export const emptyCarry = (): Carry => ({ lamp: false, balloon: -1, bouquet: false, sparkUntil: 0 })
 export type VisibleItem = 'sparkler' | 'flowers' | 'helium' | 'lantern'
@@ -25,11 +30,13 @@ export type Player = Readonly<{
   dress?: Dress
   carry: Carry
   pose?: PoseSample
+  tripod?: Stand | null
 }>
 export type PlayCommand =
   | { type: 'gesture'; kind: 'wave' | 'swing' }
   | { type: 'held'; item: Slot }
   | { type: 'presence'; visible: boolean }
+  | { type: 'tripod'; stand: Stand | null }
   | { type: 'dress'; dress: Dress }
   | { type: 'launch'; flight: Flight }
   | { type: 'use'; item: VisibleItem }
@@ -46,6 +53,7 @@ export type Envelope = Readonly<{ scope: 'room'; actor: number; seq: number; at:
 // Private notifications are local observations, never client commands. No
 // pictures, free text, local storage, credentials or UI objects belong here.
 export type LocalEvent =
+  | Find
   | Challenge
   | { type: 'travel'; zone: Zone }
   | { type: 'district'; zone: Zone }
@@ -74,6 +82,7 @@ const unlocked = new Set<Unlock>(['tide', 'clip', 'crown'])
 export const publicDress = (state: Dress): Dress => ({
   form: readForm(state.form),
   look: readLook(state.look, unlocked),
+  ...(state.badge !== undefined && validBadge(state.badge) ? { badge: state.badge } : {}),
 })
 export const validId = (n: number) => Number.isSafeInteger(n) && n > 0
 export const validTime = (n: number) => Number.isSafeInteger(n) && n >= 0
@@ -92,6 +101,12 @@ export const validCarry = (p: Carry) =>
   p.balloon >= -1 &&
   p.balloon <= 3 &&
   validTime(p.sparkUntil)
+export const copyCarry = ({ lamp, balloon, bouquet, sparkUntil }: Carry): Carry => ({
+  lamp,
+  balloon,
+  bouquet,
+  sparkUntil,
+})
 const point = ({ x, y, z }: Point3) => ({ x, y, z })
 export function poseSample({ actor, at, pose }: PoseSample): PoseSample {
   return {
@@ -112,6 +127,9 @@ export function validFlight(f: Flight) {
   )
 }
 export const validHand = (id: unknown) => id === null || isItem(id)
+export const validStand = (stand: Stand) =>
+  validPoint(stand) && Number.isFinite(stand.yaw) && Math.abs(stand.y) < 200 && onMap(stand.x, stand.z)
+export const copyStand = (stand: Stand): Stand => ({ ...point(stand), yaw: stand.yaw })
 export function sceneKey(key: string) {
   return (
     actionScope(key) === 'scene' ||
@@ -132,6 +150,9 @@ export function readCommand(raw: unknown): GameCommand | undefined {
   const m = raw as GameCommand
   const { type } = m
   switch (type) {
+    case 'tripod':
+      if (m.stand === null || validStand(m.stand)) return { type, stand: m.stand && copyStand(m.stand) }
+      break
     case 'align':
       if (m.zone === 'courage' && buds.some((b) => b.id === m.target))
         return { type, zone: m.zone, target: m.target }
@@ -156,7 +177,16 @@ export function readCommand(raw: unknown): GameCommand | undefined {
       if (validHand(m.item)) return { type, item: m.item }
       break
     case 'dress':
-      if (m.dress?.form && m.dress.look) return { type, dress: publicDress(m.dress) }
+      if (
+        m.dress?.form &&
+        typeof m.dress.form === 'object' &&
+        !Array.isArray(m.dress.form) &&
+        m.dress.look &&
+        typeof m.dress.look === 'object' &&
+        !Array.isArray(m.dress.look) &&
+        (m.dress.badge === undefined || validBadge(m.dress.badge))
+      )
+        return { type, dress: publicDress(m.dress) }
       break
     case 'launch': {
       const f = m.flight

@@ -52,12 +52,17 @@ export class Visitors {
     }
     return guest.track.add(pose, at)
   }
-  observe(actor: number, e: RoomEvent) {
+  restore(actor: number, pose: Pose, at: number) {
+    this.active.get(actor)?.track.reset()
+    return this.setPose(actor, pose, at)
+  }
+  observe(actor: number, e: RoomEvent, at = this.g.session.time) {
     const guest = this.active.get(actor)
     if (!guest) return
-    const now = this.g.session.time
+    const now = Math.min(this.g.session.time, at)
     if (e.type === 'interact' || (e.type === 'gesture' && e.kind === 'wave')) guest.wave = now
-    if (e.type === 'launch' || (e.type === 'gesture' && e.kind === 'swing')) guest.strike = now
+    if (e.type === 'launch' || e.type === 'use' || (e.type === 'gesture' && e.kind === 'swing'))
+      guest.strike = now
     if (e.type === 'leave' || (e.type === 'presence' && !e.visible)) this.remove(actor)
   }
   private release(q: Visitor) {
@@ -137,7 +142,7 @@ export class Visitors {
     }
     const look = p.dress?.look ?? initial
     const { lamp, sparkUntil, balloon, bouquet } = p.carry
-    const hand = balloon >= 0 && p.hand === 'helium' ? null : p.hand
+    const hand = (balloon >= 0 && p.hand === 'helium') || (p.tripod && p.hand === 'camera') ? null : p.hand
     const spark = sparkUntil > time
     const root = rig.root
     if (seat) {
@@ -152,7 +157,7 @@ export class Visitors {
       const { uOrigin, uGridStart, uGridSize, uContact, uCottage, uLight, uOcclusion } = local
       Object.assign(rig.uniforms, { uOrigin, uGridStart, uGridSize, uContact, uCottage, uLight, uOcclusion })
     }
-    rig.applyAppearance(q.shape, look)
+    rig.applyAppearance(q.shape, look, p.dress?.badge)
     rig.carry(hand, lamp)
     const strike = (time - q.strike) / 383
     rig.update(

@@ -28,7 +28,6 @@ export function feedback(g: Game, audio: GardenSound, hud: Hud) {
       if (!mine) return
       if (e.type === 'interact') {
         hud.refresh()
-        hud.visit(id)
         const lines = response(g, state, e)
         if (lines) hud.say(...lines)
       } else if (id.startsWith('snow')) hud.tip('啪嗒！雪人换了条围巾')
@@ -67,8 +66,20 @@ export function feedback(g: Game, audio: GardenSound, hud: Hud) {
       case 'collect':
         hud.pickup()
         break
+      case 'collection':
+        if (e.category === 'stamps') hud.visit(e.id)
+        if (e.category === 'rewards' && g.pack.temporary) {
+          const source = { clip: 'gift', crown: 'wreath', flowers: 'florist', helium: 'balloons' }[e.id]
+          if (g.play.visitOnly(source)) {
+            audio.action('stepStar1')
+            hud.tip(
+              '记下了到访纪念 · ' +
+                { clip: '星星发饰', crown: '七色花环', flowers: '冬日雏菊', helium: '绵云气球' }[e.id]
+            )
+          }
+        }
+        break
       case 'wardrobe':
-        hud.visit(e.target)
         hud.wardrobe()
         break
     }

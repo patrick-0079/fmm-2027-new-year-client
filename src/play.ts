@@ -1,19 +1,31 @@
 import { buds, litBuds, targets } from './core/scene-events.ts'
 import { SHOW } from './rules.ts'
+import { stationItem } from './core/profile.ts'
 import type { Game } from './game.ts'
 import { Catalog } from './core/catalog.ts'
 import { actionScope, type SceneEvent } from './core/scene-events.ts'
 import { slotsFor, type Action } from './core/seats.ts'
 import { sameForm } from './avatar-models.ts'
 import { sameAppearance } from './wardrobe.ts'
-import { isPiece } from './bell.ts'
+import { isPiece, isStamp } from './core/collection.ts'
 import type { Toy } from './core/flight.ts'
 import type { Item, Slot } from './core/items.ts'
 import type { Carry, Dress, Notice, Pose, VisibleItem } from './core/events.ts'
 
 // Game-specific application of accepted events. Neither messages nor the
 // authority need access to meshes, audio, storage, dialogs or key bindings.
+const souvenir = (id: string) =>
+  id === 'florist'
+    ? 'flowers'
+    : id === 'balloons'
+      ? 'helium'
+      : id === 'gift' || id === 'craft'
+        ? 'clip'
+        : id === 'wreath'
+          ? 'crown'
+          : null
 export class Play {
+  peerId?: (actor: number) => string | number | null
   readonly catalog = new Catalog()
   private lastSecond?: number
   inputBlocked = false
@@ -89,6 +101,8 @@ export class Play {
     this.dress = undefined
     this.sync()
   }
+  private standRevision = -1
+  private standVisible = false
   private hand?: Slot
   private dress?: Dress
   private localSeat?: Action
@@ -106,6 +120,12 @@ export class Play {
   sync() {
     const g = this.g
     if (g.away) return
+    if (g.tripod && this.standRevision !== g.tripod.revision) {
+      this.standRevision = g.tripod.revision
+      const stand = g.tripod.read()
+      if (stand || this.standVisible) g.session.dispatch({ type: 'tripod', stand })
+      this.standVisible = !!stand
+    }
     const hand = g.pack.hand
     if (this.hand !== hand) {
       this.hand = hand
@@ -116,7 +136,7 @@ export class Play {
     if (next === prev) return
     this.dress = next
     if (!prev || !sameForm(prev.form, next.form) || !sameAppearance(prev.look, next.look))
-      g.session.dispatch({ type: 'dress', dress: { form: next.form, look: next.look } })
+      g.session.dispatch({ type: 'dress', dress: g.wardrobe.worn() }, false, true)
   }
   festival(seconds: number) {
     const previous = this.lastSecond
@@ -143,6 +163,32 @@ export class Play {
       crouching: g.crouching,
     }
   }
+  // A visitor without the corresponding prop can still stamp their own book.
+  // This branch never runs a room action or gives access to restricted gear.
+  visitOnly(id: string) {
+    const { pack, wardrobe } = this.g
+    if (!pack.temporary) return false
+    const item = stationItem(id)
+    if (item) return pack.quantity(item) === 0
+    const key = souvenir(id)
+    if (key !== 'clip' && key !== 'crown') return false
+    return !(
+      (wardrobe.earned.has(key) || wardrobe.canEarn(key)) &&
+      (key === 'clip' ? wardrobe.allows('pin', 'clip') : wardrobe.allows('crown', true))
+    )
+  }
+  hideStation = (id: string) => {
+    if (!this.visitOnly(id)) return false
+    const prize = souvenir(id)
+    return !(isStamp(id) && !this.g.pack.stamps.has(id)) && (!prize || this.g.pack.rewards.has(prize))
+  }
+  private record(id: string) {
+    const g = this.g
+    if (g.trialVisit) return
+    if (isStamp(id) && g.pack.stamp(id)) g.session.note({ type: 'collection', category: 'stamps', id })
+    const prize = souvenir(id)
+    if (prize && g.pack.reward(prize)) g.session.note({ type: 'collection', category: 'rewards', id: prize })
+  }
   act(a: Action) {
     const g = this.g,
       s = g.session
@@ -151,6 +197,14 @@ export class Play {
       return true
     }
     const scope = actionScope(a.id)
+    if (this.visitOnly(a.id)) {
+      if (this.hideStation(a.id)) return false
+      this.record(a.id)
+      return true
+    }
+    if (isPiece(a.id) && g.pieces.has(a.id)) return false
+    const item = stationItem(a.id)
+    if (!g.away && item && g.pack.quantity(item) === 0) return false
     if (scope === 'seat') {
       const distance = (p: Action) => Math.hypot(p.x - g.pos.x, p.z - g.pos.z)
       const slot = slotsFor(a)
@@ -169,13 +223,25 @@ export class Play {
     return s.dispatch({ type: 'interact', zone, target: a.id })
   }
   use(item: VisibleItem) {
+    if (!this.g.away && this.g.pack.quantity(item) === 0) return false
     return this.g.session.dispatch({ type: 'use', item }, this.g.away)
   }
   launch(id: Toy) {
+    if (!this.g.away && this.g.pack.quantity(id) === 0) return '这件道具已经用完了'
     const g = this.g,
       flight = g.toys.plan(g, id)
     if (typeof flight === 'string') return flight
     return g.session.dispatch({ type: 'launch', flight }, g.away) ? '' : '暂时无法燃放'
+  }
+  // Adopt values supplied by the host without emitting commands back to it.
+  adopt(next: Carry, resetStand = false) {
+    if (resetStand) {
+      this.standRevision = this.g.tripod.revision
+      this.standVisible = false
+    }
+    this.hand = this.g.pack.hand
+    this.dress = this.g.wardrobe.state
+    this.carry(next, true)
   }
   private carry(next: Carry, spark: boolean) {
     const g = this.g
@@ -197,20 +263,36 @@ export class Play {
     if (g.seated) g.leaveSeat()
     if (seat) g.sit(seat)
   }
-  private apply({ scope, actor, event: e }: Notice) {
+  private apply({ scope, actor, event: e, at }: Notice) {
     const g = this.g
     const self = actor === g.session.actor
     if (e.type === 'launch') {
-      if (g.away === (scope === 'private')) g.toys.replay(g, e.flight, !self)
+      if (self) g.animateSwing()
+      if (g.away === (scope === 'private'))
+        g.toys.replay(
+          g,
+          e.flight,
+          !self,
+          self ? null : (this.peerId?.(actor) ?? null),
+          (g.session.time - at) / 1000
+        )
       return
     }
     if (e.type === 'interact' && e.target === 'fox') g.pet = 2.76
-    if (!self) return
+    if (!self) {
+      if (e.type === 'tripod') g.tripod.setGuest(actor, e.stand)
+      if (e.type === 'leave' || (e.type === 'presence' && !e.visible)) g.tripod.setGuest(actor, null)
+      return
+    }
     switch (e.type) {
+      case 'dress':
+        if (!g.tryDress({ ...g.wardrobe.state, ...e.dress }, true)) this.dress = g.wardrobe.state
+        break
       case 'menu':
         this.paused = e.page !== null
         break
       case 'travel': {
+        this.standVisible = false
         g.session.dispatch({ type: 'presence', visible: !g.away })
         const p = g.session.roster.get(actor)
         if (!g.away && p) {
@@ -232,6 +314,7 @@ export class Play {
         else g.animateSwing()
         break
       case 'use':
+        g.animateSwing()
         this.carry(e.carry, e.item === 'sparkler')
         break
       case 'interact':
@@ -252,14 +335,12 @@ export class Play {
     const g = this.g,
       id = event.target
     g.wave = 0.838
-    if (isPiece(id) && !g.pieces.has(id)) {
+    this.record(id)
+    if (!g.trialVisit && isPiece(id) && !g.pieces.has(id)) {
       g.pieces.add(id)
       g.pack.collect(id as Item, g.ready)
+      g.session.note({ type: 'collection', category: 'pieces', id })
       g.session.note({ type: 'collect', piece: id, ready: g.ready })
-    }
-    if (!g.trialVisit) {
-      if (id === 'florist') g.pack.add('flowers')
-      if (id === 'balloons') g.pack.add('helium')
     }
     if (id === 'gift' || id === 'craft') g.wardrobe.toggle('clip')
     if (id === 'wreath') g.toggleCrown()

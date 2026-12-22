@@ -11,7 +11,8 @@ export type SnowTrace = (
   origin: Readonly<Point3>,
   direction: Readonly<Point3>,
   limit: number,
-  radius: number
+  radius: number,
+  shooter: string | number | null
 ) => number | undefined
 export type LaunchContext = {
   pos: Point3
@@ -54,7 +55,7 @@ function aimVelocity(g: LaunchContext, origin: Point3, launcher?: Launcher) {
       break
     }
   if (!g.away) reach = hoopDepth(from, dir, reach)
-  const contact = g.trace?.(from, dir, reach, 0)
+  const contact = g.trace?.(from, dir, reach, 0, null)
   if (contact !== undefined && contact >= 0) reach = Math.min(reach, contact)
   const delta = plus(plus(from, dir, reach), origin, -1)
   const distance2 = dot(delta, delta)
@@ -209,7 +210,8 @@ export function fly(
   terrain: (x: number, z: number) => number,
   hit: (at: Point3, r: number) => Box | undefined,
   trace?: SnowTrace,
-  garden = false
+  garden = false,
+  shooter: string | number | null = null
 ): Contact | undefined {
   const { pos: p, velocity: v } = q
   const snow = id === 'snowball',
@@ -223,7 +225,7 @@ export function fly(
     const length = Math.hypot(v.x, v.y, v.z)
     const step = length * seconds
     if (trace && step > 0) {
-      const t = trace(p, scale(v, 1 / length), step, radius)
+      const t = trace(p, scale(v, 1 / length), step, radius, shooter)
       if (t !== undefined && t >= 0 && t <= step) {
         Object.assign(p, plus(p, v, t / length))
         q.distance += t

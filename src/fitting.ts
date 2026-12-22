@@ -53,6 +53,7 @@ export function fittingRoom(g: Game) {
         angle: number
         bouquet: boolean
         wreath: boolean
+        badge?: number
       }
     | undefined
   function render(c: HTMLCanvasElement, shape: AvatarModel, clothes: Appearance, zoom?: Detail) {
@@ -104,7 +105,7 @@ export function fittingRoom(g: Game) {
     camera.position.set(0, center + (zoom ? 0.194 : 0.54), 5.45)
     camera.lookAt(0, center, 0)
     camera.updateProjectionMatrix()
-    figure.applyAppearance(shape, clothes)
+    figure.applyAppearance(shape, clothes, thumbnail ? undefined : g.wardrobe.badge)
     figure.root.rotation.y = thumbnail ? -0.276 : angle
     figure.wreath.visible = c === bag ? g.wreath : clothes.crown
     figure.starClip.visible = clothes.pin === 'clip'
@@ -132,17 +133,20 @@ export function fittingRoom(g: Game) {
       queued = false
       // Focusing a different backpack slot does not change the portrait.
       const { bouquet, wreath } = g
+      const badge = g.wardrobe.badge
       if (
         last?.canvas === canvas &&
         last.model === model &&
         last.look === look &&
+        last.badge === badge &&
         last.angle === angle &&
         last.detail === detail &&
         last.bouquet === bouquet &&
         last.wreath === wreath
       )
         return
-      if (render(canvas, model, look, detail)) last = { canvas, model, look, detail, angle, bouquet, wreath }
+      if (render(canvas, model, look, detail))
+        last = { canvas, model, look, detail, angle, bouquet, wreath, badge }
     })
   }
   for (const c of [bag, stage]) {

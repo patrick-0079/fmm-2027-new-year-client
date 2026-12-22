@@ -1,5 +1,4 @@
 import type { Portrait } from './fitting.ts'
-import { lookName } from './wardrobe.ts'
 import { byId } from './input.ts'
 import { paint, paintItem } from './icons.ts'
 import { save } from './journal.ts'
@@ -77,7 +76,7 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     const id = pack.slots[i]
     const equipped =
       (id === 'lantern' && g.lamp) || (id === 'flowers' && g.bouquet) || (id === 'helium' && g.balloon >= 0)
-    const title = id ? describe(id)[0] + ' × ∞' : '空格'
+    const title = id ? pack.name(id) + ' × ' + pack.amount(id) : '空格'
     b.title = (i < BELT ? i + 1 + ' · ' : '') + title + (equipped ? ' · 已穿戴' : '')
     b.setAttribute(
       'aria-label',
@@ -88,7 +87,7 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     if (b.parentElement === belt) b.setAttribute('aria-keyshortcuts', String(i + 1))
     b.setAttribute('aria-pressed', String(i === pack.selected))
     b.classList.toggle('equipped', equipped)
-    b.querySelector('b')!.textContent = id ? '∞' : ''
+    b.querySelector('b')!.textContent = id ? pack.amount(id) : ''
     const icon = b.querySelector('i')!
     if (b.dataset.item !== (id ?? '')) {
       b.dataset.item = id ?? ''
@@ -104,7 +103,7 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     const flags = Number(g.lamp) | (Number(g.bouquet) << 1) | (Number(g.balloon >= 0) << 2)
     if (last === pack.revision && flags === equipped) return
     equipped = flags
-    const saved = last === pack.revision || save('inventory', pack.encode())
+    const saved = pack.temporary || last === pack.revision || save('inventory', pack.encode())
     last = pack.revision
     bar.forEach(paintSlot)
     document.body.classList.toggle('throwing', pack.hand === 'snowball' || isLauncher(pack.hand))
@@ -118,7 +117,7 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     pack.select(i)
     sync()
     const el = byId('hand-label')
-    el.textContent = pack.hand ? describe(pack.hand)[0] : '空手'
+    el.textContent = pack.hand ? pack.name(pack.hand) : '空手'
     el.hidden = false
     clearTimeout(timer)
     timer = window.setTimeout(() => (el.hidden = true), 1320)
@@ -134,7 +133,7 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     })
     if (id) paintItem(mark, id)
     else paint(mark, 'bag')
-    byId('item-name').textContent = id ? describe(id)[0] + ' × ∞' : '空格'
+    byId('item-name').textContent = id ? pack.name(id) + ' × ' + pack.amount(id) : '空格'
     byId('item-info').textContent = id ? describe(id)[1] : '把物品拖到这里。按 Y 打开衣橱换装。'
     use.querySelector('span')!.textContent =
       id === 'camera'
@@ -156,12 +155,12 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
                 : id === 'shell'
                   ? '听潮'
                   : '使用'
-    const disableUse = !id
+    const disableUse = !id || (!g.away && pack.quantity(id) === 0)
     if (disableUse && document.activeElement === use) buttons[index].focus({ preventScroll: true })
     use.disabled = disableUse
     move.querySelector('span')!.textContent = index < BELT ? '放回背包' : '放入快捷栏'
     move.disabled = !id
-    byId('wearing').textContent = '已穿戴 · ' + lookName(pack.wardrobe.look)
+    byId('wearing').textContent = '已穿戴 · ' + pack.wardrobe.name(pack.wardrobe.look)
     portrait().show(pack.wardrobe.body, pack.wardrobe.look)
   }
   function open() {
@@ -254,7 +253,7 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     const id = pack.slots[i]
     const status = byId('bag-status')
     status.hidden = !id
-    status.textContent = id ? '已拿起「' + describe(id)[0] + '」 · 空格放下，F 取消' : ''
+    status.textContent = id ? '已拿起「' + pack.name(id) + '」 · 空格放下，F 取消' : ''
     byId('swap-help').textContent = id ? '确认换位' : '拿起 / 放下'
     buttons.forEach((b, j) => b.classList.toggle('carried', i === j))
   }

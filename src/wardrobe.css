@@ -594,7 +594,8 @@
 }
 #closet-tabs {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 4px;
   border-radius: 12px;
   padding: 4px;
@@ -702,7 +703,17 @@
   min-height: 0;
 }
 #ensemble-list {
-  grid-template-rows: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--columns, 4), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--rows, 3), minmax(0, 1fr));
+}
+#ensemble-list.few {
+  align-items: center;
+  justify-content: center;
+  grid-template-columns: repeat(var(--columns), minmax(0, 44%));
+}
+#ensemble-list.few button {
+  height: min(82%, 250px);
+  padding: 8px 0;
 }
 #ensemble-list button,
 #favorites-list [data-choice],
@@ -1193,7 +1204,10 @@
     grid-auto-rows: 58px;
   }
   #ensemble-list {
-    grid-template-rows: repeat(3, 82px);
+    grid-template-rows: repeat(var(--rows, 3), 82px);
+  }
+  #ensemble-list.few button {
+    height: 82px;
   }
   #ensemble-list button,
   #favorites-list [data-choice] {

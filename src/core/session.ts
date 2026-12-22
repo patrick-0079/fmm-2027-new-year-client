@@ -3,6 +3,9 @@ import { actionScope, decideScene, relatedChange, type SceneIntent } from './sce
 import { Timeline } from './timeline.ts'
 import {
   emptyCarry,
+  copyCarry,
+  validStand,
+  copyStand,
   validTime,
   validId,
   poseSample,
@@ -30,7 +33,7 @@ type Result = 'applied' | 'stale' | 'gap' | 'invalid'
 export type HostCommand = GameCommand | { type: 'join' } | { type: 'leave' }
 export type Decisions = {
   actor?: number
-  intercept?: (command: GameCommand) => boolean
+  intercept?: (command: GameCommand, observed?: boolean) => boolean
   onGap?: (expected: number, received: number) => void
 }
 const player = (actor: number): Player => ({
@@ -104,20 +107,21 @@ export function readEvent(event: RoomEvent, at: number): RoomEvent | undefined {
       changes: event.changes.map((r) =>
         r.count === null ? { key: r.key, count: null } : { key: r.key, count: r.count, at }
       ),
-      ...(event.carry ? { carry: { ...event.carry } } : {}),
+      ...(event.carry ? { carry: copyCarry(event.carry) } : {}),
     }
   }
   if (event.type === 'use' && validCarry(event.carry))
-    return { type: 'use', item: event.item, carry: { ...event.carry } }
+    return { type: 'use', item: event.item, carry: copyCarry(event.carry) }
   if (cmd.type !== 'use' && cmd.type !== 'interact' && cmd.type !== 'impact' && cmd.type !== 'align')
     return cmd
 }
-function readPlayer(p: Player): Player | undefined {
+export function readPlayer(p: Player): Player | undefined {
   if (
     !validId(p?.actor) ||
     typeof p.visible !== 'boolean' ||
     !validHand(p.hand) ||
     !validCarry(p.carry) ||
+    (p.tripod != null && (!p.visible || !validStand(p.tripod))) ||
     (p.seat !== null && !readCommand({ type: 'sit', key: p.seat })) ||
     (p.pose && (!validTime(p.pose.at) || p.pose.actor !== p.actor || !validPose(p.pose.pose))) ||
     (p.dress && !readCommand({ type: 'dress', dress: p.dress }))
@@ -128,7 +132,8 @@ function readPlayer(p: Player): Player | undefined {
     visible: p.visible,
     hand: p.hand,
     seat: p.seat,
-    carry: { ...p.carry },
+    carry: copyCarry(p.carry),
+    ...(p.tripod ? { tripod: copyStand(p.tripod) } : {}),
     ...(p.pose ? { pose: poseSample(p.pose) } : {}),
     ...(p.dress ? { dress: publicDress(p.dress) } : {}),
   }
@@ -235,7 +240,7 @@ export class Session {
     authority.players.clear()
     return authority
   }
-  dispatch(command: GameCommand, privateOnly = false) {
+  dispatch(command: GameCommand, privateOnly = false, observed = false) {
     const intent =
       command.type === 'interact' || command.type === 'impact' || command.type === 'align'
         ? (command as SceneIntent)
@@ -253,7 +258,7 @@ export class Session {
     }
     const cleaned = readCommand(command)
     if (!cleaned) return false
-    if (this.intercept) return this.intercept(cleaned)
+    if (this.intercept) return this.intercept(cleaned, observed)
     return !!this.commit(this.actor, cleaned)
   }
   apply(actor: number, event: RoomEvent, at = this.time) {
@@ -286,8 +291,12 @@ export class Session {
           this.players.set(actor, {
             ...p,
             visible: e.visible,
-            ...(!e.visible ? { seat: null, pose: undefined } : {}),
+            ...(!e.visible ? { seat: null, pose: undefined, tripod: undefined } : {}),
           })
+          break
+        case 'tripod':
+          if (!p.visible && e.stand) return 'invalid'
+          this.players.set(actor, { ...p, tripod: e.stand })
           break
         case 'leave':
           this.players.delete(actor)
@@ -329,10 +338,18 @@ export class Session {
     for (const p of this.players.values()) if (p.seat === key) return true
     return false
   }
+  // A snapshot is a value, not a new command or an interaction to replay.
+  replacePlayer(value: Player) {
+    const p = readPlayer(value)
+    if (!p || (!p.visible && p.seat)) return false
+    if (p.seat && this.players.get(p.actor)?.seat !== p.seat && this.occupied(p.seat)) return false
+    this.players.set(p.actor, p)
+    return true
+  }
   // Pose packets are intentionally independent of the reliable room sequence.
   pose(sample: PoseSample) {
     const p = this.players.get(sample?.actor)
-    if (!p || !validTime(sample.at) || !validPose(sample.pose) || (p.pose && p.pose.at >= sample.at))
+    if (!p?.visible || !validTime(sample.at) || !validPose(sample.pose) || (p.pose && p.pose.at >= sample.at))
       return false
     this.players.set(p.actor, { ...p, pose: poseSample(sample) })
     return true

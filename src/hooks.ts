@@ -1,4 +1,7 @@
-import { challengeLayout } from './core/catalog.ts'
+import { capabilities, challengeLayout } from './core/catalog.ts'
+import { playerHooks } from './player-hooks.ts'
+import { publicActor, updatePlayer, type ActorUpdate } from './core/players.ts'
+import { actionScope } from './core/scene-events.ts'
 import { safeContacts, safeTrace } from './core/extensions.ts'
 import { readEvent } from './core/session.ts'
 import type { Listener, Topic } from './core/hooks.ts'
@@ -8,7 +11,7 @@ import { publicDress, validTime, validPose, validMark, type RoomEvent, type Pose
 import type { PrepareMovement } from './core/movement.ts'
 import type { SnowTrace } from './core/flight.ts'
 import type { Mark } from './core/timeline.ts'
-import { landZones, clamp, type LandZone } from './rules.ts'
+import { landZones, clamp, zoneAt, type LandZone } from './rules.ts'
 import { Visitors } from './presentation/visitors.ts'
 import { sceneKey } from './core/events.ts'
 export type {
@@ -22,13 +25,17 @@ export type {
   Unregister,
   PeerId,
 } from './core/hooks.ts'
-export type { RoomEvent, GameCommand, Pose, LocalEvent, Dress, Carry } from './core/events.ts'
+export type { RoomEvent, GameCommand, Pose, LocalEvent, Dress, Carry, Stand } from './core/events.ts'
 export type { SceneEvent, SceneIntent } from './core/scene-events.ts'
 export type { Flight, SnowTrace } from './core/flight.ts'
 export type { Challenge } from './core/trials.ts'
 export type { PrepareMovement, Controls } from './core/movement.ts'
 export type { Action, Seat } from './core/seats.ts'
 export type { Mark } from './core/timeline.ts'
+export type { Profile, Stock, Parts, SharedItem, SpecialSet } from './core/profile.ts'
+export type { ActorUpdate } from './core/players.ts'
+export type { Collection, Find } from './core/collection.ts'
+export type { Supply, Item, Slot } from './core/items.ts'
 
 const report = (error: unknown) => console.error('[game hooks]', error)
 const copy = <T extends object>(value: T) => ({ ...value })
@@ -60,13 +67,20 @@ function provider<T>() {
 
 // The embedding surface consists exclusively of game data and callbacks.
 // Private engine objects, renderer, persistence and control bindings stay local.
-export function createHooks(g: Game, blockInput: (blocked: boolean) => void) {
+export function createHooks(
+  g: Game,
+  blockInput: (blocked: boolean) => void,
+  tip?: (message: string) => void,
+  onProfileChange?: () => void,
+  onProgress?: () => void
+) {
   let pauses = 0
   const state = g.session
   const peers = new Map<PeerId, number>(),
     ids = new Map<number, PeerId>()
   let nextActor = 2
   const bus = new HooksBus(state, (id) => ids.get(id) ?? null, report)
+  g.play.peerId = (id) => ids.get(id) ?? null
   const movement = provider<PrepareMovement>()
   let source: { read: () => number } | undefined
   let visitors: Visitors | undefined
@@ -100,7 +114,7 @@ export function createHooks(g: Game, blockInput: (blocked: boolean) => void) {
     return true
   }
   state.subscribe((msg) => {
-    if (msg.scope === 'room' && msg.actor !== state.actor) visitors?.observe(msg.actor, msg.event)
+    if (msg.scope === 'room' && msg.actor !== state.actor) visitors?.observe(msg.actor, msg.event, msg.at)
     if (msg.event.type === 'travel' || msg.event.type === 'respawn' || msg.event.type === 'context')
       bus.cancelPending()
   })
@@ -111,11 +125,37 @@ export function createHooks(g: Game, blockInput: (blocked: boolean) => void) {
     visitors ??= new Visitors(g)
     return visitors.setPose(actor, value, at)
   }
-  function apply(id: PeerId, event: RoomEvent) {
+  function setPeer(id: PeerId, update: ActorUpdate, at = state.time) {
+    const existing = peers.get(id)
+    const actor = existing ?? nextActor
+    const before = state.roster.get(actor)
+    const next = updatePlayer(actor, before, update, at)
+    if (!next) return false
+    if (next.seat) {
+      if (next.pose && !g.play.catalog.seats.has(next.seat))
+        g.addDistrict(zoneAt(next.pose.pose.x, next.pose.pose.z))
+      if (!g.play.catalog.seats.has(next.seat) || (before?.seat !== next.seat && state.occupied(next.seat)))
+        return false
+    }
+    if (resolve(id) !== actor || !state.replacePlayer(next)) return false
+    if (next.tripod !== before?.tripod) g.tripod.setGuest(actor, next.tripod)
+    if (!next.visible) visitors?.remove(actor)
+    else if (update.pose && next.pose) {
+      visitors ??= new Visitors(g)
+      visitors.restore(actor, next.pose.pose, at)
+    }
+    return true
+  }
+  function readPeer(id: PeerId) {
+    const actor = peers.get(id)
+    const value = actor !== undefined ? state.roster.get(actor) : undefined
+    return value && publicActor(value)
+  }
+  function apply(id: PeerId, event: RoomEvent, stamp?: number) {
     if (!event || typeof event !== 'object') return false
     if (event.type === 'leave') return remove(id)
     if (event.type === 'sit' && !g.play.catalog.seats.has(event.key)) return false
-    const at = 'at' in event ? event.at : state.time
+    const at = stamp ?? ('at' in event ? event.at : state.time)
     if (!peers.has(id) && (!validTime(at) || !readEvent(event, at) || event.type === 'rise')) return false
     const actor = resolve(id)
     if (!actor) return false
@@ -184,7 +224,10 @@ export function createHooks(g: Game, blockInput: (blocked: boolean) => void) {
         if (name === 'input' && !bus.has('input')) g.beforeMove = undefined
       }
     },
-    handle: bus.handle,
+    ...playerHooks(g, bus, onProfileChange, onProgress),
+    notify: (message: string) => {
+      if (typeof message === 'string' && message.trim()) tip?.(message.slice(0, 240))
+    },
     districts: () => [...g.sources.keys()],
     now: () => state.time,
     readPose: () => g.play.pose(),
@@ -210,11 +253,20 @@ export function createHooks(g: Game, blockInput: (blocked: boolean) => void) {
     },
     readSelf: () => {
       const p = state.roster.get(state.actor)!
-      return { hand: g.pack.hand, dress: publicDress(g.wardrobe.state), seat: p.seat, carry: copy(p.carry) }
+      return {
+        hand: p.visible ? g.pack.hand : p.hand,
+        dress: publicDress(p.visible ? g.wardrobe.worn() : (p.dress ?? g.wardrobe.worn())),
+        seat: p.seat,
+        carry: copy(p.carry),
+        visible: p.visible,
+        tripod: p.visible ? g.tripod.read() : null,
+      }
     },
     catalog: () => ({
+      ...capabilities(),
       actions: Array.from(g.play.catalog.actions.values(), (a) => ({
         ...a,
+        scope: actionScope(a.id),
         zone: g.play.catalog.zones.get(a.id)!,
       })),
       seats: Array.from(g.play.catalog.seats.values(), copy),
@@ -235,12 +287,15 @@ export function createHooks(g: Game, blockInput: (blocked: boolean) => void) {
       return true
     },
     setPose: pose,
+    setPeer,
+    readPeer,
+    peers: () => [...peers.keys()],
     apply,
     remove,
     clearPeers() {
       for (const id of peers.keys()) remove(id)
     },
-    cancelPending: () => bus.cancelPending(),
+    cancelPending: (type?: Exclude<import('./core/hooks.ts').Operation, 'action'>) => bus.cancelPending(type),
     setInterpolation(ms: number) {
       if (Number.isFinite(ms)) delay = clamp(ms, 0, 250)
     },

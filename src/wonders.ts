@@ -49,6 +49,14 @@ const mint = color3(0xa4ffea),
   gold = color3(0xffdc86)
 const colors = [sky, mint, rose]
 const tau = 2 * Math.PI
+export function discoveryText(g: Game, key: Secret) {
+  const data = clues[key]
+  if (key === 'foxnote' && !g.wardrobe.canMatch('ember'))
+    return [data[0], '蹲到小狐狸身边，再摸摸它', '狐狸蹭了蹭你的手，在雪地里留下了一枚小小的爪印。', data[3]]
+  if (key === 'choir' && !g.wardrobe.has('tide'))
+    return [data[0], data[1], '三盏小灯在空中合成一曲。合唱的回声留在了你的手帐里。', data[3]]
+  return data
+}
 export class Wonders {
   private rules = new Discoveries()
   private heard = -100
@@ -77,6 +85,7 @@ export class Wonders {
   }
   private reveal(g: Game, key: Secret) {
     if (!g.trialVisit && g.pack.reveal(key)) {
+      g.session.note({ type: 'collection', category: 'secrets', id: key })
       g.session.note({ type: 'secret', key })
       this.onReveal?.(key)
     }
@@ -86,7 +95,9 @@ export class Wonders {
   }
   meet(g: Game, a: Action) {
     const id = a.id
-    const event = this.rules.meet(id, g.time, g.crouching, g.pack.wardrobe.suit === 'ember')
+    const wardrobe = g.pack.wardrobe
+    const friend = wardrobe.suit === 'ember' || (id === 'fox' && g.crouching && !wardrobe.canMatch('ember'))
+    const event = this.rules.meet(id, g.time, g.crouching, friend)
     if (event === 'echo') this.listen(g)
     if (event === 'choir') this.choirAt = g.time
     if (id.startsWith('jelly') && this.voices < 3) this.onHint?.('远方的和声 · ' + this.voices + ' / 3')

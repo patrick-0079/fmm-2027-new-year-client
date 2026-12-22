@@ -65,6 +65,8 @@ export function response(
         'balloons',
       ]
     case 'sparks':
+      if (game.wardrobe.restricted)
+        return ['花园烟花摊', '手心里也能开花。按 B 打开背包，可以查看当前可用的烟花。', 'firework']
       return ['花园烟花摊', '手心里也能开花。按 B 打开背包，里面的烟花想放多少就放多少。', 'firework']
     case 'pyro':
       return [

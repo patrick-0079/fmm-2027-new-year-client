@@ -32,7 +32,7 @@ type Snapshot = { part: Surface; look: Appearance }
 export function textileStudio(
   read: () => Appearance,
   change: (look: Appearance) => void,
-  owns: (id: Suit) => boolean
+  owns: (id: Suit | 'none', part: Surface) => boolean
 ) {
   let part: Surface = 'top',
     tool: Tool = 'pen',
@@ -152,14 +152,21 @@ export function textileStudio(
   }
   function refresh() {
     const look = read()
+    for (const b of surfaceButtons) {
+      const id = b.dataset.surface as Surface
+      b.hidden = !suits.some((suit) => owns(suit, id) && (id !== 'back' || suit !== 'berry'))
+      if (b.hidden && part === id) part = 'top'
+    }
     for (const b of surfaceButtons) check(b, part === b.dataset.surface)
     for (const b of toolButtons) check(b, tool === b.dataset.tool)
-    const keys = suits.filter((id) => owns(id) && (part !== 'back' || id !== 'berry'))
-    if (lastPart !== part || available !== keys.join()) {
+    const keys = suits.filter((id) => owns(id, part) && (part !== 'back' || id !== 'berry'))
+    const blank = optional(part) && owns('none', part)
+    const key = String(blank) + keys.join()
+    if (lastPart !== part || available !== key) {
       lastPart = part
-      available = keys.join()
+      available = key
       style.replaceChildren()
-      if (optional(part)) style.add(new Option(part === 'shoes' ? '不穿鞋' : '不佩戴', 'none'))
+      if (blank) style.add(new Option(part === 'shoes' ? '不穿鞋' : '不佩戴', 'none'))
       for (const id of keys) style.add(new Option(garmentNames[id][part], id))
     }
     const garment = look[part]

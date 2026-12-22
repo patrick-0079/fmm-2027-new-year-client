@@ -1,3 +1,4 @@
+import type { Stand } from './core/events.ts'
 import * as T from 'three'
 import { model, gold, cream, BEAM, LIGHT, type Part } from './blocks.ts'
 import { heldModel } from './apparel.ts'
@@ -44,6 +45,35 @@ function camera(p: Part) {
   p.box(0, -0.105, 0, 0.136, 0.094, 0.129, ink)
 }
 
+function anchorsAt(a: number, b: number, yaw: number) {
+  return legs.map((t) => [a + Math.sin(yaw + t) * 0.361, b + Math.cos(yaw + t) * 0.361])
+}
+function standBoxes(a: number, h: number, b: number, yaw: number, feet = anchorsAt(a, b, yaw)) {
+  const blocks: Box[] = []
+  for (const [px, pz] of feet) {
+    for (let i = 0; i < 3; i++) {
+      const r = 0.89 - 0.296 * i
+      blocks.push(
+        collider(
+          a + (px - a) * r,
+          b + (pz - b) * r,
+          0.153,
+          0.153,
+          yaw,
+          h + 0.365 * i,
+          h + 0.368 * (i + 1),
+          false
+        )
+      )
+    }
+  }
+  blocks.push(
+    collider(a, b, 0.204, 0.204, yaw, h + 1.06, h + 1.39, false),
+    collider(a, b, 0.474, 0.422, yaw, h + 1.345, h + 1.703)
+  )
+
+  return blocks
+}
 // One rigid stand and one lens, re-used for every placement. Shooting uses
 // the normal render loop; there is no second running renderer or video feed.
 export class Tripod {
@@ -69,6 +99,61 @@ export class Tripod {
     this.head.position.y = axis
     scene.add(this.base)
     this.base.visible = false
+  }
+  read(): Stand | null {
+    if (!this.placed) return null
+    const { x, y, z } = this.base.position
+    return { x, y, z, yaw: this.base.rotation.y }
+  }
+  guestRevision = 0
+  readonly otherBlocks: Box[] = []
+  private guests = new Map<
+    number,
+    { stand: Stand; blocks: Box[]; mesh?: ReturnType<typeof model>; solid: boolean }
+  >()
+  setGuest(id: number, stand: Stand | null | undefined) {
+    const was = this.guests.get(id)
+    if (was) {
+      was.mesh?.removeFromParent()
+      this.guests.delete(id)
+      if (was.solid) this.refreshBlocks()
+    }
+    if (!stand) return
+    const { x, y, z, yaw } = stand
+    this.guests.set(id, { stand, blocks: standBoxes(x, y, z, yaw), solid: false })
+  }
+  private refreshBlocks() {
+    this.otherBlocks.length = 0
+    for (const guest of this.guests.values()) if (guest.solid) this.otherBlocks.push(...guest.blocks)
+    this.guestRevision++
+  }
+  updateGuests(g: Game) {
+    if (!this.guests.size) return
+    let dirty = false
+    for (const guest of this.guests.values()) {
+      const { x, y, z, yaw } = guest.stand
+      const distance = (x - g.pos.x) ** 2 + (z - g.pos.z) ** 2
+      const visible = !g.away && distance < 36 ** 2
+      if (visible && !guest.mesh) {
+        // Clone only transforms. Geometry and materials belong to the local camera.
+        guest.mesh = this.base.clone()
+        guest.mesh.position.set(x, y, z)
+        guest.mesh.rotation.set(0, yaw, 0)
+        guest.mesh.children[0].rotation.set(0, 0, 0)
+        g.scene.add(guest.mesh)
+      }
+      if (guest.mesh) guest.mesh.visible = visible
+      // Do not displace a player already occupying this spot when a snapshot arrives.
+      const solid =
+        visible &&
+        distance < 21 ** 2 &&
+        (guest.solid || distance > (g.body.radius + 0.46) ** 2 || Math.abs(y - g.pos.y) > 2)
+      if (solid !== guest.solid) {
+        guest.solid = solid
+        dirty = true
+      }
+    }
+    if (dirty) this.refreshBlocks()
   }
   clear() {
     this.viewing = this.locked = this.base.visible = false
@@ -100,8 +185,8 @@ export class Tripod {
       if (Math.abs(h - y) > 0.336) continue
       const blocked = (box: Box) =>
         box.solid && box.hi > h + 0.036 && box.lo < h + 1.834 && overlaps(box, a, b, 0.425)
-      if (blocks.some(blocked) || g.toys.blocks.some(blocked)) continue
-      const feet = legs.map((t) => [a + Math.sin(g.yaw + t) * 0.361, b + Math.cos(g.yaw + t) * 0.361])
+      if (blocks.some(blocked) || g.toys.blocks.some(blocked) || this.otherBlocks.some(blocked)) continue
+      const feet = anchorsAt(a, b, g.yaw)
       if (feet.some(([px, pz]) => (!g.away && !onMap(px, pz)) || Math.abs(floor(px, pz) - h) > 0.064))
         continue
       this.clear()
@@ -122,27 +207,7 @@ export class Tripod {
       )
       this.ox = g.away ? g.field!.ox : 0
       this.oz = g.away ? g.field!.oz : 0
-      for (const [px, pz] of feet) {
-        for (let i = 0; i < 3; i++) {
-          const r = 0.89 - 0.296 * i
-          this.blocks.push(
-            collider(
-              a + (px - a) * r,
-              b + (pz - b) * r,
-              0.153,
-              0.153,
-              g.yaw,
-              h + 0.365 * i,
-              h + 0.368 * (i + 1),
-              false
-            )
-          )
-        }
-      }
-      this.blocks.push(
-        collider(a, b, 0.204, 0.204, g.yaw, h + 1.06, h + 1.39, false),
-        collider(a, b, 0.474, 0.422, g.yaw, h + 1.345, h + 1.703)
-      )
+      this.blocks.push(...standBoxes(a, h, b, g.yaw, feet))
       this.viewing = true
       g.selfie = false
       this.aim(0, 0)

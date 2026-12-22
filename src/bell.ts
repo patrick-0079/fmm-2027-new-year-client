@@ -32,7 +32,7 @@ export const pieces: Piece[] = [
     z: 2.219,
   },
 ]
-export const isPiece = (key: string) => pieces.some((p) => p.id === key)
+export { isPiece } from './core/collection.ts'
 export const piecePoints = pieces.map((p) => ({ ...p, ...globalPoint(p.zone, p.x, p.z) }))
 
 function token(p: Part, id: string) {

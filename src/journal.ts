@@ -1,4 +1,4 @@
-import { clues } from './wonders.ts'
+import { discoveryText } from './wonders.ts'
 import { secrets } from './inventory.ts'
 import { paint } from './icons.ts'
 import { byId } from './input.ts'
@@ -20,7 +20,7 @@ export function save(key: string, value: string) {
   }
 }
 
-const stamps = [
+const stamps: readonly [import('./core/collection.ts').Collected<'stamps'>, string, string, string][] = [
   ['fox', 'fox', '晚安爪印', '小屋地毯'],
   ['balloons', 'balloons', '绵云气球', '气球摊'],
   ['sparks', 'firework', '掌心星火', '小溪西岸'],
@@ -34,13 +34,9 @@ const stamps = [
   ['camp', 'firework', '围炉夜话', '花海营地'],
   ['moon', 'moon', '月下新愿', '月牙亭'],
 ]
-export function journal() {
-  const found = new Set(
-    load('stamps')
-      .split(',')
-      .filter((id) => stamps.some(([key]) => key === id))
-  )
-  function draw() {
+export function journal(g: Game) {
+  function draw(id?: string) {
+    const found = g.pack.stamps
     const container = byId('collection')
     container.replaceChildren()
     byId('count').textContent = found.size + ' / ' + stamps.length
@@ -55,26 +51,21 @@ export function journal() {
     byId('note').textContent =
       found.size === stamps.length
         ? '十二枚印章都齐了。愿你新的一年，每一天都有值得记下的小事。'
-        : '印章保存在这台设备上。到零点时，无论你在哪里，烟花都会准时绽放。'
+        : g.pack.temporary
+          ? '印章记录在当前角色的手帐里。每个人都能独立集齐。'
+          : '印章保存在这台设备上。到零点时，无论你在哪里，烟花都会准时绽放。'
+    const stamp = stamps.find(([key]) => key === id)
+    return !stamp ? '' : found.size === stamps.length ? '十二枚印章全部收齐！' : '收下印章 · ' + stamp[2]
   }
   draw()
-  return (id: string) => {
-    const stamp = stamps.find((row) => row[0] === id)
-    if (stamp && !found.has(id)) {
-      found.add(id)
-      save('stamps', [...found].join(','))
-      draw()
-      return found.size === stamps.length ? '十二枚印章全部收齐！' : '收下印章 · ' + stamp[2]
-    }
-    return ''
-  }
+  return draw
 }
 export function drawSecrets(g: Game) {
   byId('secret-count').textContent = g.pack.seen.size + ' / ' + secrets.length
   const list = byId('secrets')
   list.replaceChildren()
   for (const key of secrets) {
-    const [title, hint, line, icon] = clues[key]
+    const [title, hint, line, icon] = discoveryText(g, key)
     const known = g.pack.seen.has(key)
     const row = document.createElement('div')
     row.className = known ? 'found' : ''

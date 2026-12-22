@@ -1,11 +1,31 @@
 import type { Box, LandZone } from '../rules.ts'
 import { type Action, type Point3, type Seat, slotsFor, withinReach } from './seats.ts'
-import type { GameCommand } from './events.ts'
+import { badgeCount, type GameCommand } from './events.ts'
+import { routing } from './hooks.ts'
+import { sharedItems } from './profile.ts'
+import { boxes } from './items.ts'
+import { collectibles } from './collection.ts'
+import { suits } from '../wardrobe.ts'
 import { hoops, hoopRadius, rangeSpot, minThrow } from './hoops.ts'
 import { buds, sightDistance, aperture, parcels, focusDuration } from './trials.ts'
 import { actionScope, targets } from './scene-events.ts'
 
 // Copies for integrations, all positions and angles expressed in world space.
+export function capabilities() {
+  return {
+    routing: { ...routing },
+    items: [...sharedItems],
+    supplies: [...boxes],
+    suits: [...suits],
+    badgeCount,
+    collectibles: {
+      pieces: [...collectibles.pieces],
+      stamps: [...collectibles.stamps],
+      rewards: [...collectibles.rewards],
+      secrets: [...collectibles.secrets],
+    },
+  }
+}
 export function challengeLayout() {
   return {
     trail: parcels.map(({ world, y, size }) => ({ ...world, y, size })),
@@ -70,6 +90,13 @@ export class Catalog {
   }
   allows(m: GameCommand, from?: Point3, margin = 0) {
     switch (m.type) {
+      case 'tripod':
+        return (
+          !m.stand ||
+          !from ||
+          (Math.abs(m.stand.y - from.y) < 0.65 + margin &&
+            Math.hypot(m.stand.x - from.x, m.stand.z - from.z) <= 12.4 + margin)
+        )
       case 'interact':
       case 'sit': {
         const a = m.type === 'sit' ? this.seats.get(m.key) : this.actions.get(m.target)

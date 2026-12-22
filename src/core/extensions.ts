@@ -39,10 +39,10 @@ export function safeContacts(fn: PrepareMovement, fail: Report): PrepareMovement
 
 export function safeTrace(fn: SnowTrace, fail: Report): SnowTrace {
   let enabled = true
-  return (from, dir, limit, radius) => {
+  return (from, dir, limit, radius, shooter) => {
     if (!enabled) return
     try {
-      const t = fn(from, dir, limit, radius)
+      const t = fn(from, dir, limit, radius, shooter)
       if (t === undefined || (Number.isFinite(t) && t >= 0 && t <= limit)) return t
       throw Error('Invalid trace distance')
     } catch (error) {

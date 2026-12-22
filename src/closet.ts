@@ -4,12 +4,16 @@ import {
   canWear,
   ensemble,
   matchingSet,
+  matchingPreset,
+  lookName,
   readLook,
   sameAppearance,
+  wearParts,
   type Appearance,
   type Suit,
   type Unlock,
 } from './wardrobe.ts'
+import type { Grants, Part } from './core/profile.ts'
 
 export const savedSlots = 4
 const accessories = ['clip', 'crown'] as const
@@ -32,6 +36,51 @@ export function sameState(a: WardrobeState, b: WardrobeState) {
 
 export class Wardrobe {
   readonly earned = new Set<Unlock>()
+  private grants?: Grants
+  get fixed() {
+    return this.grants?.fixed ?? false
+  }
+  get restricted() {
+    return !!this.grants
+  }
+  get permissions() {
+    return this.grants
+  }
+  get badge() {
+    return this.grants?.dress.badge
+  }
+  worn(state = this.current) {
+    return { form: state.form, look: state.look, badge: this.badge }
+  }
+  match(look: Appearance) {
+    if (this.grants)
+      for (const [id, entry] of this.grants.presets) if (sameAppearance(entry.look, look)) return id
+    const id = matchingPreset(look)
+    return id && this.special(id) ? null : id
+  }
+  name(look: Appearance) {
+    const id = this.match(look)
+    return (id && this.special(id)?.name) || lookName(look)
+  }
+  special(suit: Suit) {
+    return this.grants?.presets.get(suit)
+  }
+  // A uniform can be changed independently of a role's fixed face or hair.
+  outfit(suit: Suit, current = this.look, keepHair = false): Appearance {
+    const set = this.special(suit)
+    if (set) return set.look
+    const choice = ensemble(suit, current, keepHair)
+    if (!this.grants) return choice
+    const next = { ...choice }
+    for (const key of Object.keys(choice) as (keyof Appearance)[]) {
+      if (key !== 'designs' && !this.allows(key, choice[key])) Object.assign(next, { [key]: current[key] })
+    }
+    return Object.freeze(next)
+  }
+  allows(key: Part, value: unknown) {
+    return this.grants?.canPart(key, value) ?? true
+  }
+  propose?: (next: WardrobeState) => boolean
   revision = 0
   private current: WardrobeState
   private profile
@@ -62,16 +111,39 @@ export class Wardrobe {
   get suit() {
     return matchingSet(this.look)
   }
+  canMatch(id: Suit) {
+    return (
+      this.has(id) &&
+      wearParts.every((key) => this.allows(key, key === 'back' && id === 'berry' ? 'none' : id))
+    )
+  }
   has(suit: Suit) {
-    return canWear(suit, this.earned)
+    return (!this.grants?.suits || this.grants.suits.has(suit)) && canWear(suit, this.earned)
+  }
+  permits(look: Appearance) {
+    return this.grants?.canLook(look) ?? allowed(look, this.earned)
+  }
+  // Swap data in place. The portrait and textile editor retain the same
+  // Wardrobe and earned set while the host is supplying an account profile.
+  load(state: WardrobeState, earned: readonly Unlock[], grants?: Grants) {
+    this.earned.clear()
+    for (const id of earned) this.earned.add(id)
+    this.grants = grants
+    this.current = state
+    this.profile = bodyFor(state.form)
+    this.revision++
   }
   encode() {
     return { ...this.current, earned: accessories.filter((key) => this.earned.has(key)) }
   }
   unlock(key: Unlock) {
     if (this.earned.has(key)) return
+    if (this.grants && !this.grants.earn(key)) return
     this.earned.add(key)
     this.revision++
+  }
+  canEarn(key: Unlock) {
+    return !this.grants || this.grants.earnable.has(key)
   }
   toggle(key: 'clip' | 'crown') {
     this.unlock(key)
@@ -82,17 +154,28 @@ export class Wardrobe {
     return this.commit({ ...this.current, look: { ...this.look, ...change } })
   }
   wearSet(suit: Suit) {
-    return this.commit({ ...this.current, look: ensemble(suit, this.look) })
+    if (!this.has(suit)) return false
+    return this.commit({ ...this.current, look: this.outfit(suit) })
   }
   // Only Game.tryDress can approve a changed hull at the player's position.
-  commit(next: WardrobeState) {
+  commit(next: WardrobeState, confirmed = false) {
     if (
-      !allowed(next.look, this.earned) ||
-      next.favorites.some((f) => f && !allowed(f, this.earned)) ||
+      (this.fixed && !sameForm(this.current.form, next.form)) ||
+      !this.permits(next.look) ||
+      next.favorites.some((f) => f && !this.permits(f)) ||
       sameState(this.current, next)
     )
       return false
     const resize = !sameForm(this.current.form, next.form)
+    if (!confirmed && this.propose && (resize || !sameAppearance(this.look, next.look))) {
+      // Favorites are private. Never send them with a request to change clothes.
+      const saved = { ...this.current, favorites: next.favorites.slice(0, savedSlots) }
+      if (!sameState(this.current, saved)) {
+        this.current = saved
+        this.revision++
+      }
+      return this.propose(next)
+    }
     const form = resize ? readForm(next.form) : this.current.form
     if (resize) this.profile = bodyFor(form)
     this.current = { form, look: next.look, favorites: next.favorites.slice(0, savedSlots) }

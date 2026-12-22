@@ -93,8 +93,8 @@ export class Game {
     return this.away ? this.build.blocks : this.grid.near(this.land.blocks, x, z)
   }
   obstacles(fixed = this.build.blocks) {
-    return this.toys.blocks.length || this.tripod.placed
-      ? fixed.concat(this.toys.blocks, this.tripod.blocks)
+    return this.toys.blocks.length || this.tripod.placed || (!this.away && this.tripod.otherBlocks.length)
+      ? fixed.concat(this.toys.blocks, this.tripod.blocks, this.away ? [] : this.tripod.otherBlocks)
       : fixed
   }
   field?: Meadow
@@ -179,12 +179,12 @@ export class Game {
     }
     return ''
   }
-  tryDress(next: WardrobeState) {
+  tryDress(next: WardrobeState, confirmed = false) {
     const reason = this.modelProblem(next.form)
     if (reason) return reason
     const resize = !sameForm(next.form, this.wardrobe.state.form)
     if (sameState(this.wardrobe.state, next)) return ''
-    if (!this.wardrobe.commit(next)) return '这件装扮尚未解锁'
+    if (!this.wardrobe.commit(next, confirmed)) return '暂时无法穿戴这件装扮'
     if (resize && this.seated) this.pos.y = this.renderedY = this.seated.y - seatOffset(this.body)
     return ''
   }
@@ -201,12 +201,11 @@ export class Game {
   }
   // Correct a local simulation error without restarting the scene or
   // destroying active projectiles, the tripod or the player's view.
-  correctPose(p: import('./core/events.ts').Pose) {
+  acceptsPose(p: import('./core/events.ts').Pose, body = this.body) {
     const { x, y, z, crouching, grounded } = p
-    if (this.away || this.seated || !onMap(x, z) || Math.abs(y) > 200) return false
+    if (this.away || !onMap(x, z) || Math.abs(y) > 200) return false
     this.addDistrict(zoneAt(x, z))
-    const blocks = this.obstacles(this.nearby(x, z)),
-      body = this.body
+    const blocks = this.obstacles(this.nearby(x, z))
     const base = support(x, z, y, heightAt(x, z), blocks, 0.002, body.radius)
     if (
       y < base - 0.002 ||
@@ -214,6 +213,11 @@ export class Game {
       !fitsHull(x, z, y, blocks, body, crouching)
     )
       return false
+    return true
+  }
+  correctPose(p: import('./core/events.ts').Pose) {
+    if (this.seated || !this.acceptsPose(p)) return false
+    const { x, y, z, crouching, grounded } = p
     const far = (this.pos.x - x) ** 2 + (this.pos.y - y) ** 2 + (this.pos.z - z) ** 2 > 4
     if (far) {
       this.halt()
@@ -544,7 +548,8 @@ export class Game {
       this.yaw,
       this.away,
       this.pieces,
-      this.watchAction
+      this.watchAction,
+      this.pack?.temporary ? this.play.hideStation : undefined
     )
     this.watchAction = found?.id ?? ''
     return found
@@ -553,6 +558,7 @@ export class Game {
     return this.hero.root.rotation.y
   }
   beforeMove?: (input: Controls, dt: number) => void
+  cancelSeat?: () => void
   beforeRender?: (dt: number) => void
   syncWorldTime = false
   step(dt: number, input: Controls, now: number, prepare?: PrepareMovement) {
@@ -561,6 +567,7 @@ export class Game {
   }
   simulate(dt: number, input: Controls, now: number, prepare?: PrepareMovement) {
     this.time += dt
+    this.tripod.updateGuests(this)
     this.pet = Math.max(0, this.pet - dt)
     this.punch = Math.max(0, this.punch - dt)
     this.wave = Math.max(0, this.wave - dt)
@@ -583,7 +590,10 @@ export class Game {
       this.addDistrict(zoneAt(p.x, p.z + margin))
     }
     if (!this.away) this.beforeMove?.(input, dt)
-    if (this.seated && shouldStand(input)) this.stand()
+    if ((this.seated || this.cancelSeat) && shouldStand(input)) {
+      this.cancelSeat?.()
+      if (this.seated) this.stand()
+    }
     const fixed = this.nearby(p.x, p.z)
     const b = this.obstacles(fixed)
     movePlayer(
@@ -677,7 +687,7 @@ export class Game {
     if (!this.eyeMode) {
       const ideal = (this.selfie ? 2.82 : room ? 4.38 : 5.17 - 2.45 * smooth(0.45, 1.04, this.pitch)) * scale
       reach = cameraLimit(p.x, pivot, p.z, back.x, back.y, back.z, ideal, this.build.blocks)
-      for (const dynamic of [this.toys.blocks, this.tripod.blocks]) {
+      for (const dynamic of [this.toys.blocks, this.tripod.blocks, this.tripod.otherBlocks]) {
         if (dynamic.length) reach = cameraLimit(p.x, pivot, p.z, back.x, back.y, back.z, reach, dynamic)
       }
       if (back.y < 0.02) {
@@ -717,7 +727,7 @@ export class Game {
       cam.position.x -= sx * lean
       cam.position.z -= cz * lean
     }
-    this.hero.applyAppearance(shape, this.wardrobe.look)
+    this.hero.applyAppearance(shape, this.wardrobe.look, this.wardrobe.badge)
     const held = this.tripod.placed && this.pack.hand === 'camera' ? null : this.pack.hand
     const equipped = held === 'helium' && this.balloon >= 0
     this.hero.carry(equipped || this.selfie ? null : held, this.lamp)

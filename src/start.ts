@@ -1,9 +1,10 @@
 import { trialHud } from './presentation/trial-hud.ts'
 import { createHooks, type Hooks } from './hooks.ts'
+import { stationItem } from './core/profile.ts'
 import { stampFor } from './core/scene-events.ts'
 import { feedback } from './presentation/feedback.ts'
 import { bindDialog, focusPage, hudBindings, initKeycaps } from './keyboard.ts'
-import { clues } from './wonders.ts'
+import { discoveryText } from './wonders.ts'
 import { Game } from './game.ts'
 import './backpack.css'
 import { Backpack, isLauncher, isRocket, isSupply, type Item } from './inventory.ts'
@@ -55,8 +56,6 @@ export async function start(options: RuntimeOptions = {}) {
   })
   byId('loading').textContent = '正在布置跨年花园…'
   const game = new Game(canvas, initial)
-  const hooks = createHooks(game, (blocked) => controls.overlay(blocked))
-  game.beforeRender = hooks.update
   const pending = new Map<Zone, Promise<void>>()
   function loadDistrict(id: Zone) {
     if (game.sources.has(id)) return Promise.resolve()
@@ -81,6 +80,33 @@ export async function start(options: RuntimeOptions = {}) {
   const canSave = save('seed', String(game.seed))
   for (const id of load('pieces').split(',')) if (isPiece(id)) game.pieces.add(id)
   game.pack = new Backpack(load('inventory'), game.pieces)
+  const hooks = createHooks(
+    game,
+    (blocked) => {
+      hud.inert = panel.inert = blocked
+      controls.overlay(blocked)
+    },
+    tip,
+    () => {
+      photos.cancel()
+      trip++
+      transitioning = false
+      byId('crossfade').classList.remove('active')
+      controls.clearMotion()
+      // A fitting-room draft can never cross account boundaries.
+      returnFromCloset = ''
+      if (panel.open) close()
+      byId('hand-label').hidden = true
+      speech.hidden = tipBox.hidden = true
+      drawBook()
+      displayBell()
+    },
+    () => {
+      drawBook()
+      displayBell()
+    }
+  )
+  game.beforeRender = hooks.update
   paintAll()
   const panel = byId<HTMLDialogElement>('panel'),
     hud = byId('hud'),
@@ -91,7 +117,7 @@ export async function start(options: RuntimeOptions = {}) {
     speech = byId('speech'),
     tipBox = byId('tip')
   const sound = byId<HTMLButtonElement>('sound')
-  const collect = journal()
+  const drawBook = journal(game)
   const value = (id: string) => byId<HTMLInputElement>(id)
   const reduced = value('reduce')
   const leftUse = value('left-use')
@@ -209,7 +235,7 @@ export async function start(options: RuntimeOptions = {}) {
     tip,
     say,
     visit(id) {
-      const stamp = game.trialVisit ? '' : collect(id)
+      const stamp = drawBook(id)
       if (stamp) tip(stamp)
     },
     wardrobe() {
@@ -220,12 +246,12 @@ export async function start(options: RuntimeOptions = {}) {
       pockets.sync()
     },
     pickup() {
-      save('pieces', [...game.pieces].join(','))
+      if (!game.pack.temporary) save('pieces', [...game.pieces].join(','))
       displayBell()
     },
   })
   game.wonders.onReveal = (key) => {
-    const [name, , text, icon] = clues[key]
+    const [name, , text, icon] = discoveryText(game, key)
     pockets.sync()
     tip('手帐拾遗 · ' + name)
     say(name, text, icon)
@@ -259,8 +285,8 @@ export async function start(options: RuntimeOptions = {}) {
     canvas.focus({ preventScroll: true })
     controls.resume()
   }
-  const closet = wardrobeUI(game, portrait, (changed) => {
-    if (changed) audio.action('dress')
+  const closet = wardrobeUI(game, portrait, (changed, pending) => {
+    if (changed && !pending) audio.action('dress')
     const saved = pockets.sync()
     close()
     if (changed && saved === false) {
@@ -268,7 +294,7 @@ export async function start(options: RuntimeOptions = {}) {
         close()
       }
       tip('浏览器未允许保存，搭配仅本次有效')
-    } else if (changed && !panel.open) tip('已换上新搭配')
+    } else if (changed && !panel.open) tip(pending ? '等待确认新搭配…' : '已换上新搭配')
   })
   const photos = cameraUI(game, {
     tip,
@@ -278,7 +304,8 @@ export async function start(options: RuntimeOptions = {}) {
     sound: (id) => audio.action(id),
     sync: pockets.sync,
   })
-  let transitioning = false
+  let transitioning = false,
+    trip = 0
   function displayBell() {
     const available = game.away || game.ready
     const description = game.away ? '摇铃返回' : game.ready ? '前往花海' : '月光铃'
@@ -303,6 +330,7 @@ export async function start(options: RuntimeOptions = {}) {
     photos.cancel()
     game.halt()
     transitioning = true
+    const visit = ++trip
     byId('crossfade').classList.add('active')
     speech.hidden = true
     hintEnd = 0
@@ -315,10 +343,12 @@ export async function start(options: RuntimeOptions = {}) {
     window.setTimeout(
       async () => {
         await Promise.race([palette, deadline])
+        if (visit !== trip) return
         game.travel(trial)
         displayBell()
         controls.clearMotion()
         requestAnimationFrame(() => {
+          if (visit !== trip) return
           byId('crossfade').classList.remove('active')
           transitioning = false
           if (game.away) tip('按 L 或点月光铃，回到出发的地方')
@@ -382,6 +412,7 @@ export async function start(options: RuntimeOptions = {}) {
     mailbox = undefined
   })
   function act() {
+    if (game.play.inputBlocked) return
     const a = game.near()
     if (!a) return
     if (a.id === 'post') {
@@ -391,10 +422,15 @@ export async function start(options: RuntimeOptions = {}) {
     } else respond(a)
   }
   function respond(a: Action) {
-    if (!game.play.act(a)) tip('这里暂时无法互动')
+    if (game.play.act(a)) return
+    const item = stationItem(a.id)
+    if (item && !game.pack.allows(item)) return tip('当前角色不能领取这件道具')
+    if (item && game.pack.quantity(item) === 0) return tip('这件道具已经用完了')
+    tip('这里暂时无法互动')
   }
   function use(id: Item) {
-    if (transitioning) return
+    if (transitioning || game.play.inputBlocked) return
+    if (!game.away && game.pack.quantity(id) === 0) return tip('这件道具已经用完了')
     if (id === 'camera') return photos.shoot()
     if (panel.open && isLauncher(id)) {
       game.pack.equip(id)
@@ -414,11 +450,13 @@ export async function start(options: RuntimeOptions = {}) {
       if (problem) return tip(problem)
       if (isRocket(id)) tip('抬头看，烟花会在发射点正上方绽放')
     }
-    game.swing()
+    // An item already carries its own hand motion. Sending a second gesture
+    // would animate refused attempts and double the host's work per shot.
+    if (id === 'shell') game.animateSwing()
     pockets.sync()
   }
   function run(key: string) {
-    if (transitioning) return
+    if (transitioning || game.play.inputBlocked) return
     if (key === 'MousePrimary') key = leftUse.checked && game.pack.hand ? 'Use' : 'Swing'
     if (/^Digit[1-9]$/.test(key)) return pockets.select(Number(key.slice(-1)) - 1)
     switch (key) {
@@ -622,7 +660,7 @@ export async function start(options: RuntimeOptions = {}) {
       lastTime = clock
     }
     const a = game.near(),
-      action = a ? (game.seated ? '起身' : a.title) : ''
+      action = a ? (game.seated ? '起身' : game.play.visitOnly(a.id) ? '收集到访纪念' : a.title) : ''
     if (action !== prompt) {
       button.hidden = !action
       button.querySelector('span')!.textContent = action

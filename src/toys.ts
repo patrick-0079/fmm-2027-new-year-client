@@ -42,6 +42,8 @@ export type Cue =
 export type PyroProp = {
   id: Toy
   remote: boolean
+  shooter: string | number | null
+  lag: number
   mesh: ReturnType<typeof model>
   solid?: Box
   frame?: Box[]
@@ -201,9 +203,12 @@ export class Toys {
     const result = this.plan(g, id)
     return typeof result === 'string' ? result : this.replay(g, result, false)
   }
-  replay(g: Game, flight: Flight, remote = true) {
+  replay(g: Game, flight: Flight, remote = true, shooter: string | number | null = null, elapsed = 0) {
     if (remote && this.active.filter((q) => q.remote).length >= 14) return '场上烟花太多了'
+    if (!remote && this.active.filter((q) => !q.remote).length >= 7) return '等这一轮火花落下再试试'
     const { item: id, seed, yaw } = flight
+    const moving = id === 'snowball' || isLauncher(id)
+    if (!Number.isFinite(elapsed) || elapsed > (moving ? 4 : 12)) return '道具效果已结束'
     const pos = new T.Vector3().copy(flight.pos),
       vel = new T.Vector3().copy(flight.velocity)
     const { solid, frame } = flightBounds(flight)
@@ -225,6 +230,9 @@ export class Toys {
     const q = {
       id,
       remote,
+      shooter,
+      // Bounded catch-up prevents a long pause from becoming a costly physics loop.
+      lag: clamp(elapsed, 0, moving ? 0.45 : 12),
       mesh,
       solid,
       frame,
@@ -263,8 +271,9 @@ export class Toys {
       dt,
       (x, z) => ground(g, x, z),
       (p, r) => this.impact(g, p, r),
-      q.remote || g.away ? undefined : this.trace,
-      !g.away
+      g.away || (q.remote && q.shooter === null) ? undefined : this.trace,
+      !g.away,
+      q.shooter
     )
     if (contact) {
       q.age = 0
@@ -284,7 +293,8 @@ export class Toys {
     return (
       hits(g.nearby?.(p.x, p.z) ?? g.build.blocks, p.x, p.y, p.z, r) ??
       hits(this.blocks, p.x, p.y, p.z, r) ??
-      (g.tripod?.placed ? hits(g.tripod.blocks, p.x, p.y, p.z, r) : undefined)
+      (g.tripod?.placed ? hits(g.tripod.blocks, p.x, p.y, p.z, r) : undefined) ??
+      (g.tripod?.otherBlocks?.length ? hits(g.tripod.otherBlocks, p.x, p.y, p.z, r) : undefined)
     )
   }
   private snow(g: Game, q: PyroProp) {
@@ -603,9 +613,11 @@ export class Toys {
             }
         }
       }
-      q.age += dt
+      const elapsed = dt + q.lag
+      q.lag = 0
+      q.age += elapsed
       const id = q.id
-      if (!q.stage && (id === 'snowball' || isLauncher(id))) this.fly(g, q, id, dt)
+      if (!q.stage && (id === 'snowball' || isLauncher(id))) this.fly(g, q, id, elapsed)
       if (q.solid && isRocket(id) && q.age >= 0.586) this.detach(q)
       if (q.solid && isFuse(id)) {
         const plan = fuses[id],

@@ -15,6 +15,11 @@ export class Track {
   shift(offset: number) {
     for (const frame of this.frames) frame.at += offset
   }
+  reset() {
+    this.frames.length = 0
+    this.snap = true
+    this.point.speed = 0
+  }
   add(p: Pose, at: number) {
     if (!validPose(p) || !Number.isFinite(at)) return false
     const last = this.frames.at(-1)

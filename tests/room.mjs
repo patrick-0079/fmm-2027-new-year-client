@@ -34,7 +34,10 @@ try {
         window.epoch = api.now()
         api.setScene('garden', [{ key: 'hoopsWin', count: 1, at: epoch }])
         window.off = [
-          api.on('command', (m) => out.push(m)),
+          api.on('change', (m) => {
+            out.push(m)
+            done.push(null)
+          }),
           api.on('input', () => {
             moves++
           }),
@@ -44,6 +47,7 @@ try {
           api.on('challenge', (e) => trials.push(e)),
           api.on('align', (e, c) => lights.push([e.target, c.actor, c.scope])),
           api.handle('action', (m, finish) => {
+            out.push(m)
             done.push(finish)
           }),
         ]
@@ -85,12 +89,13 @@ try {
         sent.push([id, command.type])
         for (const { page: peer } of clients) {
           if (peer === page) {
-            if (['held', 'dress', 'rise', 'presence'].includes(command.type)) continue
             const result = await peer.evaluate((e) => {
               const decision = done.shift()
+              if (!decision) return null
               return [decision.accept(e), decision.accept(e)]
             }, packet.event)
-            assert.deepEqual(result, [true, false])
+            if (!result) assert.ok(['held', 'dress', 'rise', 'presence'].includes(command.type))
+            else assert.deepEqual(result, [true, false])
           } else {
             assert.equal(await peer.evaluate((p) => port.apply(p.actor, p.event), packet), true)
           }
@@ -187,8 +192,8 @@ try {
     game.play.sync()
   })
   assert.deepEqual(await flush(), [
-    [11, 'held'],
     [11, 'dress'],
+    [11, 'held'],
   ])
   assert.deepEqual(
     await b.evaluate(() => {

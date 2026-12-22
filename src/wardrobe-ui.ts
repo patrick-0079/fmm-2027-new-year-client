@@ -12,7 +12,7 @@ import {
   sameForm,
   type Form,
 } from './avatar-models.ts'
-import { ensemble, lookName, matchingPreset, outfits, suits, type Appearance } from './wardrobe.ts'
+import { ensemble, outfits, suits, sameAppearance, type Appearance } from './wardrobe.ts'
 import { choice, makeRack, makeBeauty, pressed } from './wardrobe-parts.ts'
 import { modelIcon, lockIcon } from './wardrobe-icons.ts'
 import { sameState, savedSlots } from './closet.ts'
@@ -48,7 +48,11 @@ const descriptions = {
   ],
 }
 
-export function wardrobeUI(game: Game, portrait: Portrait, done: (changed: boolean) => void) {
+export function wardrobeUI(
+  game: Game,
+  portrait: Portrait,
+  done: (changed: boolean, pending: boolean) => void
+) {
   const page = byId('wardrobe')
   const closet = game.wardrobe
   const save = byId<HTMLButtonElement>('save-look')
@@ -67,18 +71,30 @@ export function wardrobeUI(game: Game, portrait: Portrait, done: (changed: boole
   const dirty = () => !sameState(state, closet.state)
   const read = () => state.look
   function change(look: Appearance) {
+    if (!closet.permits(look)) return warn('当前角色未获此装扮')
     state = { ...state, look }
     draw()
   }
   function reshape(form: Form) {
+    if (closet.fixed) return
     state = { ...state, form }
     draw()
   }
-  const actions = { read, change, earned: closet.earned }
+  const actions = {
+    read,
+    change,
+    earned: closet.earned,
+    allows: closet.allows.bind(closet),
+    canEarn: closet.canEarn.bind(closet),
+  }
   const beauty = makeBeauty(actions)
   const styles = makeRack(false, actions),
     extras = makeRack(true, actions)
-  const studio = textileStudio(read, change, (id) => closet.has(id))
+  const studio = textileStudio(
+    read,
+    change,
+    (id, part) => (id === 'none' || closet.has(id)) && closet.allows(part, id)
+  )
 
   const cards = suits.map((id) => {
     const entry = choice(
@@ -87,7 +103,7 @@ export function wardrobeUI(game: Game, portrait: Portrait, done: (changed: boole
       id,
       outfits[id].name,
       '<canvas aria-hidden="true"></canvas><span>' + outfits[id].name + '</span>',
-      () => change(ensemble(id, read(), keep.checked))
+      () => change(closet.outfit(id, read(), keep.checked))
     )
     entry.title = outfits[id].detail
     return entry
@@ -128,12 +144,15 @@ export function wardrobeUI(game: Game, portrait: Portrait, done: (changed: boole
   }
   byId('favorite-mode').onclick = () => saved(true)
   byId('preset-mode').onclick = () => saved(false)
+  keep.onchange = () => showSets()
 
   // Static catalogue thumbnails use the actual fitted meshes. Render once, in
   // small batches after the modal is visible, without delaying the main preview.
   let request = 0
   const portraits = new WeakMap<HTMLCanvasElement, Appearance>()
   const examples = suits.map((id) => ensemble(id))
+  const shown = examples.slice()
+  let columns = 4
   function previews() {
     request = 0
     if (active !== 'sets' || !page.getClientRects().length) return
@@ -141,7 +160,7 @@ export function wardrobeUI(game: Game, portrait: Portrait, done: (changed: boole
     const buttons = savedView ? slots.map(({ b }) => b) : cards
     for (const [i, b] of buttons.entries()) {
       if (b.disabled) continue
-      const look = savedView ? state.favorites[i] : examples[i]
+      const look = savedView ? state.favorites[i] : shown[i]
       const c = b.querySelector('canvas')!
       if (!look || portraits.get(c) === look) continue
       if (count++ === 3) {
@@ -161,25 +180,48 @@ export function wardrobeUI(game: Game, portrait: Portrait, done: (changed: boole
         b.disabled = !item
         b.tabIndex = item ? 0 : -1
         b.querySelector('canvas')!.hidden = !item
-        b.querySelector('span')!.textContent = item ? lookName(item) : '空位 ' + (i + 1)
+        b.querySelector('span')!.textContent = item ? closet.name(item) : '空位 ' + (i + 1)
         store.textContent = item ? '覆盖收藏 ' + (i + 1) : '存入收藏 ' + (i + 1)
       })
     } else {
-      const match = matchingPreset(read())
+      const match = closet.match(read())
       cards.forEach((b, i) => {
         const id = suits[i]
-        const locked = !closet.has(id)
+        const special = closet.special(id)
+        const look = closet.restricted || keep.checked ? closet.outfit(id, read(), keep.checked) : examples[i]
+        const locked = !closet.has(id) || !closet.permits(look)
+        const obtainable =
+          id === 'tide' && closet.canEarn(id) && closet.allows('top', id) && closet.allows('bottom', id)
+        b.hidden = locked && !obtainable
+        if (!sameAppearance(shown[i], look)) shown[i] = look
+        const label = special?.name ?? outfits[id].name
+        b.querySelector('span')!.textContent = label
+        b.title = locked
+          ? obtainable
+            ? '在花海中听水母合唱后解锁'
+            : ''
+          : (special?.name ?? outfits[id].detail)
+        b.setAttribute('aria-label', label + (locked ? ' · ' + b.title : ''))
         if (locked !== b.disabled) {
           b.disabled = locked
-          b.title = locked ? '在花海中听水母合唱后解锁' : outfits[id].detail
           b.querySelector('canvas')!.hidden = locked
           if (locked) b.insertAdjacentHTML('afterbegin', '<i>' + lockIcon + '</i>')
           else b.querySelector('i')?.remove()
         }
-        pressed(b, id === match)
+        pressed(b, id === match && !locked)
       })
-      if (!match) cards[0].tabIndex = 0
-      note.textContent = match ? outfits[match].detail : '当前为自由搭配，试穿套装会替换各件衣物和自绘纹理。'
+      const count = cards.filter((b) => !b.hidden).length
+      columns = count > 6 ? 4 : count > 2 ? 3 : Math.max(count, 1)
+      sets.style.setProperty('--columns', String(columns))
+      sets.style.setProperty('--rows', String(Math.ceil(count / columns) || 1))
+      sets.classList.toggle('few', count <= 2)
+      const firstAvailable = cards.find((b) => !b.disabled)
+      if (firstAvailable && !cards.some((b) => b.tabIndex === 0 && !b.disabled)) firstAvailable.tabIndex = 0
+      note.textContent = match
+        ? closet.special(match)
+          ? '专属套装 · ' + closet.name(read())
+          : outfits[match].detail
+        : '当前为自由搭配，试穿套装会替换各件衣物和自绘纹理。'
     }
     if (!request) request = requestAnimationFrame(previews)
   }
@@ -223,8 +265,13 @@ export function wardrobeUI(game: Game, portrait: Portrait, done: (changed: boole
   })
   byId('reset-form').onclick = () => reshape(preset(state.form.model))
   function showShape() {
-    models.forEach((b, i) => pressed(b, state.form.model === modelIds[i]))
+    models.forEach((b, i) => {
+      pressed(b, state.form.model === modelIds[i])
+      b.disabled = closet.fixed
+    })
+    byId<HTMLButtonElement>('reset-form').disabled = closet.fixed
     sliders.forEach(({ key, slider, value }) => {
+      slider.disabled = closet.fixed
       slider.value = String(state.form[key])
       value.value = slider.value + '%'
     })
@@ -273,7 +320,7 @@ export function wardrobeUI(game: Game, portrait: Portrait, done: (changed: boole
         .map(([key, value]) => '<span>' + key + '<b>' + Number(value).toFixed(2) + '</b></span>')
         .join('')
     }
-    byId('look-name').textContent = lookName(look)
+    byId('look-name').textContent = closet.name(look)
     if (active === 'sets') showSets()
     if (active === 'shape') showShape()
     if (active === 'beauty') beauty()
@@ -297,11 +344,12 @@ export function wardrobeUI(game: Game, portrait: Portrait, done: (changed: boole
       active === 'sets'
         ? savedView
           ? '#favorites-list button:not(:disabled)'
-          : '#ensemble-list button[tabindex="0"]'
-        : '[data-part][aria-pressed=true]'
+          : '#ensemble-list button[tabindex="0"]:not(:disabled)'
+        : '[data-part][aria-pressed=true]:not(:disabled)'
     return area.querySelector<HTMLElement>(selector) ?? tabs[pages.indexOf(active)]
   }
   function show(next: Page, initial = false) {
+    if (tabs[pages.indexOf(next)].hidden) return
     if (next === 'studio' && active !== 'studio') {
       const area = targetDetail()
       studio.reset(area === 'face' ? 'top' : area)
@@ -328,13 +376,14 @@ export function wardrobeUI(game: Game, portrait: Portrait, done: (changed: boole
     preferred().focus({ preventScroll: true })
   }
   function commit() {
+    if (game.play.inputBlocked) return
     const changed = dirty()
     const message = game.tryDress(state)
     if (message) {
       warn(message)
       return
     }
-    done(changed)
+    done(changed, dirty())
   }
   save.onclick = commit
   byId('restore-look').onclick = restore
@@ -346,7 +395,7 @@ export function wardrobeUI(game: Game, portrait: Portrait, done: (changed: boole
     preferred().focus({ preventScroll: true })
   }
   function move(group: HTMLElement, delta: number) {
-    const items = [...group.querySelectorAll<HTMLButtonElement>('[data-choice]')]
+    const items = [...group.querySelectorAll<HTMLButtonElement>('[data-choice]:not([hidden])')]
     let index = items.findIndex((b) => b.getAttribute('aria-pressed') === 'true')
     if (index < 0) index = items.findIndex((b) => b === document.activeElement)
     if (index < 0) index = delta > 0 ? -1 : 0
@@ -369,12 +418,13 @@ export function wardrobeUI(game: Game, portrait: Portrait, done: (changed: boole
     const upDown = code === 'ArrowDown' || code === 'ArrowUp'
     const dir = code === 'ArrowUp' || code === 'ArrowLeft' ? -1 : 1
     if (target.matches('[data-page]')) {
-      show(pages[(pages.indexOf(active) + dir + pages.length) % pages.length])
+      const visible = pages.filter((_, i) => !tabs[i].hidden)
+      show(visible[(visible.indexOf(active) + dir + visible.length) % visible.length])
       return true
     }
     const area = byId('closet-' + active)
     if (active === 'sets' && !savedView) {
-      move(sets, dir * (upDown ? 4 : 1))
+      move(sets, dir * (upDown ? columns : 1))
     } else if (active === 'beauty') {
       const rows = [...area.querySelectorAll<HTMLElement>('.wear-row')]
       const index = Math.max(0, rows.indexOf(target.closest('.wear-row')!))
@@ -407,6 +457,10 @@ export function wardrobeUI(game: Game, portrait: Portrait, done: (changed: boole
     check,
     open() {
       state = closet.state
+      tabs[pages.indexOf('shape')].hidden = closet.fixed
+      tabs[pages.indexOf('extras')].hidden = !extras.available()
+      styles.available()
+      studio.reset()
       checked = undefined
       enlarged = false
       saved(false, true)

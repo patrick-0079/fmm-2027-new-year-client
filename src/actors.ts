@@ -16,6 +16,7 @@ import { type Uniforms, blockMaterial } from './lighting.ts'
 import { balloon, flower, bouquet } from './props.ts'
 import { FLOOR, HOUSE_Z } from './rules.ts'
 import { accessory, heldModel } from './apparel.ts'
+import { badge } from './presentation/badge.ts'
 import { isLauncher, isDisplay, isRocket, type Slot } from './inventory.ts'
 import { standardBody, rigFor, type AvatarModel } from './avatar-models.ts'
 import {
@@ -107,6 +108,7 @@ export function player(scene: T.Scene, camera: T.Camera, u: Uniforms) {
   root.add(tool)
   camera.add(toolFirst)
   type Layer =
+    | 'badge'
     | 'hair'
     | 'face'
     | 'shirt'
@@ -134,7 +136,12 @@ export function player(scene: T.Scene, camera: T.Camera, u: Uniforms) {
     attachments[layer] = mesh
     joint.add(mesh)
   }
-  function applyAppearance(next: AvatarModel, look: Appearance) {
+  let mark: number | undefined
+  function applyAppearance(next: AvatarModel, look: Appearance, emblem?: number) {
+    if (mark !== emblem) {
+      mark = emblem
+      attach('badge', limbs[2], emblem === undefined ? undefined : (p) => badge(p, emblem))
+    }
     if (shape === next && worn === look) return
     if (shape !== next || !worn) {
       shape = next

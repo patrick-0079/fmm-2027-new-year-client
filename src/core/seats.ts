@@ -41,7 +41,8 @@ export function nearestAction(
   yaw: number,
   meadow: boolean,
   picked?: ReadonlySet<string>,
-  current = ''
+  current = '',
+  skip?: (id: string) => boolean
 ) {
   let best = Infinity,
     found: Action | undefined
@@ -54,7 +55,8 @@ export function nearestAction(
       Math.abs(dx) > a.range ||
       Math.abs(dz) > a.range ||
       picked?.has(a.id) ||
-      !withinReach(a, point, meadow)
+      !withinReach(a, point, meadow) ||
+      skip?.(a.id)
     )
       continue
     const dist = Math.hypot(dx, dz)
