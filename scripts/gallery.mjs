@@ -33,7 +33,7 @@ kbd{font:600 12px/1 Consolas,monospace;border:1px solid #9db1eb85;border-bottom-
 <body><main>
 <header><h1><img alt="" src="data:image/svg+xml;base64,${icon}">芙芙的跨年夜</h1>
 <div class="gallery-keys"><kbd>← →</kbd>翻页 <kbd>Z</kbd>全屏 <kbd>M</kbd>试听 <kbd>/</kbd>按键指南</div>
-<span id="sound-label">2027 · 实机画面</span><button id="listen" aria-keyshortcuts="M" title="四种脚步、坐下、起身和烟花的游戏内合成音效">▷ 试听音效</button><button id="secrets">查看花海彩蛋</button></header>
+<span id="sound-label">2027 · 实机画面</span><button id="listen" aria-keyshortcuts="M" title="四种脚步、坐下起身、烟花、踏星、穿环、风铃和对焦音效">▷ 试听音效</button><button id="secrets">查看花海彩蛋</button></header>
 <audio preload="none" src="data:audio/wav;base64,${sound}"></audio>
 <figure><img id="frame" alt="" title="点击或按 Z 查看大图" tabindex="0" role="button" aria-keyshortcuts="Z Enter Space"></figure>
 <div class="row"><section aria-live="polite"><div class="small"><h2></h2><span></span></div><p></p></section>

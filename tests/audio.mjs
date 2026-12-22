@@ -24,8 +24,10 @@ try {
     const { GardenSound } = await import('/src/audio.ts')
     const { Synth } = await import('/src/synth.ts')
     const { surface } = await import('/src/surfaces.ts')
+    const { HOUSE_Z } = await import('/src/rules.ts')
+    const { Timeline } = await import('/src/core/timeline.ts')
     const rate = 44100,
-      total = 15
+      total = 20
     const ctx = new OfflineAudioContext(2, total * rate, rate)
     window.AudioContext = class {
       constructor() {
@@ -55,8 +57,8 @@ try {
     for (const [x, z] of [
       [-5, 6],
       [0, 8],
-      [0, -15],
-      [0, -18],
+      [0, HOUSE_Z - 2],
+      [0, HOUSE_Z - 5],
     ]) {
       g.worldX = x
       g.worldZ = z
@@ -90,6 +92,19 @@ try {
     when = 12.573
     marks.push(['bloom', when, 0.57])
     sound.toy('bloom', -0.066, 1)
+    const state = new Timeline()
+    for (const [at, id] of [
+      [15, 'stepStar1'],
+      [15.75, 'hoopRose'],
+      [16.64, 'tone4'],
+      [17.5, 'budDawn'],
+    ]) {
+      when = at
+      state.t = at
+      state.apply([{ at: Math.round(at * 1000), key: id, count: 1 }])
+      marks.push([id, when, 0.53])
+      sound.action(id, false, state)
+    }
     const data = await ctx.startRendering()
     const left = data.getChannelData(0),
       right = data.getChannelData(1)
@@ -149,6 +164,9 @@ try {
   }
   // The energy centres drift a few milliseconds across Web Audio engines.
   assert.ok(m.sit.centre > 0.19 && m.stand.centre > 0.19)
+  for (const name of ['stepStar1', 'hoopRose', 'tone4', 'budDawn']) {
+    assert.ok(m[name].rms > 0.001 && m[name].peak < m.cracker.peak, name + ' cue level')
+  }
   const pcm = Buffer.from(result.base64, 'base64')
   const head = Buffer.alloc(44)
   head.write('RIFF', 0)
@@ -164,7 +182,7 @@ try {
   head.write('data', 36)
   head.writeUInt32LE(pcm.length, 40)
   await writeFile('artifacts/sound-check.wav', Buffer.concat([head, pcm]))
-  console.log('PASS 四种脚步声、坐下起身、引线、鞭炮和烟花对照，15 秒离线试听')
+  console.log('PASS 四种脚步声、坐下起身、引线、鞭炮和烟花对照，踏星、穿环、风铃与对焦，20 秒离线试听')
 } finally {
   await browser?.close()
   await server.close()

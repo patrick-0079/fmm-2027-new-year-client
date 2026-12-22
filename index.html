@@ -4,7 +4,6 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#101835" />
-    <meta name="fufu-pack-base" content="" />
     <title>芙芙的跨年夜 · 2027</title>
     <link rel="icon" href="./star.svg" />
     <link rel="stylesheet" href="/src/style.css" />
@@ -20,30 +19,39 @@
       <noscript>请开启 JavaScript 后重新加载。</noscript>
     </div>
     <main id="hud" hidden>
+      <aside id="trail-cue" hidden><strong></strong><span></span></aside>
       <div id="crosshair" aria-hidden="true"></div>
       <div id="viewfinder" hidden>
         <div class="focus-mark" aria-hidden="true"></div>
         <div id="camera-bar" class="glass" role="group" aria-label="拍摄操作">
-          <button id="shutter" title="拍照（右键、R 或 P）"><i data-icon="lens"></i>拍照<kbd>P</kbd></button>
+          <button id="shutter" title="拍照（右键、Q 或 P）">
+            <i data-icon="lens"></i><span>拍照</span><kbd>P</kbd>
+          </button>
           <button id="selfie" aria-pressed="false"><span>自拍</span><kbd>T</kbd></button>
+          <button id="tripod" aria-pressed="false" title="架设或收起三脚架（U）">
+            <i data-icon="tripod"></i><span>架设</span><kbd>U</kbd>
+          </button>
+          <button id="timer" aria-pressed="false" title="切换定时（N）">
+            <i data-icon="timer"></i><span>定时</span><kbd>N</kbd>
+          </button>
           <button id="open-photos">相册<kbd>K</kbd></button>
         </div>
         <button id="last-shot" title="查看刚拍的照片" hidden><img alt="照片预览" /><span></span></button>
       </div>
+      <button id="cancel-capture" class="glass" hidden title="取消定时拍照（P）">
+        <i data-icon="timer"></i><strong aria-live="polite"></strong><span>取消</span><kbd>P</kbd>
+      </button>
       <header>
         <button class="glass place" id="journal" title="跨年手帐（J）" aria-label="打开跨年手帐">
           <i data-icon="flower"></i><span id="area">初雪花园</span><small id="time"></small
           ><span class="line"></span> <i data-icon="book"></i><small id="count">0 / 12</small>
         </button>
         <nav>
-          <button id="bag" class="glass icon" title="背包与换装（B）" aria-label="背包与换装">
+          <button id="bag" class="glass icon" title="旅行背包（B）" aria-label="旅行背包">
             <i data-icon="bag"></i><span>背包</span>
           </button>
           <button id="map" class="glass icon" title="散步地图（G）" aria-label="散步地图">
             <i data-icon="map"></i>
-          </button>
-          <button id="preview" class="glass" title="预演烟花（F）">
-            <i data-icon="firework"></i><span>预演烟花</span>
           </button>
           <button id="camera" class="glass icon" title="切换视角（V）" aria-label="切换视角">
             <i data-icon="camera"></i><span>视角</span>
@@ -60,6 +68,9 @@
         </nav>
       </header>
       <div id="hud-tools">
+        <button id="dress-up" class="glass" title="角色衣橱（Y）">
+          <i data-icon="coat"></i><span>衣橱</span>
+        </button>
         <button id="equip-camera" class="glass" title="拿起照相机（P）">
           <i data-icon="lens"></i><span>相机</span>
         </button>
@@ -77,11 +88,12 @@
         <span class="motion-hint"><kbd>空格</kbd> 跳跃</span>
         <span class="motion-hint"><kbd>C</kbd> 下蹲</span>
         <span><kbd>E</kbd> 互动</span>
-        <span><kbd>R</kbd> 使用</span>
+        <span><kbd>Q</kbd> 使用</span>
         <span><kbd>X</kbd> 挥手</span>
-        <span><kbd>Q</kbd><i data-icon="mouse"></i> 锁定</span>
+        <span><kbd>~</kbd><i data-icon="mouse"></i> 鼠标</span>
       </div>
       <div id="joystick" hidden><div id="knob"></div></div>
+      <div id="mount-hint" hidden></div>
       <button id="jump" class="glass icon" hidden aria-label="跳跃"><i data-icon="up"></i></button>
       <button id="crouch" class="glass touch-action" aria-label="下蹲">蹲</button>
       <button id="use" class="glass touch-action" aria-label="使用手中道具">用</button>
@@ -95,28 +107,28 @@
           <strong></strong>
           <p></p>
         </div>
-        <button id="dismiss" data-key="Escape" aria-label="关闭消息"><i data-icon="close"></i></button>
+        <button id="dismiss" data-key="KeyF" aria-label="关闭消息"><i data-icon="close"></i></button>
       </div>
       <div id="notice" role="status" class="glass" hidden>
         <div>
           <strong></strong>
           <p></p>
         </div>
-        <button id="accept" data-key="Escape" aria-label="关闭提示"><i data-icon="close"></i></button>
+        <button id="accept" data-key="KeyF" aria-label="关闭提示"><i data-icon="close"></i></button>
       </div>
       <div id="tip" role="status" hidden></div>
     </main>
-    <dialog id="panel" aria-labelledby="panel-title">
+    <dialog closedby="none" id="panel" aria-labelledby="panel-title">
       <div class="title">
         <i id="panel-icon" data-icon="firework"></i>
         <h2 id="panel-title">芙芙的跨年夜</h2>
-        <button id="back" data-key="Escape" aria-label="返回游戏"><i data-icon="close"></i></button>
+        <button id="back" data-key="KeyF" aria-label="返回游戏"><i data-icon="close"></i></button>
       </div>
       <section id="options">
         <p class="date">北京时间 2027 年 1 月 1 日零点，烟花会自动绽放。</p>
         <div class="options-layout">
           <div class="tuning">
-            <h3>画面与声音</h3>
+            <h3>画面、声音与操作</h3>
             <div class="setting">
               <span>画质</span>
               <div id="quality" role="group" aria-label="画质">
@@ -148,33 +160,33 @@
           <div class="quick">
             <h3>快捷操作</h3>
             <div id="shortcuts">
-              <button id="open-bag" data-key="KeyB"><i data-icon="bag"></i>背包换装</button>
+              <button id="open-bag" data-key="KeyB"><i data-icon="bag"></i>旅行背包</button>
               <button id="atlas" data-key="KeyG"><i data-icon="map"></i>散步地图</button>
               <button id="stamps" data-key="KeyJ"><i data-icon="book"></i>跨年手帐</button>
               <button id="pictures" data-key="KeyK"><i data-icon="lens"></i>本机相册</button>
               <button id="view-mode" data-key="KeyV"><i data-icon="camera"></i>切换视角</button>
               <button id="audio-mode" data-key="KeyM"><i data-icon="mute"></i><span>开启声音</span></button>
-              <button id="show" data-key="KeyF"><i data-icon="firework"></i><span>预演烟花</span></button>
               <button id="fullscreen" data-key="KeyZ"><i data-icon="full"></i><span>全屏模式</span></button>
               <button id="open-bell" data-key="KeyL"><i data-icon="bell"></i><span>月光铃</span></button>
               <button id="guide" data-key="Slash"><i data-icon="keys"></i>按键指南</button>
+              <button id="settings-wardrobe" data-key="KeyY"><i data-icon="coat"></i>角色衣橱</button>
             </div>
           </div>
         </div>
         <div class="key-help">
           <span><kbd>Tab</kbd> 切换焦点</span><span><kbd>Enter</kbd> 确认</span
-          ><span><kbd>Esc</kbd> 返回游戏</span>
+          ><span><kbd>F</kbd> 返回游戏</span>
         </div>
         <p class="touch-guide">左手推摇杆，右手拖动转向。选好道具，点「用」使用。</p>
         <div class="menu-actions">
           <button id="home" data-key="Home"><span>回到花拱门</span></button
-          ><button id="resume" class="accent" data-key="Escape">继续散步</button>
+          ><button id="resume" class="accent" data-key="KeyF">继续散步</button>
         </div>
       </section>
       <section id="key-page" hidden>
         <div id="key-groups"></div>
-        <p class="key-note">
-          鼠标点击画面即可锁定，左键挥手，右键使用。按 Q 或 Esc 释放，也可以直接用方向键环顾。
+        <p class="key-note" id="mouse-guide">
+          左键或 E 互动，右键或 Q 使用物品。~ 切换鼠标。再次按打开面板的快捷键即可返回。
         </p>
         <div class="menu-actions">
           <button id="guide-settings" data-key="KeyO">游戏设置</button>
@@ -185,7 +197,7 @@
         <div id="photo-empty" hidden>
           <i data-icon="lens"></i>
           <strong>留一张跨年纪念照吧</strong>
-          <p>按 P 拿起相机，再按 P 或点右键拍照。<br />按 T 可以自拍，按 V 切换视角。</p>
+          <p>按 P 拿起相机，再按 P 或 Q 拍照。<br />按 T 可以自拍，按 V 切换视角。</p>
         </div>
         <div id="photo-sheet" hidden>
           <div id="photo-image"><img id="photo" alt="游戏照片" /></div>
@@ -208,16 +220,141 @@
         </div>
         <p id="photo-message" role="status"></p>
       </section>
+      <section id="wardrobe" hidden>
+        <div class="closet-layout">
+          <div class="fitting-preview">
+            <div class="fitting-window">
+              <div class="snow-scene" aria-hidden="true">
+                <svg viewBox="0 0 160 210" preserveAspectRatio="none" shape-rendering="crispEdges">
+                  <defs>
+                    <g id="pine">
+                      <path
+                        fill="#445980"
+                        d="M-1 0h2v4h2v4h2v4h-2v2h2v4h2v5h-3v2h3v3h2v5H-9v-5h2v-3h3v-2h-3v-5h2v-4h2v-2h-2V8h2V4h2z"
+                      />
+                      <path
+                        fill="#96a6c8"
+                        d="M-1 0h2v4h2v3h-6V4h2zm-2 14h6v2h2v2H-5v-2h2zm-1 11h8v2h3v2H-7v-2h3z"
+                      />
+                    </g>
+                    <path id="ice-star" d="M-1 -4h2v3h3v2H1v3h-2V1h-3v-2h3z" />
+                  </defs>
+                  <path
+                    fill="#828ab5"
+                    opacity=".38"
+                    d="M0 149h9v-4h10v4h7v5h12v3h18v5h37v-2h20v-5h10v-6h15v-4h10v-5h12v70H0z"
+                  />
+                  <g opacity=".69">
+                    <use href="#pine" x="5" y="142" />
+                    <use href="#pine" x="18" y="151" />
+                    <use href="#pine" x="135" y="151" />
+                    <use href="#pine" x="149" y="136" />
+                    <use href="#pine" x="157" y="153" />
+                  </g>
+                  <path fill="#8391bf" opacity=".44" d="M0 167h12v4h13v5h18v5h74v-3h16v-5h17v-6h10v43H0z" />
+                  <g fill="#ffde9c">
+                    <use href="#ice-star" x="26" y="34" />
+                    <use href="#ice-star" x="139" y="68" />
+                    <path d="M43 25h2v2h-2zM118 36h2v2h-2zM27 127h2v2h-2zM124 143h2v2h-2z" />
+                  </g>
+                  <g fill="#adcafe">
+                    <use href="#ice-star" x="121" y="19" />
+                    <use href="#ice-star" x="37" y="137" />
+                    <path
+                      d="M12 61h2v2h-2zM35 72h1v1h-1zM15 18h1v1h-1zM142 126h1v1h-1zM127 84h1v1h-1zM101 28h1v1h-1zM139 28h2v2h-2zM40 9h2v2h-2zM23 52h1v1h-1zM149 49h1v1h-1zM60 46h1v1h-1zM7 136h1v1h-1z"
+                    />
+                  </g>
+                </svg>
+              </div>
+              <div class="fitting-plinth" aria-hidden="true"></div>
+              <canvas
+                id="wardrobe-doll"
+                width="504"
+                height="660"
+                aria-label="试穿模型，按 A、D 或拖动旋转"
+              ></canvas>
+              <button id="zoom-look" data-key="KeyV" aria-pressed="false"><span>近看</span></button>
+              <button id="turn-left" data-key="KeyA" aria-label="向左旋转">‹</button>
+              <button id="turn-right" data-key="KeyD" aria-label="向右旋转">›</button>
+            </div>
+            <div class="fitting-label"><strong id="model-name"></strong><span id="look-name"></span></div>
+            <div id="measurements"></div>
+          </div>
+          <div id="closet-options">
+            <div id="closet-tabs" role="group" aria-label="衣橱分页">
+              <button data-page="sets" data-key="Digit1">套装</button>
+              <button data-page="beauty" data-key="Digit2">造型</button>
+              <button data-page="styles" data-key="Digit3">穿搭</button>
+              <button data-page="extras" data-key="Digit4">配饰</button>
+              <button data-page="shape" data-key="Digit5">体型</button>
+              <button data-page="studio" data-key="Digit6">定制</button>
+            </div>
+            <div class="closet-page" id="closet-sets">
+              <div class="rack-heading">
+                <div>
+                  <button id="preset-mode" aria-pressed="true">内置套装</button>
+                  <button id="favorite-mode" aria-pressed="false">我的收藏</button>
+                </div>
+                <label><input type="checkbox" id="keep-hair" />保留妆发</label>
+              </div>
+              <div id="ensemble-list" role="group" aria-label="套装试穿"></div>
+              <div id="favorites-list" hidden></div>
+              <p id="set-note"></p>
+            </div>
+            <div class="closet-page" id="closet-beauty" hidden></div>
+            <div class="closet-page" id="closet-styles" hidden></div>
+            <div class="closet-page" id="closet-extras" hidden></div>
+            <div class="closet-page" id="closet-shape" hidden>
+              <h3>基础模型<small>切换模型会恢复各项比例，保留穿搭</small></h3>
+              <div id="model-list" role="group" aria-label="基础模型"></div>
+              <div id="model-sliders"></div>
+              <div class="shape-tools">
+                <p>身高、体宽会改变通行空间，服饰不计入碰撞。</p>
+                <button id="reset-form">重置比例</button>
+              </div>
+            </div>
+            <div class="closet-page" id="closet-studio" hidden></div>
+          </div>
+        </div>
+        <div class="closet-footer">
+          <div class="key-help" id="closet-help"></div>
+          <span class="touch-guide">拖动角色旋转，点选试穿</span>
+          <output id="fitting-feedback" hidden></output>
+          <button id="restore-look" data-key="KeyR">还原</button>
+          <button id="save-look" class="accent" data-key="Enter">保存搭配</button>
+        </div>
+      </section>
       <section id="backpack" hidden>
         <div id="bag-layout">
           <div id="portrait">
             <span id="wearing"></span>
-            <canvas id="doll" width="338" height="442" aria-label="按 A、D 或拖动旋转角色预览"></canvas>
+            <canvas id="doll" width="504" height="660" aria-label="按 A、D 或拖动旋转角色预览"></canvas>
             <small><kbd>A</kbd> 旋转 <kbd>D</kbd></small
             ><small class="touch-guide">拖动可旋转</small>
           </div>
           <div class="pockets">
-            <div class="pocket-title">随身物品 <small id="capacity"></small></div>
+            <div class="pocket-title">
+              随身物品 <small id="capacity"></small>
+              <div id="pocket-pages" role="group" aria-label="切换背包页">
+                <button
+                  type="button"
+                  aria-keyshortcuts="PageUp"
+                  aria-label="背包第一页"
+                  title="第一页 · Page Up"
+                >
+                  Ⅰ
+                </button>
+                <button
+                  type="button"
+                  aria-keyshortcuts="PageDown"
+                  aria-label="背包第二页"
+                  title="第二页 · Page Down"
+                >
+                  Ⅱ
+                </button>
+              </div>
+              <button id="bag-wardrobe" data-key="KeyY"><i data-icon="coat"></i>角色衣橱</button>
+            </div>
             <div class="slots" role="group" aria-label="背包物品" id="storage"></div>
             <div class="pocket-title">
               快捷栏 <small><kbd>1–9</kbd> 放入对应格子</small>
@@ -232,15 +369,15 @@
             <p id="item-info"></p>
           </div>
           <button id="move-slot" data-key="Shift+Enter"><span></span></button>
-          <button id="use-slot" class="accent" data-key="KeyR"><span></span></button>
+          <button id="use-slot" class="accent" data-key="KeyQ"><span></span></button>
         </div>
         <div id="bag-help" class="key-help">
           <span><kbd>方向键</kbd> 选格</span>
-          <span><kbd>Home</kbd><kbd>End</kbd> 首尾格</span>
+          <span><kbd>PgUp</kbd><kbd>PgDn</kbd> 翻页</span>
           <span><kbd>空格</kbd> <span id="swap-help">拿起 / 放下</span></span>
           <span><kbd>Enter</kbd> 使用</span><span><kbd>B</kbd> 关闭</span>
         </div>
-        <p class="touch-guide">拖动交换位置，轻点选择物品。拖动人物可旋转试衣。</p>
+        <p class="touch-guide">轻点 Ⅰ 或 Ⅱ 切换背包页，拖动物品交换位置。</p>
         <p id="bag-status" role="status" hidden></p>
       </section>
       <section id="bell-page" hidden>
@@ -288,7 +425,7 @@
         </div>
         <p class="date" id="mail-info"></p>
         <div class="menu-actions" id="compose">
-          <button id="leave-post" data-key="Escape">稍后再写</button>
+          <button id="leave-post" data-key="KeyF">稍后再写</button>
           <button id="seal" data-key="Control+Enter" class="accent">
             <i data-icon="letter"></i>投入邮筒
           </button>

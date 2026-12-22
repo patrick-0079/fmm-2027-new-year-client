@@ -3,11 +3,15 @@
 // should activate a control on another page.
 export const hudBindings: Record<string, string> = {
   bag: 'KeyB',
+  'dress-up': 'KeyY',
   full: 'KeyZ',
   bell: 'KeyL',
   camera: 'KeyV',
   shutter: 'KeyP',
   selfie: 'KeyT',
+  tripod: 'KeyU',
+  timer: 'KeyN',
+  'cancel-capture': 'KeyP',
   'open-photos': 'KeyK',
   'last-shot': 'KeyK',
   'equip-camera': 'KeyP',
@@ -16,19 +20,18 @@ export const hudBindings: Record<string, string> = {
   map: 'KeyG',
   menu: 'Tab',
   journal: 'KeyJ',
-  preview: 'KeyF',
   action: 'KeyE',
 }
 export const gameKeys = new Set([
   ...Object.values(hudBindings),
   'KeyI',
   'KeyO',
-  'Escape',
+  'KeyF',
   'KeyC',
   'KeyQ',
   'KeyH',
   'KeyX',
-  'KeyR',
+  'Backquote',
   'BracketLeft',
   'BracketRight',
   'Home',
@@ -36,6 +39,7 @@ export const gameKeys = new Set([
 ])
 
 export function physicalKey(e: KeyboardEvent) {
+  if (e.key === '~' || e.key === '～' || e.key === '`') return 'Backquote'
   if (e.code === 'NumpadEnter') return 'Enter'
   if (/^Numpad[1-9]$/.test(e.code) && /^[1-9]$/.test(e.key)) return 'Digit' + e.key
   if (e.key === '?' || e.key === '？' || e.key === '/') return 'Slash'
@@ -54,7 +58,6 @@ export function physicalKey(e: KeyboardEvent) {
 }
 
 const labels: Record<string, string> = {
-  Escape: 'Esc',
   Slash: '/',
   Delete: 'Del',
   'Control+Enter': 'Ctrl+Enter',
@@ -92,23 +95,23 @@ const guide = [
       ['Shift', '按住快跑'],
       ['空格', '跳跃'],
       ['C', '切换蹲姿，或按住 Ctrl'],
-      ['E', '互动、拾取或起身'],
+      ['左键 / E', '互动、拾取或起身'],
       ['X', '挥动右手'],
-      ['R', '使用手中物品'],
-      ['Q', '锁定或释放鼠标'],
+      ['右键 / Q', '使用或放置手中物品'],
+      ['~', '锁定或释放鼠标'],
     ],
   ],
   [
     '散步与拍照',
     'lens',
     [
-      ['B / I', '背包与换装'],
+      ['B / I', '旅行背包'],
       ['G', '散步地图'],
-      ['J', '跨年手帐'],
       ['L', '信物与花海往返'],
-      ['F', '预演或停止烟花'],
-      ['P', '拿起相机，再按拍照'],
-      ['T', '相机自拍'],
+      ['P', '拿相机、拍照或取消定时'],
+      ['T', '自拍或切换支架取景'],
+      ['U', '架设或收起三脚架'],
+      ['N', '定时关 / 3 / 5 / 10 秒'],
       ['K', '本机相册'],
       ['Home', '回花拱门或离开花海'],
     ],
@@ -117,14 +120,14 @@ const guide = [
     '视角与设置',
     'keys',
     [
-      ['Tab / O', '打开设置，O 可关闭'],
-      ['Esc', '返回或释放鼠标'],
+      ['Tab / O', '打开设置，再按返回'],
+      ['F', '返回或关闭消息'],
       ['V', '第一、第三人称'],
       ['M', '声音开关'],
       ['Z', '全屏开关'],
       ['H', '隐藏或显示界面'],
       ['/', '按键指南（也可按 ?）'],
-      ['Tab', '菜单中切换焦点'],
+      ['Tab', '菜单切换焦点'],
       ['Shift+Tab', '反向切换焦点'],
     ],
   ],
@@ -134,13 +137,14 @@ const guide = [
     [
       ['1–9', '切换快捷格'],
       ['[  ]', '上一格、下一格'],
-      ['↑ ↓ ← →', '背包选格、试穿'],
-      ['空格', '拿起或放下物品'],
-      ['Esc', '取消拿起'],
-      ['Enter / R', '使用或穿戴'],
+      ['↑ ↓ ← →', '背包选格'],
+      ['空格', '拿起或放下，F 取消'],
+
+      ['Enter / Q', '使用物品'],
       ['1–9', '背包内放入快捷格'],
       ['Shift+Enter', '快速转移'],
-      ['A D', '旋转试衣模特'],
+      ['A D', '旋转人物预览'],
+      ['PgUp / PgDn', '背包翻页'],
     ],
   ],
   [
@@ -151,6 +155,7 @@ const guide = [
       ['S', '下载照片'],
       ['Del', '删除，再按一次确认'],
       ['P', '返回拍照'],
+      ['J', '跨年手帐'],
       ['U', '展开或收起旅途拾遗'],
       ['N', '重读贺卡'],
       ['J', '从贺卡返回手帐'],
@@ -161,6 +166,7 @@ const guide = [
     '设置与邮局',
     'letter',
     [
+      ['Y', '角色衣橱（1–6 分页）'],
       ['↑ ↓', '选择设置项'],
       ['← →', '调节数值或画质'],
       ['空格', '切换勾选'],
@@ -203,6 +209,7 @@ export function focusPage(section: HTMLElement) {
   const selector: Record<string, string> = {
     options: '#quality [aria-pressed=true]',
     backpack: '.slot.picked',
+    wardrobe: '#ensemble-list [tabindex="0"]',
     album: 'summary',
     'photo-page': '#continue-photo',
     'map-page': '#map-close',
@@ -245,16 +252,18 @@ function settingsArrow(code: string) {
 
 const closeKeys: Record<string, string> = {
   backpack: 'KeyB',
+  album: 'KeyJ',
+  'key-page': 'Slash',
+  'map-page': 'KeyG',
+  wardrobe: 'KeyY',
   'photo-page': 'KeyK',
   'bell-page': 'KeyL',
   options: 'KeyO',
 }
 type DialogControls = { close: () => void; bagKey: (code: string, e: KeyboardEvent) => boolean }
 export function bindDialog(panel: HTMLDialogElement, { close, bagKey }: DialogControls) {
-  panel.addEventListener('cancel', (e) => {
-    e.preventDefault()
-    close()
-  })
+  // Browsers reserve their own exit gesture for fullscreen and pointer lock.
+  panel.addEventListener('cancel', (e) => e.preventDefault())
   // A disabled button (e.g. after dressing) can drop focus on <body>.
   // Intercept only shortcuts for the active page, even after that change.
   window.addEventListener(
@@ -276,19 +285,21 @@ export function bindDialog(panel: HTMLDialogElement, { close, bagKey }: DialogCo
       }
       if (code === 'Tab') {
         consume()
-        focusNext(panel, e.shiftKey)
+        if (section.id === 'options' && panel.dataset.tabToggle === 'true' && !e.shiftKey) {
+          if (!e.repeat) close()
+        } else focusNext(panel, e.shiftKey)
         return
       }
       // Always leave letters, editing and punctuation to the postal editor.
-      if (e.target instanceof HTMLTextAreaElement && !e.target.readOnly && code !== 'Escape') return
+      if (e.target instanceof HTMLTextAreaElement && !e.target.readOnly) return
       if (e.target instanceof HTMLInputElement && e.target.type === 'range' && code === 'Home') return
+      if (section.id === 'backpack' && bagKey(code, e)) return consume()
       if ((code === 'PageUp' || code === 'PageDown') && !(e.target instanceof HTMLInputElement)) {
         consume()
         panel.scrollBy(0, (code === 'PageDown' ? 1 : -1) * panel.clientHeight * 0.82)
         return
       }
-      if (section.id === 'backpack' && bagKey(code, e)) return consume()
-      if (code === 'Escape') {
+      if (code === 'KeyF') {
         consume()
         if (!e.repeat) close()
         return

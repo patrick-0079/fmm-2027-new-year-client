@@ -18,7 +18,7 @@ import {
   star,
 } from './blocks.ts'
 import { blueTV, cushion, lantern, parcel, shadeTent, balloon } from './props.ts'
-import { seeded } from './rules.ts'
+import { seeded, CINEMA, cinemaDeck } from './rules.ts'
 
 import { figures, poster, posterMode, type PosterMode } from './poster.ts'
 
@@ -146,26 +146,41 @@ export class Screen {
 }
 
 export function cinema(scene: T.Scene, p: Part) {
-  for (const i of [0, 1]) {
-    const z = i ? 3.325 : 0.81
-    p.box(0, 0.07, z, 7.9, 0.14, i ? 2.25 : 2.78, walnut, WOOD)
-    if (!i) p.box(0, 0.22, z, 7.9, 0.16, 2.78, pine, WOOD)
-    const n = i ? 8 : 10
-    for (let j = 0; j < n; j++)
+  for (const [i, row] of cinemaDeck.entries()) {
+    const { back, front, height, seat } = row,
+      depth = front - back
+    p.block(0, (back + front) * 0.5, CINEMA.width, depth, height, -0.035)
+    p.box(0, height / 2 - 0.038, (back + front) * 0.5, CINEMA.width, height - 0.04, depth, walnut, WOOD)
+    const boards = Math.ceil(depth / 0.297)
+    for (let j = 0; j < boards; j++)
       p.box(
         0,
-        i ? 0.154 : 0.35,
-        z + ((j + 0.5) / n - 0.5) * (i ? 2.25 : 2.78),
-        7.88,
-        0.1,
-        0.271,
+        height - 0.034,
+        back + ((j + 0.5) * depth) / boards,
+        CINEMA.width - 0.016,
+        0.068,
+        depth / boards - 0.006,
         j % 2 ? oak : 0xb88050,
         WOOD
       )
-    for (let x = -2; x <= 2; x++) {
-      const q = p.at(x * 1.28, i ? 0.205 : 0.4, z + 0.19)
-      cushion(q, (x + i) % 2 ? pink : violet)
-      q.action('seat' + i + '-' + x, '坐上软垫', 0, 0.21, 0, 1.05)
+    if (seat === undefined) {
+      for (const s of [-1, 1])
+        p.box(s * 3.339, height + 0.008, front - 0.072, 0.792, 0.019, 0.072, 0xffcc6b, LIGHT)
+      continue
+    }
+    for (let x = -3; x <= 3; x++) {
+      const offset = x * 1.048,
+        q = p.at(offset, height, seat)
+      cushion(q, [pink, violet, 0x73b5b7][(i + Math.abs(x)) % 3])
+      // Keep cushions aligned in their rows, but face the centre of the screen.
+      q.at(0, 0, 0, Math.atan2(offset, seat + 1.312)).action(
+        'seat' + i + '-' + x,
+        '坐上软垫',
+        0,
+        0.21,
+        0,
+        1.09
+      )
     }
   }
   p.block(0, 0, 7.67, 0.78, 4.98)
@@ -176,8 +191,8 @@ export function cinema(scene: T.Scene, p: Part) {
     q.box(0, 2.58, 0, 0.332, 4.69, 0.45, pine, BEAM)
     q.solid(i * 0.49, 2.58, 0, 0.147, 4.8, 0.297, walnut, BEAM)
     q.solid(i * 0.217, 0.54, 0, 0.966, 0.51, 0.8, oak, WOOD)
-    q.box(i * 0.28, 4.978, 0, 0.856, 0.205, 0.671, oak, WOOD)
-    q.box(i * 0.269, 5.137, 0, 0.77, 0.176, 0.59, snow, SNOW)
+    q.solid(i * 0.28, 4.978, 0, 0.856, 0.205, 0.671, oak, WOOD)
+    q.solid(i * 0.269, 5.137, 0, 0.77, 0.176, 0.59, snow, SNOW)
     for (let k = 0; k < 7; k++) {
       const y = 1.27 + k * 0.49
       if (k % 3 !== 1) {
@@ -202,8 +217,10 @@ export function cinema(scene: T.Scene, p: Part) {
     }
     for (const [z, h, s] of [
       [0.23, 1.34, 0.82],
-      [2.05, 0.46, 0.72],
-      [4.09, 0.284, 0.88],
+      [1.213, 0.427, 0.69],
+      [4.857, 0.45, 0.654],
+      [6.628, 0.597, 0.67],
+      [8.013, 0.562, 0.55],
     ]) {
       const lamp = p.at(i * 3.634, h, z)
       lamp.box(0, -h * 0.5, 0, 0.609, h, 0.637, pine, BEAM)
@@ -225,20 +242,19 @@ export function stall(p: Part) {
   p.box(0, 0.53, 1, 2.99, 0.815, 0.095, cream, BEAM)
   p.glyph(heart, 0, 0.53, 1.076, 0.094, 0.078, 0xf44481)
   p.box(0, 1.015, 0, 3.54, 0.16, 2.12, 0xffdcac, WOOD)
-  p.block(0, 0, 3.4, 2.08, 2.61)
+  p.block(0, 0, 3.4, 2.08, 1.095)
   for (const i of [-1, 1]) {
-    for (const j of [-1, 1]) p.box(i * 1.48, 1.99, j * 0.79, 0.14, 2, 0.14, oak, BEAM)
+    for (const j of [-1, 1]) p.solid(i * 1.48, 1.99, j * 0.79, 0.14, 2, 0.14, oak, BEAM)
     for (const j of [0, 1]) {
       const q = p.at(i * (1.76 + j * 0.52), 3.91 - j * 0.64, 0.4 - j * 0.24)
       balloon(q, j ? pink : i > 0 ? 0xffaedc : 0x72b8ff, 1.34, 2.9)
     }
     lantern(p.at(i * 1.18, 1.1, 0.57), 0.68)
     p.box(i * 1.91, 0.315, 0.138, 0.55, 0.63, 0.537, pine, BEAM)
-    p.block(i * 1.91, 0.138, 0.56, 0.55, 3.74)
+    p.block(i * 1.91, 0.138, 0.56, 0.55, 0.63)
   }
   shadeTent(p.at(0, 2.963, 0), 4.19, 2.56)
   balloon(p.at(0, 4.25, 0), 0xff518d, 1.65, 0.34)
-  p.block(0, 0, 4.3, 2.5, 4.9, 2.53)
   p.light(0, 1.879, 0.34, 4, 2.57)
   p.glow(0, 1.94, 0.15, 3, 0.39)
   for (let j = 0; j < 5; j++)
@@ -249,7 +265,6 @@ export function stall(p: Part) {
       j ? 0.57 : 0.7,
       j === 1 ? violet : pink
     )
-  p.block(-2.159, 1.139, 1.14, 1.24, 0.88)
   const sign = p.at(2.163, 0, 1.28, -0.18)
   sign.box(0, 0.73, 0, 1.12, 1.23, 0.11, oak, WOOD)
   sign.box(0, 0.732, 0.06, 0.938, 1.044, 0.08, 0x2c385b)

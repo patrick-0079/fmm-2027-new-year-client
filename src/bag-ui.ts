@@ -1,90 +1,22 @@
-import * as T from 'three'
-import { player } from './actors.ts'
+import type { Portrait } from './fitting.ts'
 import { byId } from './input.ts'
 import { paint, paintItem } from './icons.ts'
 import { save } from './journal.ts'
 import type { Game } from './game.ts'
-import { BELT, SLOT_COUNT, describe, isSuit, outfits, type Item, type Suit } from './inventory.ts'
+import { isStrand } from './core/hanging.ts'
+import {
+  BELT,
+  SLOT_COUNT,
+  PAGE_SIZE,
+  describe,
+  isLantern,
+  isTrinket,
+  isLauncher,
+  type Item,
+  lanterns,
+} from './inventory.ts'
 
-// A portrait costs no extra WebGL context and is only redrawn for changes in
-// the fitting room. Use the game model and a fixed, neutral daytime key light.
-function fittingRoom(g: Game) {
-  const c = byId<HTMLCanvasElement>('doll')
-  const ctx = c.getContext('2d')!
-  const frame = ctx.createImageData(c.width, c.height)
-  const scene = new T.Scene()
-  const camera = new T.OrthographicCamera(-1.019, 1.019, 1.333, -1.333, 0.1, 12)
-  camera.position.set(0, 1.673, 5.45)
-  camera.lookAt(0, 1.092, 0)
-  const figure = player(scene, camera, {
-    ...g.u,
-    uDay: { value: 1 },
-    uDusk: { value: 0 },
-    uWand: { value: new T.Vector4() },
-    uLantern: { value: new T.Vector4() },
-    uFlash: { value: new T.Vector3() },
-    uQuality: { value: 0 },
-    uMeadow: { value: 0 },
-  })
-  const target = new T.WebGLRenderTarget(c.width, c.height, { depthBuffer: true })
-  const pixels = new Uint8Array(frame.data.buffer)
-  const clear = new T.Color()
-  let angle = -0.427
-  let suit: Suit = g.pack.suit
-  let queued = false
-  const redraw = () => {
-    if (queued) return
-    queued = true
-    requestAnimationFrame(() => {
-      queued = false
-      const r = g.renderer
-      if (!c.isConnected || byId('backpack').hidden || r.getContext().isContextLost()) return
-      figure.dress(suit)
-      figure.root.rotation.y = angle
-      figure.update(0, 0, 0, false, false, false, 1, -1, false, 0, true)
-      figure.wreath.visible = g.wreath
-      figure.starClip.visible = g.hairStar
-      figure.flowers.visible = g.bouquet
-      const oldTarget = r.getRenderTarget(),
-        alpha = r.getClearAlpha()
-      r.getClearColor(clear)
-      r.setRenderTarget(target)
-      r.setClearColor(0, 0)
-      try {
-        r.render(scene, camera)
-        r.readRenderTargetPixels(target, 0, 0, c.width, c.height, pixels)
-      } finally {
-        r.setRenderTarget(oldTarget)
-        r.setClearColor(clear, alpha)
-      }
-      ctx.putImageData(frame, 0, 0)
-    })
-  }
-  let x = 0
-  c.onpointerdown = (e) => {
-    c.setPointerCapture(e.pointerId)
-    x = e.clientX
-  }
-  c.onpointermove = (e) => {
-    if (!c.hasPointerCapture(e.pointerId)) return
-    angle += (e.clientX - x) * 0.023
-    x = e.clientX
-    redraw()
-  }
-  return {
-    rotate(direction: number) {
-      angle += (direction * Math.PI) / 12
-      redraw()
-    },
-    show(s: Suit) {
-      suit = s
-      byId('wearing').textContent = (s === g.pack.suit ? '已穿戴 · ' : '试穿 · ') + outfits[s].name
-      redraw()
-    },
-  }
-}
-
-export function bagUI(g: Game, activate: (id: Item) => void) {
+export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait) {
   const pack = g.pack,
     belt = byId('belt'),
     bag = byId('backpack')
@@ -95,8 +27,20 @@ export function bagUI(g: Game, activate: (id: Item) => void) {
   let index = pack.selected,
     last = -1,
     timer = 0
-  let preview: ReturnType<typeof fittingRoom> | undefined
   const buttons: HTMLButtonElement[] = []
+  let page = 0
+  const tabs = Array.from(byId('pocket-pages').querySelectorAll('button'))
+  const start = () => BELT + page * PAGE_SIZE
+  const shown = (i: number) => i < BELT || (i >= start() && i < start() + PAGE_SIZE)
+  function changePage(n: number) {
+    if (drag) return
+    const offset = index < BELT ? index : index - start()
+    page = n
+    point(start() + offset)
+  }
+  tabs.forEach((tab, n) => {
+    tab.onclick = () => changePage(n)
+  })
   function make(parent: HTMLElement, i: number, bar = false) {
     const b = document.createElement('button')
     b.type = 'button'
@@ -154,8 +98,9 @@ export function bagUI(g: Game, activate: (id: Item) => void) {
   for (let i = 0; i < SLOT_COUNT; i++) make(byId(i < BELT ? 'hotbar' : 'storage'), i)
   function paintSlot(b: HTMLButtonElement, i: number) {
     const id = pack.slots[i]
-    const equipped = id === pack.suit
-    const title = id ? describe(id)[0] + ' × ∞' : '空格'
+    const equipped =
+      (id === g.lampStyle && g.lamp) || (id === 'flowers' && g.bouquet) || (id === 'helium' && g.balloon >= 0)
+    const title = id ? pack.name(id) + ' × ' + pack.amount(id) : '空格'
     b.title = (i < BELT ? i + 1 + ' · ' : '') + title + (equipped ? ' · 已穿戴' : '')
     b.setAttribute(
       'aria-label',
@@ -166,7 +111,7 @@ export function bagUI(g: Game, activate: (id: Item) => void) {
     if (b.parentElement === belt) b.setAttribute('aria-keyshortcuts', String(i + 1))
     b.setAttribute('aria-pressed', String(i === pack.selected))
     b.classList.toggle('equipped', equipped)
-    b.querySelector('b')!.textContent = id ? '∞' : ''
+    b.querySelector('b')!.textContent = id ? pack.amount(id) : ''
     const icon = b.querySelector('i')!
     if (b.dataset.item !== (id ?? '')) {
       b.dataset.item = id ?? ''
@@ -177,77 +122,88 @@ export function bagUI(g: Game, activate: (id: Item) => void) {
       }
     }
   }
+  let equipped = 0
   function sync() {
-    if (last === pack.revision) return
-    save('inventory', pack.encode())
+    const flags =
+      Number(g.lamp) |
+      (Number(g.bouquet) << 1) |
+      (Number(g.balloon >= 0) << 2) |
+      (lanterns.indexOf(g.lampStyle) << 3)
+    if (last === pack.revision && flags === equipped) return
+    equipped = flags
+    const saved = pack.temporary || last === pack.revision || save('inventory', pack.encode())
     last = pack.revision
     bar.forEach(paintSlot)
-    document.body.classList.toggle('throwing', pack.hand === 'snowball')
+    document.body.classList.toggle(
+      'throwing',
+      pack.hand === 'snowball' || isLauncher(pack.hand) || isStrand(pack.hand)
+    )
     if (!bag.hidden) {
       buttons.forEach(paintSlot)
       inspect()
     }
+    return saved
   }
   function select(i: number) {
     pack.select(i)
     sync()
     const el = byId('hand-label')
-    el.textContent = pack.hand ? describe(pack.hand)[0] : '空手'
+    el.textContent = pack.hand ? pack.name(pack.hand) : '空手'
     el.hidden = false
     clearTimeout(timer)
     timer = window.setTimeout(() => (el.hidden = true), 1320)
   }
   function inspect() {
+    if (index >= BELT) page = Math.floor((index - BELT) / PAGE_SIZE)
+    tabs.forEach((tab, n) => tab.setAttribute('aria-pressed', String(n === page)))
     const id = pack.slots[index]
     const mark = byId('inspect').querySelector('i')!
     byId('capacity').textContent = pack.slots.slice(BELT).filter(Boolean).length + ' / ' + (SLOT_COUNT - BELT)
     buttons.forEach((b, i) => {
+      b.hidden = !shown(i)
       b.classList.toggle('picked', index === i)
       b.tabIndex = i === index ? 0 : -1
       b.setAttribute('aria-current', String(i === index))
     })
     if (id) paintItem(mark, id)
     else paint(mark, 'bag')
-    byId('item-name').textContent = id ? describe(id)[0] + ' × ∞' : '空格'
-    byId('item-info').textContent = id ? describe(id)[1] : '把物品拖到这里，或点选一件衣服试穿。'
+    byId('item-name').textContent = id ? pack.name(id) + ' × ' + pack.amount(id) : '空格'
+    byId('item-info').textContent = id ? describe(id)[1] : '把物品拖到这里。按 Y 打开衣橱换装。'
     use.querySelector('span')!.textContent =
       id === 'camera'
         ? '拿起相机'
-        : isSuit(id)
-          ? id === pack.suit
-            ? '已穿戴'
-            : '穿上'
-          : id === 'lantern'
-            ? g.lamp
+        : isLauncher(id) || isTrinket(id) || isStrand(id)
+          ? '拿在手上'
+          : isLantern(id)
+            ? g.lamp && g.lampStyle === id
               ? '熄灯'
-              : '点灯'
-            : id === 'clip' || id === 'crown'
-              ? (id === 'clip' ? g.hairStar : g.wreath)
-                ? '摘下'
-                : '戴上'
-              : id === 'flowers'
-                ? g.bouquet
-                  ? '收起'
-                  : '抱起'
-                : id === 'moonbell'
-                  ? g.away
-                    ? '返回'
-                    : '摇铃'
-                  : id === 'shell'
-                    ? '听潮'
-                    : '使用'
-    const disableUse = !id || id === pack.suit
+              : g.lamp
+                ? '换灯'
+                : '点灯'
+            : id === 'flowers'
+              ? g.bouquet
+                ? '收起'
+                : '抱起'
+              : id === 'moonbell'
+                ? g.away
+                  ? '返回'
+                  : '摇铃'
+                : id === 'shell'
+                  ? '听潮'
+                  : '使用'
+    const disableUse = !id || (!g.away && pack.quantity(id) === 0)
     if (disableUse && document.activeElement === use) buttons[index].focus({ preventScroll: true })
     use.disabled = disableUse
     move.querySelector('span')!.textContent = index < BELT ? '放回背包' : '放入快捷栏'
     move.disabled = !id
-    preview ??= fittingRoom(g)
-    preview.show(isSuit(id) ? id : pack.suit)
+    byId('wearing').textContent = '已穿戴 · ' + pack.wardrobe.name(pack.wardrobe.look)
+    portrait().show(pack.wardrobe.body, pack.wardrobe.look)
   }
-  function open(outfit = false) {
+  function open() {
     hold(-1)
+    page = 0
     hoverWins = false
-    index = outfit ? pack.slots.indexOf(pack.suit) : pack.selected
+    index = pack.selected
     buttons.forEach(paintSlot)
     inspect()
   }
@@ -255,7 +211,7 @@ export function bagUI(g: Game, activate: (id: Item) => void) {
     const id = pack.slots[i]
     if (!id) return
     index = i
-    if (!isSuit(id) && i < BELT) pack.select(i)
+    if (i < BELT) pack.select(i)
     activate(id)
     sync()
     if (!bag.hidden) inspect()
@@ -267,8 +223,10 @@ export function bagUI(g: Game, activate: (id: Item) => void) {
   }
   function quick() {
     if (!pack.slots[index]) return
-    if (index < BELT) transfer(index, pack.slots.indexOf(null, BELT))
-    else {
+    if (index < BELT) {
+      const target = pack.slots.indexOf(null, start())
+      transfer(index, target >= 0 ? target : pack.slots.indexOf(null, BELT))
+    } else {
       const free = pack.slots.slice(0, BELT).indexOf(null)
       transfer(index, free < 0 ? pack.selected : free)
     }
@@ -334,7 +292,7 @@ export function bagUI(g: Game, activate: (id: Item) => void) {
     const id = pack.slots[i]
     const status = byId('bag-status')
     status.hidden = !id
-    status.textContent = id ? '已拿起「' + describe(id)[0] + '」 · 空格放下，Esc 取消' : ''
+    status.textContent = id ? '已拿起「' + pack.name(id) + '」 · 空格放下，F 取消' : ''
     byId('swap-help').textContent = id ? '确认换位' : '拿起 / 放下'
     buttons.forEach((b, j) => b.classList.toggle('carried', i === j))
   }
@@ -345,26 +303,35 @@ export function bagUI(g: Game, activate: (id: Item) => void) {
     point(target)
   }
   function keydown(code: string, e: KeyboardEvent) {
+    if (code === 'PageUp' || code === 'PageDown') {
+      if (!e.repeat) changePage(code === 'PageUp' ? 0 : 1)
+      return true
+    }
     const slotEvent = e.target === document.body || buttons.includes(e.target as HTMLButtonElement)
-    if (heldSlot >= 0 && code === 'Escape') {
+    if (heldSlot >= 0 && code === 'KeyF') {
       const original = heldSlot
       hold(-1)
       point(original)
       return true
     }
     if (code === 'KeyA' || code === 'KeyD') {
-      preview?.rotate(code === 'KeyA' ? -1 : 1)
+      portrait().rotate(code === 'KeyA' ? -1 : 1)
       return true
     }
     if (slotEvent) {
       const col = index % BELT
-      // Stored indices 0–8 form the last visual row. Wrap at each edge.
+      // Each page has its own storage rows but shares the last (belt) row.
+      const vertical = (step: number) => {
+        const i = index < BELT ? PAGE_SIZE + index : index - start()
+        const k = (i + step * BELT + PAGE_SIZE + BELT) % (PAGE_SIZE + BELT)
+        return k >= PAGE_SIZE ? k - PAGE_SIZE : start() + k
+      }
       const movement: Record<string, number> = {
         ArrowLeft: index - col + ((col + BELT - 1) % BELT),
         ArrowRight: index - col + ((col + 1) % BELT),
-        ArrowDown: (index + BELT) % SLOT_COUNT,
-        ArrowUp: (index - BELT + SLOT_COUNT) % SLOT_COUNT,
-        Home: BELT,
+        ArrowDown: vertical(1),
+        ArrowUp: vertical(-1),
+        Home: start(),
         End: BELT - 1,
       }
       if (Object.hasOwn(movement, code)) {
@@ -374,7 +341,7 @@ export function bagUI(g: Game, activate: (id: Item) => void) {
     }
     if (!(
       /^Digit[1-9]$/.test(code) ||
-      code === 'KeyR' ||
+      code === 'KeyQ' ||
       (slotEvent && code === 'Space') ||
       ((slotEvent || e.shiftKey) && code === 'Enter')
     ))

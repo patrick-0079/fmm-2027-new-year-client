@@ -1,17 +1,34 @@
+import { standardBody, type Hull } from './avatar-models.ts'
+
 export const MIDNIGHT = Date.parse('2027-01-01T00:00:00+08:00')
-export const SHOW = 32
+export const SHOW = 60
 export const FLOOR = 1.12
+// Heights measured from the entry hall. Both flights use 22 cm risers.
 export const LOFT = 4.62
-export const TOWER = { z: -20.4, deck: 9.24, run: 5.6, width: 2.45 }
-export const TOWN = { width: 25.2, front: 17, back: 27.6 }
-export const BODY = 1.92,
-  CROUCH = 1.44,
-  RADIUS = 0.335,
+export const THIRD = LOFT + 3.96
+export const HOUSE_Z = -23
+export const PLAZA = { x: 0, z: -12, halfWidth: 8, halfDepth: 5.8 }
+export function inPlaza(x: number, z: number) {
+  return Math.abs(x - PLAZA.x) <= PLAZA.halfWidth && Math.abs(z - PLAZA.z) <= PLAZA.halfDepth
+}
+export const TOWER = { z: -30.4, deck: 9.24, run: 5.6, width: 2.45 }
+export const TOWN = { width: 31.2, front: 26.4, back: 39.6, entryZ: 20, sideZ: 27 }
+export const BODY = standardBody.height,
+  CROUCH = standardBody.crouch,
+  RADIUS = standardBody.radius,
   RISER = 0.226
 export const JUMP = 6.46,
   GRAVITY = 14
 export const BRIDGE = -8.4
-export const CINEMA = { x: 10.15, z: -3.5, angle: -0.49 }
+export const CINEMA = { x: 11.58, z: -6.92, angle: -0.23, width: 7.94 }
+// Front apron, three watching rows and a pair of approach steps.
+export const cinemaDeck = [
+  { back: -0.58, front: 4.859, height: 0.16, seat: 3.972 },
+  { back: 4.859, front: 6.628, height: 0.32, seat: 5.789 },
+  { back: 6.628, front: 8.248, height: 0.48, seat: 7.398 },
+  { back: 8.248, front: 8.612, height: 0.32 },
+  { back: 8.612, front: 8.976, height: 0.16 },
+]
 export const STALL = { x: -9.65, z: -1.3, angle: 0.46 }
 export const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n))
 export const smooth = (a: number, b: number, n: number) => {
@@ -30,27 +47,13 @@ export function clockText(seconds: number) {
 }
 
 // Derive both screens and all effects from wall time, including after a hidden tab resumes.
-export class Festival {
-  rehearsal: number | null = null
-  play(now: number) {
-    if (this.isLive(now)) return false
-    this.rehearsal = now + 10000
-    return true
-  }
-  isLive(now: number) {
-    return now >= MIDNIGHT - 10000 && now < MIDNIGHT + SHOW * 1000
-  }
-  frame(now: number) {
-    if (this.isLive(now) || (this.rehearsal !== null && now >= this.rehearsal + SHOW * 1000))
-      this.rehearsal = null
-    const seconds = (now - (this.rehearsal ?? MIDNIGHT)) / 1000
-    return {
-      seconds,
-      text: clockText(seconds),
-      tv: seconds < -10 ? '' : clockText(seconds),
-      dim: smooth(-3.15, -2.85, seconds) * (1 - smooth(29.8, 32, seconds)),
-      preview: this.rehearsal !== null,
-    }
+export function festivalFrame(now: number) {
+  const seconds = (now - MIDNIGHT) / 1000
+  return {
+    seconds,
+    text: clockText(seconds),
+    tv: seconds < -10 ? '' : clockText(seconds),
+    dim: smooth(-3.15, -2.85, seconds) * (1 - smooth(SHOW - 2.2, SHOW, seconds)),
   }
 }
 export type Point = { x: number; z: number }
@@ -63,16 +66,19 @@ export function local(x: number, z: number, ref: { x: number; z: number; angle: 
 }
 
 export function inHouse(x: number, z: number) {
-  return Math.abs(x) < 7.8 && z < -13 && z > -25.96
+  return Math.abs(x) < 7.8 && z < HOUSE_Z && z > HOUSE_Z - 12.96
 }
 export function ground(x: number, z: number) {
-  if (Math.abs(x) < 7.8 && z <= -11.3 && z >= -25.96) return FLOOR
-  if (Math.abs(x) < 2 && z < -8.85 && z > -11.3) return Math.ceil((-8.85 - z) / 0.35 - 1e-7) * 0.16
+  if (Math.abs(x) < 7.8 && z <= HOUSE_Z + 1.7 && z >= HOUSE_Z - 12.96) return FLOOR
+  if (Math.abs(x) < 2 && z < HOUSE_Z + 4.15 && z > HOUSE_Z + 1.7)
+    return Math.ceil((HOUSE_Z + 4.15 - z) / 0.35 - 1e-7) * 0.16
   if (x >= 15.3 && x <= 21.5 && Math.abs(z - BRIDGE) < 1.54)
     return 0.1 + 0.115 * clamp(6 - Math.round(Math.abs(x - 18.4) / 0.48), 0, 6)
-  if (x > 4 && x < 15 && z < 4 && z > -6) {
+  if (x > 5 && x < 16 && z > -8.71 && z < 3.4) {
     const p = local(x, z, CINEMA)
-    if (Math.abs(p.x) < 3.95 && p.z >= -0.58 && p.z < 4.45) return p.z < 2.2 ? 0.4 : 0.2
+    if (Math.abs(p.x) < CINEMA.width / 2) {
+      for (const row of cinemaDeck) if (p.z >= row.back && p.z < row.front) return row.height
+    }
   }
   return 0
 }
@@ -137,9 +143,9 @@ export function move(
   feet: number,
   blocks: Box[],
   body = BODY,
-  rise = 0.002
+  rise = 0.002,
+  radius = RADIUS
 ) {
-  const radius = RADIUS
   let x = p.x + dx,
     z = p.z + dz
   for (let pass = 0; pass < 2; pass++) {
@@ -181,21 +187,37 @@ export function overlaps(b: Box, x: number, z: number, radius = RADIUS) {
   const v = Math.max(0, Math.abs(rz * b.c + rx * b.s) - b.d)
   return u * u + v * v < radius * radius - 1e-8
 }
-export function support(x: number, z: number, feet: number, base: number, blocks: Box[], rise = 0.002) {
+// Check a model change without moving a player through a wall, a low beam or a prop.
+export function fitsHull(x: number, z: number, feet: number, blocks: Box[], hull: Hull, crouched = false) {
+  const top = feet + (crouched ? hull.crouch : hull.height)
+  return !blocks.some(
+    (b) => b.solid && b.hi > feet + 0.002 && b.lo < top - 0.0001 && overlaps(b, x, z, hull.radius)
+  )
+}
+
+export function support(
+  x: number,
+  z: number,
+  feet: number,
+  base: number,
+  blocks: Box[],
+  rise = 0.002,
+  radius = RADIUS
+) {
   let top = base
   if (feet + rise <= base) return top
   for (const b of blocks) {
-    if (b.solid && b.hi > top && b.hi <= feet + rise && overlaps(b, x, z)) top = b.hi
+    if (b.solid && b.hi > top && b.hi <= feet + rise && overlaps(b, x, z, radius)) top = b.hi
   }
   return top
 }
 
 // First solid underside above the feet. The same cylinder is used for a
 // landing, a head strike, a step up and the attempt to stand after crouching.
-export function ceiling(x: number, z: number, feet: number, blocks: Box[]) {
+export function ceiling(x: number, z: number, feet: number, blocks: Box[], radius = RADIUS) {
   let y = Infinity
   for (const b of blocks) {
-    if (b.solid && b.lo >= feet + 0.01 && b.lo < y && overlaps(b, x, z)) y = b.lo
+    if (b.solid && b.lo >= feet + 0.01 && b.lo < y && overlaps(b, x, z, radius)) y = b.lo
   }
   return y
 }
@@ -210,17 +232,18 @@ export function stride(
   crouching: boolean,
   blocks: Box[],
   terrain: (x: number, z: number) => number,
-  meadow = false
+  meadow = false,
+  hull: Hull = standardBody
 ) {
   const x = p.x,
     z = p.z,
     feet = p.y
-  const body = crouching ? CROUCH : BODY,
+  const body = crouching ? hull.crouch : hull.height,
     rise = grounded ? RISER : 0.002
-  move(p, dx, dz, feet, blocks, body, rise)
+  move(p, dx, dz, feet, blocks, body, rise, hull.radius)
   let base = terrain(p.x, p.z)
-  let floor = support(p.x, p.z, feet, base, blocks, rise)
-  const cap = ceiling(p.x, p.z, feet, blocks)
+  let floor = support(p.x, p.z, feet, base, blocks, rise, hull.radius)
+  const cap = ceiling(p.x, p.z, feet, blocks, hull.radius)
   if (
     (!meadow && !onMap(p.x, p.z)) ||
     (crouching && grounded && feet - floor > 0.35) ||
@@ -229,7 +252,7 @@ export function stride(
     p.x = x
     p.z = z
     base = terrain(x, z)
-    floor = support(x, z, feet, base, blocks)
+    floor = support(x, z, feet, base, blocks, 0.002, hull.radius)
   }
   if (grounded && Math.abs(feet - floor) <= RISER + 0.001) p.y = floor
   return floor
@@ -344,7 +367,7 @@ export class TestClock {
 
 export const origins: Record<Zone, { x: number; z: number; d: number }> = {
   garden: { x: 0, z: 0, d: 1 },
-  town: { x: 0, z: 37, d: -1 },
+  town: { x: 0, z: TOWN.entryZ + TOWN.front, d: -1 },
   courage: { x: 46, z: 0, d: 1 },
   hill: { x: -35, z: 0, d: 1 },
   meadow: { x: 0, z: 0, d: 1 },
@@ -354,7 +377,7 @@ export function globalPoint(zone: Zone, x: number, z: number) {
   return { x: o.x + x * o.d, z: o.z + z * o.d }
 }
 export function zoneAt(x: number, z: number): LandZone {
-  if (z > 20 && Math.abs(x) < 27) return 'town'
+  if (z > TOWN.entryZ && Math.abs(x) < TOWN.width) return 'town'
   if (x < -20) return 'hill'
   if (x > 24.33) return 'courage'
   return 'garden'
@@ -369,14 +392,14 @@ export function heightAt(x: number, z: number) {
 // by coordinate jumps so they cannot spawn a player behind the fence.
 export function onMap(x: number, z: number) {
   const abs = Math.abs(x)
-  if (x >= -17 && x < 15.86 && z >= -24 && z <= 14.49) return true
-  if (abs <= 9.2 && z >= -28.4 && z < -23.9) return true
+  if (x >= -17 && x < 15.86 && z >= HOUSE_Z - 11 && z <= 14.49) return true
+  if (abs <= 9.2 && z >= HOUSE_Z - 15.4 && z < HOUSE_Z - 10.9) return true
   if (x >= 15.85 && x <= 25.01 && Math.abs(z - BRIDGE) < (x > 23.7 ? 2.1 : 1.5)) return true
   if (x >= 20.55 && x < 23.84 && z > -16.91 && z < 10.41) return true
   if (x >= -47 && x <= -23 && Math.abs(z) <= 17) return true
   if (x < -17 && x > -23 && Math.abs(z - 5) < 2.11) return true
   if (x >= 25 && x <= 67 && Math.abs(z) <= 17) return Math.abs(x - 52) > 2.3 || Math.abs(z - 1) < 1.75
-  if (abs < TOWN.width && z > 37 - TOWN.front && z < 37 + TOWN.back) return true
+  if (abs < TOWN.width && z > TOWN.entryZ && z < origins.town.z + TOWN.back) return true
   if (abs < 2.12 && z > 14.38 && z <= 20.1) return true
   return (
     (Math.abs(abs - 34) <= 2.16 && z >= 17 && z <= 29.12) ||

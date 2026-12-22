@@ -1,8 +1,11 @@
+import { paradeChains } from './parade.ts'
+import { midnight } from './midnight.ts'
+import { type Burst, bursts, gold, lilac } from './core/new-year.ts'
 import * as T from 'three'
 import { type Uniforms, color3 } from './lighting.ts'
 import { horizon } from './meadow-material.ts'
-import { shopData } from './surfaces.ts'
-import { globalPoint } from './rules.ts'
+import { shopData, SHOP } from './surfaces.ts'
+import { globalPoint, TOWER, origins, HOUSE_Z, THIRD, FLOOR } from './rules.ts'
 import { seeded, clamp, smooth, SHOW } from './rules.ts'
 
 function sky(scene: T.Scene, u: Uniforms) {
@@ -132,7 +135,7 @@ function weather(scene: T.Scene, u: Uniforms) {
           p.xz=mod(position.xz-shift-cameraPosition.xz+23.,46.)+cameraPosition.xz-23.;
           p.x+=.66*sin(.72*uTime+position.x+position.z);
           p.z+=.56*sin(.47*uTime+position.y);
-          p.y=mod(position.y-uTime*(.48-5.6*scale),14.)-uMeadow*3.64;
+          p.y=mod(position.y-uTime*(.48-5.6*scale),mix(18.,14.,uMeadow))-uMeadow*3.64;
           vec4 v=viewMatrix*vec4(p,1.);
           gl_Position=projectionMatrix*v;
           float size=clamp(-scale*pixels/max(.21,-v.z),1.1,7.);
@@ -144,16 +147,16 @@ function weather(scene: T.Scene, u: Uniforms) {
             q=mat2(.848,.529,-.529,.848)*q;
             if(abs(q.y)<2.14&&p.y<3.042-abs(q.x)*1.36)ink.a=0.;
           }
-          if(uMeadow<.5&&p.z>20.&&abs(p.x)>4.&&p.y<8.7){
+          if(uMeadow<.5&&p.z>20.&&abs(p.x)>4.&&p.y<10.95){
             for(int i=0;i<${shopData.length};i++){
               vec4 r=roofs[i];
               vec2 local=mat2(-r.z,-r.w,r.w,-r.z)*(p.xz-r.xy);
-              if(abs(local.x)<4.96&&abs(local.y)<4.22&&p.y<8.17-.67*abs(local.x))ink.a=0.;
-              if(abs(local.x)<4.6&&local.y>3.71&&local.y<5.32&&p.y<3.83)ink.a=0.;
+              if(abs(local.x)<${(SHOP.width / 2 + 0.24).toFixed(2)}&&abs(local.y)<${(SHOP.depth / 2 + 0.34).toFixed(2)}&&p.y<10.36-.626*abs(local.x))ink.a=0.;
+              if(abs(local.x)<7.16&&local.y>5.72&&local.y<7.5&&p.y<4.31)ink.a=0.;
             }
           }
-          if(uMeadow<.5&&abs(p.x)<5.59&&abs(p.z-57.4)<5.59&&p.y<14.44)ink.a=0.;
-          if(uMeadow<.5 && uCottage>.5 && abs(p.x)<8.22 && p.z< -11.48 && p.z> -26.64 && p.y<13.18-.465*abs(p.z+19.46)) ink.a=0.;
+          if(uMeadow<.5&&abs(p.x)<5.59&&abs(p.z-${(origins.town.z - TOWER.z).toFixed(2)})<5.59&&p.y<14.44)ink.a=0.;
+          if(uMeadow<.5 && uCottage>.5 && abs(p.x)<8.22 && p.z< ${(HOUSE_Z + 1.52).toFixed(2)} && p.z> ${(HOUSE_Z - 13.64).toFixed(2)} && p.y<${(FLOOR + THIRD + 7.44).toFixed(2)}-.465*abs(p.z+${(6.46 - HOUSE_Z).toFixed(2)})) ink.a=0.;
         }
       }`,
     fragmentShader: `
@@ -175,7 +178,7 @@ function weather(scene: T.Scene, u: Uniforms) {
   }
 }
 
-export function stream(scene: T.Scene, u: Uniforms, x = 18.2, z = -5, width = 4.61, depth = 47) {
+export function stream(scene: T.Scene, u: Uniforms, x = 18.2, z = -10, width = 4.61, depth = 57) {
   const water = new T.Mesh(
     new T.PlaneGeometry(width, depth),
     new T.ShaderMaterial({
@@ -222,70 +225,6 @@ export function stream(scene: T.Scene, u: Uniforms, x = 18.2, z = -5, width = 4.
   return water
 }
 
-const gold = 0xffac39,
-  pink = 0xff3b87,
-  lilac = 0xae79ff,
-  mint = 0x66ffe3,
-  ice = 0x5fbcff
-interface Burst {
-  t: number
-  x: number
-  y: number
-  z: number
-  r: number
-  color: number
-  heart: boolean
-  seed: number
-}
-function schedule() {
-  const list: Burst[] = []
-  const add = (t: number, x: number, y: number, z: number, r: number, color: number, heart = false) => {
-    list.push({ t, x, y, z, r, color, heart, seed: 805 + list.length * 291 })
-  }
-  // The first trio hangs over the screen. The northern sequence is also
-  // visible through the cottage window. All coordinates remain world-space.
-  add(0, 9.25, 24.24, -46, 10.48, gold)
-  add(0.51, 30, 27.15, -35, 8.5, pink, true)
-  add(0.91, 44, 18, -9, 8.6, lilac)
-  add(1.34, -15, 15, -54, 5.6, mint)
-  add(1.93, 2, 9, -58, 5.9, gold)
-  add(2.21, 47, 18, 1, 6.4, pink)
-  add(2.35, 15, 10, -32, 3.4, ice)
-  const rnd = seeded(771)
-  for (let i = 0; i < 8; i++) {
-    const t = 3.17 + i * 2.993
-    const colors = [pink, gold, ice, lilac, mint]
-    const x = rnd() * 9 - 4.5
-    add(t, x, i % 2 === 0 ? 11 : 16, -57, 7.4, colors[i % 5], i % 3 === 0)
-    add(t + 0.382, 35 + rnd() * 9, 13 + rnd() * 9, -29, 7.2, colors[(i + 1) % 5])
-    add(t + 0.68, -21 - rnd() * 8, 14, -36, 6.5, colors[(i + 2) % 5])
-    add(t + 1.03, 14 + rnd() * 10, 13 + rnd() * 9, -38, 8, i % 2 ? pink : gold, i % 2 === 1)
-    add(t + 1.62, 34, 13, 20, 5 + rnd() * 3, colors[(i + 3) % 5])
-    add(t + 1.865, -24, 16, 33, 7.2, colors[i % 5])
-    add(t + 2.04, 4, 14, -43, 5.7, colors[(i + 1) % 5])
-    add(t + 2.37, -46, 14, -7, 8.6, colors[(i + 3) % 5])
-  }
-  add(27.36, -18, 16, -46, 9, lilac)
-  add(27.83, 43, 17, -18, 8, ice)
-  add(28, 2, 23, -52, 9, gold)
-  add(28.54, 30, 25, -35, 10.3, pink, true)
-  add(28.77, 40, 11, -32, 5, gold)
-  add(28.87, -32, 17, 22, 8, pink, true)
-  // Additional volleys face the southern clock tower and the two outskirts.
-  add(0.184, -2.216, 9.331, -57, 4.183, gold)
-  for (let i = 0; i < 7; i++) {
-    const start = 0.062 + i * 4.168
-    add(start, 3, 31, 79, 10.41, i % 2 ? lilac : gold)
-    add(start + 0.662, -19, 21, 75, 7.64, pink, true)
-    add(start + 1.614, 21, 19, 69, 7.472, i % 2 ? ice : mint)
-    add(start + 0.27, -39, 19, -48, 9.55, i % 2 ? pink : gold, i % 2 === 1)
-    add(start + 0.343, 59, 22, -48, 8.96, i % 2 ? ice : gold)
-    add(start + 1.301, 85, 16, -9, 8.22, i % 2 ? lilac : pink, i % 2 === 0)
-  }
-  return list
-}
-
-export const bursts = schedule().sort((a, b) => a.t - b.t)
 function fireworks(scene: T.Scene, u: Uniforms) {
   const pool = 53000,
     plans = bursts
@@ -308,7 +247,8 @@ function fireworks(scene: T.Scene, u: Uniforms) {
         vec4 p=modelViewMatrix*vec4(position,1.);
         gl_Position=projectionMatrix*p;
         gl_PointSize=clamp(tint.a*pixels*5.6/max(.4,-p.z),2.,112.);
-        ink=vec4(tint.rgb,min(1.,tint.a*10.));
+        float fade=mix(77.,10.,smoothstep(4.,9.,position.y));
+        ink=vec4(tint.rgb,min(1.,tint.a*fade)*smoothstep(.093,.59,-p.z));
       }`,
     fragmentShader: `
       varying vec4 ink;
@@ -317,26 +257,31 @@ function fireworks(scene: T.Scene, u: Uniforms) {
         float m=max(abs(q.x),abs(q.y));
         float r=dot(q,q);
         float hot=step(m,.174);
-        vec3 c=mix(ink.rgb,vec3(1.),.52*step(m,.105));
+        vec3 c=mix(ink.rgb,vec3(max(ink.r,max(ink.g,ink.b))),.39*step(m,.105));
         gl_FragColor=vec4(c,(.793*hot+.379*exp(-r*9.3)+.153*exp(-r*3.8))*ink.a);
       }`,
   })
   const cloud = new T.Points(geo, mat)
+  cloud.name = 'midnight-show'
   cloud.renderOrder = 5
   cloud.frustumCulled = false
   scene.add(cloud)
   let count = 0
-  function point(x: number, y: number, z: number, rgb: number[], size: number) {
-    if (count >= pool || size < 0.006) return
+  function point(x: number, y: number, z: number, rgb: number[], size: number, gain = 1) {
+    if (count >= pool || size < 0.006 || gain < 0.007) return
     pos[count * 3] = x
     pos[count * 3 + 1] = y
     pos[count * 3 + 2] = z
-    tones[count * 4] = rgb[0]
-    tones[count * 4 + 1] = rgb[1]
-    tones[count * 4 + 2] = rgb[2]
+    tones[count * 4] = rgb[0] * gain
+    tones[count * 4 + 1] = rgb[1] * gain
+    tones[count * 4 + 2] = rgb[2] * gain
     tones[count * 4 + 3] = size
     count++
   }
+  const parade = paradeChains(scene, u)
+  const program = midnight(u, (x, y, z, size, col, alpha) =>
+    point(x, y, z, col, size * (y < 5 ? 0.354 : 0.213), alpha * (y < 5 ? 0.962 : 0.817))
+  )
   function burst(q: Burst, t: number, low: boolean, weight: number) {
     const { x, y, z, r, heart } = q,
       rng = seeded(q.seed),
@@ -406,14 +351,20 @@ function fireworks(scene: T.Scene, u: Uniforms) {
   return (t: number, height: number, low: boolean, reduced: boolean) => {
     count = 0
     u.uFlash.value.set(0, 0, 0)
+    parade(t)
     cloud.visible = t >= 0 && t < SHOW
-    if (!cloud.visible) return
+    if (!cloud.visible) {
+      geo.setDrawRange(0, 0)
+      return
+    }
     if (u.uMeadow.value) cloud.position.set(u.uHero.value.x, 0, u.uHero.value.z)
     else cloud.position.set(0, 0, 0)
     mat.uniforms.pixels.value = height
+    program(t, low, reduced)
     for (const q of plans) {
       const age = t - q.t
-      if (age < -0.959 || age > 3.25) continue
+      if (age < -0.959) break
+      if (age > 3.25) continue
       const x = u.uMeadow.value ? 0 : u.uHero.value.x,
         z = u.uMeadow.value ? 0 : u.uHero.value.z
       const distance = Math.hypot(x - q.x, z - q.z)
@@ -425,10 +376,10 @@ function fireworks(scene: T.Scene, u: Uniforms) {
           const k = clamp(1 + age - j * 0.021, 0, 1)
           point(q.x, 2.78 + (q.y - 2.78) * k, q.z, rgb, (0.224 - j * 0.0096) * weight)
         }
-      } else burst(q, age, low, weight)
+      } else burst(q, age, low || reduced || distance > 61, weight * (reduced ? 0.62 : 0.873))
     }
     const flash = u.uFlash.value
-    flash.multiplyScalar((reduced ? 0.076 : 0.267) * (1 - smooth(30, 32, t)))
+    flash.multiplyScalar((reduced ? 0.057 : 0.216) * (1 - smooth(SHOW - 2, SHOW, t)))
     flash.clampScalar(0, reduced ? 0.089 : 0.237)
     geo.setDrawRange(0, count)
     for (const attr of [a, b]) {

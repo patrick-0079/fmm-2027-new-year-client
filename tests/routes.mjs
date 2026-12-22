@@ -1,3 +1,4 @@
+import { standardBody } from '../src/avatar-models.ts'
 import { Build } from '../src/blocks.ts'
 import { construct, connect } from '../src/world.ts'
 import {
@@ -8,7 +9,6 @@ import {
   globalPoint,
   CollisionGrid,
   stride,
-  BODY,
   ceiling,
 } from '../src/rules.ts'
 import { marks } from '../src/landmarks.ts'
@@ -22,11 +22,11 @@ export function loadWorld() {
 
 // Flood ground and all upper storeys from the garden, using the actual step
 // solver. A single x/z may have several reachable floors with different heights.
-export function survey(world, step = 0.2) {
+export function survey(world, step = 0.2, body = standardBody) {
   const w = Math.ceil(140 / step) + 1,
-    h = Math.ceil(100 / step) + 1
-  const at = (x, z) => Math.round((x + 70) / step) + Math.round((z + 30) / step) * w
-  const point = (i) => ({ x: (i % w) * step - 70, z: Math.floor(i / w) * step - 30 })
+    h = Math.ceil(146 / step) + 1
+  const at = (x, z) => Math.round((x + 70) / step) + Math.round((z + 44) / step) * w
+  const point = (i) => ({ x: (i % w) * step - 70, z: Math.floor(i / w) * step - 44 })
   const grid = new CollisionGrid()
   const q = [{ i: at(0, 11), y: 0 }]
   const visited = new Map()
@@ -60,11 +60,11 @@ export function survey(world, step = 0.2) {
       const to = point(next)
       const near = grid.near(world.blocks, to.x, to.z)
       const p = { x, z, y }
-      const floor = stride(p, to.x - x, to.z - z, true, false, near, heightAt, true)
+      const floor = stride(p, to.x - x, to.z - z, true, false, near, heightAt, true, body)
       if (
         Math.abs(p.x - to.x) + Math.abs(p.z - to.z) > 0.0001 ||
         Math.abs(floor - y) > 0.41 ||
-        ceiling(p.x, p.z, floor, near) < floor + BODY - 0.0001 ||
+        ceiling(p.x, p.z, floor, near, body.radius) < floor + body.height - 0.0001 ||
         hasLevel(next, floor)
       )
         continue
@@ -78,7 +78,7 @@ export function survey(world, step = 0.2) {
     const p = globalPoint(zone, x, z)
     const y = level ?? heightAt(p.x, p.z)
     const original = { ...p }
-    move(p, 0, 0, y, grid.near(world.blocks, p.x, p.z))
+    move(p, 0, 0, y, grid.near(world.blocks, p.x, p.z), body.height, 0.002, body.radius)
     if (
       !hasLevel(at(original.x, original.z), y) ||
       !onMap(p.x, p.z) ||

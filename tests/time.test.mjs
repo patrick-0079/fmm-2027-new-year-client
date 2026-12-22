@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
-import { beijing, TestClock, deviceNotice, Festival, MIDNIGHT } from '../src/rules.ts'
+import { beijing, TestClock, deviceNotice, festivalFrame, MIDNIGHT, SHOW } from '../src/rules.ts'
 
 test('Beijing clock, day/night transitions and the absolute 2027 instant', () => {
   assert.equal(new Date(MIDNIGHT).toISOString(), '2026-12-31T16:00:00.000Z')
@@ -15,8 +15,7 @@ test('Beijing clock, day/night transitions and the absolute 2027 instant', () =>
 })
 
 test('both clocks, dimming and exact countdown boundaries', () => {
-  const event = new Festival()
-  const frame = (s) => event.frame(MIDNIGHT + s * 1000)
+  const frame = (s) => festivalFrame(MIDNIGHT + s * 1000)
   assert.equal(frame(-86400 * 11).text, '264:00:00')
   assert.equal(frame(-10.001).tv, '')
   assert.equal(frame(-10).tv, '00:00:10')
@@ -27,25 +26,20 @@ test('both clocks, dimming and exact countdown boundaries', () => {
   for (const s of [0, 1, 10, 31.999, 32, 85500]) {
     assert.equal(frame(s).tv, '2027')
     assert.equal(frame(s).text, '2027')
-    assert.equal(frame(s).preview, false)
   }
-  assert.equal(frame(32).dim, 0)
-  assert.equal(event.isLive(MIDNIGHT + 32000), false)
-  assert.ok(event.play(MIDNIGHT + 32000))
-  assert.equal(frame(32).text, '00:00:10')
-  assert.equal(frame(74).preview, false)
+  assert.equal(SHOW, 60)
+  assert.equal(frame(32).dim, 1)
+  assert.equal(frame(57).dim, 1)
+  assert.ok(frame(59).dim > 0 && frame(59).dim < 1)
+  assert.equal(frame(SHOW).dim, 0)
+  assert.equal(frame(74).seconds, 74)
 })
 
-test('rehearsal yields to midnight, independent of avatar location or missed frames', () => {
-  const event = new Festival()
-  assert.ok(event.play(MIDNIGHT - 21000))
-  assert.equal(event.frame(MIDNIGHT - 11000).text, '2027')
-  assert.equal(event.frame(MIDNIGHT - 10000).text, '00:00:10')
-  assert.equal(event.rehearsal, null)
-  assert.equal(event.play(MIDNIGHT), false)
-  assert.equal(event.frame(MIDNIGHT + 86000).seconds, 86)
-  assert.ok(event.play(MIDNIGHT + 100000))
-  assert.equal(event.frame(MIDNIGHT + 121000).seconds, 11)
+test('skipping midnight does not start a second show later', () => {
+  assert.equal(festivalFrame(MIDNIGHT - 11000).text, '00:00:11')
+  assert.equal(festivalFrame(MIDNIGHT + 86000).seconds, 86)
+  assert.equal(festivalFrame(MIDNIGHT + 121000).dim, 0)
+  assert.equal(festivalFrame(MIDNIGHT + 121000).seconds, 121)
 })
 
 test('debug freeze, scrub, resume and reset do not mutate the system clock', () => {

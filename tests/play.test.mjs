@@ -1,7 +1,21 @@
+import { isPicture } from '../src/core/items.ts'
+import { voices } from '../src/picture-show.ts'
+import { Session } from '../src/core/session.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as T from 'three'
-import { Backpack, boxes, rockets, fuses, suits, SLOT_COUNT, secrets } from '../src/inventory.ts'
+import {
+  Backpack,
+  boxes,
+  rockets,
+  fuses,
+  isDisplay,
+  isLauncher,
+  launchers,
+  SLOT_COUNT,
+  secrets,
+} from '../src/inventory.ts'
+import { suits } from '../src/wardrobe.ts'
 import { reach as rocketReach, shellHeight } from '../src/shells.ts'
 import { fuses as plans } from '../src/fuses.ts'
 import { Wonders } from '../src/wonders.ts'
@@ -9,8 +23,10 @@ import { Toys } from '../src/toys.ts'
 import { lightUniforms } from '../src/lighting.ts'
 import {
   FLOOR,
-  LOFT,
+  THIRD,
+  HOUSE_Z,
   TOWER,
+  origins,
   CROUCH,
   BODY,
   CollisionGrid,
@@ -51,13 +67,13 @@ test('backpack keeps one stack per item and restores only legitimately acquired 
     'snowball',
     null,
   ])
-  assert.equal(bag.dress('tide'), false)
-  for (const suit of suits.slice(1, -1)) assert.ok(bag.dress(suit))
-  assert.ok(bag.swap(bag.slots.indexOf('forest'), 0))
-  assert.equal(bag.hand, 'forest')
-  assert.ok(bag.swap(0, 35))
+  assert.equal(bag.wardrobe.wearSet('tide'), false)
+  for (const suit of suits.slice(1, -1)) assert.ok(bag.wardrobe.wearSet(suit))
+  assert.ok(bag.swap(bag.slots.indexOf('camera'), 0))
+  assert.equal(bag.hand, 'camera')
+  assert.ok(bag.swap(0, SLOT_COUNT - 1))
   assert.equal(bag.hand, null)
-  assert.ok(!bag.swap(-1, 5) && !bag.swap(9, 36) && !bag.swap(1, 1))
+  assert.ok(!bag.swap(-1, 5) && !bag.swap(9, SLOT_COUNT) && !bag.swap(1, 1))
   for (const i of [NaN, Infinity, 4.967]) assert.equal(bag.select(i), false)
   bag.select(-1)
   assert.equal(bag.selected, 8)
@@ -68,13 +84,15 @@ test('backpack keeps one stack per item and restores only legitimately acquired 
   bag.collect('stone', true)
   assert.equal(bag.slots[8], 'moonbell')
   for (const id of ['stone', 'silver', 'ribbon']) assert.ok(!bag.slots.includes(id))
-  for (const id of ['clip', 'helium', 'flowers', 'crown']) assert.ok(bag.add(id))
+  for (const id of ['helium', 'flowers']) assert.ok(bag.add(id))
+  for (const id of ['clip', 'crown', ...suits]) assert.equal(bag.add(id), false)
+  for (const id of ['clip', 'crown']) assert.ok(bag.wardrobe.toggle(id))
   for (const secret of secrets) {
     assert.ok(bag.reveal(secret))
     assert.equal(bag.reveal(secret), false)
   }
   assert.ok(bag.slots.includes('shell'))
-  assert.ok(bag.dress('tide'))
+  assert.ok(bag.wardrobe.wearSet('tide'))
   for (const id of boxes) assert.ok(bag.slots.includes(id))
   bag.select(2)
   const copy = new Backpack(bag.encode(), new Set(['stone', 'silver', 'ribbon']))
@@ -84,16 +102,15 @@ test('backpack keeps one stack per item and restores only legitimately acquired 
   const bad = new Backpack(
     JSON.stringify({
       slots: ['moonbell', 'spring', 'spring', '<b>', false, 'shell', 'ribbon', 'constructor', 'tide'],
-      suit: 'tide',
+      wardrobe: { look: { top: 'tide' } },
       selected: 14,
-      stock: { comet: -8, fountain: 40, crackers: 1.4, sakura: null },
       seen: ['bogus'],
     }),
     new Set(['stone'])
   )
   assert.equal(bad.stock, undefined)
   assert.ok(bad.slots.includes('comet'))
-  assert.equal(bad.suit, 'berry')
+  assert.equal(bad.wardrobe.suit, 'berry')
   assert.equal(bad.selected, 0)
   assert.equal(bad.seen.size, 0)
   assert.ok(bad.slots.includes('stone'))
@@ -103,20 +120,18 @@ test('backpack keeps one stack per item and restores only legitimately acquired 
   assert.equal(new Set(owned).size, owned.length)
 })
 
-test('an exhausted save upgrades in place and camera equip never loses another item', () => {
-  const old = new Backpack(
-    JSON.stringify({ slots: ['comet', null, null, 'sakura'], stock: { comet: 0, sakura: 0 }, selected: 3 })
-  )
-  assert.equal(old.hand, 'sakura')
-  assert.equal(old.slots[0], 'comet')
-  assert.equal(old.equip('tide'), false)
-  const original = old.slots.filter(Boolean).sort()
-  assert.ok(old.equip('camera'))
-  assert.equal(old.hand, 'camera')
-  assert.equal(old.selected, 1)
-  assert.ok(!old.slots[8])
-  assert.ok(!old.equip('camera'))
-  const copy = new Backpack(old.encode())
+test('camera equip preserves the other items and selected slot across reload', () => {
+  const pack = new Backpack(JSON.stringify({ slots: ['comet', null, null, 'sakura'], selected: 3 }))
+  assert.equal(pack.hand, 'sakura')
+  assert.equal(pack.slots[0], 'comet')
+  assert.equal(pack.equip('tide'), false)
+  const original = pack.slots.filter(Boolean).sort()
+  assert.ok(pack.equip('camera'))
+  assert.equal(pack.hand, 'camera')
+  assert.equal(pack.selected, 1)
+  assert.ok(!pack.slots[8])
+  assert.ok(!pack.equip('camera'))
+  const copy = new Backpack(pack.encode())
   assert.equal(copy.hand, 'camera')
   for (const id of [...boxes, 'camera']) {
     copy.equip(id)
@@ -126,7 +141,7 @@ test('an exhausted save upgrades in place and camera equip never loses another i
   assert.equal(JSON.parse(copy.encode()).stock, undefined)
 })
 
-test('the loft and the tower can each be climbed and descended step by step without jumping', () => {
+test('both flights in the cottage and all three tower flights can each be climbed and descended step by step without jumping', () => {
   const w = loadWorld(),
     grid = new CollisionGrid()
   function walk(path, low, top) {
@@ -153,22 +168,27 @@ test('the loft and the tower can each be climbed and descended step by step with
   }
   walk(
     [
-      [6.084, -14.117],
-      [6.084, -24.284],
-      [0, -24.284],
+      [6.084, HOUSE_Z - 1.117],
+      [6.084, HOUSE_Z - 11.284],
+      [0, HOUSE_Z - 11.284],
+      [-6.08, HOUSE_Z - 11.284],
+      [-6.08, HOUSE_Z - 1.63],
+      [-2.15, HOUSE_Z - 1.63],
+      [-2.15, HOUSE_Z - 6],
+      [0, HOUSE_Z - 6],
     ],
     FLOOR,
-    FLOOR + LOFT
+    FLOOR + THIRD
   )
   walk(
     [
-      [0, 49.77],
-      [0, 53.4],
-      [-4, 53.4],
-      [-4, 61.4],
-      [4, 61.4],
-      [4, 53.4],
-      [0, 53.4],
+      [0, origins.town.z - TOWER.z - 7.63],
+      [0, origins.town.z - TOWER.z - 4],
+      [-4, origins.town.z - TOWER.z - 4],
+      [-4, origins.town.z - TOWER.z + 4],
+      [4, origins.town.z - TOWER.z + 4],
+      [4, origins.town.z - TOWER.z - 4],
+      [0, origins.town.z - TOWER.z - 4],
     ],
     0,
     TOWER.deck
@@ -217,7 +237,7 @@ test('shoes follow the raised stone edging and return to the garden path', () =>
 function toyWorld() {
   const u = lightUniforms(
     { light: new Uint8Array(4), contact: new Uint8Array(1), occupancy: new Uint8Array(1) },
-    false,
+    'garden',
     true
   )
   const scene = new T.Scene()
@@ -267,29 +287,54 @@ test('fuses check clearances, placed props are solid and timed effects recycle a
   g.build.blocks.push(collider(0, 9.04, 1, 0.07, 0, 0, 2))
   assert.ok(toys.launch(g, 'fountain'))
   g.build.blocks.pop()
+  // Even with a clear path at hand height, the low garland at z=6.62 is overhead.
+  assert.match(toys.launch(g, 'fountain'), /空地/)
+  g.camera.position.z = g.pos.z = 11.09
   for (const id of boxes.filter((id) => id !== 'sparkler')) {
     sounds.length = 0
-    assert.equal(toys.launch(g, id), '')
-    assert.equal(toys.blocks.length, 1)
+    assert.equal(toys.launch(g, id), '', id)
+    assert.equal(
+      toys.blocks.length,
+      isLauncher(id) ? 0 : id === 'waterfall' ? 5 : id === 'pinwheel' ? 3 : 1,
+      id
+    )
     assert.equal(scene.children.length, 1)
     assert.ok(toys.launch(g, id))
-    assert.equal(sounds[0], 'fuse')
+    assert.equal(sounds[0], isLauncher(id) ? 'shoot' : 'fuse')
     let peak = 0
-    for (let i = 0; i < 120; i++) {
+    for (let i = 0; i < 194; i++) {
       tick(0.063)
       peak = Math.max(peak, particles.length)
     }
     assert.ok(peak > 100, id)
-    assert.equal(toys.active.length, 0)
-    assert.equal(toys.blocks.length, 0)
+    assert.equal(toys.active.length, 0, id)
+    assert.equal(toys.blocks.length, 0, id)
     assert.equal(scene.children.length, 0)
     if (fuses.includes(id))
       assert.equal(
-        sounds.filter((s) => s === (id === 'thunder' ? 'double' : 'crackle')).length,
+        sounds.filter(
+          (s) =>
+            s ===
+            ({ doublekick: 'kick', thunder: 'double', salute: 'roll', bamboo: 'knock' }[id] ?? 'crackle')
+        ).length,
         plans[id].beats.length
       )
     else if (id === 'fountain') assert.ok(sounds.includes('gold'))
     else if (id === 'wheel') assert.ok(sounds.includes('wheel'))
+    else if (isLauncher(id))
+      assert.deepEqual(sounds, [
+        'shoot',
+        {
+          confetti: 'paper',
+          meteor: 'ice',
+          mic: 'sing',
+          tidefan: 'swirl',
+          snap: 'crackle',
+          treasure: 'paper',
+        }[id] ?? 'twinkle',
+      ])
+    else if (isDisplay(id)) assert.ok(sounds.length >= 6, id)
+    else if (isPicture(id)) assert.deepEqual(sounds, ['fuse', 'lift', ...voices[id].map(([, s]) => s)])
     else
       assert.deepEqual(sounds, ['fuse', 'lift', id === 'frost' ? 'ice' : id === 'peony' ? 'petals' : 'bloom'])
   }
@@ -301,8 +346,9 @@ test('fuses check clearances, placed props are solid and timed effects recycle a
 test('low fireworks clear the third-person silhouette and the fuse collision retires with the last pop', () => {
   const { g, toys, tick } = toyWorld()
   g.distance = 5.17
+  g.pos.z = 11.09
   for (const id of ['fountain', 'crackers']) {
-    assert.equal(toys.launch(g, id), '')
+    assert.equal(toys.launch(g, id), '', id)
     assert.ok(toys.active[0].pos.x > 1.16)
     if (id === 'crackers') {
       const w = toys.blocks[0].w
@@ -314,10 +360,11 @@ test('low fireworks clear the third-person silhouette and the fuse collision ret
     }
     toys.clear()
   }
-  g.build.blocks.push(collider(1.31, 6.74, 0.12, 0.3, 0, 0, 1.69))
+  g.build.blocks.push(collider(1.31, 7.83, 0.12, 0.3, 0, 0, 1.69))
   assert.equal(toys.launch(g, 'fountain'), '')
   assert.equal(toys.active[0].pos.x, 0)
   toys.clear()
+  g.pos.z = 10
   g.build.blocks.push(collider(0.299, 10, 0.02, 0.3, 0, 0, 2.4))
   assert.equal(toys.launch(g, 'snowball'), '')
   assert.ok(toys.active[0].pos.x < 0.19)
@@ -340,7 +387,7 @@ test('all rockets travel straight up on every heading and never pass through a t
     ]
     assert.match(toys.launch(g, id), /遮挡/)
     g.build.blocks = []
-    assert.equal(toys.launch(g, id), '')
+    assert.equal(toys.launch(g, id), '', id)
     const q = toys.active[0],
       origin = q.pos.clone()
     let y0 = origin.y
@@ -367,7 +414,7 @@ test('each firecracker removes whole charges, without scaling or moving any surv
   g.build.blocks = []
   for (const id of fuses) {
     g.yaw = 0
-    assert.equal(toys.launch(g, id), '')
+    assert.equal(toys.launch(g, id), '', id)
     const q = toys.active[0]
     const { counts, beats, delay } = plans[id]
     const { geometry } = q.mesh
@@ -377,7 +424,7 @@ test('each firecracker removes whole charges, without scaling or moving any surv
     assert.equal(geometry.instanceCount, counts[0])
     tick(0.317)
     g.yaw = Math.PI / 2
-    assert.equal(toys.launch(g, id), '')
+    assert.equal(toys.launch(g, id), '', id)
     const second = toys.active[1]
     assert.notEqual(geometry, second.mesh.geometry)
     tick(0.104)
@@ -392,11 +439,21 @@ test('each firecracker removes whole charges, without scaling or moving any surv
       assert.deepEqual(q.mesh.position, origin)
       assert.deepEqual(geometry.attributes.offset.array, initial)
       assert.deepEqual(geometry.attributes.extent.array, shape)
-      assert.equal(q.mesh.visible, i !== beats.length)
+      if (id === 'doublekick') {
+        const casing = q.mesh.children[0]
+        assert.ok(q.mesh.visible && casing.visible)
+        const y0 = casing.position.y
+        tick(0.368)
+        assert.ok(casing.position.y > y0 + 2)
+        assert.equal(casing.position.x, 0)
+        assert.equal(casing.position.z, 0)
+        tick(0.388)
+        assert.equal(q.mesh.visible, false)
+      } else assert.equal(q.mesh.visible, i !== beats.length)
     }
     assert.equal(q.solid, undefined)
     toys.clear()
-    assert.equal(toys.launch(g, id), '')
+    assert.equal(toys.launch(g, id), '', id)
     assert.equal(toys.active[0].mesh.geometry.instanceCount, counts[0])
     assert.ok(toys.active[0].mesh.visible)
     toys.clear()
@@ -442,7 +499,15 @@ test('a rail stops aimed shots without triggering a target behind it', () => {
 })
 
 test('trial visits do not unlock gear, and repeated interactions cannot substitute for different jellyfish', () => {
-  const g = { pack: new Backpack(), trialVisit: true, time: 12, pos: new T.Vector3(), worldX: 0, worldZ: 0 }
+  const g = {
+    session: new Session(),
+    pack: new Backpack(),
+    trialVisit: true,
+    time: 12,
+    pos: new T.Vector3(),
+    worldX: 0,
+    worldZ: 0,
+  }
   const w = new Wonders()
   const meet = (id) => w.meet(g, { id, x: 0, y: 1, z: 0 })
   for (const id of ['jelly1', 'jelly2', 'jelly3', 'echo']) meet(id)
@@ -454,7 +519,8 @@ test('trial visits do not unlock gear, and repeated interactions cannot substitu
   assert.equal(w.voices, 2)
   assert.equal(g.pack.seen.size, 0)
   meet('jelly3')
-  assert.ok(g.pack.slots.includes('tide'))
+  assert.ok(g.pack.wardrobe.has('tide'))
+  assert.ok(!g.pack.slots.includes('tide'))
   meet('echo')
   assert.ok(g.pack.slots.includes('shell'))
   meet('lamb4')
@@ -469,4 +535,37 @@ test('trial visits do not unlock gear, and repeated interactions cannot substitu
   assert.ok(!g.pack.seen.has('midbell'))
   meet('bell')
   assert.ok(g.pack.seen.has('midbell'))
+})
+
+test('hand launchers converge on the reticle, stop at the first thin obstacle and retire', () => {
+  const { g, toys, tick, particles } = toyWorld()
+  g.build.blocks.length = 0
+  g.distance = 5
+  g.camera.position.set(0.73, 2.2, 14)
+  const target = new T.Vector3(0.05, 1.6, 7.86)
+  g.camera.lookAt(target)
+  const panel = collider(target.x, target.z, 0.35, 0.01, 0.29, 1.45, 1.75)
+  panel.impact = 'near'
+  const back = collider(0, 7.3, 2, 0.01, 0, 0.1, 3.2)
+  back.impact = 'far'
+  g.build.blocks.push(panel, back)
+  const hits = []
+  toys.onHit = (id) => hits.push(id)
+  for (const id of launchers) {
+    assert.equal(toys.launch(g, id), '')
+    const shot = toys.active[0]
+    assert.ok(shot.pos.x > 0.3)
+    tick(0.32)
+    assert.equal(shot.stage, 1)
+    assert.equal(hits.pop(), 'near')
+    assert.ok(shot.pos.z >= target.z && shot.pos.distanceTo(target) < 0.2)
+    tick(0.28)
+    assert.ok(particles.length > 65)
+    tick(id === 'skywriter' ? 10.07 : 2.378)
+    assert.equal(toys.active.length, 0, id)
+  }
+  assert.deepEqual(hits, [])
+  g.indoors = true
+  assert.match(toys.launch(g, 'meteor'), /室外/)
+  assert.equal(toys.launch(g, 'confetti'), '')
 })

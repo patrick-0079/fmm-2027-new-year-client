@@ -43,31 +43,11 @@ try {
     assert.ok(bytes.byteLength > 40000)
     console.log('PNG', name, dimensions, bytes.length)
   }
-  await p.addInitScript(() => {
-    if (!localStorage.getItem('fufu2027.inventory')) {
-      localStorage.setItem(
-        'fufu2027.inventory',
-        JSON.stringify({
-          slots: [
-            null,
-            'sakura',
-            'comet',
-            'fountain',
-            'crackers',
-            'sparkler',
-            'lantern',
-            'snowball',
-            null,
-            'spring',
-          ],
-          stock: { sakura: 0, crackers: 0 },
-          suit: 'spring',
-        })
-      )
-    }
-  })
   await p.goto(url)
   await ready()
+  await key('y')
+  await key('ArrowRight')
+  await key('Enter')
   await p.evaluate(() => {
     game.clock.set(Date.parse('2026-12-31T18:21:45+08:00'), Date.now())
     // Inspect the scene at the moment it is drawn, before PNG encoding.
@@ -92,7 +72,7 @@ try {
   const slots = await p
     .locator('#backpack .slot')
     .evaluateAll((nodes) => nodes.map((n) => [n.dataset.item, n.querySelector('b').textContent]))
-  assert.equal(slots.length, 36)
+  assert.equal(slots.length, 63)
   for (const [id, quantity] of slots) assert.equal(quantity, id ? '∞' : '')
   assert.equal(slots.filter(([id]) => id === 'camera').length, 1)
   assert.equal(slots.filter(([id]) => id === 'moonbell').length, 0)
@@ -101,7 +81,7 @@ try {
   await click('use-slot')
   await p.waitForSelector('#shutter:visible')
   await p.waitForFunction(() => game.pack.hand === 'camera' && game.hero.tool.visible)
-  assert.equal(await p.evaluate(() => game.pack.suit), 'spring')
+  assert.equal(await p.evaluate(() => game.wardrobe.suit), 'spring')
   await key('v')
   await p.waitForFunction(() => game.hero.toolFirst.visible)
   await p.waitForTimeout(300)
@@ -110,7 +90,7 @@ try {
   await click('wire')
   await p.waitForFunction(() => game.scene.children.some((c) => c.isLineSegments && c.visible))
   await p.focus('#world')
-  await key('r')
+  await key('q')
   await p.waitForSelector('#last-shot:visible')
   await p.waitForFunction(() => game.scene.children.some((c) => c.isLineSegments && c.visible))
   assert.deepEqual(await p.evaluate(() => framesSaved[0]), {
@@ -181,15 +161,15 @@ try {
       callback(null)
     }
   })
-  await key('r')
+  await key('q')
   await p.waitForFunction(() => document.getElementById('tip').innerText.includes('未能拍下'))
-  await key('r')
+  await key('q')
   await p.waitForSelector('#last-shot:visible')
   await key('k')
   await photoCount(3)
   assert.deepEqual(errors, [])
   await p.close()
-  console.log('PASS 背包迁移、相机手持、第一人称去手臂和线框、自拍、相册持久化和二次确认删除')
+  console.log('PASS 衣橱穿搭、相机手持、第一人称去手臂和线框、自拍、相册持久化和二次确认删除')
 
   const tablet = await browser.newPage({
     viewport: { width: 1024, height: 768 },
@@ -211,6 +191,20 @@ try {
   })
   await tablet.goto(url)
   await tablet.waitForFunction(() => window.game?.sources.size === 5)
+  await tablet.tap('#dress-up')
+  await tablet.tap('#ensemble-list [data-choice="cocoa"]')
+  await tablet.tap('[data-page=studio]')
+  await tablet.tap('[data-surface=head]')
+  await tablet.tap('[data-ink=brush]')
+  await tablet.tap('#fabric-grid')
+  await tablet.screenshot({ path: output + 'wardrobe-tablet.jpg' })
+  await tablet.tap('#save-look')
+  await tablet.waitForFunction(
+    () =>
+      game.wardrobe.look.head === 'cocoa' && Object.keys(game.wardrobe.look.designs.head.pixels).length === 1
+  )
+  assert.match(await tablet.innerText('#tip'), /仅本次/)
+  console.log('PASS 触屏衣橱、帽饰绘制与禁用存储后的临时穿搭')
   await tablet.tap('#bag')
   await tablet.tap('#storage [data-item=camera]')
   await tablet.tap('#use-slot')

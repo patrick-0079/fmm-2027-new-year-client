@@ -234,7 +234,7 @@ export function arch(p: Part) {
       const x = side * (2.24 - Math.max(0, i - 9) * 0.318)
       const y = i < 10 ? 0.47 + i * 0.266 : 3 + (i - 10) * 0.184
       p.box(x, y, 0, 0.54, 0.45, 0.53, pine, BEAM)
-      if (i >= 10 && i <= 12) p.block(x, 0, 0.543, 0.673, y + 0.235, y - 0.221)
+      if (i >= 10) p.block(x, 0, 0.543, 0.707, y + 0.329, y - 0.225)
       for (const j of [-1, 1]) {
         const q = p.at(x, y, j * 0.257, j < 0 ? Math.PI : 0)
         q.cube((p.rnd() - 0.5) * 0.26, 0, 0, 0.42, 0x446d26, LEAF)
@@ -246,7 +246,7 @@ export function arch(p: Part) {
   }
   p.box(0, 3.99, 0, 0.79, 0.59, 0.55, 0x53812a, LEAF)
   p.box(0, 4.326, 0, 0.808, 0.13, 0.69, snow, SNOW)
-  p.block(0, 0, 4.55, 0.64, 4.5, 3.35)
+  p.block(0, 0, 0.808, 0.67, 4.391, 3.695)
   for (const side of [-1, 1]) {
     p.light(side * 2.01, 2.62, 1.12, 3.7, 2.48)
     for (let j = 0; j < 12; j++) {
@@ -288,6 +288,9 @@ export function cushion(p: Part, col: number) {
 }
 
 export function shadeTent(p: Part, w: number, d: number) {
+  p.block(0, 0, w, d, 0.117, -0.34)
+  for (let j = 1; j < 5; j++)
+    p.block(0, 0, w * (1 - 0.17 * j), d * (1 - 0.17 * j), 0.117 + j * 0.117, j * 0.117)
   for (let i = 0; i < 11; i++) {
     const a = ((i - 5) * w) / 11
     const color = i % 2 === 0 ? 0xff6aa3 : cream
@@ -312,5 +315,4 @@ export function cafe(p: Part, id: string) {
     q.action('benchTea' + id + i, '在茶桌边坐坐', 0, 0.748, 0.048, 1.45)
     q.solid(0, 1.045, -0.31, 0.823, 0.87, 0.147, 0xef76ab, WOOD)
   }
-  p.block(0, 0, 3.6, 2.6, 3.55, 2.45)
 }

@@ -46,9 +46,9 @@ try {
   await shown('hud')
   const hud = {
     bag: 'B',
+    'dress-up': 'Y',
     camera: 'V',
     menu: 'Tab',
-    preview: 'F',
     sound: 'M',
     full: 'Z',
     map: 'G',
@@ -65,7 +65,7 @@ try {
   await shot('hud')
   await key('v')
   assert.equal(await p.evaluate(() => game.first), true)
-  await key('Tab')
+  await key('o')
   await active('#quality [data-value="auto"]')
   await key('ArrowRight')
   await active('#quality [data-value="low"]')
@@ -114,9 +114,9 @@ try {
   await key('v')
   await closed()
   assert.equal(await p.evaluate(() => game.first), false)
-  await keys('o', 'o', 'Escape')
+  await keys('o', 'o', 'Tab')
   await shown('options')
-  await key('Escape')
+  await key('f')
   await closed()
   await key('m')
   assert.equal(await p.getAttribute('#sound', 'aria-pressed'), 'true')
@@ -132,9 +132,9 @@ try {
   await wait(() => !document.fullscreenElement)
   console.log('PASS HUD 快捷键、设置焦点、方向键与读数、按键指南、视角、声音、全屏')
 
-  await key('q')
+  await key('Backquote')
   await wait(() => document.body.classList.contains('aiming'))
-  await key('q')
+  await key('Backquote')
   await wait(() => !document.pointerLockElement && !document.body.classList.contains('aiming'))
   await pressUntil('ArrowRight', () => Math.abs(game.yaw) > 0.1)
   await key('Home')
@@ -147,17 +147,16 @@ try {
   await wait(() => game.crouching)
   await keys('c', 'x')
   await wait(() => game.punch > 0)
-  await keys('7', 'r')
+  await keys('7', 'q')
   assert.equal(await p.evaluate(() => game.lamp), true)
-  await keys('r', ']')
+  await keys('q', ']')
   assert.equal(await p.evaluate(() => game.pack.hand), 'snowball')
   await key('[')
   assert.equal(await p.evaluate(() => game.pack.hand), 'lantern')
   await keys('1', 'Home', 'f')
-  await wait(() => game.festival.rehearsal !== null)
-  await key('f')
-  await wait(() => game.festival.rehearsal === null)
-  console.log('PASS 键盘锁定、环顾、移动、跳跃、蹲姿、挥手、使用物品、快捷栏和烟花预演')
+  assert.equal(await p.locator('#preview, #show').count(), 0)
+  assert.equal(await p.evaluate(() => game.toys.active.length), 0)
+  console.log('PASS 键盘锁定、环顾、移动、跳跃、蹲姿、挥手、使用物品、快捷栏和 F 键不触发烟花')
 
   await key('b')
   await slot(0)
@@ -169,33 +168,40 @@ try {
   await key('d')
   await frame()
   assert.ok((await portrait()) !== original)
-  await keys('a', 'Enter')
-  assert.equal(await p.evaluate(() => game.pack.suit), 'spring')
+  await keys('a', 'y', 'ArrowRight', 'Enter')
+  await shown('backpack')
+  await keys('Home', 'ArrowRight')
+  assert.equal(await p.evaluate(() => game.wardrobe.suit), 'spring')
   await shot('bag')
   const contents = () => p.evaluate(() => game.pack.slots)
   const before = await contents()
-  await keys('Space', 'ArrowLeft', 'Escape')
+  await keys('Space', 'ArrowLeft', 'f')
   await slot(10)
   assert.deepEqual(await contents(), before)
   await keys('Space', 'ArrowRight', 'Space')
-  assert.equal((await contents())[11], 'spring')
-  assert.equal((await contents())[10], 'bunny')
+  assert.equal((await contents())[11], 'willow')
+  assert.equal((await contents())[10], 'frost')
   await key('9')
   await slot(8)
-  assert.equal((await contents())[8], 'spring')
+  assert.equal((await contents())[8], 'willow')
   await key('Shift+Enter')
   await slot(11)
-  assert.equal((await contents())[11], 'spring')
-  await keys('ArrowLeft', 'r')
-  assert.equal(await p.evaluate(() => game.pack.suit), 'bunny')
+  assert.equal((await contents())[11], 'willow')
+  await keys('y', 'ArrowRight', 'Enter')
+  await shown('backpack')
+  assert.equal(await p.evaluate(() => game.wardrobe.suit), 'bunny')
   await keys('Home', 'ArrowUp')
   await slot(0)
   await keys('End', 'ArrowDown')
   await slot(17)
+  await key('ArrowLeft')
+  await slot(16)
+  await key('ArrowLeft')
+  await slot(15)
   await key('Tab')
   await active('#move-slot')
   await key('Shift+Tab')
-  await slot(17)
+  await slot(15)
   await key('i')
   await closed()
   await keys('Tab', 'i')
@@ -222,7 +228,7 @@ try {
   const first = await p.getAttribute('#last-shot img', 'src')
   await key('t')
   await frame()
-  await key('r')
+  await key('q')
   await wait((src) => {
     const el = document.querySelector('#last-shot img')
     return el.src && el.src !== src
@@ -277,7 +283,7 @@ try {
   await key('e')
   await active('#wish-text')
   await key('Control+a')
-  const message = 'BGJK 123/?'
+  const message = 'BFGJK 123/?'
   await p.keyboard.type(message)
   await p.keyboard.insertText(' 元旦快乐')
   assert.equal(await p.inputValue('#wish-text'), message + ' 元旦快乐')
@@ -291,7 +297,7 @@ try {
   await key('Control+Enter')
   await closed()
   await shown('speech')
-  await keys('Escape', 'j', 'n')
+  await keys('f', 'j', 'n')
   await shown('album-back')
   assert.equal(await p.inputValue('#wish-text'), message + ' 元旦快乐')
   assert.equal(await p.getAttribute('#stationery', 'data-stamp'), '3')
@@ -334,6 +340,7 @@ try {
       ['Tab', 'options'],
       ['/', 'key-page'],
       ['b', 'backpack'],
+      ['y', 'wardrobe'],
       ['g', 'map-page'],
       ['j', 'album'],
     ]) {
@@ -345,7 +352,7 @@ try {
         return [el.scrollWidth - el.clientWidth, f.top >= d.top && f.bottom <= d.bottom]
       })
       assert.deepEqual(bounds, [0, true], id + ' at ' + width + 'x' + height)
-      await key('Escape')
+      await key('f')
     }
   }
   console.log('PASS 7 种窗口下的按钮位置、面板宽度与键盘焦点')

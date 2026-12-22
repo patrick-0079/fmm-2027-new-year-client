@@ -1,127 +1,111 @@
-// Slots describe ownership and placement only. Ignore finite counts in old saves.
-export const outfits = {
-  berry: {
-    name: '莓糖初雪',
-    fabric: 0xfd779b,
-    trim: 0xd82d5e,
-    lining: 0xfff6e6,
-    hem: 0xf47f59,
-    detail: '樱粉针织衫、白袜和格纹短裙。',
-  },
-  spring: {
-    name: '朱砂贺岁',
-    fabric: 0xcb3048,
-    trim: 0xffbe48,
-    lining: 0xffead1,
-    hem: 0x9e213a,
-    detail: '绒边红袄配金色盘扣，两枚小绒球跟着脚步轻晃。',
-  },
-  bunny: {
-    name: '月白雪兔',
-    fabric: 0x85bfeb,
-    trim: 0x6486cb,
-    lining: 0xfff8ec,
-    hem: 0xb1a5da,
-    detail: '长兔耳、蓝白绒套装和兔尾圆球。',
-  },
-  forest: {
-    name: '松林邮差',
-    fabric: 0x449380,
-    trim: 0x9c533f,
-    lining: 0xffdb8d,
-    hem: 0x315565,
-    detail: '戴上松绿色邮差帽，斜挎一袋新年信。',
-  },
-  nova: {
-    name: '星河魔法师',
-    fabric: 0x8255b5,
-    trim: 0xe9ba5e,
-    lining: 0xffead6,
-    hem: 0x464185,
-    detail: '戴星星尖帽，披一件绣着北极星的夜色斗篷。',
-  },
-  ember: {
-    name: '橘子小狐',
-    fabric: 0xf28642,
-    trim: 0x8e4b46,
-    lining: 0xffe9c6,
-    hem: 0xcc5937,
-    detail: '橘红狐耳，奶油白尾尖。试着去和小屋的狐狸打招呼。',
-  },
-  tide: {
-    name: '潮汐来信',
-    fabric: 0x52c6d1,
-    trim: 0xad8dec,
-    lining: 0xd2fff7,
-    hem: 0x587fd1,
-    detail: '水母帽檐垂着珍珠，像把一小片花海带回身边。',
-  },
-} as const
-export type Suit = keyof typeof outfits
-export const suits = Object.keys(outfits) as Suit[]
-export function isSuit(id: unknown): id is Suit {
-  return typeof id === 'string' && Object.hasOwn(outfits, id)
-}
-export const rockets = ['sakura', 'comet', 'willow', 'frost', 'peony'] as const
-export type Rocket = (typeof rockets)[number]
-export const fuses = ['crackers', 'rosette', 'thunder'] as const
-export type Fuse = (typeof fuses)[number]
-export const boxes = [...rockets, ...fuses, 'fountain', 'wheel', 'sparkler'] as const
-export type Supply = (typeof boxes)[number]
-export const isRocket = (id: unknown): id is Rocket => (rockets as readonly unknown[]).includes(id)
-export const isFuse = (id: unknown): id is Fuse => (fuses as readonly unknown[]).includes(id)
-export const isSupply = (id: unknown): id is Supply => (boxes as readonly unknown[]).includes(id)
-export const objects = {
-  sakura: ['樱心礼花', '飞上夜空，散开成粉色爱心。到开阔的室外使用。', 'sakura'],
-  comet: ['星河火箭', '升空后绽开两重蓝金星环。到开阔的室外使用。', 'comet'],
-  willow: ['鎏金垂柳', '升到高处才绽开，长长的金丝像柳枝一样垂落。', 'willow'],
-  frost: ['六角冰花', '向上绽出一片六角雪晶，枝尖闪着冰蓝的光。', 'frost'],
-  peony: ['锦绣牡丹', '一朵由内到外盛开的烟花，金色花心外叠着胭脂与紫藤色花瓣。', 'peony'],
-  fountain: ['金穗喷泉', '在脚前放下一座持续喷涌的金色火树。', 'fireball'],
-  crackers: ['迎春鞭炮', '在脚前铺一串小红炮，依次响起，留下纷飞的红纸。', 'crackers'],
-  rosette: ['双喜盘炮', '铺开一圈红炮，两簇火光沿着圆环追逐。', 'rosette'],
-  thunder: ['步步高双响', '五枚筒炮逐一鸣响，每一声之后，半空都跟着绽开一朵小金花。', 'thunder'],
-  wheel: ['流光风车', '放下一架会旋转的小风车，洒出青绿和金橙两色的火星。', 'wheel'],
-  camera: ['照相机', '拿起后右键或按 P 拍照。T 切换自拍，K 翻看相册。照片仅保存在本机。', 'lens'],
-  sparkler: ['仙女棒', '点亮掌心十六秒的小星火。', 'wand'],
-  lantern: ['提灯', '点亮或熄灭手提灯。去花海时可以带上它。', 'lantern'],
-  snowball: ['雪球', '对准十字抛出雪球。试试雪人、苹果树和铜钟。', 'snowball'],
-  moonbell: ['月光铃', '摇铃往返花海。每次抵达营地，返回原来的地方。', 'bell'],
-  ribbon: ['绯色丝带', '月光铃信物。集齐三件后自动合成。', 'ribbon'],
-  stone: ['月光石', '月光铃信物。集齐三件后自动合成。', 'moon'],
-  silver: ['银铃壳', '月光铃信物。集齐三件后自动合成。', 'bell'],
-  clip: ['星星发饰', '戴上或收起小屋里的星星发饰。', 'firework'],
-  flowers: ['冬日雏菊', '把花店的花束抱在怀里，或收进背包。', 'flower'],
-  crown: ['七色花环', '戴上或收起花海的七色花环。', 'wreath'],
-  helium: ['绵云气球', '切换四种颜色，再用一次即可收起。', 'balloons'],
-  shell: ['回声海螺', '在耳旁听潮声。去找花海里的老朋友。', 'shell'],
-} as const
-export type ObjectId = keyof typeof objects
-export type Item = Suit | ObjectId
-export type Slot = Item | null
-function isItem(id: unknown): id is Item {
-  return isSuit(id) || (typeof id === 'string' && Object.hasOwn(objects, id))
-}
-export const describe = (id: Item) =>
-  isSuit(id) ? [outfits[id].name, outfits[id].detail, 'coat'] : objects[id]
-export const SLOT_COUNT = 36
-export const BELT = 9
-export const secrets = ['echo', 'choir', 'flock', 'aurora', 'foxnote', 'calendar', 'midbell'] as const
-export type Secret = (typeof secrets)[number]
+import { Wardrobe } from './closet.ts'
+import { collectibles, isStamp, readCollection, type Collection, type Collected } from './core/collection.ts'
+import { isSupply, describe, lanterns, trinkets } from './core/items.ts'
+import { type Profile, type Stock, validStock, readProfile } from './core/profile.ts'
+import { boxes, type Item, type Slot, isItem, SLOT_COUNT, BELT, secrets, type Secret } from './core/items.ts'
+export * from './core/items.ts'
 
 export class Backpack {
   slots: Slot[] = new Array(SLOT_COUNT).fill(null)
   selected = 0
-  suit: Suit = 'berry'
+  readonly wardrobe: Wardrobe
+  private changes = 0
+  get revision() {
+    return this.changes + this.wardrobe.revision
+  }
   seen = new Set<Secret>()
-  revision = 0
+  stamps = new Set<Collected<'stamps'>>()
+  rewards = new Set<Collected<'rewards'>>()
+  #stock: Stock = {}
+  private unmount?: () => void
+  get temporary() {
+    return !!this.unmount
+  }
+  name(id: Item) {
+    return this.wardrobe.permissions?.itemNames.get(id) ?? describe(id)[0]
+  }
+  allows(id: Item) {
+    return this.wardrobe.permissions?.canItem(id) ?? true
+  }
+  quantity(id: Item) {
+    return !this.allows(id) ? 0 : isSupply(id) ? (this.#stock[id] ?? Infinity) : Infinity
+  }
+  amount(id: Item) {
+    const count = this.quantity(id)
+    return Number.isFinite(count) ? String(count) : '∞'
+  }
+  readStock() {
+    return { ...this.#stock }
+  }
+  setStock(value: Stock) {
+    if (!validStock(value)) return false
+    this.#stock = { ...value }
+    return this.changed()
+  }
+  mount(data: Profile, materials: Set<string>) {
+    const next = readProfile(data)
+    if (!next || this.unmount) return
+    const stored = this.wardrobe.state,
+      earned = [...this.wardrobe.earned],
+      stock = this.#stock
+    const slots = this.slots,
+      selected = this.selected,
+      seen = this.seen,
+      stamps = this.stamps,
+      rewards = this.rewards,
+      previous = [...materials]
+    const fresh = new Backpack()
+    materials.clear()
+    this.slots = fresh.slots
+    this.selected = 0
+    this.seen = fresh.seen
+    this.stamps = fresh.stamps
+    this.rewards = fresh.rewards
+    this.#stock = next.stock
+    this.wardrobe.load({ ...next.dress, favorites: fresh.wardrobe.state.favorites }, next.unlocks, next)
+    this.slots = this.slots.map((id) => (id && !next.canItem(id) ? null : id))
+    for (const id of next.items ?? []) this.add(id)
+    this.restoreCollection(next.collection, materials)
+    this.changed()
+    const restore = () => {
+      if (this.unmount !== restore) return
+      this.unmount = undefined
+      this.#stock = stock
+      this.slots = slots
+      this.selected = selected
+      this.seen = seen
+      this.stamps = stamps
+      this.rewards = rewards
+      materials.clear()
+      for (const piece of previous) materials.add(piece)
+      this.wardrobe.load(stored, earned)
+      this.changed()
+    }
+    this.unmount = restore
+    return restore
+  }
+  hold(hand: Slot) {
+    if (hand === this.hand) return true
+    if (hand !== null) {
+      if (!this.slots.includes(hand)) return false
+      this.equip(hand)
+    } else {
+      const free = this.slots.indexOf(null)
+      if (free < 0) return false
+      if (free < BELT) this.select(free)
+      else this.swap(free, this.selected)
+    }
+    return this.hand === hand
+  }
 
   constructor(raw = '', materials = new Set<string>()) {
     let data: Partial<{
       slots: unknown[]
       selected: number
-      suit: Suit
+      wardrobe: unknown
       seen: Secret[]
+      stamps: string[]
+      rewards: Collected<'rewards'>[]
     }> = {}
     try {
       const saved = JSON.parse(raw)
@@ -130,28 +114,20 @@ export class Backpack {
       /* First walk or a damaged record. */
     }
     if (Array.isArray(data.seen)) for (const k of data.seen) if (secrets.includes(k)) this.seen.add(k)
+    if (Array.isArray(data.stamps)) for (const k of data.stamps) if (isStamp(k)) this.stamps.add(k)
+    if (Array.isArray(data.rewards))
+      for (const k of data.rewards) if (collectibles.rewards.includes(k)) this.rewards.add(k)
     const whole = materials.has('stone') && materials.has('ribbon') && materials.has('silver')
-    const owned = new Set<Item>([
-      'berry',
-      'spring',
-      'bunny',
-      'forest',
-      'nova',
-      'ember',
-      'camera',
-      ...boxes,
-      'snowball',
-      'lantern',
-    ])
+    this.wardrobe = new Wardrobe(data.wardrobe, this.seen.has('choir'))
+    const owned = new Set<Item>(['camera', ...boxes, 'snowball', ...lanterns, ...trinkets])
     if (whole) owned.add('moonbell')
     else for (const k of ['stone', 'ribbon', 'silver'] as const) if (materials.has(k)) owned.add(k)
-    if (this.seen.has('choir')) owned.add('tide')
     if (this.seen.has('echo')) owned.add('shell')
     if (Array.isArray(data.slots)) {
       for (let i = 0; i < SLOT_COUNT; i++) {
         const id = data.slots[i]
         if (!isItem(id) || this.slots.includes(id)) continue
-        if (owned.has(id) || ['clip', 'flowers', 'crown', 'helium'].includes(id)) this.slots[i] = id
+        if (owned.has(id) || ['flowers', 'helium'].includes(id)) this.slots[i] = id
       }
     } else {
       this.slots.splice(
@@ -169,7 +145,6 @@ export class Backpack {
       )
     }
     for (const id of owned) this.add(id)
-    if (isSuit(data.suit) && this.slots.includes(data.suit)) this.suit = data.suit
     if (
       data.selected !== undefined &&
       Number.isInteger(data.selected) &&
@@ -185,12 +160,14 @@ export class Backpack {
     return JSON.stringify({
       slots: this.slots,
       selected: this.selected,
-      suit: this.suit,
+      wardrobe: this.wardrobe.encode(),
       seen: [...this.seen],
+      stamps: [...this.stamps],
+      rewards: [...this.rewards],
     })
   }
   private changed() {
-    this.revision++
+    this.changes++
     return true
   }
   select(i: number) {
@@ -206,11 +183,49 @@ export class Backpack {
     return this.changed()
   }
   add(id: Item) {
-    if (this.slots.includes(id)) return false
+    if (!isItem(id) || !this.allows(id) || this.slots.includes(id)) return false
     let index = id === 'moonbell' && !this.slots[8] ? 8 : this.slots.indexOf(null, BELT)
     if (index === -1) index = this.slots.indexOf(null)
     if (index < 0) return false
     this.slots[index] = id
+    return this.changed()
+  }
+  readCollection(materials: ReadonlySet<string>): Collection {
+    return {
+      pieces: collectibles.pieces.filter((k) => materials.has(k)),
+      stamps: [...this.stamps],
+      secrets: [...this.seen],
+      rewards: [...this.rewards],
+    }
+  }
+  // Merge only. Repeated or delayed personal snapshots must not erase newer
+  // discoveries or replay first-pickup sounds, unlock notices or equip actions.
+  restoreCollection(value: Partial<Collection>, materials: Set<string>) {
+    const progress = readCollection(value)
+    if (!progress) return false
+    for (const id of progress.pieces)
+      if (!materials.has(id)) {
+        materials.add(id)
+        this.collect(
+          id,
+          collectibles.pieces.every((k) => materials.has(k))
+        )
+      }
+    for (const key of progress.stamps) this.stamp(key)
+    for (const key of progress.secrets) this.reveal(key)
+    for (const key of progress.rewards) this.reward(key)
+    return true
+  }
+  stamp(key: Collected<'stamps'>) {
+    if (this.stamps.has(key)) return false
+    this.stamps.add(key)
+    return this.changed()
+  }
+  reward(key: Collected<'rewards'>) {
+    if (this.rewards.has(key)) return false
+    this.rewards.add(key)
+    if (key === 'clip' || key === 'crown') this.wardrobe.unlock(key)
+    else this.add(key)
     return this.changed()
   }
   collect(id: Item, complete: boolean) {
@@ -224,13 +239,8 @@ export class Backpack {
   reveal(secret: Secret) {
     if (this.seen.has(secret)) return false
     this.seen.add(secret)
-    if (secret === 'choir') this.add('tide')
+    if (secret === 'choir') this.wardrobe.unlock('tide')
     if (secret === 'echo') this.add('shell')
-    return this.changed()
-  }
-  dress(s: Suit) {
-    if (s === this.suit || !this.slots.includes(s)) return false
-    this.suit = s
     return this.changed()
   }
   equip(id: Item) {

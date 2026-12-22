@@ -1,6 +1,6 @@
 import { type Part, SOFT, BEAM, LIGHT, NEON, snow, SNOW, pine, cream, gold, star } from './blocks.ts'
 import type { Motion } from './district.ts'
-import { globalPoint, type LandZone, type Zone } from './rules.ts'
+import { HOUSE_Z, TOWER, globalPoint, type LandZone, type Zone } from './rules.ts'
 
 type Piece = { id: string; name: string; hint: string; icon: string; zone: LandZone; x: number; z: number }
 export const pieces: Piece[] = [
@@ -11,7 +11,7 @@ export const pieces: Piece[] = [
     icon: 'ribbon',
     zone: 'garden',
     x: 3.661,
-    z: -6.674,
+    z: HOUSE_Z + 4.62,
   },
   {
     id: 'silver',
@@ -20,7 +20,7 @@ export const pieces: Piece[] = [
     icon: 'bell',
     zone: 'town',
     x: 3.814,
-    z: -12.958,
+    z: TOWER.z + 7.442,
   },
   {
     id: 'stone',
@@ -32,7 +32,7 @@ export const pieces: Piece[] = [
     z: 2.219,
   },
 ]
-export const isPiece = (key: string) => pieces.some((p) => p.id === key)
+export { isPiece } from './core/collection.ts'
 export const piecePoints = pieces.map((p) => ({ ...p, ...globalPoint(p.zone, p.x, p.z) }))
 
 function token(p: Part, id: string) {

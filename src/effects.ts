@@ -1,15 +1,15 @@
+import { SparklerTrail } from './sparkler.ts'
+import { activityIds } from './core/scene-events.ts'
+import { hearth } from './camp.ts'
 import * as T from 'three'
 import { type Action } from './blocks.ts'
 import { type Game } from './game.ts'
-import { FLOOR, seeded, smooth } from './rules.ts'
+import { FLOOR, THIRD, HOUSE_Z, smooth } from './rules.ts'
 import { color3 } from './lighting.ts'
 import { isPiece } from './bell.ts'
 import { surface } from './surfaces.ts'
 
 // Pixel motes, steam and sparkler embers share a single dynamic draw call.
-// Positions of the older embers are integrated in world space, so a moving
-// wand leaves a curved train of particles under gravity.
-type Ember = { p: T.Vector3; v: T.Vector3; life: number; max: number; size: number }
 const limit = 6144
 const peach = color3(0xff9eac),
   hot = color3(0xffdc83),
@@ -23,11 +23,19 @@ export class Details {
   private ink = new T.BufferAttribute(new Float32Array(limit * 4), 4).setUsage(T.DynamicDrawUsage)
   private style = new T.BufferAttribute(new Float32Array(limit * 2), 2).setUsage(T.DynamicDrawUsage)
   private count = 0
+  private maxCount = limit
+  private sparkPixels = { value: 74 }
+  budget(share = limit) {
+    this.maxCount = Math.min(limit, this.count + share)
+  }
   private active?: Action
   private started = -1
-  private embers: Ember[] = []
+  private trail = new SparklerTrail()
+  private guests: { wand: T.Object3D; left: number; trail: SparklerTrail }[] = []
+  guestSpark(wand: T.Object3D, left: number, trail: SparklerTrail) {
+    if (this.guests.length < 8) this.guests.push({ wand, left, trail })
+  }
   private cursor = new T.Vector3()
-  private carry = 0
   private pixels = { value: 720 }
   private mesh: T.Points
   private prints: T.InstancedMesh
@@ -35,7 +43,6 @@ export class Details {
   private tracks: { x: number; y: number; z: number; angle: number; t: number }[] = []
   private footDistance = 0
   private temp = new T.Object3D()
-  private rng = seeded(671)
   private lastPos = new T.Vector3()
   private originX = 0
   private originZ = 0
@@ -45,17 +52,19 @@ export class Details {
     geo.setAttribute('ink', this.ink)
     geo.setAttribute('style', this.style)
     const mat = new T.ShaderMaterial({
-      uniforms: { pixels: this.pixels },
+      uniforms: { pixels: this.pixels, sparkPixels: this.sparkPixels },
       transparent: true,
       depthWrite: false,
       vertexShader: `
-        uniform float pixels;attribute vec4 ink;attribute vec2 style;
+        uniform float pixels,sparkPixels;attribute vec4 ink;attribute vec2 style;
         varying vec4 rgba;varying float mode;
         void main(){
           vec4 p=modelViewMatrix*vec4(position,1.);
           gl_Position=projectionMatrix*p;
-          gl_PointSize=clamp(style.x*pixels/max(.08,-p.z),1.3,122.);
+          bool ember=style.y<.5||(style.y>2.5&&style.y<3.5);
+          gl_PointSize=clamp(style.x*pixels/max(.08,-p.z),1.3,ember?sparkPixels:122.);
           rgba=ink;mode=style.y;
+          if(ember)rgba.a*=smoothstep(.045,.32,-p.z);
         }`,
       fragmentShader: `
         varying vec4 rgba;varying float mode;
@@ -106,13 +115,14 @@ export class Details {
     this.started = t
   }
   clear() {
-    this.embers.length = this.tracks.length = 0
-    this.carry = this.footDistance = 0
+    this.trail.clear()
+    this.guests.length = this.tracks.length = 0
+    this.footDistance = 0
     this.active = undefined
     this.prints.count = 0
   }
   dot(x: number, y: number, z: number, size: number, c: number[], opacity: number, type = 0) {
-    if (this.count >= limit || opacity < 0.008 || size < 0.001) return
+    if (this.count >= this.maxCount || opacity < 0.008 || size < 0.001) return
     this.vertex.setXYZ(this.count, x, y, z)
     this.ink.setXYZW(this.count, c[0], c[1], c[2], opacity)
     this.style.setXY(this.count++, size, type)
@@ -149,6 +159,12 @@ export class Details {
         )
       }
     } else if (
+      id.startsWith('hoop') ||
+      id.startsWith('tone') ||
+      id === 'musicbox' ||
+      activityIds.has(id) ||
+      id === 'windmill' ||
+      id === 'fortune' ||
       id === 'gift' ||
       isPiece(id) ||
       id === 'craft' ||
@@ -172,6 +188,22 @@ export class Details {
           1 - smooth(0.474, 1.671, a)
         )
       }
+    } else if (id === 'cocoa') {
+      const shift = 0.274 * smooth(0.44, 1.17, age)
+      for (let j = 0; j < 18; j++) {
+        const a = age - j * 0.095 - 0.368
+        if (a < 0 || a > 0.993) continue
+        const angle = j * 2.319
+        this.dot(
+          x + Math.sin(q.angle) * shift + 0.081 * Math.sin(angle + a * 1.839),
+          y + 0.133 + a * 0.712,
+          z + Math.cos(q.angle) * shift + 0.063 * Math.cos(angle),
+          0.089 + 0.138 * a,
+          cream,
+          0.451 * (1 - a),
+          1
+        )
+      }
     } else if (id === 'baker') {
       for (let i = -1; i <= 1; i++)
         for (let j = 0; j < 6; j++) {
@@ -189,39 +221,15 @@ export class Details {
         }
     }
   }
-  private sparkler(g: Game, dt: number) {
+  private sparkler(g: Game) {
     if (g.spark > 0 && !g.hideActor && (g.hero.wand.visible || g.hero.wandFirst.visible)) {
-      const wand = g.hero.wand.visible ? g.hero.wand : g.hero.wandFirst
-      const p = wand.localToWorld(this.cursor.set(0, 0.537, 0))
-      const scale = g.hero.wand.visible ? 1 : 0.573
-      g.u.uWand.value.set(p.x, p.y, p.z, (0.915 + 0.093 * Math.sin(g.time * 33)) * Math.min(1, g.spark * 2))
-      this.dot(p.x, p.y, p.z, 0.307 * scale, light, 0.933)
-      this.carry += dt * (g.reduced ? 10 : 102)
-      while (this.carry >= 1) {
-        const a = this.rng() * Math.PI * 2,
-          r = (0.483 + this.rng() * 0.978) * scale
-        const life = 0.123 + this.rng() * 0.468
-        this.embers.push({
-          p: p.clone(),
-          v: new T.Vector3(Math.cos(a) * r, (this.rng() - 0.23) * 2.491 * scale, Math.sin(a) * r),
-          max: life,
-          life,
-          size: (0.023 + 0.044 * this.rng()) * scale,
-        })
-        this.carry--
-      }
+      const first = g.hero.wandFirst.visible
+      const wand = first ? g.hero.wandFirst : g.hero.wand
+      const { p, intensity } = this.trail.draw(this, wand, g.spark, first ? 0.601 : 1, g.reduced, g.lightMode)
+      g.u.uWand.value.set(p.x, p.y, p.z, intensity)
     } else g.u.uWand.value.w = 0
-    for (let i = this.embers.length - 1; i >= 0; i--) {
-      const e = this.embers[i]
-      if ((e.life -= dt) <= 0) {
-        this.embers.splice(i, 1)
-        continue
-      }
-      e.v.y -= 4.572 * dt
-      e.p.addScaledVector(e.v, dt)
-      const ratio = e.life / e.max
-      this.dot(e.p.x, e.p.y, e.p.z, e.size, ratio > 0.61 ? light : hot, Math.sqrt(ratio))
-    }
+    for (const guest of this.guests) guest.trail.draw(this, guest.wand, guest.left, 1, g.reduced, true, true)
+    this.guests.length = 0
   }
   private footsteps(g: Game, dt: number) {
     const p = g.pos
@@ -236,10 +244,7 @@ export class Details {
         m.x += dx
         m.z += dz
       }
-      for (const e of this.embers) {
-        e.p.x += dx
-        e.p.z += dz
-      }
+      this.trail.shift(dx, dz)
       if (this.active) {
         this.active.x += dx
         this.active.z += dz
@@ -343,11 +348,44 @@ export class Details {
       }
     }
   }
+  private fireflies(g: Game) {
+    const t = g.motion.state.age('firefly')
+    if (t < 0.154 || t >= 18) return
+    const x = hearth.x + 2.19 - g.field!.ox,
+      z = hearth.z - 1.73 - g.field!.oz
+    for (let i = 0; i < (g.reduced ? 5 : 16); i++) {
+      const u = t - 0.168 - i * 0.031
+      if (u <= 0) continue
+      const phase = i * 2.399
+      const k = smooth(0.126, 1.677, u)
+      const a = phase + (g.reduced ? 0.24 : 0.772) * u
+      const r = 1.171 + 0.694 * Math.sin(phase + u * 0.836)
+      const px = x + (g.pos.x - x + Math.cos(a) * r) * k,
+        pz = z + (g.pos.z - z + Math.sin(a) * r) * k,
+        py = 1.068 + (g.pos.y + 0.27 + Math.sin(a * 2.14) * 0.689) * k + 0.368 * Math.sin(k * Math.PI)
+      const alpha = (1 - smooth(15.89, 18, t)) * (0.762 + 0.216 * Math.sin(u * 2.97 + i))
+      const ink = i % 3 ? hot : aqua
+      this.dot(px, py, pz, 0.087, ink, alpha)
+      this.dot(px, py, pz, 0.374, ink, alpha * 0.316, 4)
+    }
+  }
   update(g: Game, dt: number, ambient = g.time) {
     this.pixels.value = g.renderer.domElement.height
     this.count = 0
+    this.maxCount = limit
+    // Bound fill rate while walking through overlapping showers, especially at high DPR.
+    const playing = g.toys.active.length
+    this.sparkPixels.value = g.lightMode
+      ? playing >= 4
+        ? 24
+        : 46
+      : playing >= 5
+        ? 32
+        : playing >= 2
+          ? 49
+          : 74
     this.footsteps(g, dt)
-    this.sparkler(g, dt)
+    this.sparkler(g)
     const lantern = g.u.uLantern.value
     if (g.lamp) {
       const h = g.hero
@@ -363,7 +401,10 @@ export class Details {
       if (!g.hideActor && !h.lampFirst.visible && !h.toolFirst.visible)
         this.dot(source.x, source.y, source.z, 1.74, hot, 0.324, 4)
     } else lantern.w = 0
-    if (g.away) this.fieldLights(g)
+    if (g.away) {
+      this.fieldLights(g)
+      this.fireflies(g)
+    }
     if (!g.reduced) {
       this.reactions(g.time)
       if (g.indoors) {
@@ -373,7 +414,7 @@ export class Details {
             this.dot(
               0.392 + s * 0.791 + 0.054 * Math.sin(a * 6.732 + ambient),
               FLOOR + 0.905 + a * 0.456,
-              -17.85,
+              HOUSE_Z - 4.85,
               0.059 + a * 0.089,
               cream,
               0.27 * (1 - a),
@@ -386,8 +427,8 @@ export class Details {
           const a = (ambient * 0.135 + j / 15) % 1
           this.dot(
             -4.68 - 0.96 * a + 0.245 * Math.sin(a * 12),
-            13.641 + a * 3.415,
-            -19.216 + 0.774 * a,
+            FLOOR + THIRD + 7.901 + a * 3.415,
+            HOUSE_Z - 6.216 + 0.774 * a,
             0.389 + 0.782 * a,
             dust,
             0.132 * (1 - a),
@@ -396,8 +437,8 @@ export class Details {
         }
       }
     }
-    g.wonders.update(g, dt)
-    g.toys.update(g, dt)
+    g.wonders.present(g)
+    g.toys.present(g)
     this.mesh.geometry.setDrawRange(0, this.count)
     this.mesh.visible = this.count > 0
     if (this.count)

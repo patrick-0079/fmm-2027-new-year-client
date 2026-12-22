@@ -72,7 +72,7 @@ function dial(m: Motion, p: Part) {
 
 function bronzeBell(m: Motion, deck: Part) {
   deck.solid(0, 4.361, 0, 10.574, 0.406, 0.514, pine, WOOD)
-  deck.box(0, 4.103, 0, 1.494, 0.207, 1.069, 0x9e5433)
+  deck.solid(0, 4.103, 0, 1.494, 0.207, 1.069, 0x9e5433)
   for (const i of [-1, 1]) {
     const post = deck.at(i * 1.976, 0, 0)
     post.solid(0, 2.149, 0, 0.403, 4.311, 0.443, 0xae4640, BEAM)
@@ -83,7 +83,19 @@ function bronzeBell(m: Motion, deck: Part) {
     post.light(0, 2.11, 0.699, 4.363, 1.91)
   }
   deck.solid(0, 0.096, 0, 3.491, 0.192, 2.568, 0xc53049, WOOD)
-  deck.block(0, 0, 2.092, 2.114, 4.213, 0.192).impact = 'bell'
+  // Split the lip, taper, clapper and cord so a throw can pass below the lip.
+  for (const [w, lo, hi] of [
+    [2.24, 1.32, 1.86],
+    [1.85, 1.86, 2.58],
+    [1.59, 2.58, 3.13],
+    [1.17, 3.13, 3.44],
+    [0.33, 3.44, 4.19],
+    [0.416, 0.91, 1.33],
+    [0.12, 0.34, 0.91],
+    [0.224, 0.242, 0.474],
+  ]) {
+    deck.block(0, 0, w, w, hi, lo).impact = 'bell'
+  }
   deck.action('bell', '敲响新年钟', 0, 1.34, 1.161, 3.156)
   m.moving(
     deck.at(0, 3.996, 0),
@@ -190,13 +202,13 @@ export function clockTower(m: Motion, p: Part) {
       corner.box(0, y, 0, 0.793, 0.431, 0.792, walnut, WOOD)
     const gallery = front.at(0, TOWER.deck, 0)
     balustrade(gallery, 9.912, true, true)
-    gallery.box(0, 4.226, 0, 11.157, 0.49, 0.582, pine, WOOD)
+    gallery.solid(0, 4.226, 0, 11.157, 0.49, 0.582, pine, WOOD)
     for (const side of [-1, 1]) {
       paperLamp(gallery.at(side * 4.421, 3.223, 0.319), 1.096)
       gallery.box(side * 4.421, 3.823, 0.319, 0.074, 0.44, 0.073, walnut)
     }
-    gallery.box(0, -0.089, 0.117, 10.96, 0.214, 0.578, cream, WOOD)
-    gallery.box(0, -0.416, 0.199, 11.122, 0.188, 0.414, cinnabar)
+    gallery.solid(0, -0.089, 0.117, 10.96, 0.214, 0.578, cream, WOOD)
+    gallery.solid(0, -0.416, 0.199, 11.122, 0.188, 0.414, cinnabar)
     gallery.box(0, -0.547, 0.25, 11.158, 0.061, 0.341, gold, LIGHT)
   }
   const center = p.at(0, 0, 0)
@@ -219,6 +231,7 @@ export function clockTower(m: Motion, p: Part) {
   for (let j = 0; j < 14; j++) {
     const w = 12.473 - j * 0.838
     const y = 14.149 + j * 0.371
+    p.block(0, 0, w + 0.127, w + 0.127, y + 0.2735, y - 0.206)
     p.box(0, y, 0, w, 0.412, w, j % 2 ? 0x34637c : 0x387078, WOOD)
     p.box(
       0,
@@ -231,8 +244,14 @@ export function clockTower(m: Motion, p: Part) {
       j % 3 === 0 ? SNOW : WOOD
     )
   }
-  p.box(0, 19.412, 0, 0.239, 1.112, 0.249, gold)
-  for (const a of [0, R]) p.at(0, 20.447, 0, a).glyph(star, 0, 0, 0, 0.361, 0.329, 0xffdc88, LIGHT)
+  p.solid(0, 19.412, 0, 0.239, 1.112, 0.249, gold)
+  for (const a of [0, R]) {
+    const top = p.at(0, 20.447, 0, a)
+    top.glyph(star, 0, 0, 0, 0.361, 0.329, 0xffdc88, LIGHT)
+    top.block(0, 0, 1.756, 0.329, 0.54, -1.206)
+    top.block(0, 0, 2.527, 0.329, 0.54, 0.18)
+    top.block(0, 0, 0.693, 0.329, 1.264, 0.54)
+  }
   p.glow(0, 20.553, 0, 5.268, 0.409)
   bronzeBell(m, deck)
 }

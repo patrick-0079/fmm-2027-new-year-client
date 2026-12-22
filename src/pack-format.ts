@@ -1,3 +1,4 @@
+import { grids } from './probes.ts'
 import { zoneKeys, type Zone } from './rules.ts'
 import type { Brick, Baked, Lamp } from './lighting.ts'
 
@@ -20,7 +21,7 @@ const head = 32
 // finite light volume to download.
 const lampStride = 5 * Float64Array.BYTES_PER_ELEMENT
 const sizes = (zone: Zone, lightBytes: number) =>
-  zone === 'meadow' ? [0, 0, 0] : [lightBytes, 416 * 80 * 416, 832 * 832]
+  zone === 'meadow' ? [0, 0, 0] : [lightBytes, grids[zone].occupancyBytes, grids[zone].contactBytes]
 
 // GPU-friendly float32s are grouped by field before compression. Model colours
 // are 24-bit integers and are exactly representable in the same format.

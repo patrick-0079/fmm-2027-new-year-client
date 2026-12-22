@@ -2,18 +2,58 @@ import { focusNext, keycap } from './keyboard.ts'
 import * as T from 'three'
 import { type Game } from './game.ts'
 import { byId } from './input.ts'
-import { MIDNIGHT, beijing } from './rules.ts'
+import { eyeHeight } from './avatar-models.ts'
+import { MIDNIGHT, SHOW, beijing } from './rules.ts'
 import { marks } from './landmarks.ts'
 import './debug.css'
 import type { Action } from './blocks.ts'
 
+function playerLines(game: Game) {
+  const group = new T.Group(),
+    path: number[] = []
+  for (let i = 0; i < 24; i++) {
+    const a = (i * Math.PI) / 12,
+      b = ((i + 1) * Math.PI) / 12
+    for (const y of [0, 1]) path.push(Math.sin(a), y, Math.cos(a), Math.sin(b), y, Math.cos(b))
+    if (i % 4 === 0) path.push(Math.sin(a), 0, Math.cos(a), Math.sin(a), 1, Math.cos(a))
+  }
+  function lines(points: number[], color: number) {
+    const geo = new T.BufferGeometry()
+    geo.setAttribute('position', new T.Float32BufferAttribute(points, 3))
+    const mesh = new T.LineSegments(
+      geo,
+      new T.LineBasicMaterial({ color, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false })
+    )
+    mesh.renderOrder = 50
+    group.add(mesh)
+    return mesh
+  }
+  const shell = lines(path, 0xffdd72)
+  const sight = lines([-0.22, 0, 0, 0.22, 0, 0, 0, 0, 0, 0, 0, -0.62], 0x8af8ff)
+  group.visible = false
+  group.name = 'player-hull'
+  game.scene.add(group)
+  return {
+    hide() {
+      group.visible = false
+    },
+    update() {
+      group.visible = !game.eyeMode && !game.takingPhoto
+      group.position.copy(game.pos)
+      const body = game.body
+      shell.scale.set(body.radius, game.crouching ? body.crouch : body.height, body.radius)
+      sight.position.y = eyeHeight(body, game.crouchBlend)
+      sight.rotation.y = game.yaw
+    },
+  }
+}
 function colliderLines(game: Game) {
   const edges = new T.EdgesGeometry(new T.BoxGeometry())
   const pts = edges.attributes.position
   const pos: number[] = [],
     colors: number[] = []
   const p = new T.Vector3()
-  for (const b of game.build.blocks.concat(game.toys.blocks)) {
+  for (const b of game.obstacles()) {
     for (let i = 0; i < pts.count; i++) {
       p.fromBufferAttribute(pts, i).multiply(new T.Vector3(b.w * 2, b.hi - b.lo, b.d * 2))
       pos.push(b.x + p.x * b.c + p.z * b.s, p.y + (b.lo + b.hi) * 0.5, b.z + p.z * b.c - p.x * b.s)
@@ -43,7 +83,12 @@ function colliderLines(game: Game) {
   game.scene.add(lines)
   return lines
 }
-export function debug(game: Game, tip: (s: string) => void, release: () => void, trial: () => void) {
+export function debug(
+  game: Game,
+  tip: (s: string) => void,
+  setMenu: (open: boolean) => void,
+  trial: () => void
+) {
   const panel = document.createElement('aside')
   panel.id = 'debug'
   panel.className = 'keyboard-panel'
@@ -91,13 +136,23 @@ export function debug(game: Game, tip: (s: string) => void, release: () => void,
     <span class="desk">模拟北京时间</span>
     <div class="row"><input id="date" aria-label="北京时间" type="datetime-local" step="1" value="2026-12-31T23:59:50"><button id="apply">应用</button></div>
     <div class="row">${['清晨', '正午', '黄昏', '夜晚'].map((item, i) => '<button data-h="' + [6, 12, 18, 22][i] + '">' + item + '</button>').join('')}</div>
-    <div class="row">${[-10, -3, 0, 1.6, 10, 32].map((n) => '<button data-t="' + n + '">' + (n > 0 ? '+' : '') + n + 's</button>').join('')}</div>
+    ${[
+      [-10, -3, 0, 1.6, 10],
+      [25, 32, 48, 57, SHOW],
+    ]
+      .map(
+        (row) =>
+          '<div class="row">' +
+          row.map((n) => '<button data-t="' + n + '">' + (n > 0 ? '+' : '') + n + 's</button>').join('') +
+          '</div>'
+      )
+      .join('')}
     <div class="row"><button id="pause">定格时钟</button><button id="restore" class="reset">恢复真实时间</button></div>
     <hr>
     <label class="flag"><input type="checkbox" id="wire">碰撞体与互动范围</label>
     <label class="flag"><input type="checkbox" id="hide-actor">隐藏人物</label>
     <div class="row"><button id="dv">切换视角</button><button id="dg">回花拱门</button></div>
-    <small>粉线为实体，蓝线为镜头边界，绿圈为互动距离。模拟时间只在本次打开期间生效。</small>
+    <small>黄线为角色碰撞体，青线为视点。粉线为实体，蓝线为镜头边界，绿圈为互动距离。模拟时间只在本次打开期间生效。</small>
     </div>`
   panel.addEventListener('keydown', (e) => {
     // Let the browser visit each part of the local date and time.
@@ -107,13 +162,13 @@ export function debug(game: Game, tip: (s: string) => void, release: () => void,
       focusNext(panel, e.shiftKey)
     }
   })
+  const hull = playerLines(game)
   let lines: ReturnType<typeof colliderLines> | undefined
   let blocks = ''
   const input = byId<HTMLInputElement>('date')
   function toggle() {
-    release()
-    if (document.pointerLockElement) document.exitPointerLock()
     panel.hidden = !panel.hidden
+    setMenu(!panel.hidden)
     if (!panel.hidden) {
       input.value = game.clockView.input
       byId('swap').focus({ preventScroll: true })
@@ -121,6 +176,7 @@ export function debug(game: Game, tip: (s: string) => void, release: () => void,
     }
     if (panel.hidden) {
       byId('world').focus()
+      hull.hide()
       if (lines) lines.visible = false
     }
   }
@@ -169,7 +225,6 @@ export function debug(game: Game, tip: (s: string) => void, release: () => void,
   }
   function set(ms: number) {
     if (!Number.isFinite(ms)) return tip('请填写有效的日期和时间')
-    game.festival.rehearsal = null
     game.clock.set(ms, Date.now())
     input.value = beijing(ms).input
   }
@@ -182,12 +237,10 @@ export function debug(game: Game, tip: (s: string) => void, release: () => void,
     .forEach((b) => (b.onclick = () => set(MIDNIGHT - (24 - Number(b.dataset.h)) * 3600000)))
   byId('pause').onclick = () => {
     const now = Date.now()
-    if (game.festival.rehearsal !== null) set(MIDNIGHT + game.clock.now(now) - game.festival.rehearsal)
     game.clock.pause(!game.clock.paused, now)
     input.value = beijing(game.clock.now(now)).input
   }
   byId('restore').onclick = () => {
-    game.festival.rehearsal = null
     game.clock.reset()
     input.value = beijing(Date.now()).input
     tip('已恢复北京时间')
@@ -216,7 +269,9 @@ export function debug(game: Game, tip: (s: string) => void, release: () => void,
         ? 'field' + game.field!.revision + ':' + Math.floor(game.time * 3)
         : 'main' + game.build.blocks.length) +
       ':' +
-      game.toys.revision
+      game.toys.revision +
+      ':' +
+      (game.tripod.revision + game.tripod.guestRevision)
     if (show && (!lines || blocks !== key)) {
       if (lines) {
         game.scene.remove(lines)
@@ -226,6 +281,8 @@ export function debug(game: Game, tip: (s: string) => void, release: () => void,
       lines = colliderLines(game)
       blocks = key
     }
+    if (show) hull.update()
+    else hull.hide()
     if (lines) lines.visible = show
     game.hideActor = byId<HTMLInputElement>('hide-actor').checked
     if (frames % 6 !== 0 && dt < 0.052) return
@@ -237,17 +294,19 @@ export function debug(game: Game, tip: (s: string) => void, release: () => void,
     byId('field-lookup').hidden = !game.trialVisit
     byId<HTMLButtonElement>('entry').disabled = !game.away
     byId('pause').textContent = game.clock.paused ? '继续时钟' : '定格时钟'
-    const mode =
-      game.festival.rehearsal !== null
-        ? '预演'
-        : game.clock.override === null
-          ? '真实'
-          : game.clock.paused
-            ? '定格'
-            : '模拟'
+    const mode = game.clock.override === null ? '真实' : game.clock.paused ? '定格' : '模拟'
     byId('stats').textContent = [
       mode + '  ' + v.input.replace('T', ' ') + '  ' + v.phase,
       game.location + '   ' + (game.first ? '第一' : '第三') + '人称  ' + fps + ' FPS',
+      game.body.name +
+        '  站高 ' +
+        game.body.height.toFixed(2) +
+        '  蹲高 ' +
+        game.body.crouch.toFixed(2) +
+        '  半径 ' +
+        game.body.radius.toFixed(3) +
+        '  视点 ' +
+        eyeHeight(game.body, game.crouchBlend).toFixed(2),
       'XYZ  ' + [game.worldX, pos.y, game.worldZ].map((n) => n.toFixed(2)).join(' / '),
       (game.seated ? '坐姿' : game.crouching ? '蹲姿' : game.grounded ? '站立' : '腾空') +
         '  水平 ' +
@@ -255,7 +314,10 @@ export function debug(game: Game, tip: (s: string) => void, release: () => void,
         '  垂直 ' +
         game.vy.toFixed(2) +
         '  实体 ' +
-        (game.build.blocks.length + game.toys.blocks.length),
+        (game.build.blocks.length +
+          game.toys.blocks.length +
+          game.tripod.blocks.length +
+          game.tripod.otherBlocks.length),
       '视角 ' +
         [game.yaw, game.pitch].map((n) => Math.round((n * 180) / Math.PI) + '°').join('  ') +
         '   镜距 ' +
@@ -279,6 +341,7 @@ export function debug(game: Game, tip: (s: string) => void, release: () => void,
     tick,
     isOpen: () => !panel.hidden,
     hideLines: () => {
+      hull.hide()
       if (lines) lines.visible = false
     },
   }

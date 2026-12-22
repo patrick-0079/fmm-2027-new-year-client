@@ -121,7 +121,9 @@ try {
   await page.waitForFunction(() => game.clockView.input === '2027-01-01T00:00:00')
   assert.deepEqual(await page.evaluate(() => game.screens.map((s) => s.last.slice(0, -1))), ['2027', '2027'])
   await page.click('[data-t="32"]')
-  await page.waitForFunction(() => game.clockView.input === '2027-01-01T00:00:32' && game.u.uDim.value === 0)
+  await page.waitForFunction(() => game.clockView.input === '2027-01-01T00:00:32' && game.u.uDim.value === 1)
+  await page.click('[data-t="60"]')
+  await page.waitForFunction(() => game.clockView.input === '2027-01-01T00:01:00' && game.u.uDim.value === 0)
   await click('wire')
   await click('swap')
   await click('restore')
@@ -129,10 +131,9 @@ try {
   await shot('debug')
   await click('debug-close')
   await key('f')
-  await page.waitForFunction(() => game.festival.rehearsal !== null)
-  await key('f')
-  await page.waitForFunction(() => game.festival.rehearsal === null)
-  console.log('PASS 调试时钟、双屏零点同步、碰撞线、预演')
+  assert.equal(await page.locator('#preview, #show').count(), 0)
+  assert.equal(await page.evaluate(() => 'festival' in game), false)
+  console.log('PASS 调试时钟、双屏零点同步、碰撞线、零点烟花没有手动入口')
   const setView = async (x, z, yaw, pitch, seconds = -10, first = false) => {
     await page.evaluate(
       ({ x, z, yaw, pitch, ms, first }) => {
@@ -180,8 +181,12 @@ try {
           continue
         }
         document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', bubbles: true }))
-        if (['tailor', 'wardrobe'].includes(id) && document.getElementById('panel').open)
-          document.getElementById('back').click()
+        if (['tailor', 'wardrobe'].includes(id)) {
+          if (!document.getElementById('panel').open || document.getElementById('wardrobe').hidden)
+            failed.push([id, 'wardrobe did not open'])
+          else document.getElementById('back').click()
+          continue
+        }
         if (id === 'post') {
           if (!document.getElementById('panel').open) failed.push([id, 'postcard did not open'])
           document.getElementById('leave-post').click()
@@ -315,16 +320,14 @@ try {
   await key('l')
   await waitForTravel(false)
   assert.deepEqual(await pose(), movingPose)
-  await page.evaluate(() => {
-    game.teleport(6.72, 11.14)
-    game.pos.y = 0.61
-  })
-  await page.waitForFunction(() => game.grounded && game.pos.y === 0.61)
+  // Land on the raised planter along the east walk before ringing the bell.
+  await page.evaluate(() => game.teleport(15.06, 2, 0, -0.1, 0.88))
+  await page.waitForFunction(() => game.grounded && Math.abs(game.pos.y - 0.567 * 0.98) < 0.0001)
   await key('l')
   await waitForTravel(true)
   await key('l')
   await waitForTravel(false)
-  assert.deepEqual(await page.evaluate(() => game.pos.toArray()), [6.72, 0.61, 11.14])
+  assert.deepEqual(await page.evaluate(() => game.pos.toArray()), [15.06, 0.567 * 0.98, 2])
   console.log('PASS 快跑摇铃、落点停稳、返回矮花箱顶面')
   await key('v')
   await page.reload()
@@ -373,9 +376,10 @@ try {
   await tablet.tap('#crouch')
   await tablet.waitForFunction(() => !game.crouching)
   await tablet.tap('#bag')
-  await tablet.tap('#storage [data-item="bunny"]')
-  await tablet.tap('#use-slot')
-  await tablet.waitForFunction(() => game.pack.suit === 'bunny')
+  await tablet.tap('#bag-wardrobe')
+  await tablet.tap('#ensemble-list [data-choice="bunny"]')
+  await tablet.tap('#save-look')
+  await tablet.waitForFunction(() => game.wardrobe.suit === 'bunny')
   const slot = async (i) => {
     const b = await tablet.locator('#backpack [data-slot="' + i + '"]').boundingBox()
     return { id: 0, x: b.x + b.width / 2, y: b.y + b.height / 2 }
@@ -401,7 +405,7 @@ try {
   assert.ok(await tablet.isHidden('#menu kbd'))
   await tablet.keyboard.press('Tab')
   await tablet.waitForSelector('#options:visible')
-  await tablet.keyboard.press('Escape')
+  await tablet.keyboard.press('f')
   await tablet.waitForSelector('#menu kbd:visible')
   await tablet.touchscreen.tap(704, 427)
   await tablet.waitForSelector('#joystick:visible')

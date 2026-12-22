@@ -1,3 +1,4 @@
+import { FireworkAudio } from './firework-audio.ts'
 import { clamp, seeded } from './rules.ts'
 
 export type Bus = 'music' | 'fx'
@@ -8,6 +9,7 @@ export class Synth {
   readonly ctx = new AudioContext({ latencyHint: 'interactive' })
   private main = this.ctx.createGain()
   private buses = { music: this.ctx.createGain(), fx: this.ctx.createGain() }
+  readonly fireworks = new FireworkAudio(this.ctx, this.buses.fx)
   private noise: AudioBuffer
   private rng = seeded(9194)
   readonly wind: Listener
@@ -63,6 +65,7 @@ export class Synth {
   off() {
     this.main.gain.setTargetAtTime(0, this.now, 0.012)
     setTimeout(() => {
+      this.fireworks.dispose()
       void this.ctx.close()
     }, 95)
   }

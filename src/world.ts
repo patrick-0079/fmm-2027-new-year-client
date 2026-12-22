@@ -1,3 +1,7 @@
+import { festival } from './presentation/festival.ts'
+import { paradeStands } from './parade.ts'
+import type { Timeline } from './core/timeline.ts'
+import { fair } from './fair-models.ts'
 import * as T from 'three'
 import { Build } from './blocks.ts'
 import { garden } from './garden.ts'
@@ -14,10 +18,10 @@ import { globalPoint, origins, type Zone } from './rules.ts'
 import { registerResidents } from './actors.ts'
 import type { Screen } from './cinema.ts'
 
-export function construct(zone: Zone, skipGeometry = false) {
+export function construct(zone: Zone, skipGeometry = false, timeline?: Timeline) {
   const scene = new T.Scene(),
     build = new Build(),
-    motion = new Motion(build, scene)
+    motion = new Motion(build, scene, timeline)
   build.skipGeometry = skipGeometry
   const screens: (Screen | null)[] = []
   if (zone === 'garden') {
@@ -30,6 +34,9 @@ export function construct(zone: Zone, skipGeometry = false) {
     meadowKit(build.root)
     camp(motion, build.root.at(CAMP * 8, 0, 0))
   }
+  fair(motion, zone)
+  festival(motion, zone)
+  if (zone !== 'meadow') paradeStands(build.root, zone)
   routes(motion, zone)
   collectible(motion, zone)
   if (zone === 'garden') paths(motion)

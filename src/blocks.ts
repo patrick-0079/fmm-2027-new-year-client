@@ -1,5 +1,7 @@
+import type { Action } from './core/seats.ts'
+export type { Action } from './core/seats.ts'
 import * as T from 'three'
-import { type Box, collider, seeded } from './rules.ts'
+import { type Box, type LandZone, collider, seeded } from './rules.ts'
 import {
   type Brick,
   type Lamp,
@@ -37,16 +39,6 @@ export const R = Math.PI / 2
 export const heart = ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...']
 export const star = ['...#...', '..###..', '#######', '.#####.', '..###..', '.##.##.', '.#...#.']
 
-export interface Action {
-  id: string
-  x: number
-  y: number
-  z: number
-  range: number
-  title: string
-  angle: number
-}
-
 export class Build {
   skipGeometry = false
   bricks: Brick[] = []
@@ -57,8 +49,8 @@ export class Build {
   random = seeded(2027)
   root = new Part(this)
   detail: Chunk[] = []
-  finish(scene: T.Scene, cottage = true, baked?: Baked, compact = false) {
-    const uniforms = lightUniforms(baked ?? bake(this.bricks, this.lights, cottage), cottage, compact)
+  finish(scene: T.Scene, zone: LandZone = 'garden', baked?: Baked, compact = false) {
+    const uniforms = lightUniforms(baked ?? bake(this.bricks, this.lights, zone), zone, compact)
     const material = blockMaterial(uniforms)
     const chunks = partition(this.bricks)
     for (const { list, flat } of chunks.values()) {

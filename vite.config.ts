@@ -1,9 +1,7 @@
 import { defineConfig, loadEnv } from 'vite'
 import { createHash } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
-import { mkdirSync, writeFileSync, readdirSync, unlinkSync } from 'node:fs'
-import { obsolete } from './scripts/pack-policy.ts'
-import { join, resolve } from 'node:path'
+import { resolve } from 'node:path'
 import { construct } from './src/world.ts'
 import { zoneKeys } from './src/rules.ts'
 import { shadows } from './src/lighting.ts'
@@ -13,29 +11,19 @@ export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   // A compile-time flag only. URLs and saved preferences cannot enable it.
   const debug = mode === 'debug' || /^(1|true)$/i.test(env.VITE_DEBUG ?? '')
-  const channel = env.PACK_CHANNEL || (debug || env.WORKERS_CI_BRANCH === 'preview' ? 'preview' : 'main')
-  if (!['main', 'preview'].includes(channel)) throw Error('PACK_CHANNEL 只能是 main 或 preview')
-  if (env.VITE_PACK_BASE_URL) {
-    const url = new URL(env.VITE_PACK_BASE_URL)
-    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.search || url.hash)
-      throw Error('VITE_PACK_BASE_URL 应为资源目录的公开地址')
-  }
+  const channel = debug ? 'preview' : 'main'
   const index: PackIndex = { format: 1, channel, packs: {} as PackIndex['packs'] }
   const files = new Map<string, Uint8Array>()
   if (command === 'build') {
-    const root = join('artifacts', 'r2', '2027-new-year', 'packs', channel)
-    mkdirSync(root, { recursive: true })
     for (const zone of zoneKeys) {
       const { build } = construct(zone)
-      const baked =
-        zone === 'meadow' ? undefined : { lamps: build.lights, ...shadows(build.bricks, zone === 'garden') }
+      const baked = zone === 'meadow' ? undefined : { lamps: build.lights, ...shadows(build.bricks, zone) }
       const raw = encode(zone, { bricks: build.bricks, baked })
       const compressed = gzipSync(raw, { level: 6 })
       const hash = createHash('sha256').update(compressed).digest('hex')
       const file = channel + '-' + zone + '-' + hash + '.pack'
       index.packs[zone] = { file, hash, size: compressed.byteLength, raw: raw.byteLength }
       files.set(file, compressed)
-      writeFileSync(join(root, file), compressed)
       console.info(
         '[pack]',
         zone,
@@ -45,10 +33,6 @@ export default defineConfig(({ command, mode }) => {
         'KiB'
       )
     }
-    writeFileSync(join(root, 'game-packs.json'), JSON.stringify(index, null, 2))
-    // This is only the local staging area. Live objects are retired after
-    // the deployed site, backup URLs and CDN have all been verified.
-    for (const file of obsolete(index, channel, readdirSync(root))) unlinkSync(join(root, file))
   }
   return {
     base: './',

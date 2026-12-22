@@ -1,3 +1,5 @@
+import type { StarTrail } from './core/trials.ts'
+import { Timeline, type SceneRead } from './core/timeline.ts'
 import * as T from 'three'
 import {
   type Part,
@@ -18,11 +20,12 @@ import {
   star,
   model,
 } from './blocks.ts'
-import { type Zone, zones, seeded, TOWN } from './rules.ts'
+import { type Zone, zones, seeded, TOWN, origins } from './rules.ts'
 import { tint, type Uniforms, blockMaterial } from './lighting.ts'
 import { flower, blossoms } from './props.ts'
 
-export interface State {
+export interface State extends SceneRead {
+  trail?: Readonly<StarTrail>
   t: number
   dt: number
   x: number
@@ -30,14 +33,12 @@ export interface State {
   hour: number
   day: number
   slow: boolean
-  age: (key: string) => number
-  count: (key: string) => number
 }
 type Animate = (frame: State) => void
 export class Motion {
   updates: Animate[] = []
   pieces = new Set<string>()
-  events = new Map<string, { time: number; n: number }>()
+  readonly timeline: Timeline
   state: State = {
     t: 0,
     dt: 0,
@@ -46,11 +47,8 @@ export class Motion {
     hour: 0,
     day: 0,
     slow: false,
-    age: (key) => this.state.t - (this.events.get(key)?.time ?? -999),
-    count: (key) => this.events.get(key)?.n ?? 0,
-  }
-  trigger(key: string) {
-    this.events.set(key, { time: this.state.t, n: this.state.count(key) + 1 })
+    age: (key) => this.timeline.age(key),
+    count: (key) => this.timeline.count(key),
   }
   update(t: number, dt: number, x: number, z: number, hour: number, day: number, slow: boolean) {
     Object.assign(this.state, { t, dt, x, z, hour, day, slow })
@@ -58,7 +56,8 @@ export class Motion {
   }
   b: Build
   scene: T.Scene
-  constructor(build: Build, scene: T.Scene) {
+  constructor(build: Build, scene: T.Scene, timeline = new Timeline()) {
+    this.timeline = timeline
     this.b = build
     this.scene = scene
   }
@@ -68,13 +67,13 @@ export class Motion {
     for (const add of this.jobs) add(mat)
     this.jobs.length = 0
   }
-  moving(p: Part, draw: (q: Part) => void, update: (mesh: T.Mesh, state: State) => void) {
+  moving(p: Part, draw: (q: Part) => void, update?: (mesh: T.Mesh, state: State) => void) {
     this.jobs.push((mat) => {
       const mesh = model(mat, draw)
       mesh.position.set(p.x, p.y, p.z)
       mesh.rotation.y = p.angle
       this.scene.add(mesh)
-      this.updates.push((frame) => update(mesh, frame))
+      if (update) this.updates.push((frame) => update(mesh, frame))
     })
   }
   label(p: Part, caption: string, width: number, fg = '#fff2c4', bg = '#4b2f40') {
@@ -105,7 +104,8 @@ export function route(m: Motion, p: Part, id: Zone) {
   p.box(0, 1.621, 0, 2.148, 0.107, 0.231, cream)
   p.box(0, 1.297, 0.09, 1.949, 0.532, 0.041, walnut)
   m.label(p.at(0, 1.283, 0.115), zones[id], 1.862)
-  p.block(0, 0, 1.897, 0.237, 1.7)
+  p.block(0, 0, 0.172, 0.186, 1.03)
+  p.block(0, 0, 2.103, 0.21, 1.675, 0.965)
   p.light(0, 1.6, 0.961, 2.5, 1.04)
   blossoms(p, 0.952, 0.98, false)
 }
@@ -119,7 +119,7 @@ export function routes(m: Motion, zone: Zone) {
     route(m, p.at(-14.865, 0, 3.031, 0.626), 'hill')
   }
   if (zone === 'courage') snowman(m, p.at(2.171, 0, 4.894, -0.784), 'snow3', 0.78)
-  if (zone === 'town') route(m, p.at(4.784, 0, 16.096, 0.134), 'garden')
+  if (zone === 'town') route(m, p.at(3.21, 0, TOWN.front - 0.94, 0.134), 'garden')
 
   if (zone === 'courage') route(m, p.at(-18.351, 0, -6.042, 2.409), 'garden')
 }
@@ -139,6 +139,8 @@ export function deciduous(p: Part, h: number, c: number, flowers = true) {
     const v = p.at(Math.cos(a) * dist, y, Math.sin(a) * dist)
     const w = (1.062 + p.rnd() * 0.905) * s
     const leaf = tint(c, 0.789 + p.rnd() * 0.346)
+    v.block(0, 0, w, 0.886 * w, 0.358 * w, -0.459 * w)
+    v.block(0, 0, 0.875 * w, 0.74 * w, 0.559 * w + 0.0615 * s, 0.35 * w)
     v.box(0, 0, 0, w, w * 0.695, w * 0.886, leaf, LEAF)
     v.box(0, 0.375 * w, 0, w * 0.875, w * 0.258, w * 0.74, tint(leaf, 1.16), LEAF)
     v.box(0, 0.559 * w, 0, w * 0.854, 0.123 * s, w * 0.725, snow, SNOW)
@@ -149,8 +151,8 @@ export function deciduous(p: Part, h: number, c: number, flowers = true) {
       flower(v.at(0, 0, 0, R), w * 0.296, -0.132, w * 0.489, s * 0.123, pink)
     }
   }
-  p.block(0, 0, 0.875 * s, 0.868 * s, h * 0.58)
-  p.block(0, 0, 2.977 * s, 2.827 * s, h, h * 0.489)
+  p.block(0, 0, 0.515 * s, 0.534 * s, h * 0.63)
+  p.block(0, 0, 1.082 * s, 0.481 * s, 0.473 * s)
 }
 
 export function outskirts(p: Part, zone: Zone) {
@@ -163,23 +165,26 @@ export function outskirts(p: Part, zone: Zone) {
     const side = p.at(0, 0, center, i * R),
       d = i % 2 ? width : depth,
       w = (i % 2 ? depth : width) * 2
-    const gap = town ? [0, center - 10, 99, 10 - center][i] : [-12, 99, 99, -8.4][i]
+    const sideEntry = origins.town.z - TOWN.sideZ
+    const gap = town ? [0, center - sideEntry, 99, sideEntry - center][i] : [-12, 99, 99, -8.4][i]
     for (let j = 0; j < Math.ceil(w); j++) {
       const x = w * ((j + 0.5) / Math.ceil(w) - 0.5)
       if (Math.abs(x - gap) < 2.19) continue
       const q = side.at(x, 0, d)
       if (town) {
+        q.block(0, 0, 1.015, 0.289, 0.906, -0.02, false)
+        q.block(0, 0, 0.141, 0.157, 1.601, 0.88, false)
         q.box(0, 0.473, 0, 1.012, 0.58, 0.224, 0xe8c498)
         q.box(0, 0.891, 0, 0.141, 1.42, 0.157, cream)
         q.box(0, 0.841, 0, 1.012, 0.117, 0.296, snow, SNOW)
       } else {
         const v = 0.451 + p.rnd() * 0.518
+        q.block(0, 0, 1.06, 0.89, v + 0.236, -0.02, false)
         q.box(0, v * 0.494, 0, 1.078, v, 0.873, 0x527f34, LEAF)
         q.box(0, v, 0, 1.057, 0.256, 0.89, 0x709c42, LEAF)
         q.box(0, v + 0.162, 0, 1.06, 0.148, 0.91, snow, SNOW)
         flower(q, 0.243, v + 0.256, 0, 0.139, j % 3 ? cream : pink, true)
       }
-      q.block(0, 0, 1.015, 0.483, 3.3, -1, false)
     }
   }
 }
@@ -190,8 +195,11 @@ export function field(
   gap?: (x: number, z: number) => boolean,
   town = false
 ) {
-  for (let i = town ? -42 : -35; i < (town ? 42 : 35); i++) {
-    for (let j = town ? -46 : -29; j < 29; j++) {
+  const radius = town ? Math.round(TOWN.width / 0.6) : 35
+  const back = town ? Math.round(TOWN.back / 0.6) : 29
+  const front = town ? Math.round(TOWN.front / 0.6) : 29
+  for (let i = -radius; i < radius; i++) {
+    for (let j = -back; j < front; j++) {
       const x = i * 0.6 + 0.3,
         z = j * 0.6 + 0.3
       if (gap?.(x, z)) continue
@@ -245,8 +253,6 @@ export function spriteSwarm(m: Motion, meadow: boolean) {
   })
   m.scene.add(new T.Points(geo, mat))
   m.updates.push(({ t, day, slow }) => {
-    // The four shader frequencies share this period. Keep epoch-sized
-    // times out of the single-precision uniform.
     mat.uniforms.time.value = slow ? 0 : t % (400 * Math.PI)
     mat.uniforms.day.value = day
   })

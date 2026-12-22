@@ -1,22 +1,52 @@
+import type { LandZone } from './rules.ts'
 export type Lamp = { x: number; y: number; z: number; r: number; power: number }
-export const WIDTH = 52,
-  DEPTH = 52,
-  HEIGHT = 10,
-  LEFT = -24,
-  BACK = -29
+// Tight local bounds keep the three-storey cottage and the enlarged town
+// lit while reducing texture memory in the smaller districts.
+function grid(
+  left: number,
+  back: number,
+  width: number,
+  height: number,
+  depth: number,
+  density = 8,
+  floors = 1
+) {
+  const area = width * depth
+  return {
+    left,
+    back,
+    width,
+    height,
+    depth,
+    density,
+    floors,
+    contactBytes: area * 16 * 16 * floors,
+    occupancyBytes: area * height * density ** 3,
+  }
+}
+export const grids = {
+  garden: grid(-21, -40, 48, 14, 56, 8, 2),
+  town: grid(-33, -41, 66, 14, 69, 6),
+  courage: grid(-23, -19, 46, 12, 38),
+  hill: grid(-14, -19, 28, 10, 38),
+} satisfies Record<LandZone, ReturnType<typeof grid>>
+export const maxTextureSize = Math.max(
+  ...Object.values(grids).map((g) => Math.max(g.width, g.height, g.depth) * g.density)
+)
 
 // Store a light probe grid once. Each texel holds irradiance and the direction
 // of its first moment. The cost per fragment is independent of lantern count.
-export function irradiance(lights: Lamp[]) {
-  const k = 4,
-    w = WIDTH * k,
-    h = HEIGHT * k,
-    d = DEPTH * k
+export function irradiance(lights: Lamp[], zone: LandZone = 'garden') {
+  const { width, height, depth, left, back, density } = grids[zone]
+  const k = density / 2,
+    w = width * k,
+    h = height * k,
+    d = depth * k
   const f = new Float32Array(w * h * d * 4)
   for (const { x, y, z, r, power } of lights) {
-    const cx = (x - LEFT) * k - 0.5,
+    const cx = (x - left) * k - 0.5,
       cy = y * k - 0.5,
-      cz = (z - BACK) * k - 0.5,
+      cz = (z - back) * k - 0.5,
       rad = r * k
     const x1 = Math.min(w, cx + rad),
       y1 = Math.min(h, cy + rad),

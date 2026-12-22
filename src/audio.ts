@@ -1,9 +1,12 @@
+import type { SceneRead as State } from './core/timeline.ts'
+import { activitySound, records } from './presentation/activity-sound.ts'
+import { pads, targets, pitches, recordTime } from './core/scene-events.ts'
 import type { Secret } from './inventory.ts'
 import type { Cue } from './toys.ts'
 import { hearth } from './camp.ts'
 import type { Game } from './game.ts'
-import { bursts } from './night.ts'
-import { clamp, seeded, smooth, SHOW } from './rules.ts'
+import { midnightAudio } from './presentation/midnight-audio.ts'
+import { clamp, seeded, smooth, SHOW, HOUSE_Z } from './rules.ts'
 import { Synth } from './synth.ts'
 
 // Six eighth notes per bar. The same motif returns with small changes in the
@@ -34,6 +37,7 @@ export class GardenSound {
   private synth?: Synth
   private music = 0.45
   private sfx = 0.7
+  private parade = midnightAudio()
   private last = NaN
   private beat = 0
   private nextBeat = 0
@@ -78,14 +82,58 @@ export class GardenSound {
     this.sfx = sfx / 100
     this.synth?.levels(this.music, this.sfx)
   }
-  action(id: string) {
+  private musicBoxEnds = 0
+  action(id: string, win = false, state?: State) {
     const s = this.synth
     if (!s || s.now - this.lastAction < 0.103) return
     this.lastAction = s.now
+    if (state && activitySound(s, id, state)) return
     const chime = (notes: number[], t = 0.109, vol = 0.042) => {
       notes.forEach((n, i) => s.note(n, 0.93 + i * 0.118, vol / (1 + i * 0.326), i * t, n, 0.31 * (i - 1)))
     }
-    if (id === 'shutter') {
+    if (win) chime([784, 987.77, 1174.66, 1567.98], 0.161, 0.035)
+    if (id.startsWith('stepStar')) {
+      const i = Number(id.slice(8)) - 1,
+        hz = pitches[i % 5] * (i >= 5 ? 2 : 1)
+      s.note(hz, 0.69, 0.039, 0, hz, ((i % 3) - 1) * 0.26)
+      s.note(hz * 1.5, 0.485, 0.019, 0.081)
+    } else if (pads.includes(id) || targets.includes(id)) {
+      const bell = targets.includes(id)
+      const i = bell ? targets.indexOf(id) * 2 : pads.indexOf(id)
+      const f = pitches[i] * (bell ? 1.5 : 1)
+      s.note(f, 0.874, 0.06, 0, f, (i - 2) * 0.175)
+      s.note(f * 2.001, 0.219, 0.022, 0, f * 2.001, (i - 2) * 0.175)
+      if (bell) s.brush(780, 0.213, 0.054, 0.04, 0, 1.1)
+    } else if (id === 'musicbox') {
+      if (this.musicBoxEnds > s.now) return
+      this.musicBoxEnds = s.now + 6.47
+      for (const [j, i] of [0, 2, 4, 3, 1, 0, 2, 3, 4, 2, 1, 3, 0, 2, 1, 0, 4, 3, 2, 1, 0].entries()) {
+        const n = pitches[i] * 2
+        s.note(n, 0.93, 0.024, j * 0.304, n, Math.cos(j) * 0.29)
+        if (j % 3 === 0) s.note(pitches[j % 5] * 0.5, 1.085, 0.024, j * 0.304)
+      }
+    } else if (id === 'cocoa') {
+      for (let i = 0; i < 5; i++) s.note(352 + 32 * i, 0.128, 0.027, i * 0.11, 554 + 53 * i)
+      s.brush(810, 0.819, 0.107, 0.01, 0.092, 1.352)
+      s.note(987.77, 0.62, 0.04, 0.734)
+    } else if (id === 'fortune') {
+      for (let i = 0; i < 4; i++) s.rustle(1590 + i * 183, 0.166, 0.09, i * 0.137)
+      s.note(554, 0.61, 0.041, 0.676)
+    } else if (id === 'windmill') {
+      s.brush(623, 1.774, 0.103, 0, 0, 0.46, 0.54)
+      chime([587.33, 880, 1174.66], 0.294, 0.025)
+    } else if (id === 'firefly' || id === 'telescope') {
+      const multiplier = id === 'firefly' ? 1 : 0.5
+      for (const [i, n] of [659.25, 987.77, 1174.66, 1318.51].entries()) {
+        s.note(n * multiplier, 2.163, 0.023, 0.447 * i, n * multiplier, (i - 1.5) * 0.34, 'fx', 0.167)
+      }
+    } else if (id === 'timer' || id === 'timer-last') {
+      const pitch = id === 'timer' ? 659.255 : 987.767
+      s.note(pitch, 0.127, 0.037, 0, pitch, 0)
+    } else if (id === 'tripod') {
+      s.rustle(696, 0.118, 0.064, 0, -0.13)
+      s.note(307, 0.098, 0.028, 0.112, 189, 0.14)
+    } else if (id === 'shutter') {
       // Two short, dry clicks from the shutter and the return spring.
       s.rustle(1744, 0.058, 0.126, 0, 0.13)
       s.note(416, 0.051, 0.032, 0, 173, 0.16)
@@ -206,62 +254,10 @@ export class GardenSound {
         s.note(f, 2.23, 0.031, 0.376 + i * 0.266, f, ((i % 3) - 1) * 0.362, 'fx', 0.078)
     }
   }
-  // Firework sound is driven by the same timeline as the visible fuse,
-  // launch and burst. Long sequences stop when the prop leaves the scene.
+  // One sample per cue, shared across repeated bursts.
   toy(cue: Cue, pan: number, v: number) {
     const s = this.synth
-    if (!s || v < 0.01) return
-    if (cue === 'fuse') {
-      s.brush(2372, 0.477, 0.093 * v, 0, pan, 1.253)
-      for (let i = 0; i < 4; i++) s.rustle(2870, 0.073, 0.048 * v, 0.073 * i, pan)
-    } else if (cue === 'lift') {
-      s.brush(852, 1.278, 0.152 * v, 0, pan, 2.655, 0.23)
-      s.note(583, 1.513, 0.031 * v, 0.15, 1362, pan, 'fx', 0.179)
-    } else if (cue === 'bloom' || cue === 'ice' || cue === 'petals') {
-      if (cue === 'ice') {
-        for (const [i, f] of [1318.51, 1760, 1975.53, 2637].entries())
-          s.note(f, 1.31, 0.022 * v, 0.113 * i, f, pan)
-      } else if (cue === 'petals') {
-        for (let j = 1; j <= 2; j++) s.rustle(837 + j * 284, 0.92, 0.182 * v, j * 0.187, pan)
-      }
-      s.rustle(905, 1.858, 0.394 * v, 0.036, pan)
-      s.note(102, 1.851, 0.117 * v, 0.024, 45, pan)
-      for (let i = 0; i < 14; i++) {
-        s.rustle(
-          1882 + this.rng() * 2430,
-          0.18,
-          0.047 * v,
-          0.26 + this.rng() * 1.104,
-          clamp(pan + this.rng() - 0.5, -1, 1)
-        )
-      }
-    } else if (cue === 'double') {
-      s.rustle(1438, 0.173, 0.215 * v, 0, pan)
-      s.note(184, 0.196, 0.082 * v, 0, 80, pan)
-      s.brush(941, 0.27, 0.114 * v, 0.027, pan, 2.05)
-      s.rustle(924, 0.418, 0.216 * v, 0.304, pan)
-      s.note(126, 0.334, 0.079 * v, 0.304, 56, pan)
-    } else if (cue === 'wheel') {
-      for (const sign of [-1, 1]) {
-        const offset = sign > 0 ? 0.318 : 0
-        const side = clamp(pan + sign * 0.19, -1, 1)
-        s.brush(1480, 0.421, 0.111 * v, offset, side, 1.89, 0.42)
-        s.rustle(3174, 0.174, 0.054 * v, offset + 0.078, side)
-      }
-    } else if (cue === 'crackle') {
-      s.rustle(1641 + this.rng() * 1633, 0.153, 0.216 * v, 0, pan)
-      s.note(163 + 0.84 * this.rng() * 92, 0.218, 0.063 * v, 0, 97, pan)
-      s.rustle(1024, 0.173, 0.079 * v, 0.087, -0.36 * pan)
-    } else if (cue === 'gold') {
-      s.brush(1782, 0.742, 0.085 * v, 0, pan, 1.791, 0.29)
-      for (let i = 0; i < 5; i++)
-        s.rustle(2380 + this.rng() * 1987, 0.107, 0.058 * v, this.rng() * 0.393, pan)
-    } else if (cue === 'throw') {
-      s.brush(686, 0.317, 0.088 * v, 0, 0.374, 1.6, 0.38)
-    } else {
-      s.brush(427, 0.26, 0.178 * v, 0, pan)
-      s.brush(1849, 0.318, 0.087 * v, 0.018, pan)
-    }
+    if (s && this.sfx > 0) s.fireworks.play(cue, pan, v, s.now)
   }
 
   private ambience(s: Synth, g: Game) {
@@ -287,9 +283,9 @@ export class GardenSound {
       return
     }
     const dx = (x < 35 ? 18.3 : 52) - x
-    const dz = clamp(z, x < 35 ? -24 : -16, x < 35 ? 14 : 16) - z
+    const dz = clamp(z, x < 35 ? HOUSE_Z - 11 : -16, x < 35 ? 14 : 16) - z
     const fx = -4.68 - x,
-      fz = -19.216 - z
+      fz = HOUSE_Z - 6.216 - z
     const warmth = g.indoors ? 1 - smooth(0.736, 6.48, Math.hypot(fx, fz, g.pos.y - 1.12)) : 0
     s.listen(s.fire, 0.067 * warmth, panTo(fx, fz, g.yaw))
     s.listen(
@@ -367,6 +363,30 @@ export class GardenSound {
       s.brush(1267 * hz, 0.283 * pace, 0.048 * v, 0.048, pan, 0.641, 0.396)
     }
   }
+  private lastGroove = -1
+  // Read one note per beat. Changing a record or leaving the shop never
+  // leaves a long sequence of previously scheduled notes playing.
+  private record(s: Synth, g: Game) {
+    if (g.zone !== 'town') return false
+    const state = g.motion.state,
+      age = state.age('vinyl')
+    if (age >= recordTime) return false
+    const device = g.land.actions.find((a) => a.id === 'vinyl')
+    if (!device) return false
+    const d = Math.hypot(g.pos.x - device.x, g.pos.z - device.z)
+    if (d > 11) return false
+    const i = state.count('vinyl'),
+      line = records[(i - 1) % records.length]
+    const j = Math.floor((age * line.length) / recordTime)
+    if (j >= 0 && j < line.length && this.lastGroove !== i * line.length + j) {
+      const pan = panTo(device.x - g.pos.x, device.z - g.pos.z, g.yaw)
+      const volume = (1 - smooth(3, 12, d)) * 0.047
+      s.note(line[j], 0.786, volume, 0, line[j], pan)
+      if (j % 3 === 0) s.note(line[j] * 0.5, 1.081, volume * 0.65, 0, line[j] * 0.5, pan)
+      this.lastGroove = i * line.length + j
+    }
+    return true
+  }
   frame(g: Game, seconds: number, dt: number) {
     const s = this.synth
     if (!s || s.ctx.state !== 'running') return
@@ -378,26 +398,16 @@ export class GardenSound {
       s.note(1174.66, 0.233, 0.028)
     }
     if (seconds >= 0 && seconds < SHOW) {
-      for (const q of bursts) {
-        const dt = seconds - q.t
-        if (dt < 0) break
-        if (dt > 0.265 || this.last >= q.t || (!Number.isFinite(this.last) && dt > 0.078)) continue
-        const dx = q.x - (g.away ? 0 : x),
-          dz = q.z - (g.away ? 0 : z)
-        if (Math.hypot(dx, dz) > 76) continue
-        const pan = panTo(dx, dz, g.yaw) * 0.71
-        const vol =
-          (g.away ? 0.314 : g.indoors ? 0.5 : 1) *
-          (0.427 + 0.69 * (1 - smooth(15, 92, Math.hypot(dx, dz)))) *
-          Math.min(1.13, q.r / 7.1)
-        s.rustle(g.indoors ? 505 : 1187, 1.663, vol * 0.422, 0, pan)
-        s.note(98 + q.r, 1.55, vol * 0.14, 0, 47, pan)
-        if (vol > 0.587)
-          for (let i = 0; i < 4; i++) {
-            s.rustle(1682 + this.rng() * 1863, 0.15, vol * 0.065, 0.135 + this.rng() * 0.84, pan)
-          }
-      }
-    } else if (seconds < -3 || seconds >= SHOW) this.playScore(s, g)
+      if (this.sfx > 0)
+        this.parade(this.last, seconds, x, z, g.away, (cue, dx, dz, gain) => {
+          s.fireworks.play(
+            cue,
+            panTo(dx, dz, g.yaw) * 0.82,
+            gain * (g.away ? 0.33 : g.indoors ? 0.46 : 0.926),
+            s.now
+          )
+        })
+    } else if ((seconds < -3 || seconds >= SHOW) && !this.record(s, g)) this.playScore(s, g)
     this.last = seconds
   }
 }

@@ -192,19 +192,6 @@ nav {
   width: 48px;
   height: 48px;
 }
-#preview {
-  padding: 0 16px 0 13px;
-  color: #ffe5bb;
-}
-#preview.active {
-  color: #ffcedd;
-  border-color: #ffabc5;
-  background: #422a4bd6;
-}
-#preview i {
-  width: 27px;
-  height: 27px;
-}
 .help {
   display: flex;
   align-items: center;
@@ -560,13 +547,8 @@ input[type='checkbox'] {
   .place .line,
   .place [data-icon='book'],
   .place small,
-  #preview span,
   .help {
     display: none;
-  }
-  #preview {
-    padding: 0;
-    width: 45px;
   }
   .icon,
   header button {
@@ -644,9 +626,6 @@ input[type='checkbox'] {
   }
   nav {
     gap: 4px;
-  }
-  #preview {
-    width: 39px;
   }
   header .icon {
     width: 39px;

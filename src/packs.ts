@@ -2,42 +2,19 @@ import { decode, type PackInfo, type PackIndex } from './pack-format.ts'
 import type { Brick, Baked } from './lighting.ts'
 import { irradiance, type Lamp } from './probes.ts'
 import ProbeWorker from './probe-worker.ts?worker&inline'
-import type { Zone } from './rules.ts'
+import type { Zone, LandZone } from './rules.ts'
 
 declare const __PACKS__: PackIndex | null
 const index = typeof __PACKS__ === 'undefined' ? null : __PACKS__
-// A static ZIP can be pointed at a deployment's own CDN without rebuilding.
-function publicDirectory() {
-  const override = document.querySelector<HTMLMetaElement>('meta[name="fufu-pack-base"]')?.content.trim()
-  const raw = override || import.meta.env.VITE_PACK_BASE_URL?.trim()
-  if (!raw) return ''
-  try {
-    const url = new URL(raw)
-    if (
-      !['https:', 'http:'].includes(url.protocol) ||
-      url.username ||
-      url.password ||
-      url.hash ||
-      url.search ||
-      (location.protocol === 'https:' && url.protocol !== 'https:')
-    )
-      throw Error()
-    return url.href.replace(/\/+$/, '')
-  } catch {
-    console.warn('[资源包] 公开资源目录无效，改用站内包')
-    return ''
-  }
-}
-const external = publicDirectory()
-export type PackSource = '缓存' | '站内包' | 'R2' | '本地生成' | '生成回退'
+export type PackSource = '缓存' | '站内包' | '本地生成' | '生成回退'
 export type PackResult = { source: PackSource; data?: { bricks: Brick[]; baked?: Baked } }
 type Progress = (loaded: number, total: number) => void
 
-async function prepareLights(lamps: Lamp[]): Promise<Baked['light']> {
+async function prepareLights(lamps: Lamp[], zone: LandZone): Promise<Baked['light']> {
   let worker: Worker | undefined
   let timer = 0
   try {
-    if (typeof Worker === 'undefined') return irradiance(lamps)
+    if (typeof Worker === 'undefined') return irradiance(lamps, zone)
     const task = (worker = new ProbeWorker())
     return await new Promise<Baked['light']>((resolve, reject) => {
       timer = window.setTimeout(() => reject(new Error('光照计算超时')), 4000)
@@ -47,10 +24,10 @@ async function prepareLights(lamps: Lamp[]): Promise<Baked['light']> {
         reject(e)
       }
       task.onmessageerror = reject
-      task.postMessage(lamps)
+      task.postMessage({ lamps, zone })
     })
   } catch {
-    return irradiance(lamps)
+    return irradiance(lamps, zone)
   } finally {
     window.clearTimeout(timer)
     worker?.terminate()
@@ -116,7 +93,6 @@ async function cached(url: string, info: PackInfo) {
 async function read(
   url: string,
   info: PackInfo,
-  source: PackSource,
   progress?: Progress
 ): Promise<{ buf: ArrayBuffer; source: PackSource }> {
   const hit = await cached(url, info)
@@ -135,12 +111,13 @@ async function read(
     try {
       const res = await fetch(url, {
         credentials: 'omit',
-        mode: 'cors',
+        mode: 'same-origin',
+        redirect: 'error',
         signal: controller.signal,
         cache: i ? 'reload' : 'default',
       })
       if (!res.ok) {
-        // A missing channel or deleted version cannot be fixed by retrying.
+        // A missing or retired version cannot be fixed by retrying.
         if (res.status === 404 || res.status === 403) i = 1
         throw Error('HTTP ' + res.status)
       }
@@ -151,11 +128,9 @@ async function read(
         void cache
           .put(url, new Response(buf, { headers: { 'Content-Type': 'application/octet-stream' } }))
           .catch(() => {})
-      return { buf, source }
+      return { buf, source: '站内包' }
     } catch (error) {
-      // The Worker already has a byte-identical copy. On a CDN failure
-      // try it immediately, without repeating a blocked cross-origin call.
-      if (source === 'R2' || i || controller.signal.aborted) throw error
+      if (i || controller.signal.aborted) throw error
     } finally {
       clearTimeout(timer)
     }
@@ -167,22 +142,19 @@ export async function fetchPack(zone: Zone, progress?: Progress): Promise<PackRe
   if (!index) return { source: '本地生成' }
   const info = index.packs[zone]
   if (!globalThis.DecompressionStream || !globalThis.crypto?.subtle) return { source: '生成回退' }
-  const local = new URL(import.meta.env.BASE_URL + 'packs/' + info.file, document.baseURI).href
-  const urls = external ? [...new Set([external + '/' + info.file, local])] : [local]
-  for (const url of urls) {
-    try {
-      const { buf, source } = await read(url, info, url === local ? '站内包' : 'R2', progress)
-      const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))
-      const unpacked = await new Response(stream).arrayBuffer()
-      if (unpacked.byteLength !== info.raw) throw Error('资源包展开长度不符')
-      const { bricks, baked } = decode(zone, unpacked)
-      if (!baked) return { data: { bricks }, source }
-      const { lamps, occupancy, contact } = baked
-      const light = await prepareLights(lamps)
-      return { data: { bricks, baked: { light, occupancy, contact } }, source }
-    } catch (err) {
-      console.warn('[资源包]', zone, url === local ? '站内包不可用' : '远端包不可用，改用站内包', err)
-    }
+  const url = new URL(import.meta.env.BASE_URL + 'packs/' + info.file, location.href).href
+  try {
+    const { buf, source } = await read(url, info, progress)
+    const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))
+    const unpacked = await new Response(stream).arrayBuffer()
+    if (unpacked.byteLength !== info.raw) throw Error('资源包展开长度不符')
+    const { bricks, baked } = decode(zone, unpacked)
+    if (!baked || zone === 'meadow') return { data: { bricks }, source }
+    const { lamps, occupancy, contact } = baked
+    const light = await prepareLights(lamps, zone)
+    return { data: { bricks, baked: { light, occupancy, contact } }, source }
+  } catch (err) {
+    console.warn('[资源包]', zone, '站内包不可用，改用本地生成', err)
   }
   return { source: '生成回退' }
 }
