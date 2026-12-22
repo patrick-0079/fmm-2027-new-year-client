@@ -1,0 +1,330 @@
+import type * as T from 'three'
+import {
+  type Part,
+  type Build,
+  R,
+  WOOD,
+  BEAM,
+  SNOW,
+  LEAF,
+  LIGHT,
+  cream,
+  snow,
+  pink,
+  violet,
+  oak,
+  pine,
+  walnut,
+  gold,
+  star,
+} from './blocks.ts'
+import { tint } from './lighting.ts'
+import { BRIDGE, STALL, CINEMA } from './rules.ts'
+import {
+  bench,
+  blossoms,
+  planter,
+  waylight,
+  festoon,
+  arch,
+  fence,
+  lantern,
+  blueTV,
+  cafe,
+  parcel,
+} from './props.ts'
+import { cinema, stall } from './cinema.ts'
+
+import { lanternLine, luckyKnot, garland } from './festive.ts'
+
+export function fir(p: Part, h: number, detail = 1) {
+  const shade = 0x174535
+  p.box(0, h * 0.38, 0, h * 0.109, h * 0.76, h * 0.108, pine, BEAM)
+  for (let j = 0; j < 4; j++) {
+    const s = h * (0.53 - j * 0.108)
+    const y = h * (0.28 + 0.189 * j)
+    const depth = h * 0.128
+    const col = tint(shade, 1 + p.rnd() * 0.68)
+    for (const a of [0, 1]) {
+      const q = p.at(0, y, 0, R * a)
+      q.box(0, -a * 0.003, 0, s, depth, s * 0.52, col, LEAF)
+      q.box(0, depth * 0.64 + a * 0.004, 0, s * 1.024, h * 0.057, s * 0.55, snow, SNOW)
+      if (detail && j < 3) {
+        for (const k of [-1, 1]) {
+          q.box(s * 0.234, k * depth * 0.075, k * s * 0.25, s * 0.345, depth * 0.78, s * 0.307, col, LEAF)
+          q.box(
+            s * 0.234,
+            depth * (0.453 + 0.076 * k),
+            k * s * 0.25,
+            s * 0.347,
+            h * 0.048,
+            s * 0.312,
+            snow,
+            SNOW
+          )
+          q.box(
+            s * k * 0.45,
+            depth * 0.37,
+            (p.rnd() - 0.5) * 0.25 * s,
+            s * 0.115,
+            h * 0.072,
+            s * 0.19,
+            snow,
+            SNOW
+          )
+        }
+      }
+    }
+  }
+  p.box(0, h * 0.967, 0, h * 0.093, h * 0.104, h * 0.095, snow, SNOW)
+}
+function landscape(p: Part) {
+  p.box(-0.5, -0.296, -4.89, 32.9, 0.48, 38.48, 0x9cb6e8, SNOW)
+  for (let j = -3; j <= 3; j++) if (j !== 0) fir(p.at(j * 5.431, -0.11, -30.1), 4.331 + p.rnd() * 2.963)
+  for (const [x, z, h] of [
+    [-14, -8, 6],
+    [-14, -18, 8],
+    [12, -17, 7],
+    [15, 11, 6],
+    [-14.1, 11.45, 7.5],
+    [-16.133, 0.839, 5],
+    [8, 12.5, 4],
+    [23.407, -4.3, 4.166],
+    [23.365, -14.473, 5.13],
+    [-9.93, -21.5, 5.2],
+  ]) {
+    fir(p.at(x, 0, z), h)
+    const q = p.at(x, 0, z)
+    q.block(0, 0, h * 0.119, h * 0.119, h * 0.79)
+    for (let j = 0; j < 4; j++) {
+      const width = h * (0.53 - j * 0.108),
+        y = h * (0.28 + 0.189 * j)
+      for (const turn of [0, R])
+        q.at(0, 0, 0, turn).block(0, 0, width, width * 0.557, y + h * 0.111, y - h * 0.065)
+    }
+  }
+}
+
+function paving(p: Part) {
+  for (let z = -26; z <= 16; z += 2) {
+    for (let x = -18; x < 16; x += 2) {
+      const v = p.rnd()
+      p.box(x + 1, -0.175 - v * 0.022, z + 1, 2.005, 0.329, 2.004, tint(0xcad5ff, 0.965 + v * 0.055), SNOW)
+    }
+  }
+  for (let j = 0; j < 1400; j++) {
+    const x = p.rnd() * 34 - 18,
+      z = p.rnd() * 38 - 24
+    if (Math.abs(x) < 2.51 || Math.hypot(x, z - 1) < 5.84 || (z < -10.8 && Math.abs(x) < 6.2)) continue
+    const q = p.at(x, 0, z)
+    const w = 0.13 + p.rnd() * 0.47
+    q.box(0, 0.004, 0, w, p.rnd() * 0.075 + 0.042, w * 0.72, tint(0xe3ebff, 0.92 + 0.08 * p.rnd()), SNOW)
+    if (j % 6 === 0) q.box(0.097, 0.067, 0.112, 0.18, 0.136, 0.09, 0x6a9364, LEAF)
+  }
+  const s = 0.4
+  // Two concentric stair-stepped hearts inset into the same level as the pavers.
+  function motif(i: number, j: number, k: number) {
+    const x = Math.abs(i) / k,
+      y = j / k
+    return (
+      (y < 0.04 && (x - 0.453) ** 2 + (y + 0.204) ** 2 < 0.502 ** 2) || (y >= -0.09 && x < 0.924 - y * 0.96)
+    )
+  }
+  for (let j = -31; j < 39; j++) {
+    for (let i = -14; i <= 14; i++) {
+      const x = i * s,
+        z = j * s + 1,
+        d = Math.hypot(x, z - 1)
+      if (d > 5.52 && Math.abs(i) > 5) continue
+      let color = 0xedc2ac
+      if (d < 5.36) {
+        color = d > 4.97 ? 0xa78280 : d > 4.58 ? 0xf6cdae : 0xffdfbd
+        if (motif(i, j + 0.7, 11.34)) color = 0xff6798
+        if (motif(i, j + 0.7, 9.06)) color = 0xffceb1
+        if (motif(i, j + 0.7, 7.04)) color = 0xf95288
+      } else if (Math.abs(i) === 5) color = 0xbd9283
+      p.box(x, -0.066, z, 0.396, 0.136 + p.rnd() * 0.008, 0.396, tint(color, 0.91 + p.rnd() * 0.11))
+    }
+  }
+  p.light(0, 2.46, 1, 8.824, 2.4)
+  p.light(0, 2.42, 10.6, 5.327, 0.7)
+  for (const i of [-1, 1]) fir(p.at(i * 4.87, -0.2, -32.841), 4.6)
+  for (let side of [-1, 1]) {
+    for (let j = 0; j < 12; j++) {
+      if (j === 6 || j === 7) continue
+      const a = 0.455 + j * 0.196
+      const x = side * 5.57 * Math.sin(a),
+        z = 1 + 5.57 * Math.cos(a)
+      const q = p.at(x, 0, z, side * a)
+      q.solid(0, 0.035, 0, 1.11, 0.15, 0.255, cream)
+      if ([0, 3, 8, 11].includes(j)) waylight(q.at(0, 0.105, 0.043), 0.935)
+      else if (j !== 5) blossoms(q.at(0, 0, 0.358), 1.08, 1.123)
+    }
+    for (const z of [-8.62, -5.65, 9.08, 12.51]) {
+      waylight(p.at(side * 2.537, 0, z), z > 0 ? 1.08 : 0.92)
+      for (const k of [-1, 1]) blossoms(p.at(side * 2.69, 0, z + k * 0.946, side * R), 1.024, 1.05)
+    }
+    for (const z of [-7.5, -5.5, 7.2, 9.2, 11.2, 13.2]) {
+      p.solid(2.261 * side, 0.023, z, 0.16, 0.144, 1.98, cream)
+    }
+  }
+}
+
+function crossing(p: Part) {
+  for (let bank = 0; bank < 2; bank++) {
+    const x = bank === 0 ? 16 : 20.4
+    for (let i = -26; i < 16; i++) {
+      const q = p.at(x, 0, i + 0.5)
+      q.box(0, -0.397, 0, 0.532, 0.674, 1.03, 0x626585)
+      q.box(0, -0.047, 0, 0.568, 0.124, 1.014, snow, SNOW)
+      for (let j = 0; j < 3; j++) {
+        const w = 0.18 + p.rnd() * 0.38
+        q.box(bank === 0 ? 0.3 : -0.3, -0.246, (j - 1) * 0.35, w, 0.192 + p.rnd() * 0.239, 0.35, 0x7f93ad)
+      }
+    }
+    const dir = bank === 0 ? -1 : 1
+    for (const [z, len] of [
+      [-24, 14.04],
+      [-6.85, 21.1],
+    ]) {
+      fence(p.at(x + 0.266 * dir, 0, z, -R), len)
+    }
+    for (const z of [-12, -5, 2, 8, 13]) {
+      planter(p.at(x + 0.64 * dir, 0, bank === 1 && z === -5 ? -1.56 : z, -R), 1.65, 0.98)
+    }
+  }
+  p.box(23, -0.242, -5, 5.34, 0.472, 41, 0xcdd9ff, SNOW)
+  for (const [z, d] of [
+    [-13.748, 6.46],
+    [2.084, 16.72],
+  ]) {
+    p.block(23.83, z, 0.2, d, 12, -1, false)
+    fence(p.at(23.86, 0, z - d * 0.5, -R), d, false)
+  }
+  p.block(22.2, -16.91, 3.85, 0.26, 8, -1, false)
+  p.block(22.2, 10.41, 3.85, 0.26, 8, -1, false)
+  for (const z of [-17, 10.5]) fence(p.at(20.4, 0, z), 3.97, false)
+  const b = p.at(18.4, 0, BRIDGE)
+  for (let i = -6; i <= 6; i++) {
+    const x = i * 0.48,
+      y = 0.1 + 0.115 * (6 - Math.abs(i))
+    b.box(x, y - 0.143, 0, 0.481, 0.275, 3.02, i % 2 ? 0xb87847 : oak, WOOD)
+    for (const j of [-1, 1]) {
+      b.box(x, y + 0.824, j * 1.372, 0.484, 0.139, 0.197, oak, WOOD)
+      b.box(x, y + 0.917, j * 1.372, 0.483, 0.063, 0.174, snow, SNOW)
+      b.box(x, y + 0.365, j * 1.372, 0.483, 0.144, 0.155, oak, WOOD)
+      b.box(x, y + 0.365, j * 1.379, 0.134, 0.88, 0.144, pine, BEAM)
+      if (Math.abs(i) === 6) {
+        const l = b.at(x, y, j * 1.37)
+        l.box(0, 0.476, 0, 0.346, 0.974, 0.35, pine, BEAM)
+        lantern(l.at(0, 0.97, 0), 0.812)
+      }
+    }
+  }
+  for (const i of [-1, 1]) b.block(0, 1.389 * i, 6, 0.25, 1.72)
+  for (let j = 0; j < 13; j++) {
+    const z = j - 5
+    p.box(21.38, -0.008, z, 1.529, 0.088, 0.859, 0xd9bba9, WOOD)
+  }
+  bench(p.at(22.97, 0, 4.38, -R), 'river')
+  waylight(p.at(22.29, 0, 6))
+  waylight(p.at(22.29, 0, 2.74))
+}
+
+function sides(p: Part) {
+  arch(p.at(0, 0, 14.164))
+
+  fence(p.at(-17, 0, 14.38), 14.7)
+  fence(p.at(2.3, 0, 14.38), 13.5)
+  fence(p.at(-17, 0, -24, -R), 26.94)
+  fence(p.at(-17, 0, 7.05, -R), 7.35)
+  fence(p.at(-17, 0, -24), 7.8)
+  fence(p.at(9.2, 0, -24), 6.55)
+  fence(p.at(-9.2, 0, -28.4), 18.4)
+  p.box(0, -0.169, -26.663, 18.542, 0.32, 4.116, snow, SNOW)
+  for (const side of [-1, 1]) {
+    fence(p.at(side * 9.2, 0, -28.4, -R), 4.405)
+    luckyKnot(p.at(side * 2.191, 2.31, 13.478, Math.PI), 0.618)
+    luckyKnot(p.at(side * 2.191, 2.31, 14.864), 0.618)
+    garland(p.at(side * 7.133, 0.855, 14.252, Math.PI), 8.993)
+    const pole = p.at(side * 4.14, 0, 6.62)
+    pole.solid(0, 2.273, 0, 0.194, 4.548, 0.192, walnut, BEAM)
+    pole.solid(0, 0.327, 0, 0.448, 0.656, 0.448, pine, WOOD)
+    pole.box(0, 4.51, 0, 0.345, 0.181, 0.359, gold)
+    pole.cube(0, 4.754, 0, 0.317, cream, LIGHT)
+    pole.box(0, 4.954, 0, 0.41, 0.092, 0.421, snow, SNOW)
+  }
+  lanternLine(p.at(-4.14, 4.473, 6.62), 8.28, 5, 0.798, 0.606)
+  for (const i of [-1, 1]) {
+    for (const j of [0, 1, 2]) {
+      const x = i * (8.17 + j * 3.6)
+      const q = p.at(x, 0, -11.66)
+      q.box(0, 1.724, 0, 0.217, 3.448, 0.217, pine, BEAM)
+      q.block(0, 0, 0.283, 0.283, 3.48)
+      q.box(0, 3.494, 0, 0.36, 0.13, 0.36, oak)
+      q.box(0, 3.599, 0, 0.28, 0.085, 0.28, snow, SNOW)
+      if (j !== 2) festoon(q.at(0, 3.32, 0, i < 0 ? Math.PI : 0), 3.6, 5, 0.53)
+      if (j === 1) waylight(q.at(0.63, 0, 0.66), 0.85)
+    }
+    for (const j of [0, 1, 2]) {
+      const q = p.at(i * 14.45, 0, -4.77 + j * 6.47)
+      q.box(0, 1.48, 0, 0.182, 2.96, 0.19, pine, BEAM)
+      q.block(0, 0, 0.2, 0.2, 3.06)
+      lantern(q.at(0, 2.96, 0), 0.56, 0.92)
+      if (j !== 2) festoon(q.at(0, 2.904, 0, -R), 6.47, 6)
+    }
+  }
+  bench(p.at(-12.85, 0, 0.711, 0.72), 'west')
+  bench(p.at(9.873, 0, -10.754, -0.13), 'north')
+  bench(p.at(-7.72, 0, 9.712, 2.59), 'arch')
+  cafe(p.at(-10.212, 0, -9.626), 'Garden')
+  for (const [x, z] of [
+    [-12, 6.577],
+    [-6, 11.44],
+    [-12, -5.62],
+    [6.72, 11.14],
+    [12, 10],
+    [-5.67, -6.934],
+    [5.9, -7.82],
+    [-11, 8],
+    [11, -14],
+    [8, -18],
+    [2.1, 15],
+    [-2.1, 15],
+  ]) {
+    blossoms(p.at(x, 0, z, 0.28), 2.17, 1.38)
+    if (Math.abs(z) < 14) p.block(x, z, 1.77, 0.42, 0.61, 0, false)
+  }
+  const guide = p.at(-6.3, 0, 8.79, 2.394)
+  guide.box(0, 0.64, 0, 0.198, 1.28, 0.2, walnut, BEAM)
+  blueTV(guide.at(0, 1.24, 0))
+  guide.action('guide', '听听小蓝的介绍', 0, 1.54, 0, 2.26)
+  guide.block(0, 0, 0.72, 0.42, 2.24)
+  waylight(p.at(-10.47, 0, 8.37))
+  const fireworks = p.at(10.47, 0, 7.41, -1.294)
+  fireworks.box(0, 0.036, 0, 3.91, 0.094, 2.72, 0xff84ac)
+  for (let j = 0; j < 8; j++) {
+    const q = fireworks.at(((j % 4) - 1.5) * 0.683, 0.087, j < 4 ? -0.39 : 0.47)
+    const h = 0.48 + 0.4 * q.rnd()
+    q.box(0, h / 2, 0, 0.317, h, 0.319, [violet, pink, 0x7486df, 0x348ecb][j % 4], BEAM)
+    q.box(0, h - 0.08, 0, 0.33, 0.117, 0.33, gold)
+    q.box(0, h + 0.005, 0, 0.224, 0.024, 0.221, walnut)
+    q.glyph(star, 0, h * 0.51, 0.161, 0.031, 0.021, cream)
+  }
+  fireworks.block(0, 0, 3, 1.33, 0.99)
+  fireworks.action('sparks', '领烟花和仙女棒', 0, 0.59, 0.47, 2.34)
+  for (const i of [-1, 1]) {
+    parcel(fireworks.at(i * 1.68, 0.074, -0.664), 0.51, pink)
+    lantern(fireworks.at(i * 1.683, 0.079, 0.98), 0.842)
+  }
+}
+
+export function garden(scene: T.Scene, b: Build) {
+  const p = b.root
+  landscape(p)
+  paving(p)
+  sides(p)
+  crossing(p)
+  stall(p.at(STALL.x, 0, STALL.z, STALL.angle))
+  return cinema(scene, p.at(CINEMA.x, 0, CINEMA.z, CINEMA.angle))
+}

@@ -1,0 +1,70 @@
+import * as T from 'three'
+import { Build } from './blocks.ts'
+import { garden } from './garden.ts'
+import { cottage } from './cottage.ts'
+import { Motion, routes } from './district.ts'
+import { town } from './town.ts'
+import { courage } from './courage.ts'
+import { paths } from './terrain.ts'
+import { collectible } from './bell.ts'
+import { hill } from './hill.ts'
+import { meadowKit, CAMP } from './wild.ts'
+import { camp } from './camp.ts'
+import { globalPoint, origins, type Zone } from './rules.ts'
+import { registerResidents } from './actors.ts'
+import type { Screen } from './cinema.ts'
+
+export function construct(zone: Zone, skipGeometry = false) {
+  const scene = new T.Scene(),
+    build = new Build(),
+    motion = new Motion(build, scene)
+  build.skipGeometry = skipGeometry
+  const screens: (Screen | null)[] = []
+  if (zone === 'garden') {
+    screens.push(garden(scene, build), cottage(scene, build))
+    registerResidents(build)
+  } else if (zone === 'town') town(motion)
+  else if (zone === 'courage') courage(motion)
+  else if (zone === 'hill') hill(motion)
+  else {
+    meadowKit(build.root)
+    camp(motion, build.root.at(CAMP * 8, 0, 0))
+  }
+  routes(motion, zone)
+  collectible(motion, zone)
+  if (zone === 'garden') paths(motion)
+  return { scene, build, motion, screens }
+}
+
+export function connect(world: Build, zone: Zone, build: Build) {
+  const o = origins[zone]
+  for (const a of build.actions) {
+    world.actions.push({ ...a, ...globalPoint(zone, a.x, a.z), angle: a.angle + (o.d === -1 ? Math.PI : 0) })
+  }
+  for (const b of build.blocks) {
+    world.blocks.push({ ...b, ...globalPoint(zone, b.x, b.z), c: b.c * o.d, s: b.s * o.d })
+  }
+}
+
+// Drop handlers bound to a lost WebGL context. Keep the scene graph, meshes,
+// canvas images and voxel data so Three can re-upload them on restoration.
+export function releaseGraphics(scene: T.Scene) {
+  const resources = new Set<T.Material | T.Texture | T.BufferGeometry>()
+  scene.traverse((o) => {
+    if (o instanceof T.Mesh || o instanceof T.LineSegments || o instanceof T.Points) {
+      if (o instanceof T.InstancedMesh) o.dispose()
+      resources.add(o.geometry)
+      for (const mat of Array.isArray(o.material) ? o.material : [o.material]) {
+        if (resources.has(mat)) continue
+        resources.add(mat)
+        if (mat.map) resources.add(mat.map)
+        if (mat instanceof T.ShaderMaterial) {
+          for (const uniform of Object.values(mat.uniforms)) {
+            if (uniform.value instanceof T.Texture) resources.add(uniform.value)
+          }
+        }
+      }
+    }
+  })
+  for (const r of resources) r.dispose()
+}

@@ -1,0 +1,242 @@
+import { type Part, SOFT, WOOD, LIGHT, BEAM, LEAF, gold, cream, snow, star, heart } from './blocks.ts'
+import { outfits, type Suit, type Slot } from './inventory.ts'
+import { bouquet } from './props.ts'
+
+type Piece = 'face' | 'body' | 'arm' | 'boot'
+
+// Recolour the knit panels before adding the silhouette of each outfit.
+// The face, hair, skin, boots and glove positions share one skeleton.
+export function costume(p: Part, suit: Suit, piece: Piece) {
+  if (suit === 'berry') return
+  const { fabric, trim, lining, hem } = outfits[suit]
+  const mapping = new Map([
+    [0xfd779b, fabric],
+    [0xe9567d, trim],
+    [0xf16a8a, trim],
+    [0xffc9c3, lining],
+    [0xd82d5e, trim],
+    [0xd82e58, trim],
+    [0xfa4969, lining],
+    [0xfff6e6, lining],
+    [0xed3b65, fabric],
+    [0x9c304c, hem],
+    [0xf47f59, hem],
+  ])
+  if (piece !== 'face') {
+    for (const b of p.world.bricks) {
+      b.color = mapping.get(b.color) ?? b.color
+      if (b.kind === 12 && suit !== 'bunny') b.kind = SOFT
+    }
+  }
+  if (piece === 'arm') {
+    p.box(0, -0.286, 0, 0.176, 0.037, 0.196, trim, SOFT)
+    p.box(0, -0.354, 0, 0.179, 0.032, 0.196, lining, SOFT)
+    if (suit === 'bunny' || suit === 'spring') p.box(0, -0.451, 0, 0.22, 0.104, 0.208, snow, SOFT)
+    return
+  }
+  if (piece === 'boot') {
+    p.box(0, -0.491, 0.013, 0.199, 0.064, 0.225, trim, SOFT)
+    if (suit === 'forest' || suit === 'ember') p.box(0, -0.431, 0, 0.195, 0.153, 0.203, hem, SOFT)
+    return
+  }
+  if (piece === 'face') {
+    if (suit === 'spring') {
+      for (const k of [-1, 1]) {
+        p.box(0.338 * k, 0.283, -0.103, 0.235, 0.232, 0.261, 0xc83e66, SOFT)
+        p.cube(0.338 * k, 0.375, -0.103, 0.191, 0xf45f83, SOFT)
+        p.box(0.338 * k, 0.264, -0.103, 0.25, 0.055, 0.272, gold)
+        p.box(0.405 * k, 0.095, -0.033, 0.042, 0.271, 0.042, gold)
+        p.cube(0.405 * k, -0.019, -0.033, 0.115, cream)
+        p.glyph(heart, k * 0.35, 0.298, 0.059, 0.031, 0.053, trim)
+      }
+      p.box(0, 0.353, -0.03, 0.448, 0.121, 0.266, fabric, SOFT)
+      p.glyph(star, 0, 0.386, 0.122, 0.031, 0.047, gold, LIGHT)
+    }
+    if (suit === 'bunny' || suit === 'ember') {
+      const rabbit = suit === 'bunny'
+      const color = rabbit ? snow : fabric
+      p.box(0, 0.298, -0.052, 0.813, 0.28, 0.859, color, SOFT)
+      p.box(0, 0.084, -0.411, 0.857, 0.496, 0.141, color, SOFT)
+      p.box(0, 0.385, 0.007, 0.692, 0.16, 0.708, color, SOFT)
+      p.box(0, 0.257, 0.355, 0.757, 0.122, 0.124, lining, SOFT)
+      for (const k of [-1, 1]) {
+        p.box(0.376 * k, 0.052, -0.076, 0.123, 0.474, 0.727, color, SOFT)
+        p.box(0.381 * k, -0.132, 0.261, 0.128, 0.181, 0.12, lining, SOFT)
+        if (rabbit) {
+          const h = k === 1 ? 0.472 : 0.561
+          p.box(0.232 * k, 0.459 + h * 0.47, -0.046, 0.192, h, 0.189, snow, SOFT)
+          p.box(0.232 * k, 0.427 + h * 0.47, 0.051, 0.101, h * 0.78, 0.025, 0xff9cb1)
+          p.box(0.232 * k, 0.462 + h, -0.078, 0.133, 0.088, 0.188, snow)
+          if (k === 1) p.box(0.232 * k, 0.896, 0.072, 0.187, 0.142, 0.252, snow, SOFT)
+        } else {
+          for (let j = 0; j < 4; j++) {
+            const x = (0.261 + j * 0.022) * k
+            p.box(x, 0.455 + j * 0.082, 0.013, 0.241 - j * 0.047, 0.093, 0.206, j === 3 ? trim : fabric)
+            if (j < 3) p.box(x, 0.455 + j * 0.082, 0.118, 0.145 - j * 0.044, 0.087, 0.024, 0xffb49a)
+          }
+        }
+      }
+    }
+    if (suit === 'forest') {
+      p.box(0, 0.307, -0.014, 0.881, 0.189, 0.847, fabric, SOFT)
+      p.box(0, 0.436, -0.02, 0.719, 0.116, 0.711, hem, SOFT)
+      p.box(0, 0.265, 0.315, 0.775, 0.072, 0.426, hem, SOFT)
+      p.box(0, 0.346, 0, 0.886, 0.044, 0.853, lining)
+      p.cube(0, 0.525, -0.021, 0.112, gold)
+      p.box(-0.223, 0.344, 0.426, 0.166, 0.115, 0.04, cream)
+      p.glyph(heart, -0.223, 0.345, 0.451, 0.013, 0.021, trim)
+    }
+    if (suit === 'nova') {
+      p.box(0, 0.306, 0, 1.085, 0.121, 1.017, hem, SOFT)
+      p.box(0, 0.373, 0, 1.097, 0.028, 1.029, trim)
+      for (let i = 0; i < 5; i++) {
+        const w = 0.782 - i * 0.138
+        p.box(0.018 * i * i, 0.44 + i * 0.13, -0.041, w, 0.143, w, i === 1 ? trim : fabric, SOFT)
+      }
+      p.glyph(star, 0.32, 0.914, 0.041, 0.041, 0.099, 0xffdc7c, LIGHT)
+      p.glyph(star, -0.177, 0.572, 0.316, 0.045, 0.072, gold, LIGHT)
+    }
+    if (suit === 'tide') {
+      for (let i = 0; i < 4; i++) {
+        const w = [1.03, 0.93, 0.76, 0.449][i]
+        p.box(0, 0.242 + i * 0.133, 0, w, 0.146, w * 0.79, i === 0 ? lining : fabric, SOFT)
+        p.box(0, 0.25 + i * 0.13, 0, w * 0.736, 0.14, w, i === 1 ? trim : fabric, SOFT)
+      }
+      for (const k of [-1, 1]) {
+        for (let i = 0; i < 3; i++) {
+          const z = (i - 1) * 0.243,
+            h = 0.426 + 0.129 * ((i + (k + 1) / 2) % 3)
+          p.box(k * 0.438, 0.214 - h / 2, z, 0.043, h, 0.051, trim)
+          p.cube(k * 0.44, 0.224 - h, z, 0.089, lining, LIGHT)
+        }
+        p.cube(k * 0.236, 0.527, 0.339, 0.078, cream, LIGHT)
+      }
+    }
+    return
+  }
+  // Overcoat tails, collars and a characteristic accessory on the back.
+  p.box(0, 0.691, -0.014, 0.472, 0.041, 0.332, trim, SOFT)
+  p.box(0, 1.197, 0, 0.432, 0.113, 0.336, lining, SOFT)
+  if (suit === 'spring') {
+    for (let i = 0; i < 4; i++) {
+      p.box(0, 1.112 - i * 0.091, 0.157, 0.13, 0.029, 0.034, gold)
+      p.cube(0.02, 1.11 - i * 0.091, 0.185, 0.047, trim)
+    }
+    p.glyph(heart, 0, 0.957, -0.15, 0.041, 0.048, gold)
+    p.box(0, 0.646, 0, 0.483, 0.055, 0.343, lining, SOFT)
+  }
+  if (suit === 'forest') {
+    for (let i = 0; i < 9; i++)
+      for (const side of [-1, 1])
+        p.box(0.19 - i * 0.047, 1.209 - i * 0.052, side * 0.16, 0.073, 0.073, 0.045, trim, SOFT)
+    p.box(-0.112, 0.806, -0.268, 0.313, 0.289, 0.176, 0x824932, WOOD)
+    p.box(-0.112, 0.866, -0.368, 0.331, 0.109, 0.051, 0xce7c42, WOOD)
+    p.cube(-0.108, 0.819, -0.411, 0.062, gold)
+    p.box(-0.101, 0.78, -0.396, 0.207, 0.101, 0.027, cream)
+  }
+  if (suit === 'nova' || suit === 'tide') {
+    for (let i = 0; i < 6; i++) {
+      p.box(
+        0,
+        1.123 - i * 0.114,
+        -0.173 - i * 0.033,
+        0.437 + i * 0.025,
+        0.145,
+        0.086,
+        i === 5 ? trim : hem,
+        SOFT
+      )
+      for (const k of [-1, 1])
+        p.box(k * (0.209 + i * 0.012), 1.111 - i * 0.114, -0.219 - i * 0.033, 0.024, 0.129, 0.024, lining)
+    }
+    p.glyph(star, 0, 0.826, -0.335, 0.043, 0.096, lining, LIGHT)
+  }
+  if (suit === 'bunny') p.cube(0, 0.675, -0.221, 0.182, snow, SOFT)
+  if (suit === 'ember') {
+    for (let i = 0; i < 6; i++) {
+      const w = [0.104, 0.164, 0.205, 0.213, 0.169, 0.096][i]
+      p.box(
+        0.054 * i,
+        0.683 + 0.022 * i * i,
+        -0.227 - i * 0.073,
+        w,
+        w + 0.082,
+        w,
+        i > 3 ? lining : fabric,
+        SOFT
+      )
+    }
+  }
+}
+
+export function heldModel(p: Part, id: Slot, lit = true) {
+  if (id === 'sakura' || id === 'comet') {
+    const c = id === 'sakura' ? 0xea3d64 : 0x488af8
+    p.box(0, 0.052, 0, 0.037, 0.63, 0.036, 0xaf633b, WOOD)
+    p.box(0, 0.262, 0, 0.167, 0.379, 0.162, c, BEAM)
+    for (const y of [0.097, 0.392]) p.box(0, y, 0, 0.179, 0.041, 0.178, gold)
+    for (let j = 0; j < 3; j++)
+      p.box(0, 0.467 + j * 0.072, 0, 0.241 - j * 0.071, 0.078, 0.239 - j * 0.071, j === 1 ? cream : c, SOFT)
+    for (const k of [-1, 1]) p.glyph(id === 'sakura' ? heart : star, 0, 0.244, k * 0.088, 0.017, 0.017, cream)
+  } else if (id === 'fountain') {
+    for (let i = 0; i < 5; i++)
+      p.box(0, 0.053 * i, 0, 0.244 - 0.034 * i, 0.054, 0.242 - 0.034 * i, i % 2 ? gold : 0xea4c65)
+    p.cube(0, 0.271, 0, 0.05, cream)
+  } else if (id === 'crackers') {
+    p.box(0, 0.117, 0, 0.039, 0.496, 0.046, gold)
+    for (let i = 0; i < 6; i++) {
+      const q = p.at(i % 2 ? 0.059 : -0.059, 0.317 - i * 0.084, 0)
+      q.box(0, 0, 0, 0.083, 0.141, 0.083, 0xd92f40)
+      for (const k of [-1, 1]) q.box(0, k * 0.048, 0, 0.086, 0.017, 0.086, gold)
+    }
+  } else if (id === 'lantern') {
+    p.box(0, -0.166, 0, 0.235, 0.302, 0.232, lit ? 0xffcb72 : 0x8e839e, lit ? LIGHT : SOFT)
+    for (const k of [-1, 1]) {
+      p.box(0, -0.163 + k * 0.162, 0, 0.271, 0.067, 0.272, 0x854732, WOOD)
+      p.box(k * 0.102, -0.156, 0, 0.039, 0.303, 0.274, 0x9c533b, BEAM)
+      p.box(k * 0.08, 0.075, 0, 0.029, 0.154, 0.035, gold)
+    }
+    p.box(0, 0.141, 0, 0.183, 0.035, 0.032, gold)
+  } else if (id === 'snowball') {
+    for (const k of [-1, 1]) p.box(0, 0.066 + k * 0.088, 0, 0.172, 0.06, 0.175, snow)
+    p.box(0, 0.069, 0, 0.241, 0.144, 0.217, 0xdaedff)
+  } else if (id === 'moonbell' || id === 'silver') {
+    p.cube(0, 0.374, 0, 0.108, cream)
+    for (let i = 0; i < 4; i++)
+      p.box(
+        0,
+        0.297 - i * 0.068,
+        0,
+        0.187 + i * 0.037,
+        0.069,
+        0.191 + i * 0.036,
+        i === 3 ? gold : 0x96d6df,
+        SOFT
+      )
+    p.cube(0, 0.016, 0, 0.092, gold, LIGHT)
+    p.glyph(star, 0, 0.217, -0.116, 0.019, 0.035, cream, LIGHT)
+  } else if (id === 'sparkler') {
+    p.box(0, 0.182, 0, 0.021, 0.536, 0.022, 0x9897ad)
+    p.glyph(star, 0, 0.459, 0, 0.026, 0.035, 0xffdf92)
+  } else if (id === 'flowers' || id === 'crown') bouquet(p, 0.537)
+  else if (id === 'shell') {
+    for (let i = -2; i <= 2; i++)
+      p.box(i * 0.056, 0.113, 0, 0.055, 0.29 - 0.037 * Math.abs(i), 0.128, i % 2 ? 0xfa86ac : 0xf8cbca, SOFT)
+  } else if (id === 'ribbon' || id === 'clip' || id === 'stone' || id === 'helium') {
+    p.glyph(
+      id === 'ribbon' || id === 'helium' ? heart : star,
+      0,
+      0.155,
+      0,
+      0.039,
+      0.095,
+      id === 'stone' ? 0x93edfb : id === 'clip' ? gold : 0xff6788,
+      LIGHT
+    )
+  } else if (id) {
+    const s = outfits[id]
+    p.box(0, 0.113, 0, 0.329, 0.216, 0.296, s.fabric, SOFT)
+    p.box(0, 0.218, 0, 0.33, 0.037, 0.297, s.lining, SOFT)
+    p.box(0, 0.054, 0, 0.331, 0.027, 0.296, s.trim, LEAF)
+  }
+}

@@ -1,0 +1,292 @@
+import { neutral } from './game.ts'
+import { clamp } from './rules.ts'
+
+export const byId = <E extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as E
+export function bindControls(
+  canvas: HTMLCanvasElement,
+  panel: HTMLDialogElement,
+  run: (code: string) => void,
+  tip: (msg: string) => void
+) {
+  const held = new Set<string>()
+  const stick = byId('joystick'),
+    knob = byId('knob'),
+    jumpButton = byId('jump')
+  const axis = { x: 0, y: 0 }
+  let sneak = false,
+    freeLook = false,
+    pending = false,
+    lastWheel = 0
+  const aiming = () => document.pointerLockElement === canvas || freeLook
+  const sight = () => document.body.classList.toggle('aiming', aiming())
+  function unlock() {
+    pending = freeLook = false
+    if (document.pointerLockElement === canvas) document.exitPointerLock()
+    sight()
+  }
+  function fallback() {
+    if (!pending || panel.open || document.hidden || document.pointerLockElement) return
+    pending = false
+    freeLook = true
+    sight()
+    tip('浏览器限制了鼠标锁定。按 Q 释放，也可以拖动画面或用方向键')
+  }
+  function lock() {
+    if (panel.open || aiming() || pending) return
+    pending = true
+    if (!canvas.requestPointerLock) {
+      fallback()
+      return
+    }
+    try {
+      canvas.requestPointerLock()?.catch(fallback)
+    } catch {
+      fallback()
+    }
+  }
+  let dx = 0,
+    dy = 0,
+    jump = false
+  let stickId = -1,
+    lookId = -1,
+    px = 0,
+    py = 0,
+    drag = 0
+  const hasTouch = () => matchMedia('(pointer: coarse)').matches
+  function touch(active: boolean) {
+    document.body.classList.toggle('touch', active)
+    stick.hidden = jumpButton.hidden = !active
+  }
+  touch(hasTouch())
+  function release() {
+    unlock()
+    sneak = false
+    held.clear()
+    axis.x = axis.y = dx = dy = 0
+    jump = false
+    stickId = lookId = -1
+    knob.style.transform = ''
+  }
+  const motions = [
+    'KeyW',
+    'KeyS',
+    'KeyA',
+    'KeyD',
+    'ControlLeft',
+    'ControlRight',
+    'ShiftLeft',
+    'ShiftRight',
+    'ArrowLeft',
+    'ArrowRight',
+    'ArrowUp',
+    'ArrowDown',
+    'Space',
+  ]
+  const shortcuts = [
+    'KeyE',
+    'KeyL',
+    'KeyV',
+    'KeyF',
+    'KeyJ',
+    'KeyM',
+    'KeyH',
+    'KeyG',
+    'KeyB',
+    'KeyI',
+    'KeyZ',
+    'KeyQ',
+    'KeyC',
+    'KeyR',
+    'F3',
+    'Tab',
+    'Escape',
+    ...Array.from({ length: 9 }, (_, i) => 'Digit' + (i + 1)),
+  ]
+  window.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.altKey || e.isComposing) return
+    if (
+      e.ctrlKey &&
+      !motions.includes(e.code) &&
+      !e.code.startsWith('Digit') &&
+      !((held.has('ControlLeft') || held.has('ControlRight')) && e.code === 'KeyE')
+    )
+      return
+    if (panel.open) return
+    if (
+      (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) &&
+      e.code !== 'F3' &&
+      e.code !== 'Escape'
+    )
+      return
+    if (e.code === 'Space' && e.target instanceof HTMLButtonElement) return
+    if (motions.includes(e.code)) {
+      if (stickId === -1 && !stick.hidden) touch(false)
+      e.preventDefault()
+      if (e.repeat && !held.has(e.code)) return
+      if (e.code === 'Space' && !e.repeat) jump = true
+      held.add(e.code)
+    }
+    if (shortcuts.includes(e.code) && !e.repeat) {
+      if (e.code === 'KeyQ' || (e.code === 'Escape' && aiming())) {
+        e.preventDefault()
+        release()
+        return
+      }
+      if (e.code === 'KeyC') {
+        e.preventDefault()
+        sneak = !sneak
+        return
+      }
+      if (e.code === 'Tab' && e.target instanceof HTMLButtonElement) return
+      e.preventDefault()
+      run(e.code)
+    }
+  })
+  window.addEventListener('keyup', (e) => held.delete(e.code))
+  window.addEventListener('blur', release)
+  document.addEventListener('visibilitychange', release)
+  document.addEventListener('pointerlockchange', () => {
+    lookId = -1
+    dx = dy = 0
+    const active = document.pointerLockElement === canvas
+    freeLook = false
+    pending = false
+    if (active) {
+      if (panel.open || document.hidden) unlock()
+      else tip('左键挥手 · 右键使用 · Esc 或 Q 释放鼠标')
+    }
+    sight()
+  })
+  document.addEventListener('pointerlockerror', fallback)
+  document.addEventListener('mousemove', (e) => {
+    if (!aiming() || panel.open) return
+    // Without pointer lock some embedded browsers omit movementX/Y.
+    // The last pointer-up provides the initial client-space anchor.
+    if (freeLook) {
+      dx += e.clientX - px
+      dy += e.clientY - py
+      px = e.clientX
+      py = e.clientY
+    } else {
+      dx += e.movementX || 0
+      dy += e.movementY || 0
+    }
+  })
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault())
+  canvas.addEventListener('mousedown', (e) => {
+    if (
+      panel.open ||
+      e.button === 1 ||
+      (e as MouseEvent & { sourceCapabilities?: { firesTouchEvents: boolean } }).sourceCapabilities
+        ?.firesTouchEvents
+    )
+      return
+    canvas.focus({ preventScroll: true })
+    if (e.button === 2) {
+      e.preventDefault()
+      run('Use')
+    } else if (e.button === 0 && aiming()) run('Swing')
+  })
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      if (panel.open || e.ctrlKey || !e.deltaY) return
+      e.preventDefault()
+      if (performance.now() - lastWheel < 75) return
+      lastWheel = performance.now()
+      run(e.deltaY > 0 ? 'Next' : 'Prev')
+    },
+    { passive: false }
+  )
+  canvas.addEventListener('pointerdown', (e) => {
+    if (panel.open || aiming() || lookId !== -1 || e.button !== 0) return
+    if (e.pointerType === 'mouse' && stickId === -1) touch(false)
+    if (e.pointerType !== 'mouse') {
+      touch(true)
+      if (e.clientX < innerWidth * 0.37 && e.clientY > innerHeight * 0.51) return
+    }
+    canvas.focus({ preventScroll: true })
+    canvas.setPointerCapture(e.pointerId)
+    lookId = e.pointerId
+    px = e.clientX
+    py = e.clientY
+    drag = 0
+  })
+  canvas.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== lookId || aiming()) return
+    const x = e.clientX - px,
+      y = e.clientY - py,
+      factor = e.pointerType === 'mouse' ? 1 : 1.62
+    dx += x * factor
+    dy += y * factor
+    drag += Math.abs(x) + Math.abs(y)
+    px = e.clientX
+    py = e.clientY
+  })
+  canvas.addEventListener('pointerup', (e) => {
+    if (e.pointerId !== lookId) return
+    lookId = -1
+    if (e.pointerType === 'mouse' && e.button === 0 && drag < 4) {
+      px = e.clientX
+      py = e.clientY
+      run('Swing')
+      lock()
+    } else if (e.pointerType === 'touch' && drag < 5) run('Swing')
+  })
+  canvas.addEventListener('lostpointercapture', (e) => {
+    if (e.pointerId === lookId) lookId = -1
+  })
+  function joystick(e: PointerEvent) {
+    const r = stick.getBoundingClientRect()
+    const x = e.clientX - (r.x + r.width / 2),
+      y = e.clientY - (r.y + r.height / 2)
+    const scale = Math.max(43, Math.hypot(x, y))
+    axis.x = x / scale
+    axis.y = y / scale
+    knob.style.transform = 'translate(' + axis.x * 42 + 'px,' + axis.y * 42 + 'px)'
+  }
+  stick.addEventListener('pointerdown', (e) => {
+    if (stickId !== -1) return
+    stickId = e.pointerId
+    stick.setPointerCapture(e.pointerId)
+    joystick(e)
+  })
+  stick.addEventListener('pointermove', (e) => {
+    if (e.pointerId === stickId) joystick(e)
+  })
+  stick.addEventListener('lostpointercapture', (e) => {
+    if (e.pointerId === stickId) {
+      axis.x = axis.y = 0
+      knob.style.transform = ''
+      stickId = -1
+    }
+  })
+  jumpButton.addEventListener('pointerdown', () => {
+    jump = true
+  })
+  byId('crouch').onclick = () => {
+    sneak = !sneak
+  }
+  byId('use').onclick = () => run('Use')
+  return {
+    release,
+    lock,
+    aiming,
+    read(dt: number, sensitivity: number) {
+      if (panel.open) return neutral()
+      const k = (code: string) => Number(held.has(code))
+      const input = {
+        forward: clamp(k('KeyW') - k('KeyS') - axis.y, -1, 1),
+        right: clamp(k('KeyD') - k('KeyA') + axis.x, -1, 1),
+        crouch: sneak || held.has('ControlLeft') || held.has('ControlRight'),
+        lookX: dx * sensitivity * 0.00283 + (k('ArrowRight') - k('ArrowLeft')) * 1.971 * dt,
+        lookY: dy * sensitivity * 0.00252 + (k('ArrowDown') - k('ArrowUp')) * 1.59 * dt,
+        sprint: held.has('ShiftLeft') || held.has('ShiftRight') || Math.hypot(axis.x, axis.y) > 0.958,
+        jump,
+      }
+      jump = false
+      dx = dy = 0
+      return input
+    },
+  }
+}

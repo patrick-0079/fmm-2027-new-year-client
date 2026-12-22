@@ -1,0 +1,669 @@
+import * as T from 'three'
+import { Build, type Action, detailAt, type Chunk } from './blocks.ts'
+import { connect, construct } from './world.ts'
+import type { Motion } from './district.ts'
+import type { Uniforms } from './lighting.ts'
+import type { PackResult, PackSource } from './packs.ts'
+import type { Screen } from './cinema.ts'
+import { Sunlight } from './shadows.ts'
+import { night, stream } from './night.ts'
+import { Wonders } from './wonders.ts'
+import { Toys } from './toys.ts'
+import { Details } from './effects.ts'
+import { Meadow } from './meadow.ts'
+import { arrival } from './wild.ts'
+import { hearth } from './camp.ts'
+import { pieces } from './bell.ts'
+import { shopAt } from './surfaces.ts'
+import { Backpack, isSupply } from './inventory.ts'
+import { player, residents } from './actors.ts'
+import {
+  Festival,
+  clamp,
+  smooth,
+  move,
+  stride,
+  CollisionGrid,
+  ceiling,
+  BODY,
+  CROUCH,
+  GRAVITY,
+  JUMP,
+  LOFT,
+  FLOOR,
+  TOWER,
+  support,
+  inHouse,
+  cameraLimit,
+  type Zone,
+  zones,
+  beijing,
+  TestClock,
+  MIDNIGHT,
+  origins,
+  globalPoint,
+  zoneAt,
+  heightAt,
+  landZones,
+  onMap,
+} from './rules.ts'
+
+export type Controls = {
+  forward: number
+  right: number
+  lookX: number
+  lookY: number
+  sprint: boolean
+  crouch: boolean
+  jump: boolean
+}
+export const neutral = (): Controls => ({
+  forward: 0,
+  right: 0,
+  lookX: 0,
+  lookY: 0,
+  sprint: false,
+  crouch: false,
+  jump: false,
+})
+
+export class Game {
+  renderer: T.WebGLRenderer
+  sunlight = new Sunlight()
+  camera = new T.PerspectiveCamera(53.5, 1, 0.047, 165)
+  scene = new T.Scene()
+  details = new Details(this.scene)
+  toys: Toys
+  wonders = new Wonders()
+  private beforeTrial = false
+  private sparkHand: Backpack['hand'] = null
+  ignite() {
+    this.sparkHand = this.pack.hand
+    this.spark = 16
+  }
+  land = new Build()
+  private grid = new CollisionGrid()
+  field?: Meadow
+  away = false
+  trialVisit = false
+  debugPyro = false
+  get freePyro() {
+    return this.debugPyro || this.trialVisit
+  }
+  seed = 2027
+  pieces = new Set<string>()
+  get ready() {
+    return pieces.every((p) => this.pieces.has(p.id))
+  }
+  get build() {
+    return this.away ? this.field!.build : this.land
+  }
+  get worldX() {
+    return this.pos.x + (this.away ? this.field!.ox : 0)
+  }
+  get worldZ() {
+    return this.pos.z + (this.away ? this.field!.oz : 0)
+  }
+  private returnPoint = { x: 0, y: 0, z: 11.09, yaw: 0, pitch: -0.106, heading: Math.PI }
+  get lightMode() {
+    return this.quality === 'low' || (this.compact && this.quality === 'auto')
+  }
+  festival = new Festival()
+  clock = new TestClock()
+  districts = new Map<Zone, { scene: T.Scene; u: Uniforms; motion: Motion; detail: Chunk[] }>()
+  get zone(): Zone {
+    return this.away ? 'meadow' : zoneAt(this.pos.x, this.pos.z)
+  }
+  hero!: ReturnType<typeof player>
+  residents?: ReturnType<typeof residents>
+  screens!: (Screen | null)[]
+  effects!: ReturnType<typeof night>
+  get motion() {
+    return this.away ? this.field!.motion : this.districts.get(this.zone)!.motion
+  }
+  u!: Uniforms
+  clockView = beijing(Date.now())
+  sources = new Map<Zone, PackSource>()
+  get source() {
+    return this.sources.get(this.zone) ?? '载入中'
+  }
+  private actorUniforms!: Uniforms
+  private actorLightRegion: Zone = 'garden'
+  compact = false
+  hideActor = false
+  bouquet = false
+  pack = new Backpack()
+  lamp = false
+  punch = 0
+  swing() {
+    if (this.punch > 0.201) return false
+    this.punch = 0.383
+    if (!this.seated) this.heading = this.yaw + Math.PI
+    return true
+  }
+  canStand(x: number, z: number) {
+    if (this.away)
+      return Math.abs(x) < Number.MAX_SAFE_INTEGER / 32 && Math.abs(z) < Number.MAX_SAFE_INTEGER / 32
+    if (!onMap(x, z)) return false
+    this.addDistrict(zoneAt(x, z))
+    const pp = { x, z }
+    move(pp, 0, 0, heightAt(x, z), this.build.blocks, BODY, 0.102)
+    return Math.hypot(x - pp.x, z - pp.z) < 0.02
+  }
+  wreath = false
+  hairStar = false
+  pos = new T.Vector3(0, 0, 11.09)
+  yaw = 0
+  pitch = -0.106
+  distance = 5.17
+  first = false
+  seated: Action | null = null
+  standAt = new T.Vector3()
+  speed = 0
+  private velocity = new T.Vector2()
+  private jumpBuffer = 0
+  private grace = 0
+  vy = 0
+  grounded = true
+  crouching = false
+  crouchBlend = 0
+  private terrain = (x: number, z: number) => (this.away ? this.field!.floor(x, z) : heightAt(x, z))
+  time = 0
+  pet = 0
+  spark = 0
+  wave = 0
+  balloon = -1
+  reduced = false
+  quality = 'auto'
+  ratio = 1
+  private elapsed = 0
+  private samples = 0
+  private longFrames = 0
+  private heading = Math.PI
+  private aim = new T.Vector3()
+  private shoulder = 0
+  private renderedY = 0
+  private lastView = false
+  private watchAction = ''
+  constructor(canvas: HTMLCanvasElement, initial?: PackResult) {
+    this.renderer = new T.WebGLRenderer({
+      canvas,
+      antialias: true,
+      alpha: false,
+      powerPreference: 'high-performance',
+    })
+    this.scene.background = new T.Color(0x101e50)
+    this.scene.add(this.camera)
+    const gl = this.renderer.getContext() as WebGL2RenderingContext
+    this.compact =
+      gl.getParameter(gl.MAX_3D_TEXTURE_SIZE) < 416 ||
+      ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8) <= 4
+    this.addDistrict('garden', initial)
+    this.effects = night(this.scene, this.u)
+    this.actorUniforms = { ...this.u }
+    this.toys = new Toys(this.scene, this.actorUniforms)
+    this.hero = player(this.scene, this.camera, this.actorUniforms)
+    this.resize()
+  }
+  addDistrict(zone: Zone, pack?: PackResult) {
+    if (this.sources.has(zone)) return
+    const { scene, build, screens, motion } = construct(zone, !!pack?.data)
+    if (pack?.data) build.bricks = pack.data.bricks
+    this.sources.set(zone, pack?.source ?? '本地生成')
+    if (zone === 'meadow') {
+      this.field = new Meadow(this.u, build.bricks, this.seed)
+      this.scene.add(this.field.scene)
+      return
+    }
+    const u = build.finish(scene, zone === 'garden', pack?.data?.baked, this.compact)
+    const o = origins[zone]
+    u.uOrigin.value.set(o.x, o.z, o.d)
+    scene.position.set(o.x, 0, o.z)
+    if (o.d === -1) scene.rotation.y = Math.PI
+    scene.updateMatrixWorld()
+    this.scene.add(scene)
+    motion.pieces = this.pieces
+    motion.init(u)
+    if (zone === 'garden') {
+      this.u = u
+      this.screens = screens
+      this.residents = residents(scene, u)
+    } else {
+      u.uTime = this.u.uTime
+      u.uFlash = this.u.uFlash
+      u.uDim = this.u.uDim
+      u.uWand = this.u.uWand
+      u.uLantern = this.u.uLantern
+      u.uHero = this.u.uHero
+      u.uDay = this.u.uDay
+      u.uHour = this.u.uHour
+      u.uDusk = this.u.uDusk
+      u.uQuality = this.u.uQuality
+      u.uDepth = this.u.uDepth
+      u.uShadowMatrix = this.u.uShadowMatrix
+      u.uSun = this.u.uSun
+      if (zone === 'courage') stream(scene, u, 6, -2.5, 5.05, 44)
+    }
+    connect(this.land, zone, build)
+    this.districts.set(zone, { scene, u, motion, detail: build.detail })
+  }
+  go(zone: Zone, x = 0, z = zone === 'garden' ? 11.09 : 12.171, yaw = 0, pitch = -0.106, level?: number) {
+    if (zone === 'meadow') {
+      if (this.away) this.camp()
+      else this.travel(true)
+      return
+    }
+    if (this.away) this.travel()
+    this.addDistrict(zone)
+    const g = globalPoint(zone, x, z)
+    this.teleport(g.x, g.z, yaw + (origins[zone].d === -1 ? Math.PI : 0), pitch, level)
+  }
+  resize() {
+    const w = innerWidth,
+      h = innerHeight
+    this.camera.aspect = w / h
+    this.camera.fov =
+      (this.first ? 8 : 0) +
+      Math.min(79, Math.max(51, (2 * Math.atan(0.886 / Math.min(1.86, w / h)) * 180) / Math.PI))
+    this.camera.updateProjectionMatrix()
+    const factor = this.quality === 'high' ? 1.5 : this.quality === 'low' ? 0.74 : this.ratio
+    const budget = this.quality === 'high' ? 4e6 : this.quality === 'low' ? 8.3e5 : 2.18e6
+    const ratio = Math.min(devicePixelRatio * Math.min(factor, 1), factor, Math.sqrt(budget / (w * h)))
+    this.renderer.setPixelRatio(ratio)
+    this.renderer.setSize(w, h, false)
+    this.u.uQuality.value = this.quality === 'low' ? 0 : 1
+  }
+  adapt(delta: number) {
+    if (this.quality !== 'auto' || delta > 0.24 || delta <= 0 || this.time < 1.3) return
+    this.elapsed += delta
+    if (delta > 0.043) this.longFrames++
+    if (++this.samples >= 80) {
+      const fps = this.samples / this.elapsed,
+        old = this.ratio
+      // Steady 30 Hz is common in battery saver and remote displays.
+      if (fps < 27 || this.longFrames > 13) this.ratio = Math.max(0.63, this.ratio - 0.127)
+      else if (fps > 54 || (fps > 29 && this.longFrames < 2 && this.ratio < 0.98))
+        this.ratio = Math.min(1.25, this.ratio + 0.065)
+      if (Math.abs(old - this.ratio) > 0.01) this.resize()
+      this.elapsed = this.samples = this.longFrames = 0
+    }
+  }
+  halt() {
+    this.velocity.set(0, 0)
+    this.speed = 0
+    this.jumpBuffer = 0
+  }
+  stand() {
+    if (!this.seated) return
+    this.pos.copy(this.standAt)
+    this.seated = null
+  }
+  sit(action: Action) {
+    this.standAt.copy(this.pos)
+    this.seated = action
+    this.pos.set(action.x, action.y - 0.58, action.z)
+    this.vy = this.speed = 0
+    this.grounded = true
+    this.crouching = false
+    this.velocity.set(0, 0)
+    this.heading =
+      action.angle + (action.id.startsWith('seat') ? Math.PI : action.id === 'bed' ? Math.PI / 2 : 0)
+  }
+  travel(trial = false) {
+    if (!this.away && !trial && !this.ready) return false
+    this.stand()
+    this.addDistrict('meadow')
+    const field = this.field!
+    this.wonders?.clear(true)
+    if (!this.away) {
+      const { x, y, z } = this.pos
+      this.returnPoint = {
+        x,
+        // Preserve the supporting surface, including a low step or crate.
+        // A jump in progress resumes with both feet safely on that surface.
+        y: support(x, z, y, heightAt(x, z), this.land.blocks),
+        z,
+        yaw: this.yaw,
+        pitch: this.pitch,
+        heading: this.heading,
+      }
+      if (trial) this.beforeTrial = this.wreath
+      this.trialVisit = trial
+      this.away = true
+      this.camp()
+    } else {
+      this.away = false
+      if (this.trialVisit) this.wreath = this.beforeTrial
+      this.trialVisit = false
+      field.clear()
+      const { x, y, z, yaw, pitch, heading } = this.returnPoint
+      this.teleport(x, z, yaw, pitch)
+      this.pos.y = this.renderedY = y
+      this.heading = heading
+    }
+    this.u.uMeadow.value = Number(this.away)
+    field.scene.visible = this.away
+    this.wave = 0.644
+    return true
+  }
+  camp() {
+    if (this.away) this.teleport(arrival.x, arrival.z, 0, -0.105)
+  }
+  home() {
+    this.go('garden')
+  }
+  teleport(x: number, z: number, yaw = 0, pitch = -0.106, level?: number) {
+    this.stand()
+    this.details?.clear()
+    this.toys?.clear()
+    this.wonders?.clear()
+    const y = this.away
+      ? this.field!.floor(x - this.field!.ox, z - this.field!.oz)
+      : (level ?? heightAt(x, z))
+    this.pos.set(x, y, z)
+    if (this.away) {
+      const f = this.field!
+      this.pos.x -= f.ox
+      this.pos.z -= f.oz
+      f.stream(this.pos, this.lightMode)
+      move(this.pos, 0, 0, y, this.build.blocks)
+      this.pos.y = f.floor(this.pos.x, this.pos.z)
+    }
+    this.yaw = yaw
+    this.pitch = pitch
+    this.heading = yaw + Math.PI
+    this.distance = 5.17
+    this.renderedY = this.pos.y
+    this.vy = this.speed = 0
+    this.grounded = true
+    this.jumpBuffer = this.grace = 0
+    this.crouching = false
+    this.crouchBlend = 0
+    this.velocity.set(0, 0)
+  }
+  get indoors() {
+    return this.zone === 'garden' && inHouse(this.pos.x, this.pos.z)
+  }
+  get location() {
+    const { x, z } = this.pos
+    if (this.away && Math.hypot(this.worldX - hearth.x, this.worldZ - hearth.z) < 7.87) return '花海营地'
+    if (this.zone === 'town' && Math.abs(x) < 5.7 && Math.abs(z - 37 + TOWER.z) < 5.7)
+      return this.pos.y > TOWER.deck - 0.33 ? '钟楼观景台' : '迎新钟楼'
+    if (this.zone === 'town') return shopAt(-x, 37 - z)?.[4] ?? zones.town
+    if (this.zone !== 'garden') return zones[this.zone]
+    if (this.indoors) return this.pos.y >= FLOOR + LOFT - 0.3 ? '小屋二楼' : '晚安小屋'
+    if (z < -9 && Math.abs(x) < 7.8) return '小屋门廊'
+    if (x > 14.3) return '星光小溪'
+    if (x > 6 && z < 3.34 && z > -6.1) return '露天放映场'
+    if (x < -6.2 && Math.abs(z) < 4.9) return '气球小摊'
+    if (Math.hypot(x, z - 1) < 5.6) return '爱心广场'
+    return '初雪花园'
+  }
+  near() {
+    if (this.seated) return this.seated
+    let best = Infinity,
+      found: Action | undefined
+    for (const q of this.build.actions) {
+      const dx = q.x - this.pos.x,
+        dz = q.z - this.pos.z,
+        dist = Math.hypot(dx, dz)
+      const dy = q.y - (this.pos.y ?? heightAt(this.pos.x, this.pos.z))
+      if (
+        dist > q.range ||
+        dy < -0.62 ||
+        dy > 2.47 ||
+        this.pieces?.has(q.id) ||
+        (!this.away && inHouse(q.x, q.z) !== this.indoors)
+      )
+        continue
+      const dot = (-dx * Math.sin(this.yaw) - dz * Math.cos(this.yaw)) / Math.max(0.1, dist)
+      const priority = dist - 0.51 * dot - (q.id === this.watchAction ? 0.054 : 0)
+      if (priority < best) {
+        found = q
+        best = priority
+      }
+    }
+    this.watchAction = found?.id ?? ''
+    return found
+  }
+  step(dt: number, input: Controls, now: number) {
+    this.time += dt
+    this.pet = Math.max(0, this.pet - dt)
+    this.punch = Math.max(0, this.punch - dt)
+    this.wave = Math.max(0, this.wave - dt)
+    this.spark = this.sparkHand === this.pack.hand ? Math.max(0, this.spark - dt) : 0
+    const p = this.pos
+    this.yaw -= input.lookX
+    this.pitch = clamp(this.pitch - input.lookY, -1.29, 1.374)
+    if (!this.away)
+      for (const id of landZones) {
+        const o = origins[id]
+        if (!this.districts.has(id) && Math.abs(p.x - o.x) < 31 && Math.abs(p.z - o.z) < 24)
+          this.addDistrict(id)
+      }
+    const fixed = this.away ? this.build.blocks : this.grid.near(this.land.blocks, p.x, p.z)
+    const b = this.toys.blocks.length ? fixed.concat(this.toys.blocks) : fixed
+    const sx = Math.sin(this.yaw),
+      cz = Math.cos(this.yaw)
+    const length = Math.hypot(input.right, input.forward),
+      limit = Math.max(1, length)
+    const vx = (input.right * cz - input.forward * sx) / limit
+    const vz = (-input.right * sx - input.forward * cz) / limit
+    if (length > 0.025 || input.jump) this.stand()
+    this.crouching = !this.seated && (!!input.crouch || ceiling(p.x, p.z, p.y, b) < p.y + BODY - 0.0001)
+    this.crouchBlend +=
+      (Number(this.crouching) - this.crouchBlend) * (this.reduced ? 1 : 1 - Math.exp(-23 * dt))
+    const speed = this.crouching ? 1.68 : input.sprint ? 6.1 : 3.69
+    const height = this.crouching ? CROUCH : BODY
+    this.jumpBuffer = input.jump ? 0.104 : Math.max(0, this.jumpBuffer - dt)
+    this.grace = this.grounded ? 0.077 : Math.max(0, this.grace - dt)
+    let actual = 0
+    if (!this.seated) {
+      if (this.grace > 0 && this.jumpBuffer > 0) {
+        this.vy = JUMP
+        this.grounded = false
+        this.jumpBuffer = this.grace = 0
+      }
+      const prevX = p.x,
+        prevZ = p.z
+      const steps = Math.max(1, Math.ceil(dt * Math.max(80, this.velocity.length() / 0.072)))
+      for (let j = 0; j < steps; j++) {
+        const d = dt / steps
+        const acc = this.grounded ? (length > 0.03 ? 37.2 : 56) : 13.34
+        const ax = vx * speed - this.velocity.x,
+          az = vz * speed - this.velocity.y
+        const k = Math.min(1, (acc * d) / Math.max(0.0001, Math.hypot(ax, az)))
+        this.velocity.x += ax * k
+        this.velocity.y += az * k
+        const px = p.x,
+          pz = p.z
+        const groundY = stride(
+          p,
+          this.velocity.x * d,
+          this.velocity.y * d,
+          this.grounded,
+          this.crouching,
+          b,
+          this.terrain,
+          this.away
+        )
+        // Keep the tangential velocity at a wall. Releasing a key no longer
+        // pushes against the obstacle, even after a sprint or a long frame.
+        if (d > 0) {
+          this.velocity.x = clamp((p.x - px) / d, -speed, speed)
+          this.velocity.y = clamp((p.z - pz) / d, -speed, speed)
+        }
+        const cap = this.vy > 0 ? ceiling(p.x, p.z, p.y, b) - height : Infinity
+        this.vy -= GRAVITY * d
+        p.y += this.vy * d
+        if (p.y > cap) {
+          p.y = cap
+          this.vy = 0
+        }
+        if (p.y <= groundY || (this.grounded && p.y - groundY < 0.24)) {
+          p.y = groundY
+          this.vy = 0
+          this.grounded = true
+        } else this.grounded = false
+      }
+      actual = Math.hypot(p.x - prevX, p.z - prevZ) / Math.max(0.0001, dt)
+      if (length > 0.02) {
+        const target = Math.atan2(vx, vz)
+        this.heading +=
+          Math.atan2(Math.sin(target - this.heading), Math.cos(target - this.heading)) *
+          (1 - Math.exp(-18 * dt))
+      } else if (this.first) this.heading = this.yaw + Math.PI
+    }
+    if (this.away) this.field!.stream(p, this.lightMode)
+    this.speed += (actual - this.speed) * (1 - Math.exp(-18 * dt))
+    this.renderedY += (p.y - this.renderedY) * (1 - Math.exp(-(this.grounded ? 22 : 47) * dt))
+    const y = this.renderedY
+    this.hero.root.position.set(p.x, y, p.z)
+    this.hero.root.rotation.y = this.heading
+    this.u.uHero.value.set(p.x, p.y, p.z)
+    if (!this.away && this.zone !== this.actorLightRegion) {
+      const { uOrigin, uContact, uCottage, uLight, uOcclusion } = this.districts.get(this.zone)!.u
+      Object.assign(this.actorUniforms, { uOrigin, uContact, uCottage, uLight, uOcclusion })
+      this.actorLightRegion = this.zone
+    }
+    const room = this.indoors
+    const cam = this.camera
+    if (this.first !== this.lastView) {
+      this.resize()
+      this.lastView = this.first
+    }
+    cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ')
+    const back = this.aim.set(0, 0, 1).applyQuaternion(cam.quaternion)
+    // Sweep the angled boom as a whole, so leaning over the throwing
+    // shoulder never pushes the camera through a wall or a railing.
+    const aimingBall = !this.first && this.pack.hand === 'snowball' && !this.seated
+    const target = aimingBall ? 0.234 : 0
+    this.shoulder += (target - this.shoulder) * (this.reduced ? 1 : 1 - Math.exp(-12 * dt))
+    if (this.shoulder > 0.001) {
+      back.x += cz * this.shoulder
+      back.z -= sx * this.shoulder
+      back.normalize()
+    }
+    // When seated the hip is inside the seat collider. Only surfaces above
+    // the shoulders can cap the eye, never the slats or the backrest.
+    const cap = ceiling(p.x, p.z, this.seated ? p.y + 1.26 : p.y, b) - 0.16
+    const eye = Math.min(cap, y + 1.53 - 0.46 * this.crouchBlend)
+    // Lift the boom as the player looks up. Keep hats and shoulders below
+    // the centre of the sky, still subject to overhead beams and railings.
+    const lift = 1.326 * smooth(0.016, 0.529, this.pitch) + 0.376 * smooth(0.5, 1.07, this.pitch)
+    const pivot = Math.min(cap, eye + (this.first ? 0 : (room ? 0.363 : 0.504) + lift))
+    let reach = 0
+    if (!this.first) {
+      const ideal = room ? 4.38 : 5.17
+      reach = cameraLimit(p.x, pivot, p.z, back.x, back.y, back.z, ideal, this.build.blocks)
+      if (back.y < 0.02) {
+        for (let r = 0.3; r < reach + 0.22; r += 0.218) {
+          const x = p.x + back.x * r,
+            z = p.z + back.z * r
+          const floor = this.away ? this.field!.floor(x, z) : heightAt(x, z)
+          if (pivot + back.y * r < floor + (this.away ? 0.387 : 0.411)) {
+            reach = r - 0.27
+            break
+          }
+        }
+      }
+      reach = Math.max(0, reach)
+    }
+    this.distance =
+      reach < this.distance
+        ? reach
+        : Math.min(reach, this.distance + (reach - this.distance) * (1 - Math.exp(-6 * dt)))
+    const eyeView = this.first || this.distance < 1.463
+    const extension = this.first ? 0 : smooth(0.233, 1.463, this.distance)
+    cam.position.set(p.x, eye + (pivot - eye) * extension, p.z)
+    if (!this.first) cam.position.addScaledVector(back, this.distance * extension)
+    else if (this.pitch < -0.062) {
+      // The eyes are forward of the neck. A small, swept offset when
+      // looking down lets the player see over a handrail without clipping.
+      const lean = cameraLimit(
+        p.x,
+        eye,
+        p.z,
+        -sx,
+        0,
+        -cz,
+        0.218 * smooth(0.062, 0.458, -this.pitch),
+        this.build.blocks
+      )
+      cam.position.x -= sx * lean
+      cam.position.z -= cz * lean
+    }
+    this.hero.dress(this.pack.suit)
+    const held = this.pack.hand
+    const empty = isSupply(held) && !this.freePyro && !this.pack.stock[held]
+    const equipped =
+      (held === 'crown' && this.wreath) ||
+      (held === 'clip' && this.hairStar) ||
+      (held === 'helium' && this.balloon >= 0)
+    this.hero.carry(empty || equipped ? null : held, this.lamp)
+    this.hero.update(
+      dt,
+      this.time,
+      this.speed,
+      !this.grounded,
+      !!this.seated,
+      eyeView,
+      cam.aspect,
+      this.balloon,
+      this.spark > 0,
+      Math.min(1, this.wave * 2),
+      this.reduced,
+      this.crouchBlend,
+      this.punch > 0 ? 1 - this.punch / 0.383 : 0
+    )
+    this.hero.wreath.visible = this.wreath
+    this.hero.starClip.visible = this.hairStar
+    this.hero.flowers.visible = this.bouquet && this.spark <= 0 && !held
+    if (this.hideActor) {
+      this.hero.root.visible = false
+      this.hero.hand.visible = false
+      this.hero.wandFirst.visible = false
+      this.hero.toolFirst.visible = false
+      this.hero.lampFirst.visible = false
+      this.u.uHero.value.y = -5
+    }
+    this.residents?.(this.time, p.x, p.z, Math.min(1, this.pet * 1.5))
+    const current = this.clock.now(now)
+    const frame = this.festival.frame(current)
+    this.u.uDim.value = frame.dim
+    this.screens[0]?.set(frame.text, frame.dim > 0.5)
+    this.screens[1]?.set(frame.tv, frame.dim > 0.5)
+    this.clockView = beijing(frame.preview ? MIDNIGHT + frame.seconds * 1000 : current)
+    const { day, dusk, hour } = this.clockView
+    this.u.uDay.value = day
+    this.u.uDusk.value = dusk
+    this.u.uHour.value = hour
+    for (const [zone, d] of this.districts) {
+      const o = origins[zone]
+      const x = (p.x - o.x) * o.d,
+        z = (p.z - o.z) * o.d
+      d.scene.visible = !this.away && (Math.hypot(x, z) < 68 || zone === 'garden')
+      if (d.scene.visible) {
+        detailAt(d.detail, x, z, this.quality === 'low')
+        d.motion.update(this.time, dt, x, z, hour, day, this.reduced)
+      }
+    }
+    this.effects(
+      this.time,
+      frame.seconds,
+      this.renderer.domElement.height,
+      this.quality === 'low',
+      this.reduced
+    )
+    if (this.away) {
+      this.u.uSun.value
+        .set(Math.cos(((hour - 6) * Math.PI) / 12) * day - 0.42 * (1 - day), 0.972, -0.57)
+        .normalize()
+      this.field!.update(p, this.time, dt, hour, day, this.reduced)
+      this.sunlight.invalidate()
+    } else this.sunlight.update(this.renderer, this.scene, this.u, p, this.districts.size, this.compact)
+    this.details.update(this, dt)
+    this.renderer.render(this.scene, cam)
+    return frame
+  }
+}

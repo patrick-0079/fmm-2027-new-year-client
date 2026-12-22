@@ -1,0 +1,468 @@
+import * as T from 'three'
+import { clamp, seeded } from './rules.ts'
+
+export type Lamp = { x: number; y: number; z: number; r: number; power: number }
+export type Brick = {
+  x: number
+  y: number
+  z: number
+  w: number
+  h: number
+  d: number
+  angle: number
+  color: number
+  kind: number
+}
+export type Flare = {
+  x: number
+  y: number
+  z: number
+  size: number
+  color: number
+  alpha: number
+  festoon: boolean
+}
+const WIDTH = 52,
+  DEPTH = 52,
+  HEIGHT = 10,
+  LEFT = -24,
+  BACK = -29
+
+function volume(data: Uint8Array, scale: number, single = false) {
+  const t = new T.Data3DTexture(data, WIDTH * scale, HEIGHT * scale, DEPTH * scale)
+  t.format = single ? T.RedFormat : T.RGBAFormat
+  t.minFilter = t.magFilter = T.LinearFilter
+  t.needsUpdate = true
+  return t
+}
+
+// Store a light probe grid once. Each texel holds irradiance and the direction
+// of its first moment. The cost per fragment is independent of lantern count.
+function irradiance(lights: Lamp[]) {
+  const k = 4,
+    w = WIDTH * k,
+    h = HEIGHT * k,
+    d = DEPTH * k
+  const f = new Float32Array(w * h * d * 4)
+  for (const { x, y, z, r, power } of lights) {
+    const cx = (x - LEFT) * k - 0.5,
+      cy = y * k - 0.5,
+      cz = (z - BACK) * k - 0.5,
+      rad = r * k
+    const x1 = Math.min(w, cx + rad),
+      y1 = Math.min(h, cy + rad),
+      z1 = Math.min(d, cz + rad)
+    for (let iz = Math.max(0, Math.ceil(cz - rad)); iz < z1; iz++) {
+      for (let iy = Math.max(0, Math.ceil(cy - rad)); iy < y1; iy++) {
+        for (let ix = Math.max(0, Math.ceil(cx - rad)); ix < x1; ix++) {
+          const a = cx - ix,
+            b = cy - iy,
+            c = cz - iz
+          const l = Math.sqrt(a * a + b * b + c * c)
+          if (l >= rad) continue
+          const p = (1 - l / rad) ** 2 * power,
+            i = 4 * (ix + w * (iy + h * iz))
+          const m = p / Math.max(1, l)
+          f[i] += a * m
+          f[i + 1] += b * m
+          f[i + 2] += c * m
+          f[i + 3] += p
+        }
+      }
+    }
+  }
+  const buf = new Uint8Array(f.length)
+  for (let i = 0; i < f.length; i += 4) {
+    const m = 126 / Math.max(0.01, f[i + 3])
+    buf[i] = 128 + f[i] * m
+    buf[i + 1] = 128 + f[i + 1] * m
+    buf[i + 2] = 128 + f[i + 2] * m
+    buf[i + 3] = Math.min(255, 64 * f[i + 3])
+  }
+  return buf
+}
+
+// A second, finer occupancy grid gives short-range contact shadows to the
+// many thousands of small static blocks without per-light shadow maps.
+function occupancy(boxes: Brick[]) {
+  const k = 8,
+    w = WIDTH * k,
+    h = HEIGHT * k,
+    d = DEPTH * k
+  const grid = new Uint8Array(w * h * d)
+  for (const b of boxes) {
+    if (b.y + b.h * 0.5 < 0.05 || b.w * b.h * b.d < 0.00045 || (b.kind >= 7 && b.kind <= 9)) continue
+    const c = Math.cos(b.angle),
+      s = Math.sin(b.angle)
+    const dx = b.w * 0.5 * k,
+      dz = b.d * 0.5 * k
+    const ex = Math.abs(dx * c) + Math.abs(dz * s),
+      ez = Math.abs(dz * c) + Math.abs(dx * s)
+    const cx = (b.x - LEFT) * k - 0.5,
+      cz = (b.z - BACK) * k - 0.5
+    const lo = Math.max(0, Math.ceil((b.y - b.h * 0.5) * k - 0.5)),
+      hi = Math.min(h, (b.y + b.h * 0.5) * k - 0.5)
+    for (let z = Math.max(0, Math.ceil(cz - ez)); z < Math.min(d, cz + ez); z++) {
+      for (let x = Math.max(0, Math.ceil(cx - ex)); x < Math.min(w, cx + ex); x++) {
+        if (Math.abs((x - cx) * c - (z - cz) * s) > dx || Math.abs((x - cx) * s + (z - cz) * c) > dz) continue
+        for (let y = lo; y < hi; y++) grid[x + w * (y + h * z)] = 255
+      }
+    }
+  }
+  return grid
+}
+
+function noise() {
+  const data = new Uint8Array(128 * 128 * 4)
+  const rnd = seeded(186)
+  for (let i = 0; i < data.length; i += 4) {
+    data[i] = rnd() * 255
+    data[i + 1] = rnd() * 255
+    data[i + 2] = rnd() * 255
+    data[i + 3] = 255
+  }
+  const t = new T.DataTexture(data, 128, 128)
+  t.wrapS = t.wrapT = T.RepeatWrapping
+  t.magFilter = T.NearestFilter
+  t.minFilter = T.LinearMipmapLinearFilter
+  t.generateMipmaps = true
+  t.needsUpdate = true
+  return t
+}
+
+// A compact ground-contact layer. A partly lifted object casts a wider and
+// softer footprint. The same layer covers the elevated cottage floor.
+function footprints(boxes: Brick[], cottage: boolean) {
+  const scale = 16,
+    w = WIDTH * scale,
+    h = DEPTH * scale,
+    pixels = new Uint8Array(w * h)
+  function draw(
+    x: number,
+    y: number,
+    z: number,
+    width: number,
+    depth: number,
+    angle: number,
+    strength = 0.367
+  ) {
+    if (y < -0.14 || y > 1.48 || Math.abs(x) > 27 || z > 23 || z < -28) return
+    const c = Math.cos(angle),
+      s = Math.sin(angle)
+    const blur = 0.17 + Math.max(0, y) * 0.61
+    const rad = Math.hypot(width, depth) * 0.5 + blur
+    const left = Math.max(0, Math.floor((x - LEFT - rad) * scale)),
+      right = Math.min(w, (x - LEFT + rad) * scale)
+    const back = Math.max(0, Math.floor((z - BACK - rad) * scale)),
+      front = Math.min(h, (z - BACK + rad) * scale)
+    const value = (255 * strength) / (1 + Math.max(0, y) * 1.93)
+    for (let j = back; j < front; j++) {
+      const dz = (j + 0.5) / scale + BACK - z
+      for (let i = left; i < right; i++) {
+        const dx = (i + 0.5) / scale + LEFT - x
+        const a = Math.max(0, Math.abs(dx * c - dz * s) - width * 0.49),
+          b = Math.max(0, Math.abs(dx * s + dz * c) - depth * 0.49)
+        const f = 1 - (a * a + b * b) / (blur * blur)
+        if (f > 0) pixels[i + j * w] = Math.max(pixels[i + j * w], value * f * f)
+      }
+    }
+  }
+  for (const b of boxes) {
+    const floor = cottage && Math.abs(b.x) < 7.8 && b.z < -11.3 && b.z > -25.96 ? 1.12 : 0
+    if (b.y + b.h * 0.5 - floor < 0.164 || b.w * b.d < 0.014 || b.w * b.d > 24) continue
+    draw(b.x, b.y - b.h * 0.5 - floor, b.z, b.w, b.d, b.angle)
+  }
+  if (cottage) {
+    draw(-1.204, 0.075, -17.493, 0.577, 0.453, 0.06, 0.487)
+    draw(-7.832, 0.185, 1.674, 0.64, 0.4, 0, 0.61)
+    draw(12.478, 0.185, -7.823, 0.64, 0.4, 0, 0.61)
+  }
+  return pixels
+}
+export function bake(boxes: Brick[], lights: Lamp[], cottage: boolean) {
+  return { light: irradiance(lights), occupancy: occupancy(boxes), contact: footprints(boxes, cottage) }
+}
+export type Baked = ReturnType<typeof bake>
+export function lightUniforms(data: Baked, cottage: boolean, compact = false) {
+  const contact = new T.DataTexture(data.contact, WIDTH * 16, DEPTH * 16, T.RedFormat)
+  contact.minFilter = contact.magFilter = T.LinearFilter
+  contact.needsUpdate = true
+  const compactAO = compact ? new Uint8Array(1) : null
+  const ao = compactAO ? new T.Data3DTexture(compactAO, 1, 1, 1) : volume(data.occupancy, 8, true)
+  ao.format = T.RedFormat
+  ao.needsUpdate = true
+  return {
+    uLight: { value: volume(data.light, 4) },
+    uOcclusion: { value: ao },
+    uNoise: { value: noise() },
+    uFlash: { value: new T.Vector3() },
+    uTime: { value: 0 },
+    uDim: { value: 0 },
+    uHero: { value: new T.Vector3() },
+    uQuality: { value: 1 },
+    uWand: { value: new T.Vector4(0, 0, 0, 0) },
+    uLantern: { value: new T.Vector4() },
+    uCamp: { value: new T.Vector3(4.166, 0, 10.44) },
+    uShift: { value: new T.Vector2() },
+    uReach: { value: 40 },
+    uMeadow: { value: 0 },
+    uAurora: { value: 0 },
+    uOrigin: { value: new T.Vector3(0, 0, 1) },
+    uDay: { value: 0 },
+    uDusk: { value: 0 },
+    uHour: { value: 0 },
+    uCottage: { value: Number(cottage) },
+    uContact: { value: contact },
+    uDepth: { value: null as T.DepthTexture | null },
+    uShadowMatrix: { value: new T.Matrix4() },
+    uSun: { value: new T.Vector3(-0.5, 1, -0.5).normalize() },
+  }
+}
+export type Uniforms = ReturnType<typeof lightUniforms>
+export const color3 = (n: number) => [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]
+export function tint(n: number, f: number) {
+  return (
+    (clamp(Math.round((n >> 16) * f), 0, 255) << 16) |
+    (clamp(Math.round(((n >> 8) & 255) * f), 0, 255) << 8) |
+    clamp(Math.round((n & 255) * f), 0, 255)
+  )
+}
+
+export const fogGLSL = `
+  vec3 mist(vec3 c,float dist){
+    return mix(c,mix(vec3(.123,.218,.492),vec3(.674,.814,.96),uDay)+uFlash*.18+uDusk*vec3(.225,.026,.007), smoothstep(14.,76.,dist)*.952);
+  }
+`
+
+export function blockMaterial(uniforms: Uniforms, actor = false) {
+  return new T.ShaderMaterial({
+    uniforms,
+    defines: actor ? { ACTOR: 1 } : {},
+    vertexShader: `
+      attribute vec4 offset,extent,paint;
+      varying vec3 vP,vN;
+      varying vec4 vPaint;
+      varying vec2 vUV,vSpan;
+      void main(){
+        mat3 rot=mat3(offset.w,0.,-extent.w, 0.,1.,0., extent.w,0.,offset.w);
+        vec4 p=modelMatrix*vec4(rot*(position*extent.xyz)+offset.xyz,1.);
+        vP=p.xyz;
+        vN=normalize(mat3(modelMatrix)*(rot*normal));
+        vPaint=paint;
+        vSpan=abs(normal.x)>.5?extent.zy:(abs(normal.y)>.5?extent.xz:extent.xy);
+        vUV=uv*vSpan;
+        gl_Position=projectionMatrix*viewMatrix*p;
+      }`,
+    fragmentShader: `
+      uniform sampler3D uLight,uOcclusion;
+      uniform highp sampler2DShadow uDepth;
+      uniform mat4 uShadowMatrix;
+      uniform vec3 uSun;
+      uniform sampler2D uNoise,uContact;
+      uniform float uDay,uDusk,uHour,uCottage,uMeadow;
+      uniform vec3 uOrigin;
+      uniform float uTime,uDim,uQuality;
+      uniform vec3 uFlash,uHero,uCamp;
+      uniform vec4 uWand,uLantern;
+      varying vec3 vP,vN;
+      varying vec4 vPaint;
+      varying vec2 vUV,vSpan;
+      ${fogGLSL}
+      float sunShadow(vec3 p,vec3 n,float solar,float dist){
+        if(uMeadow>.5 || uQuality<.5 || solar<.035 || dist>39.)return 0.;
+        vec3 t=abs(n.y)>.91?vec3(1.,0.,0.):normalize(cross(vec3(0.,1.,0.),n));
+        vec3 c=(uShadowMatrix*vec4(p+n*.034+uSun*.019,1.)).xyz;
+        float border=max(abs(c.x-.5),abs(c.y-.5));
+        if(border>.48) return 0.;
+        // Offsets projected along the receiving surface also correct the
+        // sampled depth on tilted walls, keeping the penumbra free of stripes.
+        vec3 a=mat3(uShadowMatrix)*t*.057;
+        vec3 b=mat3(uShadowMatrix)*cross(t,n)*.057;
+        float lit=texture(uDepth,c)*.20;
+        lit+=(texture(uDepth,c+a)+texture(uDepth,c-a)+texture(uDepth,c+b)+texture(uDepth,c-b))*.136;
+        lit+=(texture(uDepth,c+(a+b)*1.28)+texture(uDepth,c+(a-b)*1.28)
+             +texture(uDepth,c-(a+b)*1.28)+texture(uDepth,c-(a-b)*1.28))*.064;
+        return (1.-lit)*(1.-smoothstep(.37,.48,border))*(1.-smoothstep(23.,39.,dist))*smoothstep(.035,.4,solar);
+      }
+      void main(){
+        vec3 n=vN,p=vP;
+        float dist=length(cameraPosition-p);
+        vec3 base=vPaint.rgb;
+        int kind=int(vPaint.a+.1);
+        if(kind==13){
+          // In the vertical ribbons the flecks stretch with the current.
+          // The horizontal steps carry a slower, bright band of white water.
+          vec2 tile=vec2(p.x*8.,(p.y-p.z*.42)*4.+uTime*6.);
+          float streak=texture2D(uNoise,floor(tile)/128.).r;
+          float ripple=texture2D(uNoise,floor(tile*vec2(1.,.56))/128.).b;
+          float tip=smoothstep(.62,.98,.32*ripple+.68*streak);
+          float foam=clamp(tip*.57+.26*max(0.,n.y)+.44*(1.-smoothstep(.02,.48,p.y)),0.,.93);
+          vec3 water=mix(base*(.71+.185*ripple),vec3(.854,.969,1.),foam);
+          gl_FragColor=vec4(mist(water*(.684+.308*uDay)+uFlash*.236,dist),1.);
+          return;
+        }
+        if(kind==7 || kind==8 || kind==9){
+          float glow=kind==9 ? .93-uDim*.35 : .966;
+          if(kind==8) glow*=.945+sin(p.x*13.+p.y*23.)*.033;
+          gl_FragColor=vec4(mist(base*glow,dist),1.);
+          return;
+        }
+        vec2 coord=abs(n.y)>.55?p.xz:vec2(abs(n.x)>.6?p.z:p.x,p.y);
+        vec2 uv=coord*17.;
+        #ifdef ACTOR
+          uv=vUV*27.;
+        #endif
+        bool wood=kind==1 || kind==2;
+        if(wood) uv*=kind==1?vec2(.26,1.45):vec2(1.45,.26);
+        vec3 pix=texture2D(uNoise,uv/128.).rgb-.5;
+        float grain=pix.r*.10+pix.g*.045;
+        if(wood){
+          grain+=texture2D(uNoise,uv*vec2(.0035,.006)).g*.135-.068;
+          grain*=1.25;
+        }
+        if(kind==3) grain*=.35;
+        if(kind==4 || kind==5 || kind==12){
+          float checkSize=kind==4?.18:kind==5?.125:.054;
+          vec2 tiles=floor(vUV/checkSize);
+          float gingham=mod(tiles.x,2.)+mod(tiles.y,2.);
+          base=mix(base,vec3(1.,.955,.87),gingham*.37);
+          grain*=.6;
+        }
+        if(kind==6) grain*=.48;
+        if(kind==10) grain*=1.9;
+        // Tiny pixel bevels on the light-facing edges of cut stone and timber.
+        vec2 edge=min(vUV,vSpan-vUV);
+        float rim=1.-smoothstep(.0,min(.019,min(vSpan.x,vSpan.y)*.18),min(edge.x,edge.y));
+        float edgeLight=.5+n.y*.3+n.z*.18-n.x*.2;
+        float bevel=kind==6?.018:.07;
+        base=base*(1.+grain)+rim*edgeLight*bevel*(1.-smoothstep(11.,37.,dist));
+        vec3 local=p;
+        local.xz=(p.xz-uOrigin.xy)*uOrigin.z;
+        vec3 grid=(local+vec3(24.,0.,29.))/vec3(52.,10.,52.);
+        vec3 localNormal=n*vec3(uOrigin.z,1.,uOrigin.z);
+        vec3 dir=localNormal/vec3(52.,10.,52.);
+        vec4 lamp=texture(uLight,grid+dir*.09);
+        bool outside=uMeadow>.5||any(lessThan(grid,vec3(0.,-.025,0.))) || any(greaterThan(grid,vec3(1.)));
+        if(outside) lamp.a=0.;
+        float warmth=lamp.a*4.*(.59+.58*dot(localNormal,lamp.rgb*2.-1.));
+        // The upper deck lies above the baked volume. Two lamps cast warm
+        // grazing light onto the bronze bell without increasing texture memory.
+        if (uMeadow<.5 && abs(uOrigin.y-37.)<.1 && p.y>7.9){
+          vec3 source=vec3(1.98*sign(local.x+.00001),11.74,-19.21)-local;
+          float reach=max(0.,1.-length(source)/6.7);
+          warmth+=smoothstep(7.9,9.8,p.y)*reach*reach*(2.27+.36*dot(localNormal,source));
+        }
+        if(uLantern.w>.001){
+          vec3 d=uLantern.xyz-p;
+          float nearLamp=max(0.,1.-length(d)*.263);
+          warmth+=uLantern.w*nearLamp*nearLamp*(1.+dot(n,d)*.25);
+        }
+        if(uWand.w>.001){
+          vec3 d=uWand.xyz-p;
+          warmth+=uWand.w*max(0.,1.-length(d)*.49)*(1.+dot(n,d)*.409);
+        }
+        if(uMeadow>.5){
+          vec3 hearth=vec3(uCamp.x,1.,uCamp.z)-p;
+          float flicker=max(0.,1.-length(hearth)/6.3);
+          warmth+=uCamp.y*flicker*flicker*3.*max(.1,.79+.32*dot(hearth,n));
+        }
+        float ao=1.;
+        if(!outside && uQuality>.1){
+          float close=texture(uOcclusion,grid+dir*.105).r;
+          float farAO=texture(uOcclusion,grid+dir*.195+vec3(.001,.006,.001)).r;
+          ao=1.-.25*close-.10*farAO;
+        }
+        float room=(1.-uMeadow)*uCottage*(1.-smoothstep(7.42,7.82,abs(p.x)))*smoothstep(12.8,13.35,-p.z)*(1.-smoothstep(25.53,26.,-p.z))*(1.-smoothstep(9.11,10.37,p.y));
+        vec3 moon=normalize(vec3(-.47,.89,-.27));
+        float sun=dot(n,moon);
+        vec3 ambient=vec3(.294,.333,.551)+vec3(.148,.181,.214)*sun;
+        float solar=dot(n,uSun);
+        float shade=sunShadow(p,n,solar,dist);
+        ambient=mix(ambient,vec3(.704,.723,.811)+solar*vec3(.227,.184,.104),uDay);
+        ambient+=vec3(.192,.069,.031)*uDusk*(.69+.31*solar);
+        ambient-=mix(vec3(.069,.093,.105),vec3(.221,.181,.114),uDay)*shade;
+        ambient=mix(ambient,vec3(.554,.453,.435)+vec3(.129,.142,.132)*sun+uDay*.164,room);
+        float bounce=(1.-exp(-warmth*.97))*(1.-uDay*(.79-room*.42));
+        vec3 gold=vec3(.692,.395,.105);
+        vec3 lit=ambient+gold*bounce*(kind==6?.544:1.)*(1.-room*.194);
+        lit+=uFlash*(.55+.36*n.y-.22*n.z)*mix(1.,.68,room);
+        vec3 col=base*lit;
+        col+=vec3(.016,.017,.043)+vec3(.064,.022,.001)*bounce;
+        col = min(col,vec3(.714))+vec3(.241)*(1.-exp(-max(col-.714,vec3(0.))*4.146));
+        col.b-=min(col.b*.21,.156)*bounce;
+        #ifdef ACTOR
+          col=base*(mix(ambient,vec3(.993,.902,.908),.55)+vec3(.212,.113,.054)*bounce+uFlash*.30);
+          col=min(vec3(.823),col)+.154*(1.-exp(-6.48*max(col-.823,vec3(0.))));
+          float silhouette=1.-abs(dot(n,normalize(cameraPosition-p)));
+          col+=pow(silhouette,3.)*vec3(.16,.102,.094);
+        #else
+          if(n.y>.7 && !outside){
+            float floorHeight=uCottage*step(-p.z,25.96)*step(11.28,-p.z)*step(abs(p.x),7.8)*1.12;
+            ao*=1.-texture2D(uContact,grid.xz).r*(1.-smoothstep(.08,.21,abs(p.y-floorHeight)));
+          }
+          vec3 diff=p-uHero;
+          if(diff.y<.18 && diff.y> -1.1 && n.y>.9 && dot(diff.xz,diff.xz)<38.){
+            float shadow=dot(diff.xz,diff.xz*vec2(.95,1.55));
+            ao*=1.-.424*exp(-shadow*5.1)*(1.-smoothstep(.05,.57,abs(diff.y)));
+            vec2 penumbra=-uSun.xz/max(.33,uSun.y);
+            float along=clamp(dot(diff.xz,penumbra)/max(.001,dot(penumbra,penumbra))+diff.y,.18,1.66);
+            vec2 delta=diff.xz-penumbra*(along-diff.y);
+            float falloff=1.-smoothstep(.096,.46+along*.044,length(delta));
+            ao*=1.-falloff*(1.-room)*(1.-shade)*(.084+.137*uDay);
+          }
+        #endif
+        col*=ao;
+        gl_FragColor=vec4(mist(col,dist),1.);
+      }`,
+  })
+}
+
+export function halos(flare: Flare[], u: Uniforms) {
+  const pos: number[] = [],
+    colors: number[] = [],
+    scale: number[] = []
+  for (const f of flare) {
+    pos.push(f.x, f.y, f.z)
+    colors.push(...color3(f.color), f.alpha)
+    scale.push(f.size, Number(f.festoon))
+  }
+  const geo = new T.InstancedBufferGeometry()
+  const quad = new T.PlaneGeometry(1, 1)
+  geo.index = quad.index
+  geo.setAttribute('position', quad.attributes.position)
+  geo.setAttribute('anchor', new T.InstancedBufferAttribute(new Float32Array(pos), 3))
+  geo.setAttribute('shade', new T.InstancedBufferAttribute(new Float32Array(colors), 4))
+  geo.setAttribute('scaleDim', new T.InstancedBufferAttribute(new Float32Array(scale), 2))
+  geo.instanceCount = flare.length
+  const mat = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+    uniforms: u,
+    vertexShader: `
+      attribute vec3 anchor;attribute vec4 shade;attribute vec2 scaleDim;
+      varying vec4 ink; varying vec2 q;uniform float uDim,uDay,uMeadow;
+      uniform vec3 uCamp;
+      void main(){
+        vec4 p=modelViewMatrix*vec4(anchor,1.);
+        p.xyz-=normalize(p.xyz)*scaleDim.x*.165;
+        p.xy+=position.xy*scaleDim.x;
+        ink=shade;
+        ink.a*=(1.-scaleDim.y*uDim*.65)*(1.-uDay*.67);
+        if(uMeadow>.5&&scaleDim.x>5.)ink.a*=uCamp.y;
+        ink.a*=smoothstep(.1,.9,-p.z)*(1.-smoothstep(27.,65.,-p.z));
+        q=position.xy*2.;
+        gl_Position=projectionMatrix*p;
+      }`,
+    fragmentShader: `varying vec4 ink;varying vec2 q;
+      void main(){
+        float r=dot(q,q);
+        float a=.399*exp(-r*6.)+.208*exp(-r*31.);
+        gl_FragColor=vec4(ink.rgb,a*ink.a);
+      }`,
+  })
+  const mesh = new T.Mesh(geo, mat)
+  mesh.frustumCulled = false
+  mesh.renderOrder = 4
+  return mesh
+}

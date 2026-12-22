@@ -1,0 +1,369 @@
+// Record a tour with the real game loop, browser audio graph and input handlers.
+// Only this local script requires FFmpeg. The game has no video dependency.
+import { createServer } from 'vite'
+import { launch, watch } from '../tests/browser-support.mjs'
+import { MIDNIGHT } from '../src/rules.ts'
+import { marks } from '../src/debug.ts'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import assert from 'node:assert/strict'
+
+const folder = 'tmp/tour/'
+const file = 'artifacts/fufu-2027-tour.mp4'
+await mkdir(folder, { recursive: true })
+const server = await createServer({
+  server: { host: '127.0.0.1', port: 5223, hmr: false, watch: null },
+  logLevel: 'error',
+})
+await server.listen()
+let browser, log
+try {
+  browser = await launch()
+  const p = await browser.newPage({ viewport: { width: 1600, height: 900 }, acceptDownloads: true })
+  const errors = watch(p)
+  await p.addInitScript(() => {
+    localStorage.setItem('fufu2027.seed', '2027')
+  })
+  await p.goto(server.resolvedUrls.local[0])
+  await p.waitForFunction(() => window.game?.sources.size === 5)
+  const press = (code) => p.keyboard.press(code)
+  for (const id of ['ribbon', 'silver', 'stone']) {
+    await p.evaluate((id) => {
+      const q = game.land.actions.find((q) => q.id === id)
+      game.teleport(q.x, q.z + 1.335, 0, -0.3)
+    }, id)
+    await p.waitForFunction((id) => game.near()?.id === id, id)
+    await press('e')
+  }
+  await p.waitForFunction(() => game.ready)
+  await press('m')
+  await p.waitForFunction(() => audio.synth?.ctx.state === 'running')
+  const download = p.waitForEvent('download', { timeout: 125000 })
+  log = await p.evaluate(
+    async ({ marks, midnight }) => {
+      const g = game
+      const frame = () => new Promise((r) => requestAnimationFrame(r))
+      const key = (code, down = true) =>
+        window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, cancelable: true }))
+      const press = (code) => {
+        key(code)
+        key(code, false)
+      }
+      const smooth = (r) => r * r * (3 - 2 * r)
+      const bound = (r) => Math.max(0, Math.min(r, 1))
+      g.quality = 'high'
+      g.resize()
+      g.clock.pause(false, Date.now())
+      // Warm the meadow's materials before the first cut to the tent.
+      g.travel()
+      for (let i = 0; i < 12; i++) await frame()
+      g.travel()
+      g.home()
+      g.clock.set(midnight - 1830000, Date.now())
+      for (let i = 0; i < 18; i++) await frame()
+      const stream = g.renderer.domElement.captureStream(30)
+      const mixer = audio.synth.ctx.createMediaStreamDestination()
+      audio.synth.main.connect(mixer)
+      stream.addTrack(mixer.stream.getAudioTracks()[0])
+      const recorder = new MediaRecorder(stream, {
+        mimeType: 'video/webm;codecs=vp8,opus',
+        videoBitsPerSecond: 19_000_000,
+        audioBitsPerSecond: 192000,
+      })
+      const chunks = []
+      recorder.ondataavailable = (e) => {
+        if (e.data.size) chunks.push(e.data)
+      }
+      const stopped = new Promise((r) => (recorder.onstop = r))
+      const cuts = []
+      const rolling = performance.now()
+      recorder.start(800)
+      // Start the encoder early. The first keyframe can take several frames
+      // on integrated GPUs, long before the first recorded movement.
+      while (performance.now() - rolling < 1710) await frame()
+      const start = performance.now()
+      const pre = (start - rolling) / 1000
+      async function shot(title, mark, duration, opts = {}) {
+        const {
+          suit = 'berry',
+          first = false,
+          clean = false,
+          time = -1830,
+          slot = 1,
+          events = [],
+          pan = 0,
+          tilt = 0,
+          move = [0, 1],
+        } = opts
+        const coords = typeof mark === 'string' ? marks.find((m) => m[0] === mark).slice(1) : mark
+        if (coords) g.go(...coords)
+        g.first = first
+        g.hideActor = clean
+        g.pack.dress(suit)
+        g.pack.select(slot - 1)
+        g.clock.set(midnight + time * 1000, Date.now())
+        const yaw = g.yaw,
+          pitch = g.pitch
+        const begin = performance.now()
+        let n = 0,
+          elapsed = 0
+        const info = { title, start: cuts.length ? Math.round(begin - start) : 0, frames: 0 }
+        cuts.push(info)
+        do {
+          const progress = smooth(bound((elapsed / duration - move[0]) / (move[1] - move[0])))
+          g.yaw = yaw + pan * progress
+          g.pitch = pitch + tilt * progress
+          while (n < events.length && events[n][0] <= elapsed) {
+            const [, code, state] = events[n++]
+            if (state == null) press(code)
+            else key(code, state)
+          }
+          await frame()
+          info.frames++
+          elapsed = (performance.now() - begin) / 1000
+        } while (elapsed < duration)
+        key('KeyW', false)
+        info.where = g.location
+        info.y = g.pos.y
+        info.stock = Object.values(g.pack.stock)
+      }
+      await shot('初雪花园 · 走过花拱门', '花拱门', 4.1, {
+        tilt: 0.202,
+        move: [0.2, 0.96],
+        events: [
+          [0.43, 'KeyW', true],
+          [1.05, 'Space'],
+          [2.66, 'KeyW', false],
+        ],
+      })
+      await shot('雪人换围巾', ['garden', -3.912, 7.623, 0.989, -0.169], 2.47, {
+        first: true,
+        suit: 'spring',
+        time: -42400,
+        slot: 8,
+        events: [
+          [0.67, 'KeyR'],
+          [1.63, 'KeyR'],
+        ],
+      })
+      const hits = g.motion.state.count('snow1')
+      await shot('小屋和粉狐狸', ['garden', -1.215, -16.114, 0.001, -0.389], 2.95, {
+        first: true,
+        suit: 'ember',
+        tilt: -0.197,
+        move: [0.03, 0.55],
+        events: [[1.04, 'KeyE']],
+      })
+      const pet = g.pet
+      await shot('沿红毯上楼', ['garden', 6.088, -14.107, 0, 0.042], 3.95, {
+        first: true,
+        clean: true,
+        tilt: -0.239,
+        pan: 1.57,
+        move: [0.53, 0.974],
+        events: [
+          [0.19, 'KeyW', true],
+          [2.89, 'KeyW', false],
+        ],
+      })
+      await shot('二楼回廊', '二楼回廊', 2.73, { first: true, clean: true, pan: 0.374, tilt: 0.085 })
+      await shot('迎新小镇', ['town', 0, 12, 0, -0.062], 3.5, {
+        suit: 'spring',
+        tilt: 0.207,
+        events: [
+          [0.1, 'KeyW', true],
+          [2.02, 'KeyW', false],
+        ],
+      })
+      await shot('橱窗与新年邮局', ['town', -6.9, -6.64, 1.073, 0.079], 2.85, {
+        first: true,
+        clean: true,
+        pan: 0.47,
+      })
+      await shot('敲响新年钟', '敲钟', 2.95, {
+        first: true,
+        clean: true,
+        tilt: 0.114,
+        events: [[0.58, 'KeyE']],
+      })
+      const bell = g.motion.state.count('bell')
+      await shot('屋顶上的暮色', '观景台', 3.34, {
+        first: true,
+        clean: true,
+        pan: -0.225,
+        tilt: 0.1,
+        time: -21800,
+      })
+      await shot('古树下的约定', ['courage', 0.26, 10.16, 0.371, -0.046], 3.27, {
+        suit: 'forest',
+        time: -22700,
+        pan: 0.236,
+        tilt: 0.284,
+      })
+      await shot('月铃坡', ['hill', 0, 9.923, 0, -0.107], 3.16, {
+        suit: 'bunny',
+        time: -4547,
+        slot: 9,
+        events: [
+          [0.2, 'KeyW', true],
+          [2.23, 'KeyW', false],
+          [2.65, 'KeyR'],
+        ],
+      })
+      const camp = [g.worldX, g.worldZ]
+      await shot('月光铃 · 风里的营地', null, 5.935, {
+        suit: 'bunny',
+        time: -4544,
+        pan: -0.327,
+        tilt: 0.171,
+        move: [0.05, 0.89],
+        events: [
+          [1.38, 'KeyW', true],
+          [5.28, 'KeyW', false],
+        ],
+      })
+      await shot('金穗喷泉', ['garden', 0, 10, 0, -0.225], 3.14, {
+        first: true,
+        suit: 'spring',
+        slot: 4,
+        tilt: 0.126,
+        events: [[0.262, 'KeyR']],
+      })
+      await shot('亲手点燃樱心礼花', ['garden', 0, 10, 0, -0.15], 4.266, {
+        suit: 'nova',
+        slot: 2,
+        tilt: 0.681,
+        move: [0.184, 0.539],
+        events: [[0.268, 'KeyR']],
+      })
+      await shot('零点 · 新年快乐', '大屏观赏位', 10.57, {
+        suit: 'berry',
+        time: -3.34,
+        tilt: 0.186,
+        move: [0.42, 0.97],
+      })
+      recorder.stop()
+      const end = Math.round(performance.now() - start)
+      await stopped
+      stream.getTracks().forEach((t) => t.stop())
+      audio.synth.main.disconnect(mixer)
+      const a = document.createElement('a')
+      a.download = 'take.webm'
+      a.href = URL.createObjectURL(new Blob(chunks, { type: 'video/webm' }))
+      a.click()
+      return { end, cuts, hits, bell, camp, pre, pet }
+    },
+    { marks, midnight: MIDNIGHT }
+  )
+  await (await download).saveAs(folder + 'take.webm')
+  await writeFile(folder + 'chapters.json', JSON.stringify(log, null, 2))
+  console.table(log.cuts)
+  console.log(log.end, log.camp, log.hits, log.bell)
+  assert.deepEqual(errors, [])
+  assert.deepEqual(log.camp, [8, 12.5])
+  assert.ok(log.hits === 2 && log.bell === 1 && log.pet > 0)
+  assert.equal(log.cuts[12].stock[2], 5)
+  assert.equal(log.cuts[13].stock[0], 7)
+  assert.ok(log.cuts[3].y > 5.7)
+} finally {
+  await browser?.close()
+  await server.close()
+}
+
+// Keep the web build small. The archival MP4 is an independent deliverable,
+// with an embedded chapter for each featured stop, separate from game packs.
+const take = folder + 'take.webm'
+const probe = (name) =>
+  JSON.parse(
+    execFileSync(
+      'ffprobe',
+      [
+        '-v',
+        'error',
+        '-of',
+        'json',
+        '-show_entries',
+        'format=duration:stream=codec_name,width,height,channels:chapter=start,end',
+        name,
+      ],
+      { encoding: 'utf8' }
+    )
+  )
+const fps = 30
+const duration = log.end / 1000
+const chapters = log.cuts.map(({ title, start }, i) =>
+  [
+    '[CHAPTER]',
+    'TIMEBASE=1/1000',
+    'START=' + start,
+    'END=' + (log.cuts[i + 1]?.start ?? log.end),
+    'title=' + title,
+  ].join('\n')
+)
+const meta = folder + 'tour.ffmeta'
+await writeFile(meta, [';FFMETADATA1', 'title=芙芙的跨年夜 · 雪镇漫游', ...chapters].join('\n') + '\n')
+const samples = execFileSync(
+  'ffmpeg',
+  ['-nostdin', '-v', 'error', '-i', take, '-vn', '-ac', '2', '-ar', '48000', '-f', 'f32le', 'pipe:1'],
+  { maxBuffer: 64 * 1024 * 1024 }
+)
+const wave = new Float32Array(samples.buffer, samples.byteOffset, samples.length / 4)
+let peak = 0,
+  energy = 0
+for (const x of wave) {
+  peak = Math.max(peak, Math.abs(x))
+  energy += x * x
+}
+assert.ok(peak > 0.02 && peak < 0.99 && energy > 50)
+const gain = Math.min(0.72 / peak, 5)
+execFileSync(
+  'ffmpeg',
+  [
+    '-nostdin',
+    '-y',
+    '-v',
+    'error',
+    '-i',
+    take,
+    '-i',
+    meta,
+    '-map',
+    '0:v',
+    '-map',
+    '0:a',
+    '-map_metadata',
+    '1',
+    '-map_chapters',
+    '1',
+    '-vf',
+    `trim=start=${log.pre},setpts=PTS-STARTPTS,fps=${fps},fade=in:d=0.43,fade=out:st=${duration - 1.15}:d=1.03`,
+    '-af',
+    `aresample=48000:async=1:first_pts=0,atrim=start=${log.pre},asetpts=PTS-STARTPTS,volume=${gain},afade=in:d=0.36,afade=out:st=${duration - 1.674}:d=1.525`,
+    '-c:v',
+    'libx264',
+    '-pix_fmt',
+    'yuv420p',
+    '-threads',
+    '6',
+    '-crf',
+    '17',
+    '-preset',
+    'medium',
+    '-c:a',
+    'aac',
+    '-b:a',
+    '192k',
+    '-movflags',
+    '+faststart',
+    '-shortest',
+    file,
+  ],
+  { stdio: 'inherit' }
+)
+const info = probe(file)
+const v = info.streams.find((s) => s.codec_name === 'h264')
+assert.ok(v?.width === 1600 && v.height === 900)
+assert.ok(info.streams.find((s) => s.codec_name === 'aac' && s.channels === 2))
+assert.equal(info.chapters.length, log.cuts.length)
+assert.ok(Math.abs(Number(info.format.duration) - duration) < 0.25)
+console.log('实机漫游', file, info.format.duration, '秒', info.chapters.length, '章', peak.toFixed(2))

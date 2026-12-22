@@ -1,0 +1,47 @@
+import { launch, watch, output } from './browser-support.mjs'
+import assert from 'node:assert/strict'
+const browser = await launch()
+try {
+  const p = await browser.newPage({ viewport: { width: 1280, height: 800 }, offline: true })
+  const errors = watch(p)
+  await p.goto(new URL('../artifacts/preview.html', import.meta.url).href)
+  const wait = (fn) => p.waitForFunction(fn)
+  const key = (code) => p.keyboard.press(code)
+  await wait(() => document.querySelector('#frame').naturalWidth > 1000)
+  const thumbs = p.locator('nav button')
+  const count = await thumbs.count()
+  assert.ok(count >= 20)
+  assert.equal(await p.locator('nav [title="长夜里的鲸"]').count(), 0)
+  await p.screenshot({ path: output + 'offline-gallery.png' })
+  await key('ArrowLeft')
+  await p.waitForFunction((n) => document.querySelector('output').textContent.startsWith(n + ' /'), count)
+  await key('ArrowRight')
+  await p.click('#secrets')
+  assert.equal(await thumbs.count(), count + 1)
+  assert.match(await p.innerText('h2'), /鲸/)
+  for (let i = 0; i <= count; i++) {
+    await key('ArrowRight')
+    await p.evaluate(() => document.querySelector('#frame').decode())
+    assert.deepEqual(
+      await p.evaluate(() => {
+        const img = document.querySelector('#frame')
+        return [img.naturalWidth, img.naturalHeight]
+      }),
+      [1440, 810]
+    )
+  }
+  await p.click('#frame')
+  await wait(() => !!document.fullscreenElement)
+  await p.click('#frame')
+  await wait(() => !document.fullscreenElement)
+  await p.click('#listen')
+  await wait(() => document.querySelector('audio').currentTime > 0.18)
+  await p.click('#listen')
+  assert.equal(await p.evaluate(() => document.querySelector('audio').paused), true)
+  await p.setViewportSize({ width: 768, height: 600 })
+  assert.ok(await p.evaluate(() => document.body.scrollWidth <= innerWidth))
+  assert.deepEqual(errors, [])
+  console.log('PASS 离线图集', count, '张常规画面、隐藏画面、键盘翻页、全屏和音效试听')
+} finally {
+  await browser.close()
+}

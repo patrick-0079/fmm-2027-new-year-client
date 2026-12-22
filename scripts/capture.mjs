@@ -1,0 +1,302 @@
+import assert from 'node:assert/strict'
+import { mkdir } from 'node:fs/promises'
+import { createServer } from 'vite'
+import { launch, watch } from '../tests/browser-support.mjs'
+import { MIDNIGHT } from '../src/rules.ts'
+import { marks } from '../src/debug.ts'
+
+// Take all stills from the playable scenes. No photograph, model or lighting
+// is substituted for the real gameplay renderer. The browser profile is fresh.
+export async function capture() {
+  const server = await createServer({
+    server: { host: '127.0.0.1', port: 5217, hmr: false },
+    logLevel: 'error',
+  })
+  let browser
+  await server.listen()
+  try {
+    browser = await launch()
+    const p = await browser.newPage({ viewport: { width: 1440, height: 810 } })
+    const errors = watch(p)
+    await p.addInitScript(() => localStorage.setItem('fufu2027.seed', '2027'))
+    await p.goto(server.resolvedUrls.local[0])
+    await p.waitForFunction(() => window.game?.sources.size === 5)
+    const out = 'artifacts/stills/'
+    await mkdir(out, { recursive: true })
+    const frames = []
+    const key = (k) => p.keyboard.press(k)
+    const wait = (fn, arg = null) => p.waitForFunction(fn, arg)
+    const night = -5300
+    const view = async (
+      label,
+      { first = false, clean = false, time = night, suit = 'berry', hud = false, slot = 0 } = {}
+    ) => {
+      const mark = Array.isArray(label) ? label : marks.find((i) => i[0] === label).slice(1)
+      await p.evaluate(
+        ({ mark, first, clean, now, suit, hud, slot }) => {
+          game.go(...mark)
+          game.clock.set(now, Date.now())
+          game.clock.pause(true, Date.now())
+          game.quality = 'high'
+          game.first = first
+          game.hideActor = clean
+          game.pack.select(slot)
+          game.pack.dress(suit)
+          game.resize()
+          document.querySelector('#hud').hidden = !hud
+          document.querySelector('#speech').hidden = true
+          document.querySelector('#tip').hidden = true
+        },
+        { mark, first, clean, now: MIDNIGHT + time * 1000, suit, hud, slot }
+      )
+    }
+    const still = async (id, title, place, description, delay = 365, secret = false) => {
+      await p.waitForTimeout(delay)
+      const jpg = await p.screenshot({ path: out + id + '.jpg', type: 'jpeg', quality: 95 })
+      assert.ok(jpg.length > 18000, id)
+      frames.push({
+        title,
+        place,
+        description,
+        secret,
+        url: 'data:image/jpeg;base64,' + jpg.toString('base64'),
+      })
+      console.log('实机画面', id, title)
+    }
+    await view('大屏观赏位', { time: 1.62 })
+    await still(
+      'midnight',
+      '元旦零点',
+      '爱心广场 · 第三人称',
+      '按 F 可以随时预演。北京时间 2027 年 1 月 1 日零点，烟花会自动绽放。'
+    )
+    await view('花拱门', { hud: true })
+    await still(
+      'entry',
+      '从花拱门出发',
+      '初雪花园 · 夜晚',
+      '点击画面锁定鼠标，按 Esc 或 Q 释放。数字键和滚轮切换物品，右键使用。'
+    )
+    await key('b')
+    await p.click('#storage [data-item="nova"]')
+    await wait(() =>
+      document
+        .querySelector('#doll')
+        .getContext('2d')
+        .getImageData(0, 0, 338, 442)
+        .data.some((n) => n > 10)
+    )
+    await still(
+      'bag',
+      '星河魔法师',
+      '旅行背包 · 试穿',
+      '按 B 打开背包。拖动模型可以转身，双击衣服穿戴，也可以把它拖到快捷栏。'
+    )
+    await key('b')
+    await view(['garden', 0, 10, 0, 0.508], { suit: 'nova', slot: 1 })
+    await key('r')
+    await wait(() => game.toys.active.length > 0)
+    await p.evaluate(() => (game.toys.active[0].age = 2.37))
+    await still(
+      'heart',
+      '亲手点燃烟花',
+      '初雪花园 · 双层爱心',
+      '选中烟花，在空地上按右键或 R 放下。点火后记得抬头看。',
+      172
+    )
+    await view(['garden', 0, 10, 0, -0.195], { first: true, suit: 'spring', slot: 3 })
+    await key('r')
+    await wait(() => game.toys.active.length > 0)
+    await p.evaluate(() => (game.toys.active[0].age = 2.22))
+    await still(
+      'gold',
+      '金穗喷泉',
+      '初雪花园 · 手持视角',
+      '脚边的小火树会喷出一簇簇金光。花园的烟花摊和小镇的焰火铺都能补充烟花。',
+      174
+    )
+    await view(['garden', 7.029, 1.696, -0.513, 0.221], { first: true, clean: true, time: -7.1 })
+    await still(
+      'screen',
+      '最后十秒',
+      '露天放映场 · 矢量大屏',
+      '元旦海报、最后十秒和新年祝福各有一幅画面。屋里的粉色电视也会同步倒数。'
+    )
+    await view(['garden', 0.055, -14.46, 0, 0.168], { first: true, clean: true })
+    await still(
+      'parlour',
+      '壁炉旁的热可可',
+      '晚安小屋 · 一楼',
+      '客厅中央挑空，火光照着方格沙发。走到窗前，可以从屋里看烟花。'
+    )
+    await view(['garden', -1.13, -15.756, 0.013, -0.421], { first: true, suit: 'ember' })
+    await still(
+      'fox',
+      '等你回家的狐狸',
+      '晚安小屋 · 地毯',
+      '靠近后按 E 和它打招呼。试试穿一套和它很像的衣服。'
+    )
+    await view('小屋楼梯', { first: true, clean: true })
+    await still(
+      'steps',
+      '踏上红毯',
+      '晚安小屋 · 楼梯',
+      '从大门右侧走上二楼。走路时能听到地毯和木板上的脚步声不同。'
+    )
+    await view('二楼回廊', { first: true, clean: true })
+    await still(
+      'loft',
+      '从回廊望向客厅',
+      '晚安小屋 · 二楼',
+      '沿着回廊去卧室，找到衣橱和书桌。楼上还藏着一张特别的日历。'
+    )
+    await view('星光卧室', { first: true, clean: true })
+    await still('room', '星光卧室', '晚安小屋 · 二楼', '床边能坐下来歇脚。离开时按移动键或再次互动起身。')
+    await view(['garden', -3.912, 7.623, 0.936, -0.166], { first: true, clean: true, time: -43200 })
+    await still(
+      'day',
+      '正午的雪人',
+      '初雪花园 · 白天',
+      '日光、阴影和路灯跟随北京时间。靠近雪人，可以给它换一条围巾。'
+    )
+    await view(['town', 0, 12, 0, -0.062], { suit: 'spring' })
+    await still(
+      'town',
+      '星旗飘过喷泉',
+      '迎新小镇 · 广场',
+      '沿着广场逛八家店铺。喷泉旁有新年邮局、烘焙屋、焰火铺和衣坊。'
+    )
+    await view(['town', -6.9, -6.64, 1.302, 0.079], { first: true, clean: true })
+    await still(
+      'shops',
+      '雪街上的橱窗',
+      '迎新小镇 · 店铺',
+      '店铺都能走进去。在新年邮局写一张本地贺卡，之后可以在手帐重读。'
+    )
+    await view(['town', -16.36, -9.933, Math.PI / 2, 0.052], { first: true, clean: true })
+    await still(
+      'inside',
+      '等候投递的信',
+      '迎新小镇 · 邮局',
+      '靠近柜台按 E，写下给新年的话。挑好邮票后，就能把贺卡留在这台设备上。'
+    )
+    await view(['town', 0, -6.13, 0, 0.549], { first: true, clean: true })
+    await still(
+      'tower',
+      '迎新钟楼',
+      '迎新小镇 · 塔下',
+      '金色表盘会走时。从正门进入，沿三段回转楼梯走上观景台。'
+    )
+    await view('敲钟', { first: true, clean: true })
+    await key('e')
+    await still('bell', '亲手敲钟', '迎新钟楼 · 顶层', '站在铜钟前按 E。钟声会在镇子上空慢慢散开。')
+    await view('观景台', { first: true, clean: true, time: -21800 })
+    await still(
+      'deck',
+      '屋顶上的暮色',
+      '迎新钟楼 · 观景台',
+      '俯瞰雪街和喷泉。按住 Ctrl 或按 C 切换蹲姿，在台阶边可以慢慢移动。'
+    )
+    await view(['courage', 0.26, 10.16, 0.371, -0.046], { suit: 'forest', time: -22700 })
+    await still(
+      'tree',
+      '古树下的心愿签',
+      '勇气花园 · 黄昏',
+      '在花圃里浇水，给古树系上心愿签，再过石桥去摇苹果树。'
+    )
+    await view(['hill', 0, 9.923, 0, -0.107], { suit: 'bunny' })
+    await still(
+      'moon',
+      '星光下的雪路',
+      '月铃坡 · 月牙亭',
+      '沿西边的栈道走到月牙亭。亭子旁的小路也通往迎新小镇。'
+    )
+    await view('花拱门', { hud: true })
+    await key('g')
+    await still(
+      'map',
+      '一张连通的地图',
+      '主地图 · 三枚信物',
+      '按 G 找到青色菱形标记的三件信物。靠近按 E 拾取，集齐后自动合成月光铃。'
+    )
+    await key('g')
+    await key('F3')
+    await wait(() => document.getElementById('stats').textContent.includes('5/5'))
+    await still(
+      'debug',
+      '验收调试',
+      '调试面板 · F3',
+      '快速定位、调节时间、试用月光铃或打开碰撞体。按 H 可以隐藏游戏界面。'
+    )
+    await key('F3')
+    for (const id of ['silver', 'ribbon', 'stone']) {
+      const coords = await p.evaluate((id) => {
+        const a = game.build.actions.find((a) => a.id === id)
+        return [a.x, a.z]
+      }, id)
+      await p.evaluate(([x, z]) => game.teleport(x, z + 1.335, 0, -0.304), coords)
+      await wait((id) => game.near()?.id === id, id)
+      await key('e')
+    }
+    await wait(() => game.ready)
+    await key('l')
+    await wait(() => game.away && !document.getElementById('crossfade').classList.contains('active'))
+    await p.evaluate(() => {
+      document.getElementById('hud').hidden = true
+      game.pack.dress('forest')
+    })
+    await still(
+      'camp',
+      '摇铃抵达营地',
+      '花海 · 固定落点',
+      '每次进入都从这座营地出发。按 L 或再次使用月光铃，回到出发的位置和朝向。',
+      750
+    )
+    await p.evaluate(() => game.teleport(-672714.7, 1280007.35, 0.441, -0.029))
+    await still(
+      'far',
+      '远处的草浪',
+      '花海 · 远行',
+      '越过一片片草地，花海仍会延伸。按 G 能看到营地方向和距离。'
+    )
+    await p.evaluate(() => game.camp())
+    for (let i = 0; i < 3; i++) {
+      const id = await p.evaluate(() => {
+        const a = game.build.actions
+          .filter((a) => a.id.startsWith('jelly') && !game.wonders.hasHeard(a.id))
+          .sort((a, b) => Math.hypot(a.x - 8, a.z - 8) - Math.hypot(b.x - 8, b.z - 8))[0]
+        game.teleport(a.x + game.field.ox, a.z + game.field.oz + 1.49, 0, -0.023)
+        return a.id
+      })
+      await wait((id) => game.near()?.id === id, id)
+      await key('e')
+    }
+    await wait(() => game.pack.seen.has('choir'))
+    await p.evaluate(() => {
+      game.pack.dress('tide')
+      game.teleport(7.77, 11.34, 0, 0.12)
+    })
+    await wait(() => game.near()?.id === 'benchcamp')
+    await key('e')
+    await p.evaluate(() => {
+      game.yaw = 0
+      game.pitch = 0.124
+      game.wonders.bench = 5.92
+    })
+    await wait(() => game.pack.seen.has('aurora'))
+    await p.evaluate(() => (game.wonders.whaleAt = game.time - 10.5))
+    await still(
+      'whale',
+      '长夜里的鲸',
+      '花海 · 隐藏的天空',
+      '在营地边坐一会儿，星鲸就会从极光下游过。仔细听，花海里还有别的声音。',
+      411,
+      true
+    )
+    assert.deepEqual(errors, [])
+    return frames
+  } finally {
+    await browser?.close()
+    await server.close()
+  }
+}

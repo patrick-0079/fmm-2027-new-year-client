@@ -1,0 +1,621 @@
+import { clues } from './wonders.ts'
+import { Game } from './game.ts'
+import './backpack.css'
+import { Backpack, describe, isSupply, isSuit, type Item } from './inventory.ts'
+import { bagUI } from './bag-ui.ts'
+import { fullscreen } from './display.ts'
+import { releaseGraphics } from './world.ts'
+import { pieces, isPiece } from './bell.ts'
+import { fetchPack } from './packs.ts'
+import { byId, bindControls } from './input.ts'
+import { GardenSound } from './audio.ts'
+import { paint, paintAll } from './icons.ts'
+import { deviceNotice, MIDNIGHT, zoneAt, zoneKeys, type Zone } from './rules.ts'
+import { drawMap } from './atlas.ts'
+import { journal, interact, load, save, drawSecrets } from './journal.ts'
+import { debug } from './debug.ts'
+import { postOffice } from './postcard.ts'
+import type { Action } from './blocks.ts'
+
+function failed(message: string, error?: unknown) {
+  byId('boot').hidden = false
+  byId('loading').textContent = message
+  byId('reload').hidden = false
+  byId('reload').onclick = () => location.reload()
+  if (error) console.error(error)
+}
+
+async function start() {
+  const canvas = byId<HTMLCanvasElement>('world')
+  if (!canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' })) {
+    failed('需要 WebGL 2 才能进入花园。请开启浏览器硬件加速，或换用支持 WebGL 2 的电脑、平板。')
+    return
+  }
+  const initial = await fetchPack('garden')
+  byId('loading').textContent = '正在布置跨年花园…'
+  const game = new Game(canvas, initial)
+  const pending = new Map<Zone, Promise<void>>()
+  function loadDistrict(id: Zone) {
+    if (game.sources.has(id)) return Promise.resolve()
+    const existing = pending.get(id)
+    if (existing) return existing
+    const request = fetchPack(id)
+      .then(async (pack) => {
+        if (id !== 'meadow' && 'requestIdleCallback' in window) {
+          await new Promise<void>((done) => window.requestIdleCallback(() => done(), { timeout: 450 }))
+        }
+        game.addDistrict(id, pack)
+      })
+      .finally(() => pending.delete(id))
+    pending.set(id, request)
+    return request
+  }
+  const audio = new GardenSound()
+  game.toys.onSound = (cue, pan, v) => audio.toy(cue, pan, v)
+  const stored = load('seed')
+  const seed = stored ? Number(stored) : Math.floor(Math.random() * 4294967296)
+  game.seed = Number.isInteger(seed) ? seed >>> 0 : 2027
+  save('seed', String(game.seed))
+  for (const id of load('pieces').split(',')) if (isPiece(id)) game.pieces.add(id)
+  game.pack = new Backpack(load('inventory'), game.pieces)
+  paintAll()
+  const panel = byId<HTMLDialogElement>('panel'),
+    hud = byId('hud'),
+    hints = byId('hints')
+  const button = byId('action'),
+    area = byId('area'),
+    preview = byId<HTMLButtonElement>('preview')
+  const notice = byId('notice'),
+    speech = byId('speech'),
+    tipBox = byId('tip')
+  const sound = byId<HTMLButtonElement>('sound')
+  const collect = journal()
+  const value = (id: string) => byId<HTMLInputElement>(id)
+  const reduced = value('reduce')
+  game.first = load('view') === 'first'
+  game.quality = load('quality', 'auto')
+  game.reduced = reduced.checked =
+    load('motion', String(matchMedia('(prefers-reduced-motion: reduce)').matches)) === 'true'
+  reduced.onchange = () => {
+    game.reduced = reduced.checked
+    save('motion', String(game.reduced))
+  }
+  for (const key of ['sensitivity', 'music', 'sfx']) {
+    const slider = value(key)
+    slider.value = load(key, slider.value)
+    slider.oninput = () => {
+      save(key, slider.value)
+      updateLevels()
+    }
+  }
+  function updateLevels() {
+    audio.levels(value('music').valueAsNumber, value('sfx').valueAsNumber)
+  }
+  updateLevels()
+  function quality() {
+    byId('quality')
+      .querySelectorAll('button')
+      .forEach((b) => {
+        b.setAttribute('aria-pressed', String(game.quality === b.dataset.value))
+        b.onclick = () => {
+          game.quality = b.dataset.value!
+          save('quality', game.quality)
+          game.resize()
+          quality()
+        }
+      })
+  }
+  quality()
+  let tipTimer = 0,
+    speechTimer = 0,
+    hintEnd = 18
+  let dismissed = '',
+    kind = '',
+    locked = false
+  function tip(msg: string) {
+    clearTimeout(tipTimer)
+    tipBox.textContent = msg
+    tipBox.hidden = false
+    tipTimer = window.setTimeout(() => (tipBox.hidden = true), 2850)
+  }
+  function say(name: string, text: string, icon: string) {
+    speech.hidden = false
+    speech.querySelector('strong')!.textContent = name
+    speech.querySelector('p')!.textContent = text
+    paint(speech.querySelector('i')!, icon)
+    clearTimeout(speechTimer)
+    speechTimer = window.setTimeout(() => (speech.hidden = true), 6350)
+  }
+  function resize() {
+    game.resize()
+    const touch = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0
+    const phone = touch && Math.min(screen.width, screen.height) < 550
+    kind = deviceNotice(innerWidth, innerHeight, touch, phone)
+    if (!kind) {
+      dismissed = ''
+      notice.hidden = true
+      return
+    }
+    const [title, text] = {
+      phone: ['建议用电脑或平板打开', '手机屏幕较小，换用电脑或横屏平板能看到更完整的花园。'],
+      rotate: ['建议横屏体验', '把平板横过来，能看到更宽的花园。'],
+      narrow: ['窗口偏窄', '请把窗口拉宽一些，建议接近 16 ∶ 9。'],
+      wide: ['窗口偏宽', '请增加窗口高度，或稍微收窄窗口。'],
+    }[kind as 'phone' | 'rotate' | 'narrow' | 'wide']
+    notice.querySelector('strong')!.textContent = title
+    notice.querySelector('p')!.textContent = text
+    notice.hidden = dismissed === kind
+  }
+  byId('accept').onclick = () => {
+    notice.hidden = true
+    dismissed = kind
+  }
+  byId('dismiss').onclick = () => (speech.hidden = true)
+  window.addEventListener('resize', resize)
+  resize()
+  const controls = bindControls(canvas, panel, run, tip)
+  const fullScreen = fullscreen(tip, resize)
+  const pockets = bagUI(game, use)
+  game.wonders.onHint = tip
+  // A throw can cross districts. Trigger the target without awarding a visit stamp.
+  game.toys.onHit = (id) => {
+    const target = game.land.actions.find((a) => a.id === id)
+    if (!target || game.away) return
+    const motion = game.districts.get(zoneAt(target.x, target.z))?.motion
+    if (!motion) return
+    motion.trigger(id)
+    game.details.start(target, game.time)
+    audio.action(id)
+    if (id === 'bell') game.wonders.meet(game, target)
+    else if (id.startsWith('snow')) tip('啪嗒！雪人换了条围巾')
+    else if (id === 'apple') tip('小心，苹果落下来啦')
+  }
+  game.wonders.onReveal = (key) => {
+    const [name, , text, icon] = clues[key]
+    pockets.sync()
+    tip('手帐拾遗 · ' + name)
+    say(name, text, icon)
+    audio.discovery(key)
+  }
+  const inspector = debug(game, tip, controls.release, () => ring(true))
+  const close = () => {
+    panel.close()
+    canvas.focus({ preventScroll: true })
+  }
+  let transitioning = false
+  function displayBell() {
+    const available = game.away || game.ready
+    const description = game.away ? '摇铃返回' : game.ready ? '前往花海' : '月光铃'
+    const button = byId('bell')
+    button.title = description + '（L）'
+    button.classList.toggle('ready', available)
+    button.querySelector('span')!.textContent = description
+    byId('pieces').hidden = available
+    byId('pieces').textContent = game.pieces.size + ' / ' + pieces.length
+    byId('home').textContent = game.away ? '摇铃返回' : '回到花拱门'
+    document.body.classList.toggle('in-field', game.away)
+  }
+  displayBell()
+  function ring(trial = false) {
+    if (transitioning) return
+    if (!trial && !game.ready && !game.away) {
+      open('bell-page')
+      return
+    }
+    controls.release()
+    game.halt()
+    transitioning = true
+    byId('crossfade').classList.add('active')
+    speech.hidden = true
+    hintEnd = 0
+    tipBox.hidden = true
+    audio.action('travel')
+    // Prioritise the tiny meadow palette for a returning player who rings
+    // immediately after loading. A slow CDN must never strand them in a fade.
+    const palette = game.away ? Promise.resolve() : loadDistrict('meadow')
+    const deadline = new Promise<void>((resolve) => window.setTimeout(resolve, 760))
+    window.setTimeout(
+      async () => {
+        await Promise.race([palette, deadline])
+        game.travel(trial)
+        displayBell()
+        controls.release()
+        requestAnimationFrame(() => {
+          byId('crossfade').classList.remove('active')
+          transitioning = false
+          if (game.away) tip('按 L 或点月光铃，回到出发的地方')
+        })
+      },
+      game.reduced ? 0 : 277
+    )
+  }
+  function open(section = 'options', fitting = false) {
+    controls.release()
+    game.halt()
+    panel.querySelectorAll('section').forEach((el) => (el.hidden = el.id !== section))
+    panel.classList.toggle('map-mode', section === 'map-page')
+    panel.classList.toggle('bag-mode', section === 'backpack')
+    if (section === 'backpack') pockets.open(fitting)
+    const heading =
+      section === 'backpack'
+        ? ['旅行背包', 'bag']
+        : section === 'options'
+          ? ['芙芙的跨年夜', 'firework']
+          : section === 'mailbox'
+            ? ['元旦贺卡', 'letter']
+            : section === 'album'
+              ? ['跨年手帐', 'book']
+              : section === 'bell-page'
+                ? ['月光铃', 'bell']
+                : ['散步地图', 'map']
+    panel.querySelector('h2')!.textContent = heading[0]
+    paint(byId('panel-icon'), heading[1])
+    if (section === 'bell-page') {
+      const list = byId('ingredients')
+      list.replaceChildren()
+      for (const p of pieces) {
+        const item = document.createElement('div')
+        item.innerHTML = '<i></i><div><strong>' + p.name + '</strong><small>' + p.hint + '</small></div>'
+        if (game.pieces.has(p.id)) item.innerHTML += '<span class="picked">已拾取</span>'
+        paint(item.querySelector('i')!, p.icon)
+        list.append(item)
+      }
+    }
+    if (section === 'map-page') drawMap(game)
+    if (section === 'album') drawSecrets(game)
+    if (!panel.open) panel.showModal()
+    panel.scrollTop = 0
+  }
+  let mailbox: Action | undefined
+  const writeCard = postOffice(open, close, (saved) => {
+    if (!mailbox) return
+    respond(mailbox)
+    if (!saved) tip('浏览器未允许保存，贺卡只在本次散步中可见')
+    mailbox = undefined
+  })
+  function act() {
+    const a = game.near()
+    if (!a) return
+    if (a.id === 'post') {
+      mailbox = a
+      writeCard()
+    } else respond(a)
+  }
+  function respond(a: Action) {
+    const wasSeated = game.seated
+    const lines = interact(game, a)
+    if (!wasSeated) game.details.start(a, game.time)
+    if (isPiece(a.id)) {
+      game.pack.collect(a.id as Item, game.ready)
+      displayBell()
+    }
+    if (!game.trialVisit) {
+      const pickup: Record<string, Item> = {
+        gift: 'clip',
+        craft: 'clip',
+        wreath: 'crown',
+        florist: 'flowers',
+        balloons: 'helium',
+      }
+      if (pickup[a.id]) game.pack.add(pickup[a.id])
+      if (a.id === 'pyro' || a.id === 'sparks') game.pack.refill()
+    }
+    if (a.id === 'tailor' || a.id === 'wardrobe') open('backpack', true)
+    pockets.sync()
+    const stamp = game.trialVisit ? '' : collect(a.id)
+    if (stamp) tip(stamp)
+    if (lines) say(...lines)
+    if (game.seated && !wasSeated) tip('按移动键或再次互动即可起身')
+    if (!game.seated && !wasSeated) {
+      audio.action(a.id)
+      game.wonders.meet(game, a)
+    }
+  }
+  function use(id: Item) {
+    if (transitioning) return
+    const pack = game.pack
+    if (isSuit(id)) {
+      if (pack.dress(id)) {
+        audio.action('dress')
+        if (!panel.open) tip('换上了' + describe(id)[0])
+      }
+      pockets.sync()
+      return
+    }
+    if (panel.open) close()
+    if (id === 'moonbell') return ring()
+    if (isPiece(id)) return open('bell-page')
+    if (isSupply(id) && !game.freePyro && pack.stock[id] === 0) return tip('用完啦，去花园烟花摊或焰火铺补满')
+    if (id === 'sparkler') {
+      if (game.spark > 0) return tip('手上的仙女棒还亮着呢')
+      game.ignite()
+      if (!game.freePyro) pack.spend(id)
+      audio.action('sparks')
+    } else if (id === 'lantern') {
+      game.lamp = !game.lamp
+      audio.action('dress')
+      tip(game.lamp ? '点亮了提灯' : '提灯已熄灭')
+    } else if (id === 'clip' || id === 'flowers' || id === 'helium' || id === 'crown') {
+      if (id === 'clip') game.hairStar = !game.hairStar
+      if (id === 'flowers') game.bouquet = !game.bouquet
+      if (id === 'helium') game.balloon = game.balloon >= 3 ? -1 : game.balloon + 1
+      if (id === 'crown') game.wreath = !game.wreath
+      audio.action('dress')
+    } else if (id === 'shell') {
+      audio.action('shell')
+      if (game.away) game.wonders.listen(game)
+      tip(game.away ? '听，点点浮光在往水母的方向走' : '贴近海螺，能听见花海远处的潮声')
+    } else if (isSupply(id) || id === 'snowball') {
+      const problem = game.toys.launch(game, id)
+      if (problem) return tip(problem)
+      if (isSupply(id) && !game.freePyro) pack.spend(id)
+      if (id === 'comet' || id === 'sakura') tip('抬头看看，烟花要开了')
+    }
+    game.swing()
+    pockets.sync()
+  }
+  function perform() {
+    const now = game.clock.now(Date.now())
+    if (game.festival.rehearsal !== null) {
+      game.festival.rehearsal = null
+      tip('已结束预演')
+      return
+    }
+    if (!game.festival.play(now)) return tip('跨年烟花正在进行')
+    speech.hidden = true
+    hintEnd = 0
+    tip(
+      game.zone === 'town'
+        ? '十秒后绽放，抬头看钟楼上方'
+        : game.indoors
+          ? '十秒后绽放，朝月窗外看一看'
+          : '十秒后绽放，抬头看北边的夜空'
+    )
+  }
+  function run(key: string) {
+    if (transitioning) return
+    if (/^Digit[1-9]$/.test(key)) return pockets.select(Number(key.slice(-1)) - 1)
+    switch (key) {
+      case 'Next':
+      case 'Prev':
+        pockets.select(game.pack.selected + (key === 'Next' ? 1 : -1))
+        break
+      case 'Swing':
+        if (game.swing()) audio.action('swing')
+        break
+      case 'Use':
+      case 'KeyR':
+        if (game.pack.hand) use(game.pack.hand)
+        else if (game.near()) act()
+        else tip('按数字键或滚轮选中物品，按 B 整理背包')
+        break
+      case 'KeyI':
+      case 'KeyB':
+        open('backpack')
+        break
+      case 'KeyZ':
+        void fullScreen()
+        break
+      case 'KeyL':
+        ring()
+        break
+      case 'KeyV':
+        game.first = !game.first
+        save('view', game.first ? 'first' : 'third')
+        tip(game.first ? '第一人称' : '第三人称')
+        break
+      case 'KeyE':
+        act()
+        break
+      case 'KeyM':
+        try {
+          const enabled = audio.toggle()
+          sound.title = enabled ? '关闭声音（M）' : '开启声音（M）'
+          sound.setAttribute('aria-label', sound.title)
+          paint(sound.querySelector('i')!, enabled ? 'sound' : 'mute')
+          tip(enabled ? '已开启声音' : '声音已关闭')
+        } catch {
+          tip('当前浏览器未能启用声音')
+        }
+        break
+      case 'KeyF':
+        perform()
+        break
+      case 'KeyJ':
+        open('album')
+        break
+      case 'KeyG':
+        open('map-page')
+        break
+      case 'KeyH':
+        hud.hidden = !hud.hidden
+        break
+      case 'F3':
+        inspector.toggle()
+        break
+      case 'Escape':
+        if (!byId('debug').hidden) {
+          inspector.toggle()
+          return
+        }
+        if (!speech.hidden) {
+          speech.hidden = true
+          return
+        }
+        if (hud.hidden) {
+          hud.hidden = false
+          return
+        }
+        open()
+        break
+      case 'Tab':
+        open()
+        break
+    }
+  }
+  for (const [id, code] of Object.entries({
+    bag: 'KeyB',
+    full: 'KeyZ',
+    bell: 'KeyL',
+    camera: 'KeyV',
+    sound: 'KeyM',
+    map: 'KeyG',
+    menu: 'Tab',
+    journal: 'KeyJ',
+    preview: 'KeyF',
+    action: 'KeyE',
+  })) {
+    byId(id).onclick = () => {
+      run(code)
+      if (!panel.open) canvas.focus({ preventScroll: true })
+    }
+  }
+  for (const id of ['resume', 'back', 'explore', 'map-close']) byId(id).onclick = close
+  byId('home').onclick = () => {
+    close()
+    if (game.away) ring()
+    else game.home()
+  }
+  byId('locate').onclick = () => open('map-page')
+  byId('show').onclick = () => {
+    close()
+    perform()
+  }
+  byId('stamps').onclick = () => open('album')
+  byId('atlas').onclick = () => open('map-page')
+  byId('open-bag').onclick = () => open('backpack')
+  byId('fullscreen').onclick = () => {
+    close()
+    void fullScreen()
+  }
+  byId('debug-open').onclick = () => {
+    close()
+    if (byId('debug').hidden) inspector.toggle()
+  }
+  panel.addEventListener('click', (e) => {
+    if (e.target !== panel) return
+    const r = panel.getBoundingClientRect()
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close()
+  })
+  panel.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.target instanceof HTMLTextAreaElement) return
+    if (e.code === 'F3') {
+      e.preventDefault()
+      e.stopPropagation()
+      close()
+      inspector.toggle()
+    }
+    if (
+      ((e.code === 'KeyB' || e.code === 'KeyI') && !byId('backpack').hidden) ||
+      (e.code === 'KeyL' && !byId('bell-page').hidden) ||
+      (e.code === 'KeyG' && panel.classList.contains('map-mode')) ||
+      (e.code === 'KeyJ' && !byId('album').hidden)
+    ) {
+      e.preventDefault()
+      e.stopPropagation()
+      close()
+    }
+  })
+  let last = performance.now(),
+    view = '',
+    lastTime = '',
+    prompt = '',
+    lastLabel = ''
+  let raf = 0
+  function render(now: number) {
+    raf = 0
+    if (document.hidden || locked) return
+    const delta = Math.max(0, (now - last) / 1000),
+      dt = Math.min(0.086, delta)
+    last = now
+    game.adapt(delta)
+    if (transitioning) controls.release()
+    const input = controls.read(dt, value('sensitivity').valueAsNumber / 10)
+    const time = Date.now()
+    const f = game.step(dt, input, time)
+    document.body.classList.toggle('view-first', game.first)
+    if (byId('stance').hidden === game.crouching) {
+      byId('stance').hidden = !game.crouching
+      byId('crouch').setAttribute('aria-pressed', String(game.crouching))
+    }
+    pockets.sync()
+    audio.frame(game, f.seconds, dt)
+    const label = game.location
+    if (view !== label) {
+      area.textContent = label
+      view = label
+      displayBell()
+    }
+    const clock = game.clockView.clock
+    if (lastTime !== clock) {
+      byId('time').textContent = clock
+      lastTime = clock
+    }
+    const a = game.near(),
+      action = a ? (game.seated ? '起身' : a.title) : ''
+    if (action !== prompt) {
+      button.hidden = !action
+      button.querySelector('span')!.textContent = action
+      prompt = action
+    }
+    const txt = f.preview
+      ? '结束预演'
+      : game.festival.isLive(game.clock.now(time))
+        ? '跨年进行中'
+        : game.clock.now(time) < MIDNIGHT
+          ? '预演烟花'
+          : '重看烟花'
+    if (txt !== lastLabel) {
+      lastLabel = txt
+      preview.querySelector('span')!.textContent = byId('show').querySelector('span')!.textContent = txt
+      preview.classList.toggle('active', f.preview)
+      preview.title = txt + '（F）'
+    }
+    if (game.speed > 0) hintEnd = Math.min(hintEnd, game.time + 4.3)
+    hints.style.opacity = game.time < hintEnd && !a && speech.hidden && !f.preview ? '1' : '0'
+    inspector.tick(delta, a)
+    raf = requestAnimationFrame(render)
+  }
+  document.addEventListener('visibilitychange', () => {
+    audio.focus(!document.hidden && !locked)
+    if (document.hidden) {
+      cancelAnimationFrame(raf)
+      raf = 0
+    } else if (!raf) {
+      last = performance.now()
+      raf = requestAnimationFrame(render)
+    }
+  })
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault()
+    locked = true
+    cancelAnimationFrame(raf)
+    raf = 0
+    controls.release()
+    if (document.pointerLockElement) document.exitPointerLock()
+    audio.focus(false)
+    game.sunlight.release(game.u)
+    releaseGraphics(game.scene)
+    game.field?.releaseGraphics()
+    failed('图形设备连接已中断，正在等待恢复…')
+  })
+  canvas.addEventListener('webglcontextrestored', () => {
+    game.sunlight.invalidate()
+    locked = false
+    byId('boot').hidden = true
+    audio.focus(!document.hidden)
+    last = performance.now()
+    if (!raf && !document.hidden) raf = requestAnimationFrame(render)
+  })
+  if (import.meta.env.DEV) Object.assign(window, { game, audio })
+  render(performance.now())
+  byId('boot').hidden = true
+  hud.hidden = false
+  // One scene, staged construction. Walking to an unfinished area always
+  // takes priority, even if a request for its pack is still pending.
+  for (const id of zoneKeys.slice(1)) {
+    await new Promise<void>((done) => setTimeout(done, 390))
+    await loadDistrict(id)
+  }
+}
+start().catch((e) => failed('花园加载失败，请重新加载。', e))
