@@ -101,82 +101,103 @@ test('legacy finite inventories keep their spent items and only gain the new fir
   }
 })
 
-test('login-only public access, protected assets and upgrades, one use tickets and revocation', () =>
+test('no page or static resource is served, regardless of session or Accept header', () =>
+  run(async (base) => {
+    const { token } = await login(base, accounts[1])
+    for (const headers of [{ Accept: 'text/html' }, { Origin: base, Authorization: 'Bearer ' + token }]) {
+      for (const path of [
+        '/',
+        '/index.html',
+        '/login',
+        '/login?mode=online',
+        '/login.html',
+        '/landing.html',
+        '/assets/game.js',
+        '/assets/game.css',
+        '/api/register',
+        '/ws',
+        '/src/account.mjs',
+        '/data/game.sqlite',
+        '/.env',
+      ]) {
+        const res = await fetch(base + path, { headers, redirect: 'error' })
+        assert.equal(res.status, 404, path)
+        assert.match(res.headers.get('content-type'), /^application\/json/)
+        assert.deepEqual(await res.json(), { error: '接口不存在' })
+      }
+    }
+    for (const path of ['ticket', 'logout', 'me'])
+      await api(base, path, path === 'me' ? undefined : {}, '', 401)
+    await api(base, 'register', {}, token, 404)
+    const legacy = await fetch(base + '/api/me', { headers: { Origin: base, Cookie: 'fmm_local=' + token } })
+    assert.equal(legacy.status, 401)
+  }))
+
+test('only exact site origins may probe and preflight allowed API methods and headers', async (t) => {
+  const from = 'https://game.example',
+    other = 'https://preview.example'
+  const game = await fixture([accounts[1]], 50, [from, other])
+  t.after(() => game.close())
+  const { base } = game
+  const probe = await fetch(base + '/api/login', { method: 'HEAD', headers: { Origin: from } })
+  assert.equal(probe.status, 204)
+  assert.equal(probe.headers.get('x-fmm-login'), '2')
+  assert.equal(probe.headers.get('access-control-allow-origin'), from)
+  const preflight = (site, method = 'POST', headers = 'authorization, content-type', path = 'ticket') =>
+    fetch(base + '/api/' + path, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: site,
+        'Access-Control-Request-Method': method,
+        'Access-Control-Request-Headers': headers,
+      },
+    })
+  const ok = await preflight(from)
+  assert.equal(ok.status, 204)
+  assert.equal(ok.headers.get('access-control-allow-origin'), from)
+  assert.equal(ok.headers.has('access-control-allow-credentials'), false)
+  assert.match(ok.headers.get('vary'), /Origin/)
+  for (const site of ['null', from + '.invalid', base, 'http://game.example']) {
+    const denied = await preflight(site)
+    assert.equal(denied.status, 403)
+    assert.equal(denied.headers.has('access-control-allow-origin'), false)
+  }
+  assert.equal((await preflight(from, 'DELETE')).status, 403)
+  assert.equal((await preflight(from, 'POST', 'x-other')).status, 403)
+  assert.equal((await preflight(from, 'POST', 'authorization', 'register')).status, 404)
+  const { token } = await login(base, accounts[1], from)
+  await api(base, 'ticket', {}, token, 403, base)
+  await api(base, 'ticket', {}, token, 401, other)
+  const { ticket } = (await api(base, 'ticket', {}, token, 200, from)).data
+  await assert.rejects(once(socket(base, ticket, other), 'open'), /401/)
+  await assert.rejects(once(socket(base, ticket, base), 'open'), /403/)
+  const player = await connect(base, token, ticket, undefined, {}, from)
+  player.ws.close()
+  await api(base, 'logout', {}, token, 200, from)
+})
+
+test('WSS admission requires a fresh one-use ticket before upgrade and revokes older sessions', () =>
   run(async (base) => {
     const user = accounts[1]
-    const get = (path, cookie = '') => fetch(base + path, { headers: { cookie } })
-    const landing = await get('/login')
-    assert.equal(landing.status, 200)
-    const solo = await landing.text()
-    assert.match(solo, /进入联机模式/)
-    assert.ok(
-      !solo.includes('/api/ticket') && !solo.includes('new WebSocket(') && !solo.includes('id="auth"')
-    )
-    const page = await get('/login?mode=online')
-    assert.equal(page.status, 200)
-    const content = await page.text()
-    assert.ok(content.includes('id="auth"'))
-    assert.ok(!content.includes('src="/assets/'))
-    assert.ok(!content.includes('id="world"'))
-    const { cookie } = await login(base, user)
-    assert.equal(await (await get('/', cookie)).text(), solo)
-    const index = await get('/index.html', cookie)
-    assert.equal(index.status, 200)
-    const html = await index.text()
-    const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1])
-    assert.ok(assets.length >= 2)
-    for (const path of [
-      '/',
-      '/index.html',
-      '/login.html',
-      '/landing.html',
-      '/index.html?from=solo',
-      '/src/account.mjs',
-      '/data/game.sqlite',
-      '/api/me',
-      '/ws',
-      '/missing',
-      ...assets,
-    ]) {
-      assert.equal((await get(path)).status, 401, path)
-      assert.equal((await get(path, 'fmm_local=' + 'a'.repeat(64))).status, 401, path)
-    }
-    for (const path of assets) {
-      const response = await get(path, cookie)
-      assert.equal(response.status, 200)
-      assert.match(response.headers.get('cache-control'), /no-store/)
-    }
-    const foreign = 'http://127.0.0.1:1'
-    await api(base, 'register', user, '', 401)
-    await api(base, 'register', user, cookie, 404)
-    await api(base, 'login', user, '', 400)
-    await api(base, 'ticket', {}, cookie, 403, foreign)
-    for (const path of ['ticket', 'logout']) await api(base, path, {}, '', 401)
-    for (const [session, from] of [
-      ['', base],
-      [cookie, foreign],
-    ]) {
-      const ws = socket(base, session, from)
-      await assert.rejects(once(ws, 'open'), /Unexpected server response: (401|403)/)
-    }
-    const { ticket, view } = (await api(base, 'ticket', {}, cookie)).data
-    assert.equal(typeof view, 'string')
-    const other = await login(base, accounts[2])
-    await connect(base, other.cookie, ticket, 4001)
-    const first = await connect(base, cookie, ticket)
-    await connect(base, cookie, ticket, 4001)
+    const { token } = await login(base, user)
+    for (const value of [undefined, 'invalid', '0'.repeat(64), token])
+      await assert.rejects(once(socket(base, value), 'open'), /401/)
+    const { ticket } = (await api(base, 'ticket', {}, token)).data
+    const first = await connect(base, token, ticket)
+    await assert.rejects(once(socket(base, ticket), 'open'), /401/)
+    const outstanding = (await api(base, 'ticket', {}, token)).data.ticket
     const [[replaced], renewed] = await Promise.all([closing(first.ws), login(base, user)])
     assert.equal(replaced, 4001)
-    assert.notEqual(renewed.cookie, cookie)
-    for (const path of ['ticket', 'logout']) await api(base, path, { view }, renewed.cookie, 401)
-    await api(base, 'me', undefined, renewed.cookie)
-    await api(base, 'me', undefined, cookie, 401)
-    assert.equal((await get(assets[0], cookie)).status, 401)
-    const second = await connect(base, renewed.cookie)
+    assert.notEqual(renewed.token, token)
+    await assert.rejects(once(socket(base, outstanding), 'open'), /401/)
+    for (const path of ['ticket', 'logout']) await api(base, path, {}, token, 401)
+    await api(base, 'me', undefined, renewed.token)
+    await api(base, 'me', undefined, token, 401)
+    const second = await connect(base, renewed.token)
     assert.equal(second.welcome.first, false)
-    const [[loggedOut]] = await Promise.all([closing(second.ws), api(base, 'logout', {}, renewed.cookie)])
+    const [[loggedOut]] = await Promise.all([closing(second.ws), api(base, 'logout', {}, renewed.token)])
     assert.equal(loggedOut, 4001)
-    await api(base, 'ticket', {}, renewed.cookie, 401)
+    await api(base, 'ticket', {}, renewed.token, 401)
   }))
 
 test('two players see movement, outfits and effects, with separate private inventories', () =>
@@ -322,7 +343,7 @@ test('reconnect and SQLite restart preserve first grant, look, outfit and spent 
   }
   try {
     await run(async (base) => {
-      const { ws, welcome, cookie } = await joinGame(base, user)
+      const { ws, welcome, token } = await joinGame(base, user)
       assert.equal(welcome.first, true)
       assert.deepEqual(welcome.stock, generous)
       look = self(welcome).look
@@ -336,7 +357,7 @@ test('reconnect and SQLite restart preserve first grant, look, outfit and spent 
       const closed = closing(ws)
       ws.terminate()
       await closed
-      await verify(await connect(base, cookie))
+      await verify(await connect(base, token))
     }, dbPath)
     await run(async (base) => {
       await verify(await joinGame(base, user))

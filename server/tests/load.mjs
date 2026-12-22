@@ -55,6 +55,7 @@ async function serve(dbPath) {
     await new Promise((done) => probe.close(done))
     config.bind = '127.0.0.1'
     config.publicOrigin = 'https://127.0.0.1:' + config.port
+    config.clientOrigins = [config.publicOrigin]
     config.tls = { cert: join(dirname(dbPath), 'cert.pem'), key: join(dirname(dbPath), 'key.pem') }
   }
   const server = await start({ ...config, dbPath, capacity: count, onTick })

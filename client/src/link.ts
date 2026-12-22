@@ -1,5 +1,5 @@
 import type { Message, Pose } from './types.ts'
-import { request, ApiError } from './api.ts'
+import { openSocket, ApiError } from './api.ts'
 
 export function connection(hooks: {
   message: (msg: Message) => void
@@ -9,7 +9,6 @@ export function connection(hooks: {
   ended: (reason: string) => void
   latency: (ms: number) => void
 }) {
-  let view: string | undefined
   let current: WebSocket | undefined
   let offset = Date.now() - performance.now()
   let active = false,
@@ -80,21 +79,16 @@ export function connection(hooks: {
 
   async function open() {
     const seq = ++epoch
-    let ticket: string
+    let ws: WebSocket
     try {
-      const grant = await request('ticket', { view })
-      if (stopped || seq !== epoch) return
-      ticket = grant.ticket
-      view = grant.view
+      ws = await openSocket()
+      if (stopped || seq !== epoch) return ws.close()
+      current = ws
     } catch (e) {
       if (seq !== epoch) return
       if (e instanceof ApiError && e.status < 500) return end(e.message)
       return reconnect()
     }
-    if (stopped || seq !== epoch) return
-    const ws = (current = new WebSocket(
-      (location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/ws'
-    ))
     const timeout = window.setTimeout(() => {
       if (!active && seq === epoch) abandon(ws)
     }, 6000)
@@ -102,7 +96,8 @@ export function connection(hooks: {
     ws.binaryType = 'arraybuffer'
     ws.onopen = () => {
       if (seq !== epoch || stopped) return ws.close()
-      ws.send(JSON.stringify({ type: 'hello', ticket }))
+      if (ws.protocol !== 'fmm-v1') return end('服务器版本不匹配')
+      ws.send(JSON.stringify({ type: 'hello' }))
     }
     ws.onclose = (event) => {
       clearTimeout(timeout)
@@ -160,17 +155,6 @@ export function connection(hooks: {
     stop,
     open,
     now,
-    async logout() {
-      if (view) await request('logout', { view })
-      else {
-        const status = await fetch('/login', {
-          method: 'HEAD',
-          cache: 'no-store',
-          signal: AbortSignal.timeout(2400),
-        })
-        if (!status.ok) throw Error('花园暂不可用')
-      }
-    },
     command(body: object) {
       // Capture the latest camera direction even if Use arrived between input ticks.
       input(true)

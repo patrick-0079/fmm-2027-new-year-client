@@ -1,0 +1,47 @@
+<div id="lobby">
+  <section class="panel">
+    <div class="title">
+      <i data-icon="fox"></i>
+      <div>
+        <small>联机模式　/　2027</small>
+        <h1>芙芙的跨年夜</h1>
+      </div>
+    </div>
+
+    <form id="auth" method="dialog">
+      <label
+        >账号<input
+          id="account"
+          required
+          pattern="[A-Za-z0-9_]{3,24}"
+          maxlength="24"
+          placeholder="输入你的花园账号"
+          autocomplete="username"
+          spellcheck="false"
+      /></label>
+
+      <label
+        >密码<span class="password"
+          ><input
+            type="password"
+            id="password"
+            required
+            minlength="15"
+            maxlength="256"
+            autocomplete="current-password"
+            placeholder="输入登录密码"
+          /><button type="button" id="reveal">显示</button></span
+        ></label
+      >
+      <p id="authError" role="alert"></p>
+      <button id="submit" class="primary">
+        <i data-icon="firework"></i><span id="submitLabel">进入花园</span>
+      </button>
+    </form>
+    <button id="returnSolo" type="button">← 返回单机模式</button>
+    <p class="hint">请使用管理员分配的账号和密码。</p>
+    <p id="device" class="hint" hidden></p>
+    <div class="bottom"><span class="dot"></span>联机花园<span id="serverType">正在准备花园…</span></div>
+  </section>
+  <div class="slogan"><i data-icon="heart"></i> 和朋友一起，等第一束烟花。</div>
+</div>

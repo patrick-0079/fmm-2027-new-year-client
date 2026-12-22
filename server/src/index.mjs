@@ -7,7 +7,7 @@ import { X509Certificate, createPrivateKey } from 'node:crypto'
 import { WebSocket, WebSocketServer } from 'ws'
 import { database } from './database.mjs'
 import { store, Failure } from './store.mjs'
-import { httpApp } from './http.mjs'
+import { httpApp, allowedSites } from './http.mjs'
 import { createRoom } from './room.mjs'
 
 function readTls(tls, origin) {
@@ -31,6 +31,7 @@ export async function start({
   onTick,
   capacity = 50,
   publicOrigin,
+  clientOrigins,
   tls,
   bind,
 } = {}) {
@@ -47,9 +48,10 @@ export async function start({
       throw Error('公网服务必须配置同端口 HTTPS 地址、证书和私钥')
   }
   const security = tls && readTls(tls, publicOrigin)
+  const sites = allowedSites(clientOrigins, !!publicOrigin)
   const db = store(dbPath)
   const room = createRoom(db, capacity)
-  const app = httpApp(db, room, publicOrigin)
+  const app = httpApp(db, room, publicOrigin, sites)
   const opts = {
     requestTimeout: 10_000,
     headersTimeout: 8_000,
@@ -77,12 +79,15 @@ export async function start({
       else sources.delete(ip)
     })
   })
-  const hub = new WebSocketServer({ noServer: true, maxPayload: 2048, perMessageDeflate: false })
+  const hub = new WebSocketServer({
+    noServer: true,
+    maxPayload: 2048,
+    perMessageDeflate: false,
+    handleProtocols: () => 'fmm-v1',
+  })
   http.on('upgrade', (req, socket, head) => {
     try {
-      app.checkOrigin(req)
-      const session = app.authorize(req)
-      if (req.url !== '/ws') throw new Failure(404)
+      const session = app.upgrade(req)
       if (hub.clients.size >= 180) throw new Failure(503)
       socket.setTimeout(0)
       hub.handleUpgrade(req, socket, head, (ws) => connect(session, ws))
@@ -102,7 +107,11 @@ export async function start({
     ws.on('pong', () => {
       ws.alive = true
     })
-    ws.on('error', () => ws.terminate())
+    // Protocol errors already queued a close frame (e.g. 1009). Let TLS
+    // flush it instead of racing it with an immediate socket reset.
+    ws.on('error', () => {
+      if (ws.readyState === WebSocket.OPEN) ws.terminate()
+    })
     ws.on('close', () => {
       clearTimeout(hello)
       if (player) room.leave(session.owner, ws, true)
@@ -120,7 +129,7 @@ export async function start({
         const msg = JSON.parse(data.toString())
         if (typeof msg?.type !== 'string') return ws.close(1008, '消息格式不正确')
         if (!player) {
-          if (msg.type !== 'hello' || !app.consume(session, msg.ticket)) return ws.close(4001, '入场凭证失效')
+          if (msg.type !== 'hello' || Object.keys(msg).length !== 1) return ws.close(4001, '入场凭证失效')
           clearTimeout(hello)
           player = room.join(session, ws, now)
         } else {
@@ -199,9 +208,10 @@ if (import.meta.main) {
     port: Number(PORT ?? 4787),
     capacity: Number(FMM_CAPACITY ?? 50),
     publicOrigin,
+    clientOrigins: process.env.FMM_CLIENT_ORIGINS?.split(',').map((value) => value.trim()),
     tls: cert || key ? { cert, key } : undefined,
   })
-  console.log('一起跨年  ' + (publicOrigin || 'http://127.0.0.1:' + server.port) + '/login')
+  console.log('联机后端 API  ' + (publicOrigin || 'http://127.0.0.1:' + server.port))
   process.on('SIGHUP', () => {
     try {
       server.reload()

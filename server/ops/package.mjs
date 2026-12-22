@@ -2,24 +2,19 @@ import { registerHooks } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { readFileSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { readFileSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
 import { relative, join } from 'node:path'
 
-// Package only compile-time imports, the compiled client and administration
+// Package only server runtime imports, backend tests and administration
 // entry points. In particular no DB, backups, test output, environment or keys.
 const root = fileURLToPath(new URL('../', import.meta.url))
-const files = new Set([
-  'package.json',
-  'node_modules/ws/package.json',
-  'node_modules/three/LICENSE',
-  'node_modules/ws/LICENSE',
-])
+const files = new Set(['package.json', 'node_modules/ws/package.json', 'node_modules/ws/LICENSE'])
 const hooks = registerHooks({
   load(url, context, next) {
     if (url.startsWith('file:')) {
       const path = relative(root, fileURLToPath(url)).replaceAll('\\', '/')
       if (
-        !/^(\.engine\/src|shared|src|node_modules\/(ws|three|@serenity-kit\/opaque))\/[\w/.-]+\.(ts|js|cjs|mjs)$/.test(
+        !/^(\.engine\/src|shared|src|node_modules\/(ws|@serenity-kit\/opaque))\/[\w/.-]+\.(ts|js|cjs|mjs)$/.test(
           path
         )
       )
@@ -52,20 +47,14 @@ for (const name of [
   'profile.test.mjs',
   'backup.test.mjs',
   'protocol.test.mjs',
-  'seats.test.mjs',
   'tls.test.mjs',
 ])
   files.add('tests/' + name)
 files.add('node_modules/@serenity-kit/opaque/package.json')
 files.add('node_modules/@serenity-kit/opaque/LICENSE')
-files.add('client/seats.ts')
-files.add('.engine/src/furniture.ts')
-files.add('dist/landing.html')
-files.add('dist/login.html')
-files.add('dist/index.html')
-for (const name of readdirSync(join(root, 'dist/assets'))) {
-  if (!/^[a-z0-9_-]+\.(?:js|css|svg)$/i.test(name)) throw Error('Unexpected client asset ' + name)
-  files.add('dist/assets/' + name)
+for (const name of files) {
+  if (name.startsWith('.engine/') && !/^\.engine\/src\/(inventory|rules|starts)\.ts$/.test(name))
+    throw Error('Unexpected game dependency ' + name)
 }
 const folder = join(root, '.test-results')
 mkdirSync(folder, { recursive: true })

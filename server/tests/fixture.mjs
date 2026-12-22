@@ -21,13 +21,13 @@ export async function provision(path, ...users) {
     db.close()
   }
 }
-export async function fixture(users, capacity = 50) {
+export async function fixture(users, capacity = 50, clientOrigins) {
   const { start } = await import('../src/index.mjs')
   const tmp = await mkdtempDisposable(join(tmpdir(), 'fmm-room-'))
   const dbPath = join(tmp.path, 'game.sqlite')
   try {
     await provision(dbPath, ...users)
-    const server = await start({ port: 0, dbPath, capacity })
+    const server = await start({ port: 0, dbPath, capacity, clientOrigins })
     return {
       ...server,
       dbPath,
@@ -43,33 +43,35 @@ export async function fixture(users, capacity = 50) {
   }
 }
 
-export async function login(base, user) {
+export async function login(base, user, from = base) {
   const client = await loginProof(user.account, user.password)
-  const { data } = await api(base, 'login', client.request)
-  return api(base, 'login', { challenge: data.challenge, proof: client.finish(data.response) })
+  const { data } = await api(base, 'login', client.request, '', 200, from)
+  return api(base, 'login', { challenge: data.challenge, proof: client.finish(data.response) }, '', 200, from)
 }
-export async function joinGame(base, user) {
-  const { cookie } = await login(base, user)
-  return { ...(await connect(base, cookie)), cookie }
+export async function joinGame(base, user, from = base) {
+  const { token } = await login(base, user, from)
+  return { ...(await connect(base, token, undefined, undefined, undefined, from)), token }
 }
-// Isolate cookies by player. The tests never use the browser's data or a running game server.
-export async function api(base, path, body, cookie = '', status = 200, from = base) {
+// Test sessions are ephemeral. The tests never use an existing account or running game server.
+export async function api(base, path, body, token = '', status = 200, from = base) {
   const response = await fetch(base + '/api/' + path, {
     method: body === undefined ? 'GET' : 'POST',
-    headers: { Origin: from, Cookie: cookie, 'Content-Type': 'application/json' },
+    headers: {
+      Origin: from,
+      ...(token ? { Authorization: 'Bearer ' + token } : {}),
+      'Content-Type': 'application/json',
+    },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(10_000),
   })
   const data = await response.json()
   assert.equal(response.status, status, path + ' HTTP ' + response.status + ' ' + (data.error ?? ''))
-  const setCookie = response.headers.get('set-cookie')
-  if (status === 200 && path === 'login' && !!body?.proof) assert.match(setCookie, /;\s*HttpOnly/i)
-  return { data, cookie: setCookie?.split(';')[0] }
+  assert.equal(response.headers.has('set-token'), false)
+  return { data, token: data.token }
 }
 
-export function socket(base, cookie, from = base, options = {}) {
-  return new WebSocket(base.replace(/^http/, 'ws') + '/ws', {
-    headers: { Cookie: cookie },
+export function socket(base, ticket, from = base, options = {}) {
+  return new WebSocket(base.replace(/^http/, 'ws') + '/ws', ticket ? ['fmm-v1', 'ticket.' + ticket] : [], {
     origin: from,
     perMessageDeflate: false,
     handshakeTimeout: 5000,
@@ -97,9 +99,9 @@ export function next(ws, type, matches = () => true) {
   })
 }
 
-export async function connect(base, cookie, ticket, code, options) {
-  ticket ??= (await api(base, 'ticket', {}, cookie)).data.ticket
-  const ws = socket(base, cookie, base, options)
+export async function connect(base, token, ticket, code, options, from = base) {
+  ticket ??= (await api(base, 'ticket', {}, token, 200, from)).data.ticket
+  const ws = socket(base, ticket, from, options)
   let transport
   ws.once('upgrade', (response) => {
     transport = response.socket
@@ -107,7 +109,8 @@ export async function connect(base, cookie, ticket, code, options) {
   try {
     await once(ws, 'open')
     const reply = code ? once(ws, 'close', { signal: AbortSignal.timeout(5000) }) : next(ws, 'welcome')
-    ws.send(JSON.stringify({ type: 'hello', ticket }))
+    assert.equal(ws.protocol, 'fmm-v1')
+    ws.send(JSON.stringify({ type: 'hello' }))
     if (code) {
       assert.equal((await reply)[0], code)
       return

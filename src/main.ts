@@ -568,9 +568,11 @@ async function start() {
     prompt = '',
     lastLabel = ''
   let raf = 0
+  // Full-screen overlays can suspend this world without discarding its state.
+  let covered = false
   function render(now: number) {
     raf = 0
-    if (document.hidden || locked) return
+    if (document.hidden || covered || locked) return
     const delta = Math.max(0, (now - last) / 1000),
       dt = Math.min(0.086, delta)
     last = now
@@ -625,15 +627,22 @@ async function start() {
     inspector?.tick(delta, a)
     raf = requestAnimationFrame(render)
   }
-  document.addEventListener('visibilitychange', () => {
-    audio.focus(!document.hidden && !locked)
-    if (document.hidden) {
+  function updateVisibility() {
+    const suspended = document.hidden || covered || locked
+    audio.focus(!suspended)
+    if (suspended) {
+      controls.release()
       cancelAnimationFrame(raf)
       raf = 0
     } else if (!raf) {
       last = performance.now()
       raf = requestAnimationFrame(render)
     }
+  }
+  document.addEventListener('visibilitychange', updateVisibility)
+  document.addEventListener('game:overlay', () => {
+    covered = !!document.querySelector('dialog[data-pause-game][open]')
+    updateVisibility()
   })
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault()
@@ -653,10 +662,8 @@ async function start() {
     game.sunlight.invalidate()
     locked = false
     byId('boot').hidden = true
-    canvas.focus({ preventScroll: true })
-    audio.focus(!document.hidden)
-    last = performance.now()
-    if (!raf && !document.hidden) raf = requestAnimationFrame(render)
+    if (!covered) canvas.focus({ preventScroll: true })
+    updateVisibility()
   })
   if (__GAME_DEBUG__ && import.meta.env.DEV) Object.assign(window, { game, audio })
   render(performance.now())

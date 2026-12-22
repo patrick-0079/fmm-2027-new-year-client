@@ -1,20 +1,13 @@
-// Extract the same furniture transforms and clear spawn positions the solo
-// engine uses. Only the browser needs the furniture. The runtime relay doesn't
-// import Three.js, build a scene, or calculate collisions.
+// Generate clear spawn points at build time. The deployed relay only needs the resulting data.
 import { writeFileSync } from 'node:fs'
 import { Scene } from 'three'
-import { Build } from '../.engine/src/blocks.ts'
-import { connect, construct } from '../.engine/src/world.ts'
-import { landZones, CollisionGrid, heightAt, move, onMap, inHouse } from '../.engine/src/rules.ts'
-import { Toys } from '../.engine/src/toys.ts'
+import { Build } from '../../src/blocks.ts'
+import { connect, construct } from '../../src/world.ts'
+import { landZones, CollisionGrid, heightAt, move, onMap, inHouse } from '../../src/rules.ts'
+import { Toys } from '../../src/toys.ts'
 
 const world = new Build()
 for (const zone of landZones) connect(world, zone, construct(zone, true).build)
-const furniture = world.actions.filter(
-  (a) => a.id === 'bed' || a.id.startsWith('seat') || a.id.startsWith('bench')
-)
-if (!furniture.some((a) => a.id === 'bed') || new Set(furniture.map((a) => a.id)).size !== furniture.length)
-  throw Error('请核对家具互动点，必须有床且编号唯一')
 const grid = new CollisionGrid()
 const launcher = new Toys(new Scene(), {})
 const starts = []
@@ -53,10 +46,8 @@ for (let row = -20; row <= 3; row++) {
 const priority = (p) => (p.z === 11.09 && Math.abs(p.x) === 1.7 ? 0.5 : Math.hypot(p.x, p.z - 11.09))
 starts.sort((a, b) => priority(a) - priority(b))
 if (starts.length < 100) throw Error('出生点不足 100 个')
-for (const [key, value] of Object.entries({ starts, furniture })) {
-  writeFileSync(
-    new URL('../.engine/src/' + key + '.ts', import.meta.url),
-    'export const ' + key + ' = ' + JSON.stringify(value) + '\n'
-  )
-}
-console.log('已同步', starts.length, '个出生点和', furniture.length, '处座位')
+writeFileSync(
+  new URL('../.engine/src/starts.ts', import.meta.url),
+  'export const starts = ' + JSON.stringify(starts) + '\n'
+)
+console.log('已同步', starts.length, '个出生点')

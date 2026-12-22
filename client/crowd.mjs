@@ -1,6 +1,6 @@
 import { chromium } from 'playwright'
 import { randomUUID } from 'node:crypto'
-import { fixture, joinGame, identity, origin } from './tests/fixture.mjs'
+import { fixture, joinGame, identity, origin, enter } from './tests/fixture.mjs'
 import { mkdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
 const players = []
@@ -15,9 +15,9 @@ try {
     channel: process.env.PW_CHANNEL || (process.platform === 'win32' ? 'msedge' : undefined),
     args: ['--enable-unsafe-swiftshader'],
   })
-  const page = await browser.newPage({ viewport: { width: 1280, height: 760 } })
-  page.on('pageerror', (e) => errors.push(e.message))
-  await page.goto(base + '/login?mode=online')
+  const tab = await browser.newPage({ viewport: { width: 1280, height: 760 } })
+  tab.on('pageerror', (e) => errors.push(e.message))
+  const page = await enter(tab, server.site)
   await page.fill('#account', users[0].account)
   await page.fill('#password', users[0].password)
   await page.click('#submit')
@@ -25,26 +25,26 @@ try {
   for (let i = 1; i < 100; i += 3) {
     await Promise.all(
       Array.from({ length: 3 }, async (_, k) => {
-        players.push(await joinGame(base, users[i + k]))
+        players.push(await joinGame(base, users[i + k], server.front))
       })
     )
   }
   await page.getByText('100 人在线').waitFor()
   await page.waitForTimeout(1000)
   assert.equal(await page.locator('[data-player]').count(), 99)
-  await page.screenshot({ path: '.test-results/crowd.png' })
+  await tab.screenshot({ path: '.test-results/crowd.png' })
   await page.click('#show')
   await page.waitForSelector('#show:disabled')
-  await page.mouse.move(770, 515)
-  await page.mouse.down()
-  await page.mouse.move(770, 443, { steps: 4 })
-  await page.mouse.up()
+  await tab.mouse.move(770, 515)
+  await tab.mouse.down()
+  await tab.mouse.move(770, 443, { steps: 4 })
+  await tab.mouse.up()
   await page.waitForFunction(() => document.getElementById('showClock').textContent === '3')
   for (const p of players) p.ws.send(JSON.stringify({ type: 'use', item: 'sakura', key: randomUUID() }))
   await page.click('#use')
   await page.waitForFunction(() => document.querySelector('#belt [data-item=sakura] b').textContent === '7')
   await page.waitForTimeout(4400)
-  await page.screenshot({ path: '.test-results/crowd-night.png' })
+  await tab.screenshot({ path: '.test-results/crowd-night.png' })
   assert.equal(server.stats().online, 100)
   assert.deepEqual(errors, [])
   console.log(

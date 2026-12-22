@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { Seats, groups } from '../client/seats.ts'
-import { fixture, identity, joinGame, connect, next } from './fixture.mjs'
+import { Seats, groups } from '../src/seats.ts'
+import { fixture, identity, joinGame, connect, next } from '../../server/tests/fixture.mjs'
 
 const group = (id) => groups.find((g) => g.anchor.id === id)
 const bed = group('bed')
@@ -88,7 +88,7 @@ test('socket relay orders intents, ignores injected senders and does not lock or
   const closed = once(a.ws, 'close')
   a.ws.terminate()
   await Promise.all([gone, closed])
-  const again = await connect(server.base, a.cookie)
+  const again = await connect(server.base, a.token)
   assert.equal(again.welcome.players.find((p) => p.id === a.welcome.id).presence, null)
   const failure = next(b.ws, 'error')
   b.ws.send(JSON.stringify({ type: 'presence', value: { bad: true } }))

@@ -128,19 +128,19 @@ test('password reset and disable revoke active users and held tickets without re
     await server.close()
   })
   const { base } = server
-  const { cookie } = await login(base, user)
-  const { ws, welcome } = await connect(base, cookie)
+  const { token } = await login(base, user)
+  const { ws, welcome } = await connect(base, token)
   const result = next(ws, 'result')
   ws.send(JSON.stringify({ type: 'use', item: 'sakura', key: randomUUID() }))
   assert.equal((await result).stock.sakura, 7)
-  await api(base, 'ticket', {}, cookie)
+  await api(base, 'ticket', {}, token)
   const disconnected = once(ws, 'close', { signal: AbortSignal.timeout(5000) })
   const nextUser = await manage(admin, 'reset', { account: user.account })
-  await api(base, 'ticket', {}, cookie, 401)
+  await api(base, 'ticket', {}, token, 401)
   await assert.rejects(login(base, user), /账号或密码错误/)
   assert.equal((await disconnected)[0], 4001)
   const second = await login(base, nextUser)
-  const joined = await connect(base, second.cookie)
+  const joined = await connect(base, second.token)
   assert.equal(joined.welcome.id, welcome.id)
   assert.equal(joined.welcome.stock.sakura, 7)
   const left = once(joined.ws, 'close', { signal: AbortSignal.timeout(5000) })
@@ -156,7 +156,7 @@ test('password reset and disable revoke active users and held tickets without re
   )
   await assert.rejects(login(base, nextUser), /账号或密码错误/)
   await manage(admin, 'enable', user)
-  await api(base, 'me', undefined, second.cookie, 401)
+  await api(base, 'me', undefined, second.token, 401)
   await login(base, nextUser)
 })
 
@@ -166,8 +166,8 @@ test('an ordinary player cannot request special clothes or grants through login 
   t.after(() => server.close())
   const { base } = server
   await api(base, 'login', { ...user, role: 'fufu' }, '', 400)
-  const { cookie } = await login(base, user)
-  const { ws, welcome } = await connect(base, cookie)
+  const { token } = await login(base, user)
+  const { ws, welcome } = await connect(base, token)
   const result = next(ws, 'result')
   ws.send(
     JSON.stringify({
@@ -183,7 +183,7 @@ test('an ordinary player cannot request special clothes or grants through login 
   const denied = await result
   assert.equal(denied.ok, false)
   assert.deepEqual(denied.stock, welcome.stock)
-  const again = await connect(base, cookie)
+  const again = await connect(base, token)
   assert.deepEqual(again.welcome.stock, welcome.stock)
   assert.deepEqual(again.welcome.wardrobe, welcome.wardrobe)
   assert.equal(again.welcome.players[0].nickname, user.nickname)
@@ -208,7 +208,7 @@ test('a login proof is consumed once and never restores an old web session', asy
     client = await loginProof(user.account, user.password)
   const { data } = await api(base, 'login', client.request)
   const payload = { challenge: data.challenge, proof: client.finish(data.response) }
-  const { cookie } = await api(base, 'login', payload)
+  const { token } = await api(base, 'login', payload)
   await api(base, 'login', payload, '', 401)
-  await api(base, 'me', undefined, cookie)
+  await api(base, 'me', undefined, token)
 })

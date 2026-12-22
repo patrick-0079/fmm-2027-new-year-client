@@ -17,7 +17,7 @@ function request(ws, nickname, extra = {}, type = 'renamed') {
   return reply
 }
 const me = (w) => w.players.find((p) => p.id === w.id)
-const current = (base, cookie) => api(base, 'me', undefined, cookie).then((r) => r.data.nickname)
+const current = (base, token) => api(base, 'me', undefined, token).then((r) => r.data.nickname)
 
 test('an authenticated player updates only their own display name, including session, reconnect and backup', async (t) => {
   const users = [hostess(), { ...identity(1), account: '7'.repeat(9) }, identity(2)]
@@ -31,19 +31,19 @@ test('an authenticated player updates only their own display name, including ses
   const before = credentials()
   const { base } = server
   const a = await joinGame(base, users[0])
-  const { cookie } = await login(base, users[1])
-  const b = await connect(base, cookie)
+  const { token } = await login(base, users[1])
+  const b = await connect(base, token)
   const mine = me(b.welcome)
   const event = next(a.ws, 'renamed')
   const nickname = '云朵2027'
   const received = await request(b.ws, '  ' + nickname + '  ')
   assert.deepEqual(received, { type: 'renamed', id: b.welcome.id, nickname })
   assert.deepEqual(await event, received)
-  assert.equal(await current(base, cookie), nickname)
+  assert.equal(await current(base, token), nickname)
   const c = await joinGame(base, users[2])
   assert.equal(c.welcome.players.find((p) => p.id === mine.id).nickname, nickname)
   assert.ok(!JSON.stringify(c.welcome).includes(users[1].account))
-  const resume = await connect(base, cookie)
+  const resume = await connect(base, token)
   assert.deepEqual(me(resume.welcome), { ...mine, nickname })
   assert.deepEqual(resume.welcome.stock, b.welcome.stock)
   assert.deepEqual(resume.welcome.wardrobe, b.welcome.wardrobe)
@@ -115,12 +115,12 @@ test('first entry assigns a distinct permanent look, login and full rooms do not
     await server.close()
   })
   const count = () => db.prepare('SELECT count(*) AS n FROM player_profiles').get().n
-  const { cookie } = await login(server.base, guests[0])
+  const { token } = await login(server.base, guests[0])
   assert.equal(count(), 0)
-  const first = await connect(server.base, cookie)
+  const first = await connect(server.base, token)
   assert.equal(count(), 1)
   const second = await login(server.base, guests[1])
-  await connect(server.base, second.cookie, undefined, 4003)
+  await connect(server.base, second.token, undefined, 4003)
   assert.equal(count(), 1)
   assert.throws(() => db.exec('UPDATE player_profiles SET look=0'), /authorized|denied/)
   assert.throws(() => db.exec("UPDATE accounts SET nickname='任意'"), /authorized|denied/)

@@ -4,7 +4,8 @@ set -euo pipefail
 umask 022
 [[ ${EUID} -eq 0 ]] || { echo 'Run as root' >&2; exit 1; }
 release="$(cd -- "$(dirname -- "$0")/.." && pwd -P)"
-[[ "$release" =~ ^/opt/fmm/releases/[0-9a-zA-Z._-]+$ && -x /opt/fmm/node && -s "$release/src/index.mjs" && -s "$release/dist/index.html" && -s "$release/dist/landing.html" && -s "$release/dist/login.html" ]]
+[[ "$release" =~ ^/opt/fmm/releases/[0-9a-zA-Z._-]+$ && -x /opt/fmm/node && -s "$release/src/index.mjs" && -s "$release/src/http.mjs" && ! -e "$release/dist" && ! -e "$release/client" ]]
+[[ -z "$(find . \( -iname '*.html' -o -iname '*.css' -o -iname '*.jpg' -o -iname '*.svg' \) -print -quit)" ]] || { echo 'Unexpected browser asset in API release' >&2; exit 1; }
 cd "$release"
 bash -n ops/install.sh
 for helper in ops/fmm-account ops/fmm-backup ops/fmm-retire ops/deploy-cert; do sh -n "$helper"; done
@@ -43,6 +44,13 @@ EOF
   )
 fi
 grep -Fxq "FMM_ORIGIN=https://$host:15790" /etc/fmm/game.env
+# Do not overwrite existing deployment policy or private account settings.
+if ! grep -q '^FMM_CLIENT_ORIGINS=' /etc/fmm/game.env; then
+  : "${FMM_CLIENT_ORIGINS:?Set the trusted HTTPS frontend origins, comma separated}"
+  [[ "$FMM_CLIENT_ORIGINS" =~ ^https://[A-Za-z0-9.:-]+(,https://[A-Za-z0-9.:-]+)*$ ]] || exit 1
+  /opt/fmm/node --input-type=module -e 'import { allowedSites } from "./src/http.mjs"; allowedSites(process.argv[1].split(","),true)' "$FMM_CLIENT_ORIGINS"
+  printf '\nFMM_CLIENT_ORIGINS=%s\n' "$FMM_CLIENT_ORIGINS" >> /etc/fmm/game.env
+fi
 install -D -m 0700 ops/deploy-cert /etc/letsencrypt/renewal-hooks/deploy/fmm-game
 RENEWED_LINEAGE="$cert" /etc/letsencrypt/renewal-hooks/deploy/fmm-game
 install_runtime_files() {
@@ -56,7 +64,7 @@ ln -s "$release" /opt/fmm/next-$$
 mv -Tf /opt/fmm/next-$$ /opt/fmm/current
 systemctl daemon-reload
 systemctl enable fmm-game.service
-if ! systemctl restart fmm-game.service || ! curl --noproxy '*' -fsS --retry 5 --retry-delay 1 --retry-connrefused --max-time 4 --connect-to "$host:15790:127.0.0.1:15790" "https://$host:15790/login" -o /dev/null; then
+if ! systemctl restart fmm-game.service || ! curl --noproxy '*' -fsS --retry 5 --retry-delay 1 --retry-connrefused --max-time 4 --connect-to "$host:15790:127.0.0.1:15790" -I "https://$host:15790/api/login" -o /dev/null; then
   if [[ -d "$previous" && "$previous" == /opt/fmm/releases/* && "$previous" != "$release" ]]; then
     ln -s "$previous" /opt/fmm/previous-$$
     mv -Tf /opt/fmm/previous-$$ /opt/fmm/current
@@ -67,4 +75,4 @@ if ! systemctl restart fmm-game.service || ! curl --noproxy '*' -fsS --retry 5 -
   exit 1
 fi
 systemctl is-active fmm-game.service
-echo "Now serving https://$host:15790/login"
+echo "Backend API ready at https://$host:15790"

@@ -1,14 +1,28 @@
-import { fromSolo, returnSolo } from './return.ts'
-import { loginProof, failMessage } from '../shared/channel.ts'
+import { returnSolo } from './return.ts'
+import { loginProof, failMessage } from '../.engine/shared/channel.ts'
 import { deviceNotice } from '../.engine/src/rules.ts'
 import { paintAll } from '../.engine/src/icons.ts'
-import { request, ApiError } from './api.ts'
+import { authenticate, backend, ApiError } from './api.ts'
+import html from './login.html?raw'
+import styles from './style.css?inline'
+import art from './login-garden.jpg?url'
+
+const style = document.createElement('style')
+style.textContent = styles
+document.head.append(style)
+document.body.style.background = '#10142a url("' + art + '") center center/cover fixed no-repeat'
+document.body.innerHTML = html
+const events = new AbortController()
 
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 get('returnSolo').onclick = returnSolo
-window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !e.isComposing && !e.repeat && !submit.disabled) returnSolo()
-})
+window.addEventListener(
+  'keydown',
+  (e) => {
+    if (e.key === 'Escape' && !e.isComposing && !e.repeat) returnSolo()
+  },
+  { signal: events.signal }
+)
 const password = get<HTMLInputElement>('password')
 const submit = get<HTMLButtonElement>('submit')
 const error = get('authError')
@@ -31,14 +45,12 @@ function guidance() {
   get('device').textContent = warning ? text[warning] : ''
 }
 guidance()
-window.addEventListener('resize', guidance)
-get('serverType').textContent = location.protocol === 'https:' ? '加密连接' : '本机连接'
+window.addEventListener('resize', guidance, { signal: events.signal })
+get('serverType').textContent = backend.startsWith('https:') ? '加密连接' : '本机连接'
 get('reveal').onclick = () => {
   password.type = password.type === 'password' ? 'text' : 'password'
   get('reveal').textContent = password.type === 'password' ? '显示' : '隐藏'
 }
-error.textContent = sessionStorage.getItem('mp-feedback') ?? ''
-sessionStorage.removeItem('mp-feedback')
 if (!window.isSecureContext || !crypto.subtle) {
   error.textContent = '请使用游戏的 HTTPS 地址登录。'
   submit.disabled = true
@@ -55,12 +67,13 @@ get<HTMLFormElement>('auth').onsubmit = async (event) => {
   password.type = 'password'
   get('reveal').textContent = '显示'
   try {
-    const client = await proof
-    const challenge = await request('login', client.request)
-    const finish = client.finish(challenge.response)
-    await request('login', { challenge: challenge.challenge, proof: finish })
-    get('submitLabel').textContent = '正在进入花园…'
-    location.replace('/index.html' + (fromSolo ? '?from=solo' : ''))
+    // Fetch the game from this frontend before completing login. If that
+    // download fails, the original solo scene is still available underneath.
+    const [client, game] = await Promise.all([proof, import('./main.ts')])
+    await authenticate(client)
+    if (!window.frameElement?.isConnected) return
+    events.abort()
+    game.startOnline()
   } catch (e) {
     error.textContent =
       e instanceof ApiError || (e instanceof Error && e.message === failMessage)
@@ -71,3 +84,5 @@ get<HTMLFormElement>('auth').onsubmit = async (event) => {
     get('submitLabel').textContent = '进入花园'
   }
 }
+window.frameElement?.dispatchEvent(new Event('fmm:ready'))
+get<HTMLInputElement>('account').focus({ preventScroll: true })

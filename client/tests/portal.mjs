@@ -1,37 +1,13 @@
-import { preview } from 'vite'
 import { chromium } from 'playwright'
-import { fixture, identity } from './fixture.mjs'
-import { buildSite } from '../ops/site.mjs'
-import { mkdtempDisposable } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { once } from 'node:events'
+import { fixture, identity, room } from './fixture.mjs'
 import { mkdirSync } from 'node:fs'
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
 import assert from 'node:assert/strict'
 mkdirSync('.test-results', { recursive: true })
-const tmp = await mkdtempDisposable(join(tmpdir(), 'fmm-site-'))
 const guest = identity(2)
 const game = await fixture([guest])
-let page,
-  server,
-  browser,
-  stopped = false
+const { site } = game
+let page, browser
 try {
-  const duplicate = await promisify(execFile)(process.execPath, ['src/launch.mjs', '--no-browser'], {
-    env: { ...process.env, PORT: String(game.port), FMM_DB: game.dbPath },
-    timeout: 10000,
-  })
-  assert.match(duplicate.stdout, /本机联机已在运行/)
-  const outDir = buildSite(game.base, join(tmp.path, 'web'))
-  server = await preview({
-    configFile: false,
-    root: tmp.path,
-    build: { outDir },
-    preview: { host: '127.0.0.1', port: 0 },
-  })
-  const site = 'http://127.0.0.1:' + server.httpServer.address().port + '/'
   browser = await chromium.launch({
     channel: process.env.PW_CHANNEL || (process.platform === 'win32' ? 'msedge' : undefined),
     args: ['--enable-unsafe-swiftshader'],
@@ -122,61 +98,64 @@ try {
   assert.deepEqual(contacts, [])
   assert.equal(sockets, 0)
   console.log('Solo first with zero relay requests on boot, keyboard actions and settings in thirteen sizes')
+  const original = await page.locator('#world').elementHandle()
+  const length = await page.evaluate(() => history.length)
   await page.click('#garden-link')
-  await page.waitForSelector('#auth')
+  const login = await room(page)
+  assert.equal(await login.evaluate(() => window.origin), game.front)
+  assert.ok(await login.evaluate(() => document.activeElement.id === 'account'))
   assert.equal(page.context().pages().length, 1)
-  assert.equal(page.url(), game.base + '/login?mode=online&from=solo')
+  assert.equal(page.url(), site)
   assert.equal(await page.evaluate(() => document.referrer), '')
   assert.equal(sockets, 0)
-  assert.deepEqual(contacts, ['HEAD', 'GET'])
+  assert.deepEqual(contacts, ['HEAD'])
   await page.screenshot({ path: '.test-results/entry-login.png' })
-  await page.click('#returnSolo')
+  await login.click('#returnSolo')
+  await page.waitForSelector('#garden-session', { state: 'detached' })
   await checkSolo()
   assert.equal(page.url(), site)
   contacts.length = 0
   await page.keyboard.press('n')
-  await page.waitForSelector('#auth')
-  await page.fill('#account', guest.account)
-  await page.fill('#password', guest.password)
-  await page.click('#submit')
-  await page.waitForSelector('#online:visible')
-  assert.equal(await page.innerText('#name'), guest.nickname)
+  const online = await room(page)
+  await online.fill('#account', guest.account)
+  await online.fill('#password', guest.password)
+  await online.click('#submit')
+  await online.waitForSelector('#online:visible')
+  assert.equal(await online.innerText('#name'), guest.nickname)
+  assert.equal(page.url(), site)
   assert.equal(sockets, 1)
+  assert.deepEqual(contacts, ['HEAD', 'POST', 'POST', 'POST'])
+  assert.deepEqual(await page.context().cookies(game.base), [])
+  const stored = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage, location.href]))
+  assert.ok(!stored.includes(guest.account) && !stored.includes(guest.password))
   const parallel = await page.context().newPage()
   parallel.on('websocket', () => sockets++)
-  const requests = []
-  parallel.on('request', (r) => requests.push(new URL(r.url()).pathname))
-  for (const path of ['/', '/login']) {
-    await parallel.goto(game.base + path)
-    await parallel.waitForSelector('#garden-link:visible')
-    await parallel.keyboard.press('Tab')
-    await parallel.waitForSelector('#garden-menu:visible')
-    await parallel.keyboard.press('Escape')
-    assert.equal(await parallel.locator('#auth,#online').count(), 0)
-  }
-  assert.deepEqual(requests, ['/', '/login'])
+  await parallel.goto(site)
+  await parallel.waitForSelector('#garden-link:visible')
+  assert.equal(await parallel.locator('#garden-session').count(), 0)
   assert.equal(sockets, 1)
   await parallel.close()
   await page.bringToFront()
-  console.log(
-    'A second tab with an active login cookie still starts solo and leaves the first session connected'
-  )
-  await page.click('#leave')
+  console.log('Second tab starts solo without carrying credentials')
+  const revoke = page.waitForResponse((r) => r.url() === game.base + '/api/logout')
+  await online.click('#leave')
+  await page.waitForSelector('#garden-session', { state: 'detached' })
+  assert.ok((await revoke).ok())
   await checkSolo()
   assert.equal(page.url(), site)
-  assert.equal(
-    (await page.context().cookies(game.base)).some((c) => c.name === 'fmm_local'),
-    false
-  )
+  assert.equal(await page.evaluate(() => history.length), length)
+  assert.ok(await original.evaluate((el) => el === document.querySelector('#world')))
   console.log(
-    'Same-tab login, cancellation, N shortcut, WebSocket join, logout and return to original site verified'
+    'In-page login, cancellation, WSS admission and logout leave URL, history and solo scene intact'
   )
   contacts.length = 0
-  await page.route(game.base + '/login', (r) => r.fulfill({ status: 200, body: 'other site' }), { times: 1 })
+  await page.route(game.base + '/api/login', (r) => r.fulfill({ status: 200, body: 'other site' }), {
+    times: 1,
+  })
   await page.click('#garden-link')
   await page.waitForSelector('#garden-status:visible')
   assert.equal(page.url(), site)
-  await page.route(game.base + '/login', async (route) => {
+  await page.route(game.base + '/api/login', async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 4600))
     await route.abort().catch(() => {})
   })
@@ -185,14 +164,13 @@ try {
   await page.waitForSelector('#garden-status:visible')
   assert.ok(Date.now() - start < 4500)
   assert.equal(await page.isEnabled('#garden-link'), true)
-  await page.unroute(game.base + '/login')
+  await page.unroute(game.base + '/api/login')
   await page.keyboard.press('n')
-  await page.waitForSelector('#auth')
+  await room(page)
   await page.keyboard.press('Escape')
   await checkSolo()
   assert.equal(page.url(), site)
-  await game.close()
-  stopped = true
+  await game.stopBackend()
   contacts.length = 0
   await page.reload()
   await checkSolo()
@@ -213,12 +191,5 @@ try {
   throw e
 } finally {
   await browser?.close()
-  if (server) {
-    const done = once(server.httpServer, 'close')
-    server.httpServer.close()
-    server.httpServer.closeAllConnections()
-    await done
-  }
-  if (!stopped) await game.close()
-  await tmp.remove()
+  await game.close()
 }

@@ -1,19 +1,28 @@
-// Shared by the optional static site and the self-contained solo game.
+// Optional adapter for the single-player toolbar and menu.
 // Mount only after the single-player UI exists. No network work on mount.
 ;(() => {
   const configured = document.currentScript?.dataset.garden
+  const entry = document.currentScript?.dataset.entry
   function mount(origin) {
     const tools = document.getElementById('hud-tools')
     const menu = document.querySelector('#options .menu-actions')
     const hud = document.getElementById('hud')
     const panel = document.getElementById('panel')
     if (!tools || !menu || !hud || !panel || document.getElementById('garden-link')) return
-    const login = new URL('/login', origin)
+    const login = new URL('/api/login', origin)
     const local = login.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(login.hostname)
     if (login.origin !== origin || (login.protocol !== 'https:' && !local)) return
 
+    if (!entry || !/^\.\/assets\/login-[\w-]+\.js$/.test(entry)) return
+    const moduleURL = new URL(entry, document.baseURI)
+    if (moduleURL.origin !== location.origin) return
     const style = document.createElement('style')
     style.textContent = `
+      #garden-session {padding:0; margin:0; border:0; max-width:none;max-height:none; width:100%;height:100%;inset:0;background:#10142a;color:#fff3dd;overflow:hidden;border-radius:0}
+      #garden-session iframe{display:block; width:100%; height:100%; border:0; background:#10142a}
+      #garden-session::backdrop{background:#10142a}
+      #garden-session .connecting{position:absolute; inset:0; background:radial-gradient(ellipse at 50% 30%,#352854,#0e162f 80%);display:grid;place-content:center;text-align:center;gap:16px}
+      #garden-session .connecting button{color:inherit;font:inherit;background:#45395a;border:1px solid #fff5;padding:9px 24px;border-radius:12px}
       #hud-tools #garden-link, #panel #garden-menu {
         color:#fff4de; background:linear-gradient(118deg,#60355df5,#382956f5);
         border:1px solid #ffb9aeaa; box-shadow:inset 0 1px #ffe1bc24,0 3px 10px #1b103244;
@@ -104,8 +113,79 @@
         b.querySelector('span').textContent = value ? '正在连接…' : '进入联机模式'
       }
     }
+    let overlay
+    function openSession() {
+      // A same-origin, in-page view isolates keyboard, audio and WebGL lifetime.
+      // No documents are requested from the API server. The top page stays put.
+      const dialog = document.createElement('dialog')
+      dialog.id = 'garden-session'
+      dialog.dataset.pauseGame = ''
+      dialog.setAttribute('aria-label', '联机模式')
+      const frame = document.createElement('iframe')
+      frame.name = 'garden'
+      frame.title = '联机花园'
+      frame.dataset.api = origin
+      frame.referrerPolicy = 'no-referrer'
+      frame.srcdoc =
+        '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>联机花园</title></head><body></body></html>'
+      const loading = document.createElement('div')
+      loading.className = 'connecting'
+      loading.innerHTML =
+        '<span role="status">正在准备联机花园…</span><button type="button">返回单机模式</button>'
+      let ready = false
+      const timeout = window.setTimeout(failed, 12000)
+      function close() {
+        if (overlay !== dialog) return
+        clearTimeout(timeout)
+        overlay = undefined
+        frame.dispatchEvent(new Event('fmm:dispose'))
+        dialog.close()
+        dialog.remove()
+        document.dispatchEvent(new Event('game:overlay'))
+        if (!panel.open) document.getElementById('world')?.focus({ preventScroll: true })
+      }
+      function failed() {
+        if (ready || overlay !== dialog) return
+        close()
+        show('联机界面加载失败，可以继续单机游玩。')
+      }
+      dialog.addEventListener('cancel', (e) => {
+        e.preventDefault()
+        if (!ready) close()
+      })
+      dialog.addEventListener('fmm:close', close, { once: true })
+      loading.querySelector('button').onclick = close
+      frame.addEventListener('fmm:leave', close, { once: true })
+      frame.addEventListener(
+        'fmm:ready',
+        () => {
+          clearTimeout(timeout)
+          ready = true
+          loading.remove()
+          frame.focus()
+        },
+        { once: true }
+      )
+      frame.addEventListener(
+        'load',
+        () => {
+          if (overlay !== dialog) return
+          const script = frame.contentDocument.createElement('script')
+          script.type = 'module'
+          script.src = moduleURL.href
+          script.onerror = failed
+          frame.contentDocument.head.append(script)
+        },
+        { once: true }
+      )
+      overlay = dialog
+      dialog.append(frame, loading)
+      document.body.append(dialog)
+      dialog.showModal()
+      document.dispatchEvent(new Event('game:overlay'))
+    }
     async function enter() {
-      if (pending) return
+      if (pending || overlay) return
       if (document.pointerLockElement) document.exitPointerLock()
       const request = new AbortController()
       pending = request
@@ -122,17 +202,9 @@
           referrerPolicy: 'no-referrer',
           signal: request.signal,
         })
-        if (!result.ok || result.headers.get('X-Fmm-Login') !== '1') throw Error()
+        if (!result.ok || result.headers.get('X-Fmm-Login') !== '2') throw Error()
         if (pending !== request) return
-        const next = new URL(login)
-        next.searchParams.set('mode', 'online')
-        next.searchParams.set('from', 'solo')
-        const link = document.createElement('a')
-        link.href = next.href
-        link.target = '_self'
-        link.referrerPolicy = 'no-referrer'
-        link.rel = 'noreferrer'
-        link.click()
+        openSession()
       } catch {
         if (pending === request) show('联机暂不可用，可以继续单机游玩。稍后再试吧。')
       } finally {
@@ -154,6 +226,7 @@
       b.click()
     })
     window.addEventListener('pagehide', () => {
+      overlay?.dispatchEvent(new Event('fmm:close'))
       const previous = pending
       pending = undefined
       previous?.abort()
@@ -162,5 +235,4 @@
     })
   }
   if (configured) mount(configured)
-  else window.addEventListener('fmm:solo', () => mount(location.origin), { once: true })
 })()

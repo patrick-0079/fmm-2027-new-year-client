@@ -1,4 +1,4 @@
-import { nicknameError } from '../shared/nickname.ts'
+import { nicknameError } from '../.engine/shared/nickname.ts'
 import { get } from './bag.ts'
 
 export function nicknameEditor(pause: (yes: boolean) => void, submit: (nickname: string) => boolean) {

@@ -22,7 +22,7 @@ test('a nonlocal listener requires an exact HTTPS origin, certificate and privat
     await assert.rejects(start({ ...params, dbPath: ':memory:' }), /HTTPS/)
 })
 
-test('IP HTTPS and WSS use strict same-origin cookies, trusted assets and one-use tickets', async (t) => {
+test('IP HTTPS and WSS support cross-origin authentication without cookies or HTML', async (t) => {
   const temp = await mkdtempDisposable(join(tmpdir(), 'fmm-tls-'))
   let server
   t.after(async () => {
@@ -74,7 +74,18 @@ test('IP HTTPS and WSS use strict same-origin cookies, trusted assets and one-us
     start({ port, publicOrigin: 'https://127.0.0.2:' + port, tls, bind: '127.0.0.1', dbPath }),
     /证书/
   )
-  server = await start({ port, publicOrigin: base, tls, bind: '127.0.0.1', dbPath })
+  const site = 'https://frontend.example'
+  const config = { port, publicOrigin: base, tls, bind: '127.0.0.1', dbPath }
+  for (const clientOrigins of [
+    undefined,
+    [],
+    ['*'],
+    ['https://*.example'],
+    ['http://localhost:4173'],
+    [site + '/path'],
+  ])
+    await assert.rejects(start({ ...config, clientOrigins }))
+  server = await start({ ...config, clientOrigins: [site] })
   const ca = await readFile(tls.cert)
   function call(path, body, headers = {}) {
     return new Promise((resolve, reject) => {
@@ -85,7 +96,7 @@ test('IP HTTPS and WSS use strict same-origin cookies, trusted assets and one-us
           agent: false,
           signal: AbortSignal.timeout(5000),
           method: body ? 'POST' : 'GET',
-          headers: { Origin: base, 'Content-Type': 'application/json', ...headers },
+          headers: { Origin: site, 'Content-Type': 'application/json', ...headers },
         },
         (res) => {
           const chunks = []
@@ -99,13 +110,19 @@ test('IP HTTPS and WSS use strict same-origin cookies, trusted assets and one-us
       req.end(JSON.stringify(body))
     })
   }
-  assert.equal((await call('/')).status, 401)
-  const html = await call('/login')
-  assert.equal(html.status, 200)
-  assert.ok(!html.text.includes('创建角色'))
-  assert.ok(html.headers['content-security-policy'].includes("frame-ancestors 'none'"))
-  for (const path of ['/src/account.mjs', '/data/game.sqlite', '/backups/', '/.env', '/api/register'])
-    assert.equal((await call(path)).status, 401)
+  for (const path of [
+    '/',
+    '/login',
+    '/src/account.mjs',
+    '/data/game.sqlite',
+    '/backups/',
+    '/.env',
+    '/api/register',
+  ]) {
+    const res = await call(path)
+    assert.equal(res.status, 404)
+    assert.match(res.headers['content-type'], /^application\/json/)
+  }
   const client = await loginProof(user.account, user.password)
   const login = client.request
   assert.equal((await call('/api/login', login, { Origin: 'https://127.0.0.1:1' })).status, 403)
@@ -117,24 +134,22 @@ test('IP HTTPS and WSS use strict same-origin cookies, trusted assets and one-us
     proof: client.finish(challenge.response),
   })
   assert.equal(response.status, 200)
-  const set = response.headers['set-cookie'][0]
-  for (const part of ['__Host-fmm=', 'HttpOnly', 'SameSite=Strict', 'Secure', 'Path=/'])
-    assert.ok(set.includes(part))
-  const cookie = set.split(';')[0]
-  const game = await call('/index.html', undefined, { Cookie: cookie })
-  assert.equal(game.status, 200)
-  assert.ok(game.text.includes('id="world"'))
-  const { ticket } = JSON.parse((await call('/api/ticket', {}, { Cookie: cookie })).text)
+  assert.equal(response.headers['set-cookie'], undefined)
+  assert.equal(response.headers['access-control-allow-origin'], site)
+  const { token } = JSON.parse(response.text)
+  assert.match(token, /^[a-f0-9]{64}$/)
+  const headers = { Authorization: 'Bearer ' + token }
+  assert.equal((await call('/index.html', undefined, headers)).status, 404)
+  const { ticket } = JSON.parse((await call('/api/ticket', {}, headers)).text)
   server.reload()
-  const ws = new WebSocket(base.replace('https:', 'wss:') + '/ws', {
+  const ws = new WebSocket(base.replace('https:', 'wss:') + '/ws', ['fmm-v1', 'ticket.' + ticket], {
     ca,
-    headers: { Cookie: cookie },
-    origin: base,
+    origin: site,
     handshakeTimeout: 5000,
   })
   await once(ws, 'open')
   const welcome = next(ws, 'welcome')
-  ws.send(JSON.stringify({ type: 'hello', ticket }))
+  ws.send(JSON.stringify({ type: 'hello' }))
   assert.equal((await welcome).players.length, 1)
   const closed = once(ws, 'close', { signal: AbortSignal.timeout(5000) })
   ws.send('x'.repeat(2500))
