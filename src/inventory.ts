@@ -1,67 +1,5 @@
-// Slots describe ownership and placement only. Ignore finite counts in old saves.
-export const outfits = {
-  berry: {
-    name: '莓糖初雪',
-    fabric: 0xfd779b,
-    trim: 0xd82d5e,
-    lining: 0xfff6e6,
-    hem: 0xf47f59,
-    detail: '樱粉针织衫、白袜和格纹短裙。',
-  },
-  spring: {
-    name: '朱砂贺岁',
-    fabric: 0xcb3048,
-    trim: 0xffbe48,
-    lining: 0xffead1,
-    hem: 0x9e213a,
-    detail: '绒边红袄配金色盘扣，两枚小绒球跟着脚步轻晃。',
-  },
-  bunny: {
-    name: '月白雪兔',
-    fabric: 0x85bfeb,
-    trim: 0x6486cb,
-    lining: 0xfff8ec,
-    hem: 0xb1a5da,
-    detail: '长兔耳、蓝白绒套装和兔尾圆球。',
-  },
-  forest: {
-    name: '松林邮差',
-    fabric: 0x449380,
-    trim: 0x9c533f,
-    lining: 0xffdb8d,
-    hem: 0x315565,
-    detail: '戴上松绿色邮差帽，斜挎一袋新年信。',
-  },
-  nova: {
-    name: '星河魔法师',
-    fabric: 0x8255b5,
-    trim: 0xe9ba5e,
-    lining: 0xffead6,
-    hem: 0x464185,
-    detail: '戴星星尖帽，披一件绣着北极星的夜色斗篷。',
-  },
-  ember: {
-    name: '橘子小狐',
-    fabric: 0xf28642,
-    trim: 0x8e4b46,
-    lining: 0xffe9c6,
-    hem: 0xcc5937,
-    detail: '橘红狐耳，奶油白尾尖。试着去和小屋的狐狸打招呼。',
-  },
-  tide: {
-    name: '潮汐来信',
-    fabric: 0x52c6d1,
-    trim: 0xad8dec,
-    lining: 0xd2fff7,
-    hem: 0x587fd1,
-    detail: '水母帽檐垂着珍珠，像把一小片花海带回身边。',
-  },
-} as const
-export type Suit = keyof typeof outfits
-export const suits = Object.keys(outfits) as Suit[]
-export function isSuit(id: unknown): id is Suit {
-  return typeof id === 'string' && Object.hasOwn(outfits, id)
-}
+import { Wardrobe } from './closet.ts'
+
 export const rockets = ['sakura', 'comet', 'willow', 'frost', 'peony'] as const
 export type Rocket = (typeof rockets)[number]
 export const fuses = ['crackers', 'rosette', 'thunder'] as const
@@ -90,20 +28,17 @@ export const objects = {
   ribbon: ['绯色丝带', '月光铃信物。集齐三件后自动合成。', 'ribbon'],
   stone: ['月光石', '月光铃信物。集齐三件后自动合成。', 'moon'],
   silver: ['银铃壳', '月光铃信物。集齐三件后自动合成。', 'bell'],
-  clip: ['星星发饰', '戴上或收起小屋里的星星发饰。', 'firework'],
   flowers: ['冬日雏菊', '把花店的花束抱在怀里，或收进背包。', 'flower'],
-  crown: ['七色花环', '戴上或收起花海的七色花环。', 'wreath'],
   helium: ['绵云气球', '切换四种颜色，再用一次即可收起。', 'balloons'],
   shell: ['回声海螺', '在耳旁听潮声。去找花海里的老朋友。', 'shell'],
 } as const
 export type ObjectId = keyof typeof objects
-export type Item = Suit | ObjectId
+export type Item = ObjectId
 export type Slot = Item | null
 function isItem(id: unknown): id is Item {
-  return isSuit(id) || (typeof id === 'string' && Object.hasOwn(objects, id))
+  return typeof id === 'string' && Object.hasOwn(objects, id)
 }
-export const describe = (id: Item) =>
-  isSuit(id) ? [outfits[id].name, outfits[id].detail, 'coat'] : objects[id]
+export const describe = (id: Item) => objects[id]
 export const SLOT_COUNT = 36
 export const BELT = 9
 export const secrets = ['echo', 'choir', 'flock', 'aurora', 'foxnote', 'calendar', 'midbell'] as const
@@ -112,15 +47,18 @@ export type Secret = (typeof secrets)[number]
 export class Backpack {
   slots: Slot[] = new Array(SLOT_COUNT).fill(null)
   selected = 0
-  suit: Suit = 'berry'
+  readonly wardrobe: Wardrobe
+  private changes = 0
+  get revision() {
+    return this.changes + this.wardrobe.revision
+  }
   seen = new Set<Secret>()
-  revision = 0
 
   constructor(raw = '', materials = new Set<string>()) {
     let data: Partial<{
       slots: unknown[]
       selected: number
-      suit: Suit
+      wardrobe: unknown
       seen: Secret[]
     }> = {}
     try {
@@ -131,27 +69,16 @@ export class Backpack {
     }
     if (Array.isArray(data.seen)) for (const k of data.seen) if (secrets.includes(k)) this.seen.add(k)
     const whole = materials.has('stone') && materials.has('ribbon') && materials.has('silver')
-    const owned = new Set<Item>([
-      'berry',
-      'spring',
-      'bunny',
-      'forest',
-      'nova',
-      'ember',
-      'camera',
-      ...boxes,
-      'snowball',
-      'lantern',
-    ])
+    this.wardrobe = new Wardrobe(data.wardrobe, this.seen.has('choir'))
+    const owned = new Set<Item>(['camera', ...boxes, 'snowball', 'lantern'])
     if (whole) owned.add('moonbell')
     else for (const k of ['stone', 'ribbon', 'silver'] as const) if (materials.has(k)) owned.add(k)
-    if (this.seen.has('choir')) owned.add('tide')
     if (this.seen.has('echo')) owned.add('shell')
     if (Array.isArray(data.slots)) {
       for (let i = 0; i < SLOT_COUNT; i++) {
         const id = data.slots[i]
         if (!isItem(id) || this.slots.includes(id)) continue
-        if (owned.has(id) || ['clip', 'flowers', 'crown', 'helium'].includes(id)) this.slots[i] = id
+        if (owned.has(id) || ['flowers', 'helium'].includes(id)) this.slots[i] = id
       }
     } else {
       this.slots.splice(
@@ -169,7 +96,6 @@ export class Backpack {
       )
     }
     for (const id of owned) this.add(id)
-    if (isSuit(data.suit) && this.slots.includes(data.suit)) this.suit = data.suit
     if (
       data.selected !== undefined &&
       Number.isInteger(data.selected) &&
@@ -185,12 +111,12 @@ export class Backpack {
     return JSON.stringify({
       slots: this.slots,
       selected: this.selected,
-      suit: this.suit,
+      wardrobe: this.wardrobe.encode(),
       seen: [...this.seen],
     })
   }
   private changed() {
-    this.revision++
+    this.changes++
     return true
   }
   select(i: number) {
@@ -206,7 +132,7 @@ export class Backpack {
     return this.changed()
   }
   add(id: Item) {
-    if (this.slots.includes(id)) return false
+    if (!isItem(id) || this.slots.includes(id)) return false
     let index = id === 'moonbell' && !this.slots[8] ? 8 : this.slots.indexOf(null, BELT)
     if (index === -1) index = this.slots.indexOf(null)
     if (index < 0) return false
@@ -224,13 +150,8 @@ export class Backpack {
   reveal(secret: Secret) {
     if (this.seen.has(secret)) return false
     this.seen.add(secret)
-    if (secret === 'choir') this.add('tide')
+    if (secret === 'choir') this.wardrobe.unlock('tide')
     if (secret === 'echo') this.add('shell')
-    return this.changed()
-  }
-  dress(s: Suit) {
-    if (s === this.suit || !this.slots.includes(s)) return false
-    this.suit = s
     return this.changed()
   }
   equip(id: Item) {

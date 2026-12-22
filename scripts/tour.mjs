@@ -100,7 +100,7 @@ try {
         if (coords) g.go(...coords)
         g.first = first
         g.hideActor = clean
-        g.pack.dress(suit)
+        g.wardrobe.wearSet(suit)
         g.pack.select(slot - 1)
         g.clock.set(midnight + time * 1000, Date.now())
         const yaw = g.yaw,

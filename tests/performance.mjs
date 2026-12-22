@@ -74,16 +74,23 @@ try {
       // Static shader/mesh caches may warm once, but must then plateau.
       game.home()
       const checkpoints = []
-      const suits = ['berry', 'forest', 'bunny', 'ember', 'spring', 'nova']
+      const suits = [...document.querySelectorAll('#ensemble-list [data-choice]')]
+        .map((b) => b.dataset.choice)
+        .filter((id) => game.wardrobe.has(id))
       for (let i = 0; i < 6; i++) {
-        document.getElementById('bag').click()
-        for (const suit of suits) {
-          document.querySelector('#storage [data-item="' + suit + '"]').click()
+        for (const [j, suit] of suits.entries()) {
+          document.getElementById('dress-up').click()
+          document.querySelector('#ensemble-list [data-choice="' + suit + '"]').click()
+          document.querySelector('[data-page="shape"]').click()
+          document
+            .querySelector('#model-list [data-choice="' + ['fufu', 'mugi', 'lumi'][j % 3] + '"]')
+            .click()
           await frame()
-          document.getElementById('use-slot').click()
+          if (document.getElementById('save-look').disabled) throw Error('体型被阻挡')
+          document.getElementById('save-look').click()
+          if (game.wardrobe.suit !== suit) throw Error('套装未切换')
           await frame()
         }
-        document.getElementById('back').click()
         for (let j = 0; j < 18; j++) {
           game.pack.select(j % 9)
           game.swing()
@@ -101,7 +108,7 @@ try {
         await frame()
         checkpoints.push(memory())
       }
-      return { rows, checkpoints, remaining: game.field.tiles.size }
+      return { rows, checkpoints, remaining: game.field.tiles.size, dresses: suits.length * 6 }
     },
     {
       midnight: MIDNIGHT,
@@ -119,7 +126,12 @@ try {
   assert.ok(end.geometries <= start.geometries + 2)
   assert.ok(end.textures <= start.textures + 1)
   assert.ok(end.programs <= start.programs + 1)
-  console.log('PASS 连续换装 36 次、快捷栏 108 次、花海往返 6 次、跨区 60 次，检查 GPU 资源回收')
+  assert.ok(report.dresses >= 66)
+  console.log(
+    'PASS 连续换装和变更体型',
+    report.dresses,
+    '次、快捷栏 108 次、花海往返 6 次、跨区 60 次，检查 GPU 资源回收'
+  )
 } finally {
   await browser?.close()
   await server.close()

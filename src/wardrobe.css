@@ -1,0 +1,1261 @@
+#panel.wardrobe-mode {
+  --swatch: clamp(39px, min(6.36dvh, 5.8vw), 54px);
+  --space: clamp(5px, 0.84dvh, 9px);
+  width: min(972px, 95vw, max(690px, 131dvh));
+  padding: clamp(13px, 2.4dvh, 24px);
+  border-radius: 18px;
+  background: linear-gradient(132deg, #2b3b67, #1c2b50 47%, #141d3a);
+  scrollbar-width: thin;
+}
+.closet-layout {
+  display: grid;
+  grid-template-columns: 34% minmax(0, 1fr);
+  gap: clamp(14px, 2.25vw, 28px);
+  margin: clamp(10px, 2dvh, 20px) 0;
+}
+.fitting-preview {
+  min-width: 0;
+  border: 1px solid #a6b5eb4a;
+  border-radius: 13px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #101a38aa;
+}
+.fitting-window {
+  flex: 1;
+  min-height: 200px;
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 51% 53%, #5a6492b0 0%, transparent 65%),
+    linear-gradient(#10193c, #273f70 58%, #806f94 96%);
+}
+#wardrobe-doll {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center top;
+  transform: scaleY(-1);
+  cursor: grab;
+  touch-action: none;
+}
+#wardrobe-doll:active {
+  cursor: grabbing;
+}
+.fitting-plinth {
+  position: absolute;
+  bottom: 3.7%;
+  height: 10%;
+  width: 66%;
+  left: 17%;
+  border: 2px solid #c2d9ffad;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #101d56b0, #708abd 53%, #cde0ff 98%);
+  box-shadow:
+    0 5px 0 #50649a,
+    0 6px 0 #ffdda5,
+    0 11px 14px #161d40aa;
+}
+.fitting-window button {
+  position: absolute;
+  top: 47%;
+  display: flex;
+  flex-direction: column;
+  font-size: 28px;
+  line-height: 0.78;
+  width: 34px;
+  padding: 10px 0;
+  border-radius: 12px;
+  color: #ffdfac;
+  background: #111c4050;
+}
+#turn-left {
+  left: 3%;
+}
+#turn-right {
+  right: 3%;
+}
+.fitting-window button:hover {
+  background: #152243b0;
+}
+.fitting-label,
+#measurements {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(8px, 1.42dvh, 14px) 0;
+}
+.fitting-label {
+  background: #0c142b70;
+}
+.fitting-label strong {
+  font-size: 17px;
+  color: var(--gold);
+}
+.fitting-label span {
+  font-size: 14px;
+  color: #e4e9ff;
+}
+#measurements span {
+  min-width: 26%;
+  font-size: 12px;
+  color: #bdc9ef;
+  text-align: center;
+}
+#measurements b {
+  display: block;
+  color: #fff4dc;
+  margin-top: 4px;
+  font:
+    600 16px ui-monospace,
+    Consolas,
+    monospace;
+}
+#measurements span + span {
+  border-left: 1px solid #8e9fca4d;
+}
+#closet-options h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  font-size: 16px;
+  color: var(--gold);
+  margin: 0 0 var(--space);
+}
+#closet-options h3 small {
+  font-size: 12px;
+  font-weight: 400;
+  color: #c3ceee;
+}
+#model-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space);
+  margin-bottom: calc(2 * var(--space));
+}
+#model-list button {
+  text-align: left;
+  height: calc(1.32 * var(--swatch));
+  gap: clamp(5px, 1vw, 12px);
+}
+#model-list i {
+  width: calc(var(--swatch) * 0.79);
+  height: calc(var(--swatch) * 0.86);
+}
+#closet-options button {
+  position: relative;
+  border-radius: 10px;
+  border: 1px solid #667eb177;
+  background: linear-gradient(160deg, #394d7a, #263761);
+  box-shadow: inset 0 -3px 0 #18264773;
+}
+#closet-options strong {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+#closet-options :is(button, .wear-row) small {
+  display: block;
+  white-space: nowrap;
+  margin-top: 2px;
+  color: #bccbed;
+  font-size: 12px;
+  letter-spacing: 0;
+}
+
+.wear-row {
+  display: grid;
+  grid-template-columns: minmax(71px, 1.6fr) repeat(7, minmax(0, 1fr));
+  align-items: center;
+  gap: var(--space);
+}
+.wear-row button {
+  height: var(--swatch);
+}
+.wear-row i {
+  width: calc(var(--swatch) * 0.644);
+  height: calc(var(--swatch) * 0.65);
+  filter: drop-shadow(0 2px 1px #070b2650);
+}
+#closet-options button[aria-pressed='true'] {
+  border-color: #ffdb95;
+  background: linear-gradient(155deg, #805572, #503f62);
+  box-shadow:
+    inset 0 0 0 1px #ffe7b761,
+    inset 0 -4px 0 #26132f48;
+}
+#closet-options button[aria-pressed='true'] small {
+  color: #ffdfc9;
+}
+#closet-options button[aria-pressed='true']::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  background: #ffe098;
+  clip-path: polygon(
+    33% 0,
+    67% 0,
+    67% 33%,
+    100% 33%,
+    100% 67%,
+    67% 67%,
+    67% 100%,
+    33% 100%,
+    33% 67%,
+    0 67%,
+    0 33%,
+    33% 33%
+  );
+}
+#closet-options button:hover:not(:disabled) {
+  border-color: #fff1d1;
+  filter: brightness(1.13);
+}
+#closet-options button:disabled {
+  background: #0e1833a8;
+  border-color: #7380a742;
+  box-shadow: none;
+}
+#closet-options button:disabled i {
+  width: calc(var(--swatch) * 0.42);
+  opacity: 0.64;
+}
+#panel #closet-options button:focus-visible {
+  outline: 2px solid #fbf4ea;
+  outline-offset: 1px;
+}
+.closet-footer {
+  display: flex;
+  align-items: center;
+  border-top: 1px solid #7f95cc4a;
+  padding-top: calc(var(--space) * 1.8);
+  gap: 12px;
+}
+#wardrobe .closet-footer .key-help {
+  gap: 16px;
+  margin: 0;
+  justify-content: flex-start;
+}
+.closet-footer button,
+#panel #bag-wardrobe {
+  height: clamp(37px, 5.6dvh, 49px);
+  background: #354874;
+  border: 1px solid #a2b1d447;
+  border-radius: 9px;
+  font-size: 14px;
+  padding: 0 16px;
+}
+#restore-look {
+  margin-left: auto;
+}
+#save-look {
+  background: #ffd79f;
+  color: #48273a;
+  font-weight: 600;
+}
+.closet-footer button:disabled {
+  opacity: 0.52;
+}
+#fitting-feedback {
+  font-size: 14px;
+  color: #ffbfc6;
+}
+.closet-footer:has(output:not([hidden])) :is(.touch-guide, .key-help) {
+  display: none !important;
+}
+#panel #bag-wardrobe {
+  height: 29px;
+  font-size: 13px;
+  gap: 7px;
+  margin-left: auto;
+  padding: 0 9px;
+  color: #fef3de;
+}
+#bag-wardrobe i {
+  width: 18px;
+  height: 18px;
+}
+.pocket-title #capacity {
+  margin-left: 10px;
+}
+#settings-wardrobe {
+  grid-column: 1/-1;
+}
+
+.snow-scene,
+.snow-scene svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+#hud #tip {
+  max-width: min(480px, calc(100% - 740px));
+}
+@media (max-width: 1060px) {
+  #hud #tip {
+    top: calc(var(--edge) + 112px);
+    max-width: 80vw;
+  }
+}
+@media (max-width: 710px) {
+  #hud #tip {
+    max-width: 80vw;
+  }
+}
+@media (max-width: 460px) {
+  #hud #tip {
+    top: calc(var(--edge) + 136px);
+  }
+}
+.touch #panel :is(#wardrobe, #bag-wardrobe) kbd {
+  display: none;
+}
+.touch #panel #wardrobe .touch-guide {
+  display: block;
+  color: #c3ceee;
+  font-size: 13px;
+}
+.touch #panel #wardrobe .closet-footer:has(output:not([hidden])) .touch-guide {
+  display: none;
+}
+@media (max-height: 690px) and (min-width: 661px) {
+  #panel.wardrobe-mode {
+    --swatch: clamp(29px, 6.33dvh, 43px);
+    --space: clamp(4px, 0.82dvh, 6px);
+    padding: 10px 16px;
+    width: min(96vw, max(704px, 139dvh));
+  }
+  .closet-layout {
+    margin: 8px 0;
+    gap: 14px;
+  }
+  #closet-options h3 {
+    font-size: 14px;
+  }
+  #closet-options :is(button, .wear-row) small {
+    margin-top: 0;
+    line-height: 1.16;
+  }
+  #closet-options strong {
+    font-size: 13px;
+    line-height: 1;
+  }
+  #closet-options button {
+    border-radius: 7px;
+  }
+  #model-list button {
+    gap: 8px;
+  }
+  .closet-footer {
+    padding-top: 8px;
+  }
+  #wardrobe .closet-footer .key-help {
+    gap: 9px;
+    font-size: 12px;
+  }
+  .closet-footer button {
+    padding: 0 11px;
+    gap: 6px;
+  }
+  .fitting-label,
+  #measurements {
+    padding: 7px 0;
+  }
+  #measurements b {
+    margin-top: 2px;
+  }
+}
+@media (max-height: 510px) and (min-width: 661px) {
+  #panel.wardrobe-mode {
+    --swatch: clamp(25px, 6.22dvh, 31px);
+    padding: 7px 12px;
+  }
+  #panel.wardrobe-mode .title h2 {
+    font-size: 17px;
+  }
+  #panel.wardrobe-mode .title i#panel-icon {
+    width: 25px;
+    height: 25px;
+  }
+  #panel.wardrobe-mode #back {
+    height: 27px;
+  }
+  #model-list {
+    margin-bottom: 6px;
+  }
+  .closet-layout {
+    margin: 5px 0;
+  }
+  .wear-row {
+    grid-template-columns: 90px repeat(7, 1fr);
+  }
+  #closet-options .wear-row div small {
+    display: none;
+  }
+  #closet-options .wear-row i {
+    width: 22px;
+    height: 22px;
+  }
+  .closet-footer {
+    padding-top: 6px;
+  }
+  .closet-footer button {
+    height: 32px;
+  }
+}
+@media (max-width: 800px) {
+  #model-list button {
+    gap: 5px;
+  }
+  #model-list i {
+    width: 28px;
+    height: 30px;
+  }
+  #model-list button small {
+    font-size: 11px;
+  }
+  #closet-options h3 {
+    font-size: 14px;
+    gap: 8px;
+  }
+  #panel #bag-wardrobe {
+    padding: 0 7px;
+    gap: 5px;
+    font-size: 12px;
+  }
+  .fitting-window button {
+    width: 29px;
+  }
+  #turn-left {
+    left: 1%;
+  }
+  #turn-right {
+    right: 1%;
+  }
+  #wardrobe .closet-footer {
+    gap: 6px;
+  }
+  #wardrobe .closet-footer .key-help {
+    gap: 8px;
+  }
+  .closet-footer button {
+    padding: 0 9px;
+  }
+}
+@media (max-width: 660px) {
+  #panel.wardrobe-mode {
+    --swatch: clamp(28px, 8.8vw, 41px);
+    --space: 5px;
+    padding: 12px;
+  }
+  .closet-layout {
+    grid-template-columns: minmax(0, 1fr);
+    margin: 8px 0;
+    gap: 10px;
+  }
+  .fitting-preview {
+    display: grid;
+    grid-template-columns: 54% auto;
+    grid-template-rows: auto 1fr;
+  }
+  .fitting-window {
+    grid-row: span 2;
+    min-height: clamp(185px, 26dvh, 250px);
+  }
+  .fitting-label {
+    flex-wrap: wrap;
+    padding: 8px 0;
+    gap: 6px;
+  }
+  .fitting-label strong {
+    font-size: 15px;
+  }
+  .fitting-label span {
+    font-size: 12px;
+  }
+  #measurements {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 0 10px;
+  }
+  #measurements span + span {
+    border: 0;
+  }
+  #measurements span {
+    display: flex;
+    gap: 6px;
+    justify-content: space-between;
+    align-items: center;
+  }
+  #measurements b {
+    font-size: 15px;
+    margin: 0;
+  }
+  .wear-row {
+    grid-template-columns: 2.1em repeat(7, minmax(0, 1fr));
+  }
+  #closet-options .wear-row div small {
+    display: none;
+  }
+  #closet-options strong {
+    font-size: 13px;
+  }
+  #closet-options button {
+    border-radius: 7px;
+  }
+  #model-list button small {
+    display: none;
+  }
+  #closet-options h3 small {
+    font-size: 11px;
+  }
+  #wardrobe .closet-footer {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    padding-top: 8px;
+  }
+  #wardrobe .closet-footer :is(.key-help, .touch-guide, output) {
+    width: 100%;
+    font-size: 12px;
+    justify-content: center;
+    text-align: center;
+  }
+  #save-look {
+    flex: 1.4;
+  }
+  #restore-look {
+    flex: 1;
+  }
+  .fitting-plinth {
+    width: 75%;
+    left: 12.5%;
+  }
+  .fitting-window button {
+    font-size: 22px;
+    gap: 7px;
+  }
+  #panel .fitting-window button kbd {
+    font-size: 11px;
+    min-width: 17px;
+    padding: 2px;
+  }
+}
+@media (max-width: 380px) {
+  #panel.wardrobe-mode {
+    --space: 4px;
+    padding: 9px;
+  }
+  #panel #bag-wardrobe i {
+    display: none;
+  }
+  .pocket-title #capacity {
+    margin-left: 5px;
+  }
+  #wardrobe .closet-footer .key-help {
+    gap: 4px;
+  }
+}
+
+#closet-options {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  height: clamp(346px, 66dvh, 576px);
+  gap: calc(1.65 * var(--space));
+}
+#zoom-look {
+  flex-direction: row;
+  top: 10px;
+  right: 10px;
+  width: auto;
+  gap: 6px;
+  padding: 6px 9px;
+  font-size: 12px;
+  line-height: 1.2;
+  color: #fff4e0;
+  background: #11193999;
+  border: 1px solid #a9beed55;
+}
+.zoomed #wardrobe-doll {
+  object-fit: cover;
+  object-position: center;
+}
+.zoomed .fitting-plinth {
+  visibility: hidden;
+}
+#closet-tabs {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+  border-radius: 12px;
+  padding: 4px;
+  background: #0d1635a6;
+  flex: none;
+}
+#closet-tabs button[data-page] {
+  min-width: 0;
+  gap: 7px;
+  height: calc(0.79 * var(--swatch));
+  font-size: 14px;
+  font-weight: 600;
+  box-shadow: none;
+  background: transparent;
+  border-color: transparent;
+  color: #c8d6f5;
+  border-radius: 8px;
+}
+#closet-tabs button[data-page][aria-pressed='true'] {
+  background: #ffd49b;
+  color: #41253d;
+}
+#closet-tabs button[data-page][aria-pressed='true']::after {
+  display: none;
+}
+#closet-tabs button[data-page]:hover {
+  background: #546490;
+  color: #ffefdf;
+}
+#panel #closet-tabs button[data-page][aria-pressed='true'] kbd {
+  color: #57303c;
+  background: #ffffff25;
+  border-color: #874b5559;
+}
+#panel #closet-tabs kbd {
+  font-size: 11px;
+  min-width: 16px;
+  padding: 2px 4px;
+}
+.closet-page {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space);
+}
+.closet-page p {
+  color: #c5d2f0;
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 0;
+}
+.closet-page button {
+  font-size: 13px;
+}
+.rack-heading,
+.rack-heading > div,
+.rack-heading label,
+.shape-tools {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+}
+.rack-heading,
+.shape-tools {
+  justify-content: space-between;
+}
+.rack-heading label {
+  color: #d2dcf6;
+  cursor: pointer;
+  gap: 4px;
+}
+#keep-hair {
+  accent-color: #f6b1bf;
+  width: 16px;
+  height: 16px;
+}
+#closet-options .rack-heading button {
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
+  background: transparent;
+  height: 30px;
+  padding: 0 3px;
+  border-bottom: 2px solid transparent;
+  color: #becbe9;
+  font-size: 14px;
+}
+#closet-options .rack-heading button[aria-pressed='true'] {
+  color: var(--gold);
+  font-weight: 600;
+  border-bottom-color: #ffdb99;
+}
+#closet-options .rack-heading button::after {
+  display: none;
+}
+#ensemble-list,
+#favorites-list,
+.rack-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: calc(1.24 * var(--space));
+  flex: 1;
+  min-height: 0;
+}
+#ensemble-list {
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+}
+#ensemble-list button,
+#favorites-list [data-choice],
+.rack-grid button {
+  flex-direction: column;
+  gap: 5px;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.22;
+  min-height: 0;
+  overflow: hidden;
+  letter-spacing: 0.01em;
+}
+#closet-options #ensemble-list button:not([aria-pressed='true']):not(:disabled) {
+  background: radial-gradient(ellipse at 50% 64%, #52618b, #293c66 78%);
+}
+#ensemble-list canvas,
+#favorites-list canvas {
+  width: 96%;
+  height: calc(100% - 27px);
+  object-fit: contain;
+  transform: scaleY(-1);
+  object-position: center top;
+  filter: drop-shadow(0 -2px 1px #12152855);
+}
+#ensemble-list span,
+#favorites-list [data-choice] span {
+  padding: 0 0 5px;
+}
+#ensemble-list button,
+#favorites-list [data-choice] {
+  padding: 4px 0 0;
+}
+#ensemble-list button:disabled {
+  color: #94a4cf;
+}
+#ensemble-list i {
+  height: 42%;
+  margin: auto;
+}
+#ensemble-list button[aria-pressed='true'] span {
+  color: #ffe4aa;
+}
+#favorites-list {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+#favorites-list > div {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) 33px;
+  gap: 4px;
+}
+#favorites-list [data-choice]:disabled {
+  border: 1px dashed #8292b8;
+  color: #a9badb;
+}
+#closet-beauty {
+  justify-content: space-between;
+}
+#closet-beauty .wear-row {
+  flex: 1;
+}
+#closet-beauty .wear-row button {
+  height: min(100%, calc(var(--swatch) * 1.29));
+}
+#closet-beauty .wear-row i {
+  width: 70%;
+  height: 75%;
+}
+#closet-styles,
+#closet-extras {
+  display: grid;
+  grid-template-columns: 21% 1fr;
+  gap: calc(2 * var(--space));
+}
+.categories,
+.rack {
+  display: flex;
+  flex-direction: column;
+  gap: calc(1.25 * var(--space));
+  min-height: 0;
+}
+.categories button {
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 14px;
+  min-height: 0;
+}
+#closet-options .categories small {
+  font-size: 11px;
+}
+.clothes-options {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.rack-grid {
+  align-content: start;
+  grid-auto-rows: calc((100% - 3.72 * var(--space)) / 4);
+  gap: calc(1.24 * var(--space));
+}
+.rack-grid button i {
+  width: 55%;
+  height: 52%;
+  filter: drop-shadow(0 2px 1px #0e142f66);
+}
+.rack-grid button span {
+  white-space: nowrap;
+  font-size: clamp(11px, 1.2vw, 13px);
+}
+.rack-grid button:disabled span {
+  color: #9badd0;
+}
+#closet-shape {
+  justify-content: space-between;
+}
+#closet-shape h3,
+#closet-shape #model-list {
+  margin-bottom: 0;
+}
+#model-sliders {
+  flex: 1;
+  display: grid;
+  grid-template-rows: repeat(4, 1fr);
+  align-items: center;
+  gap: 6px;
+  background: #0e193582;
+  border-radius: 12px;
+  padding: 6px 18px;
+}
+#model-sliders label {
+  display: grid;
+  grid-template-columns: 4.3em 1fr 3em;
+  align-items: center;
+  gap: 14px;
+  font-size: 15px;
+}
+#model-sliders input {
+  width: 100%;
+  accent-color: #ffacc6;
+  cursor: pointer;
+}
+#model-sliders output {
+  color: #ffe3b6;
+  font:
+    600 15px ui-monospace,
+    Consolas,
+    monospace;
+  text-align: right;
+}
+.shape-tools button {
+  padding: 8px 11px;
+  white-space: nowrap;
+}
+
+#closet-studio {
+  justify-content: space-between;
+}
+.design-header,
+.design-header label,
+#fabric-parts,
+.weave,
+.picker,
+.studio-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space);
+  font-size: 13px;
+}
+.design-header,
+.picker {
+  justify-content: space-between;
+}
+#fabric-parts {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  max-width: 347px;
+}
+#closet-studio #fabric-parts button {
+  padding: 7px 1px;
+  min-width: 0;
+  white-space: nowrap;
+}
+#closet-studio select {
+  color: #ffe4b2;
+  border: 1px solid #7889b684;
+  background: #162043;
+  padding: 6px;
+  border-radius: 7px;
+  font: inherit;
+  letter-spacing: 0.02em;
+  min-width: 8.6em;
+  cursor: pointer;
+}
+#closet-studio .weave select {
+  min-width: 0;
+  flex: 1;
+}
+.studio-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.03fr) minmax(0, 1fr);
+  gap: 3.9%;
+  min-height: 0;
+  flex: 1;
+}
+.drawing,
+.dye-desk {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  justify-content: space-between;
+  gap: var(--space);
+}
+#fabric-grid {
+  align-self: center;
+  width: min(100%, max(190px, 35dvh));
+  height: auto;
+  aspect-ratio: 1;
+  outline: 1px solid #aec9fb66;
+  outline-offset: 2px;
+  cursor: crosshair;
+  image-rendering: pixelated;
+  touch-action: none;
+}
+#panel #fabric-grid:focus-visible {
+  outline: 2px solid var(--gold);
+}
+#fabric-grid[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.tile-legend {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #bfcdf1;
+}
+.studio-tools {
+  justify-content: space-between;
+}
+#closet-studio .studio-tools button {
+  flex: 1;
+  gap: 5px;
+  min-height: calc(0.76 * var(--swatch));
+  letter-spacing: 0;
+}
+#panel #closet-studio .studio-tools kbd {
+  font-size: 11px;
+  min-width: 16px;
+  padding: 2px 4px;
+}
+#inks,
+#swatches {
+  display: grid;
+  gap: var(--space);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+#inks button {
+  min-height: calc(var(--swatch) * 0.82);
+  gap: 5px;
+  letter-spacing: 0;
+}
+#inks i {
+  width: 16px;
+  height: 16px;
+  border: 1px solid #fffffe90;
+  border-radius: 4px;
+}
+#swatches {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: clamp(5px, 1vh, 8px);
+}
+#closet-studio #swatches button {
+  background: var(--dye);
+  height: calc(0.61 * var(--swatch));
+  border-radius: 6px;
+  border: 1px solid #ffffff38;
+}
+#closet-studio #swatches button[aria-pressed='true'] {
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 2px #ecbe67;
+}
+#closet-studio #swatches button::after {
+  display: none;
+}
+.picker {
+  display: flex;
+  justify-content: space-between;
+  color: #ccd7f2;
+  cursor: pointer;
+}
+.picker output {
+  color: #fff0d2;
+  font:
+    13px ui-monospace,
+    monospace;
+}
+.picker input {
+  flex: 1;
+  height: calc(0.6 * var(--swatch));
+  background: none;
+  border: 0;
+  padding: 0;
+  min-width: 32px;
+  cursor: pointer;
+}
+#closet-options .studio-tools button {
+  font-size: 13px;
+}
+#closet-options #drawing-tools button::after,
+#closet-options #inks button::after,
+#closet-options #fabric-parts button::after {
+  display: none;
+}
+@media (max-height: 690px) and (min-width: 661px) {
+  #closet-options {
+    height: clamp(294px, 65dvh, 448px);
+    gap: 8px;
+  }
+  #closet-options #closet-tabs button {
+    font-size: 13px;
+    gap: 4px;
+  }
+  .closet-page p {
+    font-size: 12px;
+  }
+  #closet-options .rack-heading button {
+    height: 24px;
+    font-size: 13px;
+  }
+  #closet-options .rack-grid button {
+    gap: 3px;
+  }
+  #closet-options .rack-grid span {
+    font-size: 11px;
+  }
+  #ensemble-list button,
+  #favorites-list [data-choice] {
+    font-size: 12px;
+    gap: 2px;
+  }
+  #ensemble-list canvas,
+  #favorites-list canvas {
+    height: calc(100% - 20px);
+  }
+  #closet-options .categories button {
+    font-size: 13px;
+  }
+  #closet-options .categories small {
+    font-size: 10px;
+  }
+  #model-sliders label {
+    font-size: 13px;
+  }
+  #model-sliders {
+    gap: 3px;
+  }
+  #closet-studio select,
+  #fabric-parts button {
+    padding: 5px 9px;
+  }
+  #inks button,
+  #closet-options .studio-tools button {
+    font-size: 12px;
+    gap: 3px;
+  }
+  #inks i {
+    width: 11px;
+    height: 11px;
+  }
+  #fabric-grid {
+    width: min(98%, 35dvh);
+  }
+  #closet-studio .studio-tools button {
+    min-height: 26px;
+  }
+}
+@media (max-width: 850px) {
+  #closet-options #closet-tabs button {
+    font-size: 13px;
+    gap: 3px;
+  }
+  #closet-tabs {
+    gap: 1px;
+  }
+  #closet-options .rack-grid span {
+    font-size: 11px;
+  }
+  #closet-options #inks button {
+    font-size: 12px;
+    gap: 3px;
+  }
+  #inks i {
+    width: 12px;
+    height: 12px;
+  }
+  #fabric-parts button {
+    padding: 6px 9px;
+  }
+  #closet-studio .studio-tools button {
+    font-size: 12px;
+    gap: 3px;
+  }
+  #zoom-look {
+    top: 5px;
+    right: 6px;
+    padding: 4px 6px;
+  }
+}
+@media (max-height: 510px) and (min-width: 661px) {
+  #closet-options {
+    gap: 5px;
+    height: clamp(270px, 65dvh, 336px);
+  }
+  #closet-options #closet-tabs button {
+    height: 24px;
+  }
+  #closet-options .rack-heading button {
+    height: 21px;
+  }
+  #closet-options .categories small,
+  #fabric-note {
+    display: none;
+  }
+  #closet-studio .studio-tools button {
+    min-height: 23px;
+    font-size: 11px;
+  }
+  #closet-studio select,
+  #fabric-parts button {
+    padding: 3px 7px;
+    font-size: 12px;
+  }
+  #fabric-grid {
+    width: min(97%, 34dvh);
+  }
+  #swatches {
+    gap: 4px;
+  }
+  #inks button {
+    min-height: 23px;
+  }
+  #closet-studio #swatches button {
+    height: 17px;
+  }
+}
+@media (max-width: 660px) {
+  #closet-options {
+    height: auto;
+    min-height: 356px;
+    gap: 9px;
+  }
+  #closet-options #closet-tabs button {
+    font-size: 12px;
+    flex-direction: column;
+    gap: 3px;
+    height: auto;
+    padding: 5px 0;
+  }
+  #closet-options .closet-page {
+    min-height: 318px;
+  }
+  .closet-page p {
+    font-size: 11px;
+  }
+  #closet-styles,
+  #closet-extras {
+    display: flex;
+    gap: 8px;
+  }
+  #closet-options .categories {
+    flex-direction: row;
+    gap: 4px;
+  }
+  #closet-options .categories button {
+    height: 30px;
+    font-size: 12px;
+  }
+  #closet-options .categories small {
+    display: none;
+  }
+  .rack {
+    flex: 1;
+  }
+  .rack-grid {
+    grid-auto-rows: 58px;
+  }
+  #ensemble-list {
+    grid-template-rows: repeat(3, 82px);
+  }
+  #ensemble-list button,
+  #favorites-list [data-choice] {
+    font-size: 11px;
+    gap: 2px;
+  }
+  #ensemble-list canvas {
+    height: calc(100% - 21px);
+  }
+  #closet-beauty .wear-row button {
+    height: 39px;
+  }
+  #closet-options .rack-heading button {
+    font-size: 13px;
+  }
+  #model-sliders {
+    padding: 4px 10px;
+  }
+  #model-sliders label {
+    gap: 7px;
+    font-size: 13px;
+  }
+  #model-sliders output {
+    font-size: 12px;
+  }
+  .design-header label {
+    font-size: 12px;
+  }
+  .design-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  #fabric-parts {
+    max-width: none;
+  }
+  .design-header select {
+    flex: 1;
+  }
+  #closet-studio select,
+  #fabric-parts button {
+    padding: 5px 7px;
+    font-size: 12px;
+  }
+  #closet-studio .studio-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  #fabric-grid {
+    width: min(88%, 246px);
+  }
+  #closet-options .studio-tools button,
+  #inks button {
+    height: 34px;
+  }
+  .dye-desk,
+  .drawing {
+    gap: 8px;
+  }
+  #swatches button[data-rgb] {
+    min-height: 29px;
+  }
+  #closet-studio .picked input {
+    height: 30px;
+  }
+}

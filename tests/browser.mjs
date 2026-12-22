@@ -373,9 +373,10 @@ try {
   await tablet.tap('#crouch')
   await tablet.waitForFunction(() => !game.crouching)
   await tablet.tap('#bag')
-  await tablet.tap('#storage [data-item="bunny"]')
-  await tablet.tap('#use-slot')
-  await tablet.waitForFunction(() => game.pack.suit === 'bunny')
+  await tablet.tap('#bag-wardrobe')
+  await tablet.tap('#ensemble-list [data-choice="bunny"]')
+  await tablet.tap('#save-look')
+  await tablet.waitForFunction(() => game.wardrobe.suit === 'bunny')
   const slot = async (i) => {
     const b = await tablet.locator('#backpack [data-slot="' + i + '"]').boundingBox()
     return { id: 0, x: b.x + b.width / 2, y: b.y + b.height / 2 }

@@ -1,3 +1,4 @@
+import { eyeHeight, standardBody } from './avatar-models.ts'
 import * as T from 'three'
 import { model, cream, LIGHT, WOOD } from './blocks.ts'
 import { heldModel, rotor } from './apparel.ts'
@@ -154,18 +155,19 @@ export class Toys {
       s = Math.sin(g.yaw),
       c = Math.cos(g.yaw)
     let yaw = g.yaw
-    const third = !g.first && g.distance >= 1.463
+    const shape = g.body ?? standardBody
+    const third = !g.first && g.distance >= (g.nearView ?? 1.463)
     const vel = new T.Vector3()
     const pos = new T.Vector3()
     let solid: Box | undefined
     const blocks = g.build.blocks.concat(this.blocks)
     if (id === 'snowball') {
       // Offset from the hand only as far as the intervening geometry allows.
-      pos.set(p.x, p.y + 1.5 - 0.46 * g.crouchBlend, p.z)
+      pos.set(p.x, p.y + eyeHeight(shape, g.crouchBlend) - 0.03, p.z)
       let side = 0
       if (third)
         for (let i = 1; i <= 6; i++) {
-          const d = i * 0.072
+          const d = i * 0.072 * shape.width
           if (hits(blocks, p.x + d * c, pos.y, p.z - d * s, 0.109)) break
           side = d
         }
@@ -193,7 +195,13 @@ export class Toys {
         for (let j = 1; j < 18; j++) {
           const k = j / 18
           if (
-            hits(blocks, p.x + (x - p.x) * k, p.y + 1.24 + (y - p.y - 0.99) * k, p.z + (z - p.z) * k, 0.113)
+            hits(
+              blocks,
+              p.x + (x - p.x) * k,
+              p.y + shape.shoulder + (y - p.y - shape.shoulder + 0.25) * k,
+              p.z + (z - p.z) * k,
+              0.113
+            )
           )
             return false
         }

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as T from 'three'
-import { Backpack, boxes, rockets, fuses, suits, SLOT_COUNT, secrets } from '../src/inventory.ts'
+import { Backpack, boxes, rockets, fuses, SLOT_COUNT, secrets } from '../src/inventory.ts'
+import { suits } from '../src/wardrobe.ts'
 import { reach as rocketReach, shellHeight } from '../src/shells.ts'
 import { fuses as plans } from '../src/fuses.ts'
 import { Wonders } from '../src/wonders.ts'
@@ -51,10 +52,10 @@ test('backpack keeps one stack per item and restores only legitimately acquired 
     'snowball',
     null,
   ])
-  assert.equal(bag.dress('tide'), false)
-  for (const suit of suits.slice(1, -1)) assert.ok(bag.dress(suit))
-  assert.ok(bag.swap(bag.slots.indexOf('forest'), 0))
-  assert.equal(bag.hand, 'forest')
+  assert.equal(bag.wardrobe.wearSet('tide'), false)
+  for (const suit of suits.slice(1, -1)) assert.ok(bag.wardrobe.wearSet(suit))
+  assert.ok(bag.swap(bag.slots.indexOf('camera'), 0))
+  assert.equal(bag.hand, 'camera')
   assert.ok(bag.swap(0, 35))
   assert.equal(bag.hand, null)
   assert.ok(!bag.swap(-1, 5) && !bag.swap(9, 36) && !bag.swap(1, 1))
@@ -68,13 +69,15 @@ test('backpack keeps one stack per item and restores only legitimately acquired 
   bag.collect('stone', true)
   assert.equal(bag.slots[8], 'moonbell')
   for (const id of ['stone', 'silver', 'ribbon']) assert.ok(!bag.slots.includes(id))
-  for (const id of ['clip', 'helium', 'flowers', 'crown']) assert.ok(bag.add(id))
+  for (const id of ['helium', 'flowers']) assert.ok(bag.add(id))
+  for (const id of ['clip', 'crown', ...suits]) assert.equal(bag.add(id), false)
+  for (const id of ['clip', 'crown']) assert.ok(bag.wardrobe.toggle(id))
   for (const secret of secrets) {
     assert.ok(bag.reveal(secret))
     assert.equal(bag.reveal(secret), false)
   }
   assert.ok(bag.slots.includes('shell'))
-  assert.ok(bag.dress('tide'))
+  assert.ok(bag.wardrobe.wearSet('tide'))
   for (const id of boxes) assert.ok(bag.slots.includes(id))
   bag.select(2)
   const copy = new Backpack(bag.encode(), new Set(['stone', 'silver', 'ribbon']))
@@ -84,16 +87,15 @@ test('backpack keeps one stack per item and restores only legitimately acquired 
   const bad = new Backpack(
     JSON.stringify({
       slots: ['moonbell', 'spring', 'spring', '<b>', false, 'shell', 'ribbon', 'constructor', 'tide'],
-      suit: 'tide',
+      wardrobe: { look: { top: 'tide' } },
       selected: 14,
-      stock: { comet: -8, fountain: 40, crackers: 1.4, sakura: null },
       seen: ['bogus'],
     }),
     new Set(['stone'])
   )
   assert.equal(bad.stock, undefined)
   assert.ok(bad.slots.includes('comet'))
-  assert.equal(bad.suit, 'berry')
+  assert.equal(bad.wardrobe.suit, 'berry')
   assert.equal(bad.selected, 0)
   assert.equal(bad.seen.size, 0)
   assert.ok(bad.slots.includes('stone'))
@@ -103,20 +105,18 @@ test('backpack keeps one stack per item and restores only legitimately acquired 
   assert.equal(new Set(owned).size, owned.length)
 })
 
-test('an exhausted save upgrades in place and camera equip never loses another item', () => {
-  const old = new Backpack(
-    JSON.stringify({ slots: ['comet', null, null, 'sakura'], stock: { comet: 0, sakura: 0 }, selected: 3 })
-  )
-  assert.equal(old.hand, 'sakura')
-  assert.equal(old.slots[0], 'comet')
-  assert.equal(old.equip('tide'), false)
-  const original = old.slots.filter(Boolean).sort()
-  assert.ok(old.equip('camera'))
-  assert.equal(old.hand, 'camera')
-  assert.equal(old.selected, 1)
-  assert.ok(!old.slots[8])
-  assert.ok(!old.equip('camera'))
-  const copy = new Backpack(old.encode())
+test('camera equip preserves the other items and selected slot across reload', () => {
+  const pack = new Backpack(JSON.stringify({ slots: ['comet', null, null, 'sakura'], selected: 3 }))
+  assert.equal(pack.hand, 'sakura')
+  assert.equal(pack.slots[0], 'comet')
+  assert.equal(pack.equip('tide'), false)
+  const original = pack.slots.filter(Boolean).sort()
+  assert.ok(pack.equip('camera'))
+  assert.equal(pack.hand, 'camera')
+  assert.equal(pack.selected, 1)
+  assert.ok(!pack.slots[8])
+  assert.ok(!pack.equip('camera'))
+  const copy = new Backpack(pack.encode())
   assert.equal(copy.hand, 'camera')
   for (const id of [...boxes, 'camera']) {
     copy.equip(id)
@@ -454,7 +454,8 @@ test('trial visits do not unlock gear, and repeated interactions cannot substitu
   assert.equal(w.voices, 2)
   assert.equal(g.pack.seen.size, 0)
   meet('jelly3')
-  assert.ok(g.pack.slots.includes('tide'))
+  assert.ok(g.pack.wardrobe.has('tide'))
+  assert.ok(!g.pack.slots.includes('tide'))
   meet('echo')
   assert.ok(g.pack.slots.includes('shell'))
   meet('lamb4')

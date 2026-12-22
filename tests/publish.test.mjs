@@ -79,6 +79,7 @@ test('the publisher is restricted to the selected bucket, channel and generated 
     R2_SECRET_ACCESS_KEY: 'dummy',
   }
   assert.throws(() => storage('main', { ...env, R2_BUCKET: 'unrelated' }))
+  assert.throws(() => storage('preview', env), /仅允许发布到正式站/)
   const send = storage('main', env)
   for (const file of [...unknown, manifest]) assert.throws(() => send('DELETE', file))
 })

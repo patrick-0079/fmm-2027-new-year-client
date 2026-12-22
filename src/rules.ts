@@ -1,12 +1,14 @@
+import { standardBody, type Hull } from './avatar-models.ts'
+
 export const MIDNIGHT = Date.parse('2027-01-01T00:00:00+08:00')
 export const SHOW = 32
 export const FLOOR = 1.12
 export const LOFT = 4.62
 export const TOWER = { z: -20.4, deck: 9.24, run: 5.6, width: 2.45 }
 export const TOWN = { width: 25.2, front: 17, back: 27.6 }
-export const BODY = 1.92,
-  CROUCH = 1.44,
-  RADIUS = 0.335,
+export const BODY = standardBody.height,
+  CROUCH = standardBody.crouch,
+  RADIUS = standardBody.radius,
   RISER = 0.226
 export const JUMP = 6.46,
   GRAVITY = 14
@@ -137,9 +139,9 @@ export function move(
   feet: number,
   blocks: Box[],
   body = BODY,
-  rise = 0.002
+  rise = 0.002,
+  radius = RADIUS
 ) {
-  const radius = RADIUS
   let x = p.x + dx,
     z = p.z + dz
   for (let pass = 0; pass < 2; pass++) {
@@ -181,21 +183,37 @@ export function overlaps(b: Box, x: number, z: number, radius = RADIUS) {
   const v = Math.max(0, Math.abs(rz * b.c + rx * b.s) - b.d)
   return u * u + v * v < radius * radius - 1e-8
 }
-export function support(x: number, z: number, feet: number, base: number, blocks: Box[], rise = 0.002) {
+// Check a model change without moving a player through a wall, a low beam or a prop.
+export function fitsHull(x: number, z: number, feet: number, blocks: Box[], hull: Hull, crouched = false) {
+  const top = feet + (crouched ? hull.crouch : hull.height)
+  return !blocks.some(
+    (b) => b.solid && b.hi > feet + 0.002 && b.lo < top - 0.0001 && overlaps(b, x, z, hull.radius)
+  )
+}
+
+export function support(
+  x: number,
+  z: number,
+  feet: number,
+  base: number,
+  blocks: Box[],
+  rise = 0.002,
+  radius = RADIUS
+) {
   let top = base
   if (feet + rise <= base) return top
   for (const b of blocks) {
-    if (b.solid && b.hi > top && b.hi <= feet + rise && overlaps(b, x, z)) top = b.hi
+    if (b.solid && b.hi > top && b.hi <= feet + rise && overlaps(b, x, z, radius)) top = b.hi
   }
   return top
 }
 
 // First solid underside above the feet. The same cylinder is used for a
 // landing, a head strike, a step up and the attempt to stand after crouching.
-export function ceiling(x: number, z: number, feet: number, blocks: Box[]) {
+export function ceiling(x: number, z: number, feet: number, blocks: Box[], radius = RADIUS) {
   let y = Infinity
   for (const b of blocks) {
-    if (b.solid && b.lo >= feet + 0.01 && b.lo < y && overlaps(b, x, z)) y = b.lo
+    if (b.solid && b.lo >= feet + 0.01 && b.lo < y && overlaps(b, x, z, radius)) y = b.lo
   }
   return y
 }
@@ -210,17 +228,18 @@ export function stride(
   crouching: boolean,
   blocks: Box[],
   terrain: (x: number, z: number) => number,
-  meadow = false
+  meadow = false,
+  hull: Hull = standardBody
 ) {
   const x = p.x,
     z = p.z,
     feet = p.y
-  const body = crouching ? CROUCH : BODY,
+  const body = crouching ? hull.crouch : hull.height,
     rise = grounded ? RISER : 0.002
-  move(p, dx, dz, feet, blocks, body, rise)
+  move(p, dx, dz, feet, blocks, body, rise, hull.radius)
   let base = terrain(p.x, p.z)
-  let floor = support(p.x, p.z, feet, base, blocks, rise)
-  const cap = ceiling(p.x, p.z, feet, blocks)
+  let floor = support(p.x, p.z, feet, base, blocks, rise, hull.radius)
+  const cap = ceiling(p.x, p.z, feet, blocks, hull.radius)
   if (
     (!meadow && !onMap(p.x, p.z)) ||
     (crouching && grounded && feet - floor > 0.35) ||
@@ -229,7 +248,7 @@ export function stride(
     p.x = x
     p.z = z
     base = terrain(x, z)
-    floor = support(x, z, feet, base, blocks)
+    floor = support(x, z, feet, base, blocks, 0.002, hull.radius)
   }
   if (grounded && Math.abs(feet - floor) <= RISER + 0.001) p.y = floor
   return floor

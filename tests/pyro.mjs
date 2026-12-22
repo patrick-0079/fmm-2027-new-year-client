@@ -104,7 +104,7 @@ try {
     const { shellHeight } = await import('/src/shells.ts')
     game.home()
     game.first = false
-    game.pack.dress('nova')
+    game.wardrobe.wearSet('nova')
     game.pack.equip('sakura')
     game.hideActor = false
     game.pitch = 1.06

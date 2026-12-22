@@ -3,6 +3,7 @@
 // should activate a control on another page.
 export const hudBindings: Record<string, string> = {
   bag: 'KeyB',
+  'dress-up': 'KeyY',
   full: 'KeyZ',
   bell: 'KeyL',
   camera: 'KeyV',
@@ -102,7 +103,7 @@ const guide = [
     '散步与拍照',
     'lens',
     [
-      ['B / I', '背包与换装'],
+      ['B / I', '旅行背包'],
       ['G', '散步地图'],
       ['J', '跨年手帐'],
       ['L', '信物与花海往返'],
@@ -134,13 +135,13 @@ const guide = [
     [
       ['1–9', '切换快捷格'],
       ['[  ]', '上一格、下一格'],
-      ['↑ ↓ ← →', '背包选格、试穿'],
+      ['↑ ↓ ← →', '背包选格'],
       ['空格', '拿起或放下物品'],
       ['Esc', '取消拿起'],
-      ['Enter / R', '使用或穿戴'],
+      ['Enter / R', '使用物品'],
       ['1–9', '背包内放入快捷格'],
       ['Shift+Enter', '快速转移'],
-      ['A D', '旋转试衣模特'],
+      ['A D', '旋转人物预览'],
     ],
   ],
   [
@@ -161,6 +162,7 @@ const guide = [
     '设置与邮局',
     'letter',
     [
+      ['Y', '角色衣橱（1–6 分页）'],
       ['↑ ↓', '选择设置项'],
       ['← →', '调节数值或画质'],
       ['空格', '切换勾选'],
@@ -203,6 +205,7 @@ export function focusPage(section: HTMLElement) {
   const selector: Record<string, string> = {
     options: '#quality [aria-pressed=true]',
     backpack: '.slot.picked',
+    wardrobe: '#ensemble-list [tabindex="0"]',
     album: 'summary',
     'photo-page': '#continue-photo',
     'map-page': '#map-close',
@@ -245,6 +248,7 @@ function settingsArrow(code: string) {
 
 const closeKeys: Record<string, string> = {
   backpack: 'KeyB',
+  wardrobe: 'KeyY',
   'photo-page': 'KeyK',
   'bell-page': 'KeyL',
   options: 'KeyO',

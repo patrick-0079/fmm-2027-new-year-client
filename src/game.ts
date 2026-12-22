@@ -16,6 +16,16 @@ import { hearth } from './camp.ts'
 import { pieces } from './bell.ts'
 import { shopAt } from './surfaces.ts'
 import { Backpack } from './inventory.ts'
+import {
+  bodyFor,
+  sameForm,
+  standardBody,
+  eyeHeight,
+  seatOffset,
+  type AvatarModel,
+  type Form,
+} from './avatar-models.ts'
+import { sameState, type WardrobeState } from './closet.ts'
 import { player, residents } from './actors.ts'
 import {
   Festival,
@@ -25,8 +35,7 @@ import {
   stride,
   CollisionGrid,
   ceiling,
-  BODY,
-  CROUCH,
+  fitsHull,
   GRAVITY,
   JUMP,
   LOFT,
@@ -75,7 +84,7 @@ export class Game {
   details = new Details(this.scene)
   toys: Toys
   wonders = new Wonders()
-  private beforeTrial = false
+  private trialCrown = false
   private sparkHand: Backpack['hand'] = null
   ignite() {
     this.sparkHand = this.pack.hand
@@ -134,6 +143,47 @@ export class Game {
   }
   bouquet = false
   pack = new Backpack()
+  get wardrobe() {
+    return this.pack.wardrobe
+  }
+  get body(): AvatarModel {
+    return this.pack?.wardrobe?.body ?? standardBody
+  }
+  get nearView() {
+    return 1.463 * this.body.width
+  }
+
+  modelProblem(form: Form, shape = bodyFor(form)) {
+    if (sameForm(form, this.wardrobe.state.form)) return ''
+    const blocks = this.build.blocks.concat(this.toys.blocks)
+    const { x, y, z } = this.seated ? this.standAt : this.pos
+    if (!fitsHull(x, z, y, blocks, shape, !this.seated && this.crouching))
+      return this.seated ? '起身的位置太窄，请先到开阔处换模型' : '这里空间不足，请到开阔处换模型'
+    // A smaller footprint may lose its footing at the very edge of a ledge.
+    if (this.grounded && support(x, z, y, this.terrain(x, z), blocks, 0.002, shape.radius) < y - 0.02)
+      return '脚下没有足够的支撑，请离开边缘再试'
+    if (this.seated) {
+      const base = this.seated.y - seatOffset(shape)
+      const cap = ceiling(this.pos.x, this.pos.z, base + shape.shoulder, blocks, shape.radius)
+      if (base + shape.height > cap + 0.0001) return '座位上方空间不足，请先起身'
+    }
+    if (this.away) {
+      const a = this.returnPoint
+      const ground = support(a.x, a.z, a.y, heightAt(a.x, a.z), this.land.blocks, 0.002, shape.radius)
+      if (Math.abs(a.y - ground) > 0.02 || !fitsHull(a.x, a.z, a.y, this.land.blocks, shape, true))
+        return '这个模型无法安全返回出发点，请回到小镇后再换'
+    }
+    return ''
+  }
+  tryDress(next: WardrobeState) {
+    const reason = this.modelProblem(next.form)
+    if (reason) return reason
+    const resize = !sameForm(next.form, this.wardrobe.state.form)
+    if (sameState(this.wardrobe.state, next)) return ''
+    if (!this.wardrobe.commit(next)) return '这件装扮尚未解锁'
+    if (resize && this.seated) this.pos.y = this.renderedY = this.seated.y - seatOffset(this.body)
+    return ''
+  }
   lamp = false
   punch = 0
   swing() {
@@ -148,11 +198,16 @@ export class Game {
     if (!onMap(x, z)) return false
     this.addDistrict(zoneAt(x, z))
     const pp = { x, z }
-    move(pp, 0, 0, heightAt(x, z), this.build.blocks, BODY, 0.102)
+    move(pp, 0, 0, heightAt(x, z), this.build.blocks, this.body.height, 0.102, this.body.radius)
     return Math.hypot(x - pp.x, z - pp.z) < 0.02
   }
-  wreath = false
-  hairStar = false
+  get wreath() {
+    return this.trialVisit ? this.trialCrown : !!this.pack?.wardrobe?.look.crown
+  }
+  toggleCrown() {
+    if (this.trialVisit) this.trialCrown = !this.trialCrown
+    else this.wardrobe.toggle('crown')
+  }
   pos = new T.Vector3(0, 0, 11.09)
   yaw = 0
   pitch = -0.106
@@ -236,6 +291,7 @@ export class Game {
       u.uWand = this.u.uWand
       u.uLantern = this.u.uLantern
       u.uHero = this.u.uHero
+      u.uHeroSize = this.u.uHeroSize
       u.uDay = this.u.uDay
       u.uHour = this.u.uHour
       u.uDusk = this.u.uDusk
@@ -302,7 +358,7 @@ export class Game {
   sit(action: Action) {
     this.standAt.copy(this.pos)
     this.seated = action
-    this.pos.set(action.x, action.y - 0.58, action.z)
+    this.pos.set(action.x, action.y - seatOffset(this.body), action.z)
     this.vy = this.speed = 0
     this.grounded = true
     this.crouching = false
@@ -322,19 +378,19 @@ export class Game {
         x,
         // Preserve the supporting surface, including a low step or crate.
         // A jump in progress resumes with both feet safely on that surface.
-        y: support(x, z, y, heightAt(x, z), this.land.blocks),
+        y: support(x, z, y, heightAt(x, z), this.land.blocks, 0.002, this.body.radius),
         z,
         yaw: this.yaw,
         pitch: this.pitch,
         heading: this.heading,
       }
-      if (trial) this.beforeTrial = this.wreath
+      if (trial) this.trialCrown = this.wreath
       this.trialVisit = trial
       this.away = true
       this.camp()
     } else {
       this.away = false
-      if (this.trialVisit) this.wreath = this.beforeTrial
+      this.trialCrown = false
       this.trialVisit = false
       field.clear()
       const { x, y, z, yaw, pitch, heading } = this.returnPoint
@@ -367,13 +423,13 @@ export class Game {
       this.pos.x -= f.ox
       this.pos.z -= f.oz
       f.stream(this.pos, this.lightMode)
-      move(this.pos, 0, 0, y, this.build.blocks)
+      move(this.pos, 0, 0, y, this.build.blocks, this.body.height, 0.002, this.body.radius)
       this.pos.y = f.floor(this.pos.x, this.pos.z)
     }
     this.yaw = yaw
     this.pitch = pitch
     this.heading = yaw + Math.PI
-    this.distance = 5.17
+    this.distance = (5.17 * this.body.height) / standardBody.height
     this.renderedY = this.pos.y
     this.vy = this.speed = 0
     this.grounded = true
@@ -451,11 +507,15 @@ export class Game {
     const vx = (input.right * cz - input.forward * sx) / limit
     const vz = (-input.right * sx - input.forward * cz) / limit
     if (length > 0.025 || input.jump) this.stand()
-    this.crouching = !this.seated && (!!input.crouch || ceiling(p.x, p.z, p.y, b) < p.y + BODY - 0.0001)
+    const shape = this.body,
+      scale = shape.height / standardBody.height
+    this.crouching =
+      !this.seated &&
+      (!!input.crouch || ceiling(p.x, p.z, p.y, b, shape.radius) < p.y + shape.height - 0.0001)
     this.crouchBlend +=
       (Number(this.crouching) - this.crouchBlend) * (this.reduced ? 1 : 1 - Math.exp(-23 * dt))
     const speed = this.crouching ? 1.68 : input.sprint ? 6.1 : 3.69
-    const height = this.crouching ? CROUCH : BODY
+    const height = this.crouching ? shape.crouch : shape.height
     this.jumpBuffer = input.jump ? 0.104 : Math.max(0, this.jumpBuffer - dt)
     this.grace = this.grounded ? 0.077 : Math.max(0, this.grace - dt)
     let actual = 0
@@ -486,7 +546,8 @@ export class Game {
           this.crouching,
           b,
           this.terrain,
-          this.away
+          this.away,
+          shape
         )
         // Keep the tangential velocity at a wall. Releasing a key no longer
         // pushes against the obstacle, even after a sprint or a long frame.
@@ -494,7 +555,7 @@ export class Game {
           this.velocity.x = clamp((p.x - px) / d, -speed, speed)
           this.velocity.y = clamp((p.z - pz) / d, -speed, speed)
         }
-        const cap = this.vy > 0 ? ceiling(p.x, p.z, p.y, b) - height : Infinity
+        const cap = this.vy > 0 ? ceiling(p.x, p.z, p.y, b, shape.radius) - height : Infinity
         this.vy -= GRAVITY * d
         p.y += this.vy * d
         if (p.y > cap) {
@@ -523,9 +584,12 @@ export class Game {
     if (this.pack.hand !== 'camera') this.selfie = false
     this.hero.root.rotation.y = this.selfie ? this.yaw : this.heading
     this.u.uHero.value.set(p.x, p.y, p.z)
+    this.u.uHeroSize.value.set(shape.radius / standardBody.radius, scale)
     if (!this.away && this.zone !== this.actorLightRegion) {
       const { uOrigin, uContact, uCottage, uLight, uOcclusion } = this.districts.get(this.zone)!.u
-      Object.assign(this.actorUniforms, { uOrigin, uContact, uCottage, uLight, uOcclusion })
+      const lights = { uOrigin, uContact, uCottage, uLight, uOcclusion }
+      Object.assign(this.actorUniforms, lights)
+      Object.assign(this.hero.uniforms, lights)
       this.actorLightRegion = this.zone
     }
     const room = this.indoors
@@ -545,7 +609,7 @@ export class Game {
     // Sweep the angled boom as a whole, so leaning over the throwing
     // shoulder never pushes the camera through a wall or a railing.
     const aimingBall = !this.first && this.pack.hand === 'snowball' && !this.seated
-    const target = aimingBall ? 0.234 : 0
+    const target = aimingBall ? 0.234 * shape.width : 0
     this.shoulder += (target - this.shoulder) * (this.reduced ? 1 : 1 - Math.exp(-12 * dt))
     if (this.shoulder > 0.001) {
       back.x += cz * this.shoulder
@@ -554,15 +618,18 @@ export class Game {
     }
     // When seated the hip is inside the seat collider. Only surfaces above
     // the shoulders can cap the eye, never the slats or the backrest.
-    const cap = ceiling(p.x, p.z, this.seated ? p.y + 1.26 : p.y, b) - 0.16
-    const eye = Math.min(cap, y + 1.53 - 0.46 * this.crouchBlend)
+    const cap = ceiling(p.x, p.z, this.seated ? p.y + shape.shoulder + 0.016 : p.y, b, shape.radius) - 0.16
+    const eye = Math.min(cap, y + eyeHeight(shape, this.crouchBlend))
     // Lift the boom as the player looks up. Keep hats and shoulders below
     // the centre of the sky, still subject to overhead beams and railings.
     const lift = 1.326 * smooth(0.016, 0.529, this.pitch) + 0.376 * smooth(0.5, 1.07, this.pitch)
-    const pivot = Math.min(cap, eye + (this.selfie ? -0.24 : this.first ? 0 : (room ? 0.363 : 0.504) + lift))
+    const pivot = Math.min(
+      cap,
+      eye + (this.selfie ? -0.24 : this.first ? 0 : (room ? 0.363 : 0.504) + lift) * scale
+    )
     let reach = 0
     if (!this.eyeMode) {
-      const ideal = this.selfie ? 2.82 : room ? 4.38 : 5.17 - 2.45 * smooth(0.45, 1.04, this.pitch)
+      const ideal = (this.selfie ? 2.82 : room ? 4.38 : 5.17 - 2.45 * smooth(0.45, 1.04, this.pitch)) * scale
       reach = cameraLimit(p.x, pivot, p.z, back.x, back.y, back.z, ideal, this.build.blocks)
       if (back.y < 0.02) {
         for (let r = 0.3; r < reach + 0.22; r += 0.218) {
@@ -581,8 +648,8 @@ export class Game {
       reach < this.distance
         ? reach
         : Math.min(reach, this.distance + (reach - this.distance) * (1 - Math.exp(-6 * dt)))
-    const eyeView = this.eyeMode || this.distance < 1.463
-    const extension = this.eyeMode ? 0 : smooth(0.233, 1.463, this.distance)
+    const eyeView = this.eyeMode || this.distance < this.nearView
+    const extension = this.eyeMode ? 0 : smooth(0.233, this.nearView, this.distance)
     cam.position.set(p.x, eye + (pivot - eye) * extension, p.z)
     if (!this.eyeMode) cam.position.addScaledVector(back, this.distance * extension)
     else if (this.pitch < -0.062) {
@@ -595,18 +662,15 @@ export class Game {
         -sx,
         0,
         -cz,
-        0.218 * smooth(0.062, 0.458, -this.pitch),
+        0.218 * shape.width * smooth(0.062, 0.458, -this.pitch),
         this.build.blocks
       )
       cam.position.x -= sx * lean
       cam.position.z -= cz * lean
     }
-    this.hero.dress(this.pack.suit)
+    this.hero.applyAppearance(shape, this.wardrobe.look)
     const held = this.pack.hand
-    const equipped =
-      (held === 'crown' && this.wreath) ||
-      (held === 'clip' && this.hairStar) ||
-      (held === 'helium' && this.balloon >= 0)
+    const equipped = held === 'helium' && this.balloon >= 0
     this.hero.carry(equipped || this.selfie ? null : held, this.lamp)
     this.hero.update(
       dt,
@@ -624,7 +688,7 @@ export class Game {
       this.punch > 0 ? 1 - this.punch / 0.383 : 0
     )
     this.hero.wreath.visible = this.wreath
-    this.hero.starClip.visible = this.hairStar
+    this.hero.starClip.visible = this.wardrobe.look.pin === 'clip'
     this.hero.flowers.visible = this.bouquet && this.spark <= 0 && !held
     if (this.hideActor || (this.takingPhoto && eyeView)) {
       this.hero.root.visible = false

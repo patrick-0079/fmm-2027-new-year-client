@@ -1,4 +1,4 @@
-import { isSuit, outfits, type Item, describe } from './inventory.ts'
+import { type Item, describe } from './inventory.ts'
 const shapes: Record<string, string[]> = {
   keys: [
     '...bbbbbbbbbb...',
@@ -600,20 +600,7 @@ const palette: Record<string, string> = {
   e: '#587fd1',
 }
 export function paintItem(el: Element, id: Item) {
-  if (!isSuit(id)) {
-    paint(el, describe(id)[2])
-    return
-  }
-  const outfit = outfits[id]
-  const hex = (n: number) => '#' + n.toString(16).padStart(6, '0')
-  paint(el, 'coat', {
-    ...palette,
-    f: hex(outfit.fabric),
-    t: hex(outfit.trim),
-    l: hex(outfit.lining),
-    e: hex(outfit.hem),
-    h: hex(outfit.hem),
-  })
+  paint(el, describe(id)[2])
 }
 export function paint(el: Element, name: string, swatch = palette) {
   const rows = shapes[name] ?? shapes.heart

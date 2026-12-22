@@ -42,7 +42,7 @@ export async function capture() {
           game.first = first
           game.hideActor = clean
           game.pack.select(slot)
-          game.pack.dress(suit)
+          game.wardrobe.wearSet(suit)
           game.resize()
           document.querySelector('#hud').hidden = !hud
           document.querySelector('#speech').hidden = true
@@ -79,23 +79,63 @@ export async function capture() {
       'WASD 移动，方向键环顾，V 切换视角，Q 锁定或释放鼠标。按 / 查看完整按键。'
     )
     await key('b')
-    await key('Home')
-    for (let i = 0; i < 4; i++) await key('ArrowRight')
-    await p.waitForSelector('#storage [data-item="nova"]:focus')
+    await p.waitForSelector('#backpack:visible')
+    await still(
+      'bag',
+      '旅行背包',
+      '初雪花园 · 整理行囊',
+      'B 或 I 打开背包，方向键选格，空格拿起或放下。按 Y 可直接进入衣橱。'
+    )
+    await key('y')
+    await key('ArrowDown')
+    await p.waitForSelector('#ensemble-list [data-choice="nova"]:focus')
+    await wait(() =>
+      Array.from(document.querySelectorAll('#ensemble-list button:not(:disabled) canvas')).every(
+        (c) => c.width === 208
+      )
+    )
     await wait(() =>
       document
-        .querySelector('#doll')
+        .querySelector('#wardrobe-doll')
         .getContext('2d')
         .getImageData(0, 0, 338, 442)
         .data.some((n) => n > 10)
     )
     await still(
-      'bag',
+      'wardrobe',
       '星河魔法师',
-      '旅行背包 · 试穿',
-      'B 打开背包，方向键试穿，A、D 旋转人物，Enter 穿上。按空格拿起物品，选好位置再按一次放下。'
+      '角色衣橱 · 试穿',
+      'Y 打开衣橱，1–6 切换套装、造型、穿搭、配饰、体型和定制。A、D 旋转人物，Enter 保存。'
     )
-    await key('b')
+    await key('5')
+    await key('ArrowRight')
+    await key('ArrowDown')
+    await key('ArrowRight')
+    await still(
+      'shape',
+      '体型与比例',
+      '角色衣橱 · 体型',
+      '芙芙、雪芽、长风都能穿同一套衣服。微调身高、体宽、腿长比例和头部大小，左边会显示站高、蹲高和碰撞直径。'
+    )
+    await key('1')
+    await p.click('#ensemble-list [data-choice="plum"]')
+    await key('6')
+    await p.selectOption('#fabric-pattern', 'bloom')
+    await p.click('[data-ink="thread"]')
+    await p.locator('#swatches button').nth(3).click()
+    await p.click('[data-ink="brush"]')
+    await p.locator('#swatches button').nth(7).click()
+    await p.focus('#fabric-grid')
+    await key('Space')
+    await key('v')
+    await still(
+      'studio',
+      '像素织纹',
+      '角色衣橱 · 定制',
+      '选择上衣、裤裙、鞋子、帽子或背饰，自选款式、底色和花纹。用画笔点缀或直接用方向键和空格绘画，按 Z 撤销。'
+    )
+    await key('Escape')
+    await key('Escape')
     await view(['garden', 0, 10, 0, 1.06], { suit: 'nova', slot: 1 })
     await key('r')
     await wait(() => game.toys.active.length > 0)
@@ -312,7 +352,7 @@ export async function capture() {
     await wait(() => game.away && !document.getElementById('crossfade').classList.contains('active'))
     await p.evaluate(() => {
       document.getElementById('hud').hidden = true
-      game.pack.dress('forest')
+      game.wardrobe.wearSet('forest')
     })
     await still(
       'camp',
@@ -342,7 +382,7 @@ export async function capture() {
     }
     await wait(() => game.pack.seen.has('choir'))
     await p.evaluate(() => {
-      game.pack.dress('tide')
+      game.wardrobe.wearSet('tide')
       game.teleport(7.77, 11.34, 0, 0.12)
     })
     await wait(() => game.near()?.id === 'benchcamp')

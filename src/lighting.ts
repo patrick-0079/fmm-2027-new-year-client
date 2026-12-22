@@ -152,6 +152,7 @@ export function lightUniforms(data: Baked, cottage: boolean, compact = false) {
     uTime: { value: 0 },
     uDim: { value: 0 },
     uHero: { value: new T.Vector3() },
+    uHeroSize: { value: new T.Vector2(1, 1) },
     uQuality: { value: 1 },
     uWand: { value: new T.Vector4(0, 0, 0, 0) },
     uLantern: { value: new T.Vector4() },
@@ -216,6 +217,10 @@ export function blockMaterial(uniforms: Uniforms, actor = false) {
       uniform vec3 uOrigin;
       uniform float uTime,uDim,uQuality;
       uniform vec3 uFlash,uHero,uCamp;
+      uniform vec2 uHeroSize;
+      #ifdef AVATAR
+        uniform sampler2D uTextile;
+      #endif
       uniform vec4 uWand,uLantern;
       varying vec3 vP,vN;
       varying vec4 vPaint;
@@ -242,6 +247,14 @@ export function blockMaterial(uniforms: Uniforms, actor = false) {
         float dist=length(cameraPosition-p);
         vec3 base=vPaint.rgb;
         int kind=int(vPaint.a+.1);
+        #ifdef AVATAR
+          if(kind>=16){
+            vec2 local=clamp(vUV/max(vSpan,vec2(.0001)),0.,.9999);
+            ivec2 cell=ivec2(local*16.)+ivec2(0,(kind-16)*16);
+            base=texelFetch(uTextile,cell,0).rgb;
+            kind=3;
+          }
+        #endif
         if(kind==13){
           // In the vertical ribbons the flecks stretch with the current.
           // The horizontal steps carry a slower, bright band of white water.
@@ -355,12 +368,12 @@ export function blockMaterial(uniforms: Uniforms, actor = false) {
           }
           vec3 diff=p-uHero;
           if(diff.y<.18 && diff.y> -1.1 && n.y>.9 && dot(diff.xz,diff.xz)<38.){
-            float shadow=dot(diff.xz,diff.xz*vec2(.95,1.55));
+            float shadow=dot(diff.xz,diff.xz*vec2(.95,1.55))/(uHeroSize.x*uHeroSize.x);
             ao*=1.-.424*exp(-shadow*5.1)*(1.-smoothstep(.05,.57,abs(diff.y)));
             vec2 penumbra=-uSun.xz/max(.33,uSun.y);
-            float along=clamp(dot(diff.xz,penumbra)/max(.001,dot(penumbra,penumbra))+diff.y,.18,1.66);
+            float along=clamp(dot(diff.xz,penumbra)/max(.001,dot(penumbra,penumbra))+diff.y,.18,1.66*uHeroSize.y);
             vec2 delta=diff.xz-penumbra*(along-diff.y);
-            float falloff=1.-smoothstep(.096,.46+along*.044,length(delta));
+            float falloff=1.-smoothstep(.096,.46+along*.044,length(delta)/uHeroSize.x);
             ao*=1.-falloff*(1.-room)*(1.-shade)*(.084+.137*uDay);
           }
         #endif

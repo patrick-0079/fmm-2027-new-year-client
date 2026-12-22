@@ -2,8 +2,11 @@ import { bindDialog, focusPage, hudBindings, initKeycaps } from './keyboard.ts'
 import { clues } from './wonders.ts'
 import { Game } from './game.ts'
 import './backpack.css'
-import { Backpack, describe, isRocket, isSupply, isSuit, type Item } from './inventory.ts'
+import { Backpack, isRocket, isSupply, type Item } from './inventory.ts'
 import { bagUI } from './bag-ui.ts'
+import { fittingRoom } from './fitting.ts'
+import { wardrobeUI } from './wardrobe-ui.ts'
+import './wardrobe.css'
 import { cameraUI } from './photos.ts'
 import { fullscreen } from './display.ts'
 import { releaseGraphics } from './world.ts'
@@ -176,7 +179,9 @@ async function start() {
   resize()
   const controls = bindControls(canvas, panel, run, tip)
   const fullScreen = fullscreen(tip, resize)
-  const pockets = bagUI(game, use)
+  let fitting: ReturnType<typeof fittingRoom> | undefined
+  const portrait = () => (fitting ??= fittingRoom(game))
+  const pockets = bagUI(game, use, portrait)
   game.wonders.onHint = tip
   // A throw can cross districts. Trigger the target without awarding a visit stamp.
   game.toys.onHit = (id) => {
@@ -206,10 +211,29 @@ async function start() {
           return null
         })
     : null
+  let returnFromCloset = ''
   const close = () => {
+    if (!byId('wardrobe').hidden && returnFromCloset) {
+      const page = returnFromCloset
+      returnFromCloset = ''
+      open(page)
+      return
+    }
     panel.close()
     canvas.focus({ preventScroll: true })
   }
+  const closet = wardrobeUI(game, portrait, (changed) => {
+    if (changed) audio.action('dress')
+    const saved = pockets.sync()
+    close()
+    if (changed && saved === false) {
+      if (panel.open) {
+        panel.close()
+        canvas.focus({ preventScroll: true })
+      }
+      tip('浏览器未允许保存，搭配仅本次有效')
+    } else if (changed && !panel.open) tip('已换上新搭配')
+  })
   const photos = cameraUI(game, {
     tip,
     open: () => open('photo-page'),
@@ -265,7 +289,7 @@ async function start() {
       game.reduced ? 0 : 277
     )
   }
-  function open(section = 'options', fitting = false) {
+  function open(section = 'options') {
     controls.release()
     game.halt()
     panel.querySelectorAll('section').forEach((el) => (el.hidden = el.id !== section))
@@ -273,24 +297,23 @@ async function start() {
     panel.classList.toggle('guide-mode', section === 'key-page')
     panel.classList.toggle('map-mode', section === 'map-page')
     panel.classList.toggle('bag-mode', section === 'backpack')
+    panel.classList.toggle('wardrobe-mode', section === 'wardrobe')
+    if (section === 'wardrobe') closet.open()
+    byId('back').setAttribute('aria-label', section === 'wardrobe' ? '取消试穿' : '返回游戏')
     panel.classList.toggle('photo-mode', section === 'photo-page')
-    if (section === 'backpack') pockets.open(fitting)
-    const heading =
-      section === 'key-page'
-        ? ['按键指南', 'keys']
-        : section === 'photo-page'
-          ? ['本机相册', 'lens']
-          : section === 'backpack'
-            ? ['旅行背包', 'bag']
-            : section === 'options'
-              ? ['游戏设置', 'firework']
-              : section === 'mailbox'
-                ? ['元旦贺卡', 'letter']
-                : section === 'album'
-                  ? ['跨年手帐', 'book']
-                  : section === 'bell-page'
-                    ? ['月光铃', 'bell']
-                    : ['散步地图', 'map']
+    if (section === 'backpack') pockets.open()
+    const headings: Record<string, [string, string]> = {
+      'key-page': ['按键指南', 'keys'],
+      'photo-page': ['本机相册', 'lens'],
+      backpack: ['旅行背包', 'bag'],
+      wardrobe: ['角色衣橱', 'coat'],
+      options: ['游戏设置', 'firework'],
+      mailbox: ['元旦贺卡', 'letter'],
+      album: ['跨年手帐', 'book'],
+      'bell-page': ['月光铃', 'bell'],
+      'map-page': ['散步地图', 'map'],
+    }
+    const heading = headings[section]
     panel.querySelector('h2')!.textContent = heading[0]
     paint(byId('panel-icon'), heading[1])
     if (section === 'bell-page') {
@@ -335,15 +358,15 @@ async function start() {
     }
     if (!game.trialVisit) {
       const pickup: Record<string, Item> = {
-        gift: 'clip',
-        craft: 'clip',
-        wreath: 'crown',
         florist: 'flowers',
         balloons: 'helium',
       }
       if (pickup[a.id]) game.pack.add(pickup[a.id])
     }
-    if (a.id === 'tailor' || a.id === 'wardrobe') open('backpack', true)
+    if (a.id === 'tailor' || a.id === 'wardrobe') {
+      returnFromCloset = ''
+      open('wardrobe')
+    }
     pockets.sync()
     const stamp = game.trialVisit ? '' : collect(a.id)
     if (stamp) tip(stamp)
@@ -356,15 +379,6 @@ async function start() {
   }
   function use(id: Item) {
     if (transitioning) return
-    const pack = game.pack
-    if (isSuit(id)) {
-      if (pack.dress(id)) {
-        audio.action('dress')
-        if (!panel.open) tip('换上了' + describe(id)[0])
-      }
-      pockets.sync()
-      return
-    }
     if (id === 'camera') return photos.shoot()
     if (panel.open) close()
     if (id === 'moonbell') return ring()
@@ -377,11 +391,9 @@ async function start() {
       game.lamp = !game.lamp
       audio.action('dress')
       tip(game.lamp ? '点亮了提灯' : '提灯已熄灭')
-    } else if (id === 'clip' || id === 'flowers' || id === 'helium' || id === 'crown') {
-      if (id === 'clip') game.hairStar = !game.hairStar
+    } else if (id === 'flowers' || id === 'helium') {
       if (id === 'flowers') game.bouquet = !game.bouquet
       if (id === 'helium') game.balloon = game.balloon >= 3 ? -1 : game.balloon + 1
-      if (id === 'crown') game.wreath = !game.wreath
       audio.action('dress')
     } else if (id === 'shell') {
       audio.action('shell')
@@ -442,6 +454,10 @@ async function start() {
           controls.release()
           game.home()
         }
+        break
+      case 'KeyY':
+        returnFromCloset = ''
+        open('wardrobe')
         break
       case 'KeyI':
       case 'KeyB':
@@ -551,6 +567,15 @@ async function start() {
   }
   byId('stamps').onclick = () => open('album')
   byId('atlas').onclick = () => open('map-page')
+  for (const [id, origin] of [
+    ['bag-wardrobe', 'backpack'],
+    ['settings-wardrobe', 'options'],
+  ]) {
+    byId(id).onclick = () => {
+      returnFromCloset = origin
+      open('wardrobe')
+    }
+  }
   byId('open-bag').onclick = () => open('backpack')
   byId('fullscreen').onclick = () => {
     close()
@@ -580,6 +605,7 @@ async function start() {
     const time = Date.now()
     if (game.takingPhoto) inspector?.hideLines()
     const f = game.step(dt, input, time)
+    if (panel.open && !byId('wardrobe').hidden) closet.check(now)
     photos.finishFrame()
     photos.sync()
     document.body.classList.toggle('view-first', game.eyeMode)

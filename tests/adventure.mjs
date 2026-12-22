@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { createServer } from 'vite'
 import { launch, output, watch } from './browser-support.mjs'
 import { loadWorld, survey } from './routes.mjs'
-import { secrets, suits } from '../src/inventory.ts'
+import { secrets } from '../src/inventory.ts'
+import { suits } from '../src/wardrobe.ts'
 import { FLOOR, LOFT, TOWER } from '../src/rules.ts'
 import { arrival } from '../src/wild.ts'
 
@@ -143,7 +144,7 @@ try {
     await p.evaluate(() => [
       game.pack.slots.includes('sparkler'),
       game.pack.seen.size,
-      game.pack.slots.includes('tide'),
+      game.wardrobe.has('tide'),
       game.pack.slots.includes('shell'),
       game.wonders.voices,
     ]),
@@ -174,23 +175,24 @@ try {
   await put(1, 20)
   assert.equal(await p.evaluate(() => game.pack.slots[20]), 'sakura')
   await put(20, 1)
-  await click('storage [data-item="forest"]')
-  assert.match(await p.innerText('#wearing'), /试穿/)
-  assert.equal(await p.evaluate(() => game.pack.suit), 'berry')
-  await click('use-slot')
-  assert.equal(await p.evaluate(() => game.pack.suit), 'forest')
-  await p.click('#storage [data-item="bunny"]', { button: 'right' })
-  assert.equal(await p.evaluate(() => game.pack.suit), 'bunny')
-  await p.locator('#storage [data-item="nova"]').dblclick()
-  assert.equal(await p.evaluate(() => game.pack.suit), 'nova')
-  await p.locator('#storage [data-item="spring"]').hover()
+
+  assert.equal(await p.locator('#storage [data-item="forest"]').count(), 0)
+  for (const name of ['forest', 'bunny', 'nova', 'spring']) {
+    const before = await p.evaluate(() => game.wardrobe.suit)
+    await click('bag-wardrobe')
+    await p.click('#ensemble-list [data-choice="' + name + '"]')
+    assert.equal(await p.evaluate(() => game.wardrobe.suit), before)
+    await click('save-look')
+    assert.equal(await p.evaluate(() => game.wardrobe.suit), name)
+  }
+  await p.locator('#storage [data-item="willow"]').hover()
   await key('1')
-  await wait(() => game.pack.slots[0] === 'spring')
+  await wait(() => game.pack.slots[0] === 'willow')
   await take('bag')
   await key('b')
   await select(1)
-  await key('r')
-  assert.equal(await p.evaluate(() => game.pack.suit), 'spring')
+  assert.equal(await p.evaluate(() => game.pack.hand), 'willow')
+  assert.equal(await p.evaluate(() => game.wardrobe.suit), 'spring')
   await p.mouse.move(468, 251)
   await p.mouse.wheel(0, 112)
   await wait(() => game.pack.selected === 1)
@@ -211,18 +213,18 @@ try {
   assert.equal(await p.evaluate(() => game.location), '小屋二楼')
   await take('loft')
   await visit('wardrobe')
-  assert.ok(await p.isVisible('#backpack'))
-  await p.locator('#storage [data-item="ember"]').dblclick()
-  await key('b')
-  assert.equal(await p.evaluate(() => game.pack.suit), 'ember')
+  assert.ok(await p.isVisible('#wardrobe'))
+  await p.click('#ensemble-list [data-choice="ember"]')
+  await click('save-look')
+  assert.equal(await p.evaluate(() => game.wardrobe.suit), 'ember')
   await visit('fox')
   await visit('memory')
   assert.deepEqual(await p.evaluate(() => [...game.pack.seen]), ['foxnote', 'calendar'])
   await p.reload()
   await ready()
-  assert.deepEqual(await p.evaluate(() => [game.pack.suit, game.pack.slots[0], game.pack.seen.size]), [
+  assert.deepEqual(await p.evaluate(() => [game.wardrobe.suit, game.pack.slots[0], game.pack.seen.size]), [
     'ember',
-    'spring',
+    'willow',
     2,
   ])
   await p.evaluate(() => {
@@ -233,8 +235,8 @@ try {
   await visit('pyro')
   assert.equal(await p.innerText(qty), '∞')
   await visit('tailor')
-  assert.ok(await p.isVisible('#backpack'))
-  await key('b')
+  assert.ok(await p.isVisible('#wardrobe'))
+  await key('y')
   console.log('PASS 36 格拖动和快捷键，试穿、穿戴、无限物品、持久化，烟花避障与小屋二楼')
   await warp('钟楼大门')
   await walk('w', () => game.pos.z > 53.133)
@@ -318,11 +320,16 @@ try {
       .map((a) => a.id)
   )
   for (const id of jelly) await animal(id)
-  await wait(() => game.pack.slots.includes('tide'))
-  await key('b')
-  await p.locator('#storage [data-item="tide"]').dblclick()
-  await key('b')
-  assert.ok(await p.evaluate((ids) => ids.every((id) => game.pack.slots.includes(id)), suits))
+  await wait(() => game.wardrobe.has('tide'))
+  await key('y')
+  await p.click('#ensemble-list [data-choice="tide"]')
+  await click('save-look')
+  assert.ok(
+    await p.evaluate(
+      (ids) => ids.every((id) => game.wardrobe.has(id) && !game.pack.slots.includes(id)),
+      suits
+    )
+  )
   await p.evaluate(() => game.teleport(7.77, 11.34, 0, 0.12))
   await wait(() => game.near()?.id === 'benchcamp')
   await key('e')
@@ -344,7 +351,7 @@ try {
   await ready()
   assert.deepEqual(
     await p.evaluate(() => [
-      game.pack.suit,
+      game.wardrobe.suit,
       game.pack.seen.size,
       game.pack.hand,
       game.pack.slots.includes('shell'),

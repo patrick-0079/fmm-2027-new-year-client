@@ -24,7 +24,8 @@ function etag(response) {
 }
 
 export function storage(channel, env) {
-  checkChannel(channel)
+  // The separate multiplayer project owns the preview Worker and R2 prefix.
+  if (channel !== 'main') throw Error('单机版仅允许发布到正式站 main')
   const {
     R2_ACCOUNT_ID: account,
     R2_BUCKET: bucket,
@@ -214,20 +215,11 @@ async function run(channel) {
     request,
     read: (file) => readFile(join(dir, 'packs', file)),
     deploy: () =>
-      execFileSync(
-        process.execPath,
-        [
-          join('node_modules', 'wrangler', 'bin', 'wrangler.js'),
-          'deploy',
-          '--env',
-          channel === 'main' ? '' : channel,
-        ],
-        {
-          stdio: 'inherit',
-          timeout: 240_000,
-          env: { ...env, CLOUDFLARE_ACCOUNT_ID: env.R2_ACCOUNT_ID },
-        }
-      ),
+      execFileSync(process.execPath, [join('node_modules', 'wrangler', 'bin', 'wrangler.js'), 'deploy'], {
+        stdio: 'inherit',
+        timeout: 240_000,
+        env: { ...env, CLOUDFLARE_ACCOUNT_ID: env.R2_ACCOUNT_ID },
+      }),
     verify: async (origin) => {
       for (let attempt = 0; ; attempt++) {
         try {

@@ -36,7 +36,7 @@
           ><span class="line"></span> <i data-icon="book"></i><small id="count">0 / 12</small>
         </button>
         <nav>
-          <button id="bag" class="glass icon" title="背包与换装（B）" aria-label="背包与换装">
+          <button id="bag" class="glass icon" title="旅行背包（B）" aria-label="旅行背包">
             <i data-icon="bag"></i><span>背包</span>
           </button>
           <button id="map" class="glass icon" title="散步地图（G）" aria-label="散步地图">
@@ -60,6 +60,9 @@
         </nav>
       </header>
       <div id="hud-tools">
+        <button id="dress-up" class="glass" title="角色衣橱（Y）">
+          <i data-icon="coat"></i><span>衣橱</span>
+        </button>
         <button id="equip-camera" class="glass" title="拿起照相机（P）">
           <i data-icon="lens"></i><span>相机</span>
         </button>
@@ -148,7 +151,7 @@
           <div class="quick">
             <h3>快捷操作</h3>
             <div id="shortcuts">
-              <button id="open-bag" data-key="KeyB"><i data-icon="bag"></i>背包换装</button>
+              <button id="open-bag" data-key="KeyB"><i data-icon="bag"></i>旅行背包</button>
               <button id="atlas" data-key="KeyG"><i data-icon="map"></i>散步地图</button>
               <button id="stamps" data-key="KeyJ"><i data-icon="book"></i>跨年手帐</button>
               <button id="pictures" data-key="KeyK"><i data-icon="lens"></i>本机相册</button>
@@ -158,6 +161,7 @@
               <button id="fullscreen" data-key="KeyZ"><i data-icon="full"></i><span>全屏模式</span></button>
               <button id="open-bell" data-key="KeyL"><i data-icon="bell"></i><span>月光铃</span></button>
               <button id="guide" data-key="Slash"><i data-icon="keys"></i>按键指南</button>
+              <button id="settings-wardrobe" data-key="KeyY"><i data-icon="coat"></i>角色衣橱</button>
             </div>
           </div>
         </div>
@@ -208,16 +212,123 @@
         </div>
         <p id="photo-message" role="status"></p>
       </section>
+      <section id="wardrobe" hidden>
+        <div class="closet-layout">
+          <div class="fitting-preview">
+            <div class="fitting-window">
+              <div class="snow-scene" aria-hidden="true">
+                <svg viewBox="0 0 160 210" preserveAspectRatio="none" shape-rendering="crispEdges">
+                  <defs>
+                    <g id="pine">
+                      <path
+                        fill="#445980"
+                        d="M-1 0h2v4h2v4h2v4h-2v2h2v4h2v5h-3v2h3v3h2v5H-9v-5h2v-3h3v-2h-3v-5h2v-4h2v-2h-2V8h2V4h2z"
+                      />
+                      <path
+                        fill="#96a6c8"
+                        d="M-1 0h2v4h2v3h-6V4h2zm-2 14h6v2h2v2H-5v-2h2zm-1 11h8v2h3v2H-7v-2h3z"
+                      />
+                    </g>
+                    <path id="ice-star" d="M-1 -4h2v3h3v2H1v3h-2V1h-3v-2h3z" />
+                  </defs>
+                  <path
+                    fill="#828ab5"
+                    opacity=".38"
+                    d="M0 149h9v-4h10v4h7v5h12v3h18v5h37v-2h20v-5h10v-6h15v-4h10v-5h12v70H0z"
+                  />
+                  <g opacity=".69">
+                    <use href="#pine" x="5" y="142" />
+                    <use href="#pine" x="18" y="151" />
+                    <use href="#pine" x="135" y="151" />
+                    <use href="#pine" x="149" y="136" />
+                    <use href="#pine" x="157" y="153" />
+                  </g>
+                  <path fill="#8391bf" opacity=".44" d="M0 167h12v4h13v5h18v5h74v-3h16v-5h17v-6h10v43H0z" />
+                  <g fill="#ffde9c">
+                    <use href="#ice-star" x="26" y="34" />
+                    <use href="#ice-star" x="139" y="68" />
+                    <path d="M43 25h2v2h-2zM118 36h2v2h-2zM27 127h2v2h-2zM124 143h2v2h-2z" />
+                  </g>
+                  <g fill="#adcafe">
+                    <use href="#ice-star" x="121" y="19" />
+                    <use href="#ice-star" x="37" y="137" />
+                    <path
+                      d="M12 61h2v2h-2zM35 72h1v1h-1zM15 18h1v1h-1zM142 126h1v1h-1zM127 84h1v1h-1zM101 28h1v1h-1zM139 28h2v2h-2zM40 9h2v2h-2zM23 52h1v1h-1zM149 49h1v1h-1zM60 46h1v1h-1zM7 136h1v1h-1z"
+                    />
+                  </g>
+                </svg>
+              </div>
+              <div class="fitting-plinth" aria-hidden="true"></div>
+              <canvas
+                id="wardrobe-doll"
+                width="504"
+                height="660"
+                aria-label="试穿模型，按 A、D 或拖动旋转"
+              ></canvas>
+              <button id="zoom-look" data-key="KeyV" aria-pressed="false"><span>近看</span></button>
+              <button id="turn-left" data-key="KeyA" aria-label="向左旋转">‹</button>
+              <button id="turn-right" data-key="KeyD" aria-label="向右旋转">›</button>
+            </div>
+            <div class="fitting-label"><strong id="model-name"></strong><span id="look-name"></span></div>
+            <div id="measurements"></div>
+          </div>
+          <div id="closet-options">
+            <div id="closet-tabs" role="group" aria-label="衣橱分页">
+              <button data-page="sets" data-key="Digit1">套装</button>
+              <button data-page="beauty" data-key="Digit2">造型</button>
+              <button data-page="styles" data-key="Digit3">穿搭</button>
+              <button data-page="extras" data-key="Digit4">配饰</button>
+              <button data-page="shape" data-key="Digit5">体型</button>
+              <button data-page="studio" data-key="Digit6">定制</button>
+            </div>
+            <div class="closet-page" id="closet-sets">
+              <div class="rack-heading">
+                <div>
+                  <button id="preset-mode" aria-pressed="true">内置套装</button>
+                  <button id="favorite-mode" aria-pressed="false">我的收藏</button>
+                </div>
+                <label><input type="checkbox" id="keep-hair" />保留妆发</label>
+              </div>
+              <div id="ensemble-list" role="group" aria-label="套装试穿"></div>
+              <div id="favorites-list" hidden></div>
+              <p id="set-note"></p>
+            </div>
+            <div class="closet-page" id="closet-beauty" hidden></div>
+            <div class="closet-page" id="closet-styles" hidden></div>
+            <div class="closet-page" id="closet-extras" hidden></div>
+            <div class="closet-page" id="closet-shape" hidden>
+              <h3>基础模型<small>切换模型会恢复各项比例，保留穿搭</small></h3>
+              <div id="model-list" role="group" aria-label="基础模型"></div>
+              <div id="model-sliders"></div>
+              <div class="shape-tools">
+                <p>身高、体宽会改变通行空间，服饰不计入碰撞。</p>
+                <button id="reset-form">重置比例</button>
+              </div>
+            </div>
+            <div class="closet-page" id="closet-studio" hidden></div>
+          </div>
+        </div>
+        <div class="closet-footer">
+          <div class="key-help" id="closet-help"></div>
+          <span class="touch-guide">拖动角色旋转，点选试穿</span>
+          <output id="fitting-feedback" hidden></output>
+          <button id="restore-look" data-key="KeyR">还原</button>
+          <button id="save-look" class="accent" data-key="Enter">保存搭配</button>
+        </div>
+      </section>
       <section id="backpack" hidden>
         <div id="bag-layout">
           <div id="portrait">
             <span id="wearing"></span>
-            <canvas id="doll" width="338" height="442" aria-label="按 A、D 或拖动旋转角色预览"></canvas>
+            <canvas id="doll" width="504" height="660" aria-label="按 A、D 或拖动旋转角色预览"></canvas>
             <small><kbd>A</kbd> 旋转 <kbd>D</kbd></small
             ><small class="touch-guide">拖动可旋转</small>
           </div>
           <div class="pockets">
-            <div class="pocket-title">随身物品 <small id="capacity"></small></div>
+            <div class="pocket-title">
+              随身物品 <small id="capacity"></small>
+              <button id="bag-wardrobe" data-key="KeyY"><i data-icon="coat"></i>角色衣橱</button>
+            </div>
             <div class="slots" role="group" aria-label="背包物品" id="storage"></div>
             <div class="pocket-title">
               快捷栏 <small><kbd>1–9</kbd> 放入对应格子</small>
@@ -240,7 +351,7 @@
           <span><kbd>空格</kbd> <span id="swap-help">拿起 / 放下</span></span>
           <span><kbd>Enter</kbd> 使用</span><span><kbd>B</kbd> 关闭</span>
         </div>
-        <p class="touch-guide">拖动交换位置，轻点选择物品。拖动人物可旋转试衣。</p>
+        <p class="touch-guide">拖动交换位置，轻点选择物品。点角色衣橱换装。</p>
         <p id="bag-status" role="status" hidden></p>
       </section>
       <section id="bell-page" hidden>

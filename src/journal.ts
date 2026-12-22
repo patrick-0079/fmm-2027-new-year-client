@@ -183,10 +183,10 @@ export function interact(game: Game, a: Action): [string, string, string] | unde
     case 'bunny':
       return ['床头的小兔子', '软乎乎的。它的口袋里藏了一张写着「明年见」的糖纸。', 'rabbit']
     case 'gift':
-      game.hairStar = !game.hairStar
+      game.wardrobe.toggle('clip')
       return [
         '新年礼物',
-        game.hairStar ? '礼盒里是一枚小星星，已经别在头发上了。' : '取下星星发饰，放回礼盒。',
+        game.wardrobe.look.pin === 'clip' ? '星星发饰已放入衣橱，也别在了头发上。' : '星星发饰已收进衣橱。',
         'firework',
       ]
     case 'cinema':
@@ -206,8 +206,12 @@ export function interact(game: Game, a: Action): [string, string, string] | unde
     case 'baker':
       return ['栗栗烘焙屋', '呼，蜡烛熄了。把刚刚许的愿望留给自己吧。', 'cake']
     case 'craft':
-      game.hairStar = !game.hairStar
-      return ['星饰工坊', game.hairStar ? '戴上了金色星星发饰。' : '轻轻摘下了星星。', 'firework']
+      game.wardrobe.toggle('clip')
+      return [
+        '星饰工坊',
+        game.wardrobe.look.pin === 'clip' ? '戴上了金色星星发饰。' : '轻轻摘下了星星。',
+        'firework',
+      ]
     case 'books':
       return [
         '相册书屋',
@@ -248,12 +252,8 @@ export function interact(game: Game, a: Action): [string, string, string] | unde
         'firework',
       ]
     case 'wreath':
-      game.wreath = !game.wreath
-      return [
-        '七色花环',
-        game.wreath ? '把七种颜色编成了一个小小的花环。' : '小心地摘下花环，放回花丛。',
-        'flower',
-      ]
+      game.toggleCrown()
+      return ['七色花环', game.wreath ? '把七种颜色编成了一个小小的花环。' : '小心地摘下了花环。', 'flower']
     case 'moon':
       return ['月牙亭', '每一颗升起的小星星，都带走了一个新年愿望。', 'moon']
   }

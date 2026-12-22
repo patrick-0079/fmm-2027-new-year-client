@@ -181,7 +181,7 @@ export function cameraUI(game: Game, actions: Actions) {
     if (busy || game.takingPhoto) return
     if (game.pack.hand !== 'camera' || panel.open) return equip()
     if (game.selfie && game.hideActor) return actions.tip('请先显示人物再自拍')
-    if (game.selfie && game.distance < 1.463) return actions.tip('离墙稍远一点，再试试自拍吧')
+    if (game.selfie && game.distance < game.nearView) return actions.tip('离墙稍远一点，再试试自拍吧')
     game.takingPhoto = true
   }
   function sync() {

@@ -13,7 +13,7 @@ export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   // A compile-time flag only. URLs and saved preferences cannot enable it.
   const debug = mode === 'debug' || /^(1|true)$/i.test(env.VITE_DEBUG ?? '')
-  const channel = env.PACK_CHANNEL || (debug || env.WORKERS_CI_BRANCH === 'preview' ? 'preview' : 'main')
+  const channel = env.PACK_CHANNEL || (debug ? 'preview' : 'main')
   if (!['main', 'preview'].includes(channel)) throw Error('PACK_CHANNEL 只能是 main 或 preview')
   if (env.VITE_PACK_BASE_URL) {
     const url = new URL(env.VITE_PACK_BASE_URL)

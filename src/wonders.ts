@@ -17,7 +17,7 @@ export const clues: Record<Secret, [string, string, string, string]> = {
   choir: [
     '三声和弦',
     '在一次散步中，听三只不同的水母唱歌',
-    '三盏小灯在空中合成一曲。背包里多了一套「潮汐来信」。',
+    '三盏小灯在空中合成一曲。衣橱里多了一套「潮汐来信」。',
     'coat',
   ],
   flock: ['小羊的梦', '把视线放低，再和小羊打招呼', '小羊把一个梦悄悄分给你。梦里有星星做的草地。', 'heart'],
@@ -100,7 +100,7 @@ export class Wonders {
       }
     } else if (id.startsWith('lamb') && g.crouching) event = 'flock'
     else if (id === 'memory') event = 'calendar'
-    else if (id === 'fox' && g.pack.suit === 'ember') event = 'foxnote'
+    else if (id === 'fox' && g.pack.wardrobe.suit === 'ember') event = 'foxnote'
     else if (id === 'bell') {
       this.bells = g.time - this.lastBell < 4.8 ? this.bells + 1 : 1
       this.lastBell = g.time
@@ -252,7 +252,7 @@ export class Wonders {
       const mesh = layer.children[i]
       const x = g.pos.x + Math.cos(a) * 1.63,
         z = g.pos.z + Math.sin(a) * 1.63
-      const y = g.pos.y + 2.418 + 0.229 * Math.sin(t * 1.854 + i)
+      const y = g.pos.y + g.body.height + 0.498 + 0.229 * Math.sin(t * 1.854 + i)
       mesh.position.set(x, y, z)
       mesh.rotation.y = a * 0.554
       mesh.scale.setScalar(0.45 * weight)

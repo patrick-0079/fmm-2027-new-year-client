@@ -46,6 +46,7 @@ try {
   await shown('hud')
   const hud = {
     bag: 'B',
+    'dress-up': 'Y',
     camera: 'V',
     menu: 'Tab',
     preview: 'F',
@@ -169,8 +170,10 @@ try {
   await key('d')
   await frame()
   assert.ok((await portrait()) !== original)
-  await keys('a', 'Enter')
-  assert.equal(await p.evaluate(() => game.pack.suit), 'spring')
+  await keys('a', 'y', 'ArrowRight', 'Enter')
+  await shown('backpack')
+  await keys('Home', 'ArrowRight')
+  assert.equal(await p.evaluate(() => game.wardrobe.suit), 'spring')
   await shot('bag')
   const contents = () => p.evaluate(() => game.pack.slots)
   const before = await contents()
@@ -178,24 +181,29 @@ try {
   await slot(10)
   assert.deepEqual(await contents(), before)
   await keys('Space', 'ArrowRight', 'Space')
-  assert.equal((await contents())[11], 'spring')
-  assert.equal((await contents())[10], 'bunny')
+  assert.equal((await contents())[11], 'willow')
+  assert.equal((await contents())[10], 'frost')
   await key('9')
   await slot(8)
-  assert.equal((await contents())[8], 'spring')
+  assert.equal((await contents())[8], 'willow')
   await key('Shift+Enter')
   await slot(11)
-  assert.equal((await contents())[11], 'spring')
-  await keys('ArrowLeft', 'r')
-  assert.equal(await p.evaluate(() => game.pack.suit), 'bunny')
+  assert.equal((await contents())[11], 'willow')
+  await keys('y', 'ArrowRight', 'Enter')
+  await shown('backpack')
+  assert.equal(await p.evaluate(() => game.wardrobe.suit), 'bunny')
   await keys('Home', 'ArrowUp')
   await slot(0)
   await keys('End', 'ArrowDown')
   await slot(17)
+  await key('ArrowLeft')
+  await slot(16)
+  await key('ArrowLeft')
+  await slot(15)
   await key('Tab')
   await active('#move-slot')
   await key('Shift+Tab')
-  await slot(17)
+  await slot(15)
   await key('i')
   await closed()
   await keys('Tab', 'i')
@@ -334,6 +342,7 @@ try {
       ['Tab', 'options'],
       ['/', 'key-page'],
       ['b', 'backpack'],
+      ['y', 'wardrobe'],
       ['g', 'map-page'],
       ['j', 'album'],
     ]) {
