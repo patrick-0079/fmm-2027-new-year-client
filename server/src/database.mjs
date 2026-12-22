@@ -1,6 +1,7 @@
 import { server as opaque } from '@serenity-kit/opaque'
 import { signature, lookCount } from '../shared/looks.ts'
 import { ready } from '../shared/channel.ts'
+import { randomInt } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -13,6 +14,14 @@ await ready
 export const database = process.env.FMM_DB || fileURLToPath(new URL('../data/game.sqlite', import.meta.url))
 export { signature }
 export const standard = suits.filter((suit) => suit !== 'tide')
+// Only an accepted first entry consumes a guest appearance. Offline or
+// disabled profiles retain their look, independently of the current room.
+export function guestAppearance(assigned) {
+  const used = new Set(assigned.map((row) => row.look))
+  const pool = Array.from({ length: lookCount }, (_, i) => i).filter((i) => i !== signature && !used.has(i))
+  if (!pool.length) throw Error('可用形象已经分配完')
+  return { look: pool[randomInt(pool.length)], initial_suit: standard[randomInt(standard.length)] }
+}
 // Online stock is independent of the unlimited single-player backpack.
 export const supplies = Object.freeze({
   sakura: 8,
@@ -106,11 +115,27 @@ export function openDatabase(path, mode = 'game') {
     }
     checkFormat(db)
     db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA journal_size_limit=16777216')
+    // Old saves already have a character if and only if they have a backpack.
+    // Reserve the old design for those players, leaving unused accounts empty.
+    db.exec(`CREATE TABLE IF NOT EXISTS player_profiles(
+      player INTEGER PRIMARY KEY REFERENCES players(id),
+      nickname TEXT COLLATE NOCASE UNIQUE NOT NULL CHECK(length(nickname) BETWEEN 1 AND 12),
+      look INTEGER UNIQUE NOT NULL CHECK(look BETWEEN 0 AND ${lookCount - 1}),
+      initial_suit TEXT NOT NULL
+    ) STRICT;
+    INSERT INTO player_profiles(player,nickname,look,initial_suit)
+      SELECT a.id,a.nickname,a.look,a.initial_suit FROM accounts a JOIN players p ON p.id=a.id
+      WHERE NOT EXISTS (SELECT 1 FROM player_profiles WHERE player=a.id)`)
     if (mode === 'game') {
       // Runtime can read credentials but cannot provision or reset them through its SQL connection.
       const read = new Set([sql.SQLITE_READ, sql.SQLITE_SELECT, sql.SQLITE_TRANSACTION, sql.SQLITE_FUNCTION])
-      db.setAuthorizer((action, table) => {
+      db.setAuthorizer((action, table, column) => {
         if (read.has(action)) return sql.SQLITE_OK
+        if (
+          table === 'player_profiles' &&
+          (action === sql.SQLITE_INSERT || (action === sql.SQLITE_UPDATE && column === 'nickname'))
+        )
+          return sql.SQLITE_OK
         if ((action === sql.SQLITE_INSERT || action === sql.SQLITE_UPDATE) && table === 'players')
           return sql.SQLITE_OK
         if ((action === sql.SQLITE_INSERT || action === sql.SQLITE_DELETE) && table === 'receipts')

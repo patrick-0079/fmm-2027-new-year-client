@@ -12,8 +12,16 @@
     <main hidden id="hud">
       <header>
         <div class="chip user">
-          <i data-icon="fox"></i><b id="name"></b><span class="dot"></span><span id="online"></span
-          ><small id="ping"></small>
+          <button
+            id="editName"
+            type="button"
+            aria-haspopup="dialog"
+            aria-controls="nameDialog"
+            title="修改游戏昵称（N）"
+          >
+            <i data-icon="fox"></i><b id="name"></b><span>改名</span>
+          </button>
+          <span class="dot"></span><span id="online"></span><small id="ping"></small>
         </div>
         <nav>
           <button id="show" class="chip">
@@ -60,6 +68,27 @@
         <div class="tips">WASD 移动　·　Shift 快跑　·　空格跳跃　·　C 潜行　·　拖动环顾　·　右键使用</div>
       </div>
     </main>
+    <dialog id="nameDialog" class="panel" aria-labelledby="nameTitle">
+      <form id="nameForm" autocomplete="off">
+        <div class="heading">
+          <h2 id="nameTitle"><i data-icon="fox"></i>修改游戏昵称</h2>
+          <button id="closeName" type="button" aria-label="取消改名">×</button>
+        </div>
+        <p class="hint">角色头顶和地图会显示新昵称，登录账号不变。</p>
+        <label for="displayName">游戏昵称</label>
+        <input
+          id="displayName"
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          autocapitalize="none"
+          aria-describedby="nameRules nameError"
+        />
+        <p id="nameRules" class="hint">可用 1–12 个汉字、英文字母或数字，请勿填写 QQ 号。</p>
+        <p id="nameError" role="alert"></p>
+        <button id="saveName" class="primary" type="submit">保存昵称</button>
+      </form>
+    </dialog>
     <dialog id="photo" class="panel" aria-labelledby="photoTitle">
       <div class="heading">
         <h2 id="photoTitle"><i data-icon="lens"></i>跨年合影</h2>

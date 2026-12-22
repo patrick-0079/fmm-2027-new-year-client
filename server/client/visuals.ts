@@ -235,7 +235,7 @@ export function visitor(g: Game, data: Player) {
       far.position.y = g.reduced ? 0 : Math.abs(Math.sin(now / 130)) * Math.min(0.06, speed * 0.016)
     }
   }
-  const w = 20 + Array.from(data.nickname).length * 7
+  let w = 20 + Array.from(data.nickname).length * 7
   function project(labels: { x: number; y: number; w: number }[]) {
     if (g.selfie || !rig || !root.visible || labels.length >= 6) {
       label.hidden = true
@@ -264,6 +264,10 @@ export function visitor(g: Game, data: Player) {
     update,
     dress,
     project,
+    rename(name: string) {
+      label.textContent = name
+      w = 20 + Array.from(name).length * 7
+    },
     wave(at: number) {
       waveEnd = at + 860
     },

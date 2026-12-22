@@ -8,6 +8,7 @@ import { lookColor } from './visuals.ts'
 import { gardenMap } from './atlas.ts'
 import { bag, get } from './bag.ts'
 import { connection } from './link.ts'
+import { nicknameEditor } from './nickname.ts'
 import { playSolo } from './solo.ts'
 import type { Message, Player } from './types.ts'
 
@@ -51,6 +52,7 @@ function start() {
     ready = false
     get('notice').hidden = true
     scene.photos.reset()
+    names.reset()
     scene.paused(true)
     get<HTMLDialogElement>('backpack').close()
     get<HTMLDialogElement>('gardenMap').close()
@@ -73,6 +75,14 @@ function start() {
       offerSolo(true)
     },
   })
+  const names = nicknameEditor(
+    (yes) => {
+      if (disposed) return
+      scene.paused(!ready || yes)
+      if (ready && !yes) canvas.focus()
+    },
+    (nickname) => link.command({ type: 'rename', nickname })
+  )
   const backpack = bag({
     pause: (yes) => scene.paused(!ready || yes),
     select: scene.select,
@@ -106,7 +116,7 @@ function start() {
         const self = players.get(id)!
         showAt = msg.showAt
         scene.reset(msg)
-        get('name').textContent = self.nickname
+        names.update(self.nickname)
         get('name').style.borderBottom = '2px solid ' + lookColor(self.look)
         count()
         backpack.outfits(msg.wardrobe)
@@ -138,6 +148,23 @@ function start() {
         players.delete(msg.id)
         scene.leave(msg.id)
         count()
+        break
+      case 'renamed': {
+        const p = players.get(msg.id)
+        if (!p) break
+        p.nickname = msg.nickname
+        if (msg.id === id) {
+          names.update(msg.nickname)
+          tip('昵称已改为「' + msg.nickname + '」')
+        } else {
+          scene.rename(msg.id, msg.nickname)
+          atlas.refresh()
+        }
+        break
+      }
+      case 'renameError':
+        if (names.visible) names.fail(msg.error)
+        else tip(msg.error)
         break
       case 'presence':
         scene.presence(msg.id, msg.presence)
@@ -221,13 +248,23 @@ function start() {
   show.onclick = () => link.command({ type: 'show' })
   canvas.oncontextmenu = (e) => {
     e.preventDefault()
-    if (ready && !backpack.open && !atlas.open && !scene.photos.open) backpack.use()
+    if (ready && !names.visible && !backpack.open && !atlas.open && !scene.photos.open) backpack.use()
   }
   window.addEventListener(
     'keydown',
     (e) => {
-      if (!ready || scene.photos.open || e.repeat || e.isComposing || e.altKey || e.metaKey || e.ctrlKey)
+      if (
+        !ready ||
+        names.visible ||
+        scene.photos.open ||
+        e.repeat ||
+        e.isComposing ||
+        e.altKey ||
+        e.metaKey ||
+        e.ctrlKey
+      )
         return
+      if (e.code === 'KeyN' && !backpack.open && !atlas.open) return names.open()
       if (e.code === 'KeyG' && !backpack.open) return atlas.toggle(id)
       if (atlas.open) return
       if (e.code === 'KeyB' || e.code === 'KeyI') return backpack.toggle()

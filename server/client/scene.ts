@@ -437,6 +437,9 @@ export function createScene(
     dress,
     frame,
     setStock,
+    rename(id: number, name: string) {
+      guests.get(id)?.actor.rename(name)
+    },
     wave(id: number, at: number) {
       if (id === own?.id) g.wave = 0.86
       else guests.get(id)?.actor.wave(at)

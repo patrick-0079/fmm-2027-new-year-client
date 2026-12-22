@@ -49,6 +49,7 @@ for (const name of [
   'fixture.mjs',
   'load.mjs',
   'accounts.test.mjs',
+  'profile.test.mjs',
   'backup.test.mjs',
   'protocol.test.mjs',
   'seats.test.mjs',

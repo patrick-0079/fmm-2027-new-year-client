@@ -42,6 +42,8 @@ export type Message =
   | Effect
   | { type: 'join'; player: Player }
   | { type: 'leave'; id: number }
+  | { type: 'renamed'; id: number; nickname: string }
+  | { type: 'renameError'; error: string }
   | { type: 'presence'; id: number; presence: Presence }
   | { type: 'wave'; id: number; at: number; gesture?: { target: string; x: number; y: number; z: number } }
   | { type: 'dress'; id: number; suit: string }

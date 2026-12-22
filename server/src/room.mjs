@@ -284,8 +284,29 @@ export function createRoom(db, capacity) {
     })
   }
 
-  function process(p, msg, now) {
+  function process(p, msg, now, session) {
     switch (msg.type) {
+      case 'rename': {
+        // All requests have already passed the session/revision check. Never
+        // take an account, player ID or role from a browser to choose a row.
+        const reject = (error) => send(p, JSON.stringify({ type: 'renameError', error }))
+        if (
+          online.get(session.owner) !== p ||
+          typeof msg.key !== 'string' ||
+          !uuid.test(msg.key) ||
+          Object.keys(msg).some((k) => !['type', 'key', 'nickname'].includes(k))
+        )
+          return reject('改名请求格式不正确。')
+        if (!session.names || session.names.until <= now) session.names = { until: now + 60_000, count: 0 }
+        if (++session.names.count > 10) return reject('改名过于频繁，请稍后再试。')
+        try {
+          const nickname = db.rename(session, msg.nickname)
+          p.nickname = session.nickname = nickname
+          return broadcast({ type: 'renamed', id: p.id, nickname })
+        } catch (err) {
+          return reject(err instanceof Failure ? err.message : '昵称保存失败，请稍后再试。')
+        }
+      }
       case 'pose':
         Object.assign(p, readPose(msg))
         return

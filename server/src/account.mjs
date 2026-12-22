@@ -1,6 +1,7 @@
 // Only this command-line entry point provisions identities. No web route imports it.
+import { nicknameError } from '../shared/nickname.ts'
 import { lookCount } from '../shared/looks.ts'
-import { randomBytes, randomInt } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import * as opaque from '@serenity-kit/opaque'
 import { identifier, keyStretching } from '../shared/channel.ts'
 import {
@@ -17,7 +18,9 @@ function normalize(account) {
   if (!validAccount(account)) throw Error('账号需为 3–24 位字母、数字或下划线')
   return account.toLowerCase()
 }
-function randomLook(db) {
+// The original v2 schema requires an unused identity slot even before a
+// player joins. Actual guest cosmetics are drawn by the first-entry grant.
+function reserveSlot(db) {
   const used = new Set(
     db
       .prepare('SELECT look FROM accounts')
@@ -26,7 +29,7 @@ function randomLook(db) {
   )
   const pool = Array.from({ length: lookCount }, (_, i) => i).filter((i) => i !== signature && !used.has(i))
   if (!pool.length) throw Error('可用形象已经分配完')
-  return pool[randomInt(pool.length)]
+  return pool[0]
 }
 
 export async function manage(db, action, input) {
@@ -42,8 +45,8 @@ export async function manage(db, action, input) {
   if (action !== 'add' && action !== 'reset') throw Error('无效的账号操作')
   const nickname = input.nickname ?? (isFufu ? '芙芙' : undefined)
   if (action === 'add') {
-    if (typeof nickname !== 'string' || !/^[\p{Script=Han}A-Za-z0-9]{1,12}$/u.test(nickname))
-      throw Error('请指定 1–12 个汉字、字母或数字作为昵称')
+    const error = nicknameError(nickname)
+    if (error) throw Error(error)
     if (isFufu !== (nickname === '芙芙')) throw Error('昵称「芙芙」只供芙芙本人使用')
   }
   const password = input.password ?? randomBytes(18).toString('base64url')
@@ -71,10 +74,13 @@ export async function manage(db, action, input) {
   }
   db.exec('BEGIN IMMEDIATE')
   try {
-    if (db.prepare('SELECT 1 FROM accounts WHERE account=? OR nickname=?').get(account, nickname))
+    if (
+      db.prepare('SELECT 1 FROM accounts WHERE account=? OR nickname=?').get(account, nickname) ||
+      db.prepare('SELECT 1 FROM player_profiles WHERE nickname=?').get(nickname)
+    )
       throw Error('账号或昵称已存在')
-    const look = isFufu ? signature : randomLook(db)
-    const suit = isFufu ? 'berry' : standard[randomInt(standard.length)]
+    const look = isFufu ? signature : reserveSlot(db)
+    const suit = isFufu ? 'berry' : standard[0]
     db.prepare(
       'INSERT INTO accounts(account,nickname,auth_id,registration,look,initial_suit) VALUES(?,?,?,?,?,?)'
     ).run(account, nickname, userIdentifier, registrationRecord, look, suit)
@@ -121,7 +127,12 @@ async function main(args) {
   const db = openDatabase(database, 'admin')
   try {
     if (action === 'list') {
-      for (const row of db.prepare('SELECT account,nickname,enabled FROM accounts ORDER BY id').all())
+      for (const row of db
+        .prepare(
+          `SELECT a.account,coalesce(d.nickname,a.nickname) AS nickname,a.enabled
+        FROM accounts a LEFT JOIN player_profiles d ON d.player=a.id ORDER BY a.id`
+        )
+        .all())
         console.log(row.account, row.nickname, row.enabled ? '启用' : '停用')
       return
     }

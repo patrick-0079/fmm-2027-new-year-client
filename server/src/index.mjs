@@ -125,7 +125,7 @@ export async function start({
           player = room.join(session, ws, now)
         } else {
           if (msg.type !== 'pose' && ++commands > 16) return ws.close(1008, '操作太频繁')
-          room.process(player, msg, now)
+          room.process(player, msg, now, session)
         }
         session.last = now
       } catch (e) {

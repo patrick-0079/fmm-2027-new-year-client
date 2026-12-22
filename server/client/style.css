@@ -271,8 +271,72 @@ nav {
   line-height: 22px;
   font-size: 14px;
 }
+.user {
+  min-width: 0;
+  white-space: nowrap;
+}
 .user .dot {
-  margin-left: 8px;
+  flex: none;
+}
+#editName {
+  pointer-events: auto;
+  min-width: 0;
+  margin: -7px -3px;
+  padding: 7px 3px;
+  border-radius: 8px;
+}
+#editName span {
+  color: var(--gold);
+  font-size: 12px;
+}
+#name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#nameDialog {
+  width: min(420px, 92vw);
+  max-height: 92dvh;
+}
+#nameDialog::backdrop {
+  background: #0a0b208c;
+  backdrop-filter: blur(3px);
+}
+#nameDialog .hint {
+  text-align: left;
+  margin-top: 10px;
+  line-height: 1.6;
+}
+#nameDialog input {
+  font-size: 16px;
+}
+#nameError:not(:empty) {
+  color: #ffb8c7;
+  font-size: 14px;
+  margin-top: 10px;
+}
+@media (max-width: 780px) {
+  .user,
+  #editName {
+    gap: 5px;
+  }
+  #editName i,
+  .user .dot {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .user #online {
+    display: none;
+  }
+}
+@media (max-width: 590px) {
+  header .user {
+    max-width: 90vw;
+  }
+  .user #online {
+    display: inline;
+  }
 }
 kbd {
   border-radius: 5px;
@@ -755,11 +819,6 @@ kbd {
   }
   .user {
     max-width: 36vw;
-  }
-  #name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .user #online {
     white-space: nowrap;
