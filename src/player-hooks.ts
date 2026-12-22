@@ -17,8 +17,8 @@ export function playerHooks(g: Game, bus: HooksBus, onProfileChange?: () => void
   }
   function canSit(key: string, position = g.play.pose()) {
     if (!position || !position.grounded) return false
-    const seat = g.play.catalog.seats.get(key)
-    return !!seat && !state.occupied(key) && withinReach(seat, position, false, 0.1)
+    const seat = g.play.seat(key)
+    return !!seat && !state.occupied(key) && withinReach(seat, position, g.away, 0.1)
   }
   bus.canApply = (candidate) => {
     if (candidate.type === 'sit') return canSit(candidate.key)
@@ -132,10 +132,10 @@ export function playerHooks(g: Game, bus: HooksBus, onProfileChange?: () => void
     },
     setStock: (stock: Stock) => g.pack.setStock(stock),
     readStock: () => g.pack.readStock(),
-    wave: () => !g.away && !g.play.inputBlocked && state.dispatch({ type: 'gesture', kind: 'wave' }),
+    wave: () => !g.privateMeadow && !g.play.inputBlocked && state.dispatch({ type: 'gesture', kind: 'wave' }),
     // An optional host can ask for a particular seat after a contested claim.
     requestSeat: (key: string | null) => {
-      if (g.away || g.play.inputBlocked) return false
+      if (g.privateMeadow || g.play.inputBlocked) return false
       if (key === null) {
         bus.cancelPending('sit')
         g.stand()

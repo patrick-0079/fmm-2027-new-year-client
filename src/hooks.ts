@@ -135,10 +135,9 @@ export function createHooks(
     const next = updatePlayer(actor, before, update, at)
     if (!next) return false
     if (next.seat) {
-      if (next.pose && !g.play.catalog.seats.has(next.seat))
+      if (!g.away && next.pose && !g.play.seat(next.seat))
         g.addDistrict(zoneAt(next.pose.pose.x, next.pose.pose.z))
-      if (!g.play.catalog.seats.has(next.seat) || (before?.seat !== next.seat && state.occupied(next.seat)))
-        return false
+      if (!g.play.seat(next.seat) || (before?.seat !== next.seat && state.occupied(next.seat))) return false
     }
     if (resolve(id) !== actor || !state.replacePlayer(next)) return false
     if (next.tripod !== before?.tripod) g.tripod.setGuest(actor, next.tripod)
@@ -157,7 +156,7 @@ export function createHooks(
   function apply(id: PeerId, event: RoomEvent, stamp?: number) {
     if (!event || typeof event !== 'object') return false
     if (event.type === 'leave') return remove(id)
-    if (event.type === 'sit' && !g.play.catalog.seats.has(event.key)) return false
+    if (event.type === 'sit' && !g.play.seat(event.key)) return false
     const at = stamp ?? ('at' in event ? event.at : state.time)
     if (!peers.has(id) && (!validTime(at) || !readEvent(event, at) || event.type === 'rise')) return false
     const actor = resolve(id)
@@ -235,6 +234,15 @@ export function createHooks(
     now: () => state.time,
     readPose: () => g.play.pose(),
     correctPose: (pose: Pose) => validPose(pose) && g.correctPose(pose),
+    readBody(id: PeerId | null) {
+      if (id === null) {
+        if (g.privateMeadow) return
+        const { x, y, z } = g.pos
+        return { x, y, z, height: g.crouching ? g.body.crouch : g.body.height, radius: g.body.radius }
+      }
+      const key = peers.get(id)
+      return key === undefined ? undefined : visitors?.body(key)
+    },
     project(id: PeerId) {
       const key = peers.get(id)
       return key === undefined ? undefined : visitors?.project(key)
@@ -303,6 +311,47 @@ export function createHooks(
       if (Number.isFinite(ms)) delay = clamp(ms, 0, 250)
     },
     clock: registerClock,
+    // The embedding owns only the shared seed. Restore the solo seed, location
+    // and timeline once its temporary profile is unmounted.
+    shareMeadow(seed: number) {
+      if (g.sharedMeadow || !Number.isInteger(seed) || seed < 0 || seed > 0xffffffff)
+        throw Error('Invalid meadow')
+      const previous = g.seed
+      const before = g.away ? { x: g.worldX, z: g.worldZ, yaw: g.yaw, pitch: g.pitch } : undefined
+      if (g.away) g.travel()
+      const marks = state.scenes.meadow.snapshot()
+      state.scenes.meadow.reset([])
+      const setSeed = (value: number) => {
+        g.seed = value
+        if (g.field) {
+          g.field.clear()
+          g.field.seed = value
+        }
+      }
+      setSeed(seed)
+      g.sharedMeadow = true
+      let active = true
+      return () => {
+        if (!active) return
+        active = false
+        if (g.away) g.travel()
+        g.sharedMeadow = false
+        setSeed(previous)
+        state.scenes.meadow.reset(marks)
+        if (before && g.travel()) g.teleport(before.x, before.z, before.yaw, before.pitch)
+        onProgress?.()
+      }
+    },
+    meadowOrigin: () => (g.away ? { x: g.field!.ox, z: g.field!.oz } : undefined),
+    resumeMeadow(point?: Pose) {
+      if (!g.sharedMeadow || !g.field || g.away || !g.ready) return false
+      if (point && (!Number.isFinite(point.x) || !Number.isFinite(point.z) || !Number.isFinite(point.yaw)))
+        return false
+      if (!g.travel()) return false
+      if (point) g.teleport(point.x, point.z, point.yaw)
+      onProgress?.()
+      return true
+    },
     contacts(fn: PrepareMovement) {
       const guarded = safeContacts(fn, (error) => {
         off()

@@ -119,8 +119,8 @@ export class Play {
   // Only the selected item and worn parts change the public model.
   sync() {
     const g = this.g
-    if (g.away) return
-    if (g.tripod && this.standRevision !== g.tripod.revision) {
+    if (g.privateMeadow) return
+    if (!g.away && g.tripod && this.standRevision !== g.tripod.revision) {
       this.standRevision = g.tripod.revision
       const stand = g.tripod.read()
       if (stand || this.standVisible) g.session.dispatch({ type: 'tripod', stand })
@@ -151,7 +151,7 @@ export class Play {
   }
   pose(): Pose | undefined {
     const g = this.g
-    if (g.away) return
+    if (g.privateMeadow) return
     const { x, y, z } = g.seated ? g.standAt : g.pos
     const yaw = g.eyeMode && !g.seated ? g.yaw : g.facing - Math.PI
     return {
@@ -162,6 +162,9 @@ export class Play {
       grounded: g.grounded,
       crouching: g.crouching,
     }
+  }
+  seat(key: string) {
+    return this.g.away ? this.g.field!.seat(key) : this.catalog.seats.get(key)
   }
   // A visitor without the corresponding prop can still stamp their own book.
   // This branch never runs a room action or gives access to restricted gear.
@@ -204,7 +207,7 @@ export class Play {
     }
     if (isPiece(a.id) && g.pieces.has(a.id)) return false
     const item = stationItem(a.id)
-    if (!g.away && item && g.pack.quantity(item) === 0) return false
+    if (!g.privateMeadow && item && g.pack.quantity(item) === 0) return false
     if (scope === 'seat') {
       const distance = (p: Action) => Math.hypot(p.x - g.pos.x, p.z - g.pos.z)
       const slot = slotsFor(a)
@@ -212,7 +215,7 @@ export class Play {
         .sort((a, b) => distance(a) - distance(b))[0]
       if (!slot) return false
       if (g.away) this.localSeat = slot
-      return s.dispatch({ type: 'sit', key: slot.key }, g.away)
+      return s.dispatch({ type: 'sit', key: slot.key }, g.privateMeadow)
     }
     if (scope === 'wardrobe') {
       s.note({ type: 'wardrobe', target: a.id })
@@ -220,18 +223,21 @@ export class Play {
     }
     const zone = g.away ? 'meadow' : this.catalog.zones.get(a.id)
     if (!zone || scope === 'unknown') return false
-    return s.dispatch({ type: 'interact', zone, target: a.id })
+    const ok = s.dispatch({ type: 'interact', zone, target: a.id })
+    // Meadow discoveries stay personal. Let neighbours see the hand motion.
+    if (ok && g.away && g.sharedMeadow) s.dispatch({ type: 'gesture', kind: 'wave' })
+    return ok
   }
   use(item: VisibleItem) {
-    if (!this.g.away && this.g.pack.quantity(item) === 0) return false
-    return this.g.session.dispatch({ type: 'use', item }, this.g.away)
+    if (!this.g.privateMeadow && this.g.pack.quantity(item) === 0) return false
+    return this.g.session.dispatch({ type: 'use', item }, this.g.privateMeadow)
   }
   launch(id: Toy) {
-    if (!this.g.away && this.g.pack.quantity(id) === 0) return '这件道具已经用完了'
+    if (!this.g.privateMeadow && this.g.pack.quantity(id) === 0) return '这件道具已经用完了'
     const g = this.g,
       flight = g.toys.plan(g, id)
     if (typeof flight === 'string') return flight
-    return g.session.dispatch({ type: 'launch', flight }, g.away) ? '' : '暂时无法燃放'
+    return g.session.dispatch({ type: 'launch', flight }, g.privateMeadow) ? '' : '暂时无法燃放'
   }
   // Adopt values supplied by the host without emitting commands back to it.
   adopt(next: Carry, resetStand = false) {
@@ -269,12 +275,13 @@ export class Play {
     const self = actor === g.session.actor
     if (e.type === 'tend') {
       if (self) g.animateSwing()
-      if (g.away === (scope === 'private')) g.toys.tend(g, e, Math.max(0, (g.session.time - at) / 1000))
+      if (g.privateMeadow === (scope === 'private'))
+        g.toys.tend(g, e, Math.max(0, (g.session.time - at) / 1000))
       return
     }
     if (e.type === 'launch') {
       if (self) g.animateSwing()
-      if (g.away === (scope === 'private'))
+      if (g.privateMeadow === (scope === 'private'))
         g.toys.replay(
           g,
           e.flight,
@@ -299,16 +306,16 @@ export class Play {
         break
       case 'travel': {
         this.standVisible = false
-        g.session.dispatch({ type: 'presence', visible: !g.away })
+        g.session.dispatch({ type: 'presence', visible: !g.privateMeadow })
         const p = g.session.roster.get(actor)
-        if (!g.away && p) {
+        if (!g.privateMeadow && p) {
           this.carry(p.carry, true)
           this.sync()
         }
         break
       }
       case 'sit': {
-        const seat = scope === 'private' ? this.localSeat : this.catalog.seats.get(e.key)
+        const seat = scope === 'private' ? this.localSeat : this.seat(e.key)
         if (seat && !g.seated) g.sit(seat)
         break
       }

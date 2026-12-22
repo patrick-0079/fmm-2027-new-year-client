@@ -41,7 +41,7 @@ function failed(message: string, error?: unknown) {
   if (error) console.error(error)
 }
 
-export type RuntimeOptions = { ready?: (hooks: Hooks) => void }
+export type RuntimeOptions = { ready?: (hooks: Hooks) => void; exposeHooks?: boolean }
 export async function start(options: RuntimeOptions = {}) {
   initKeycaps()
   const canvas = byId<HTMLCanvasElement>('world')
@@ -74,7 +74,7 @@ export async function start(options: RuntimeOptions = {}) {
     return request
   }
   const audio = new GardenSound()
-  game.toys.onSound = (cue, pan, v) => audio.toy(cue, pan, v)
+  game.toys.onSound = (cue, pan, v, remote) => audio.toy(cue, pan, v, remote)
   const stored = load('seed')
   const seed = stored ? Number(stored) : Math.floor(Math.random() * 4294967296)
   game.seed = Number.isInteger(seed) ? seed >>> 0 : 2027
@@ -405,7 +405,7 @@ export async function start(options: RuntimeOptions = {}) {
     if (game.play.inputBlocked) return
     const toy = game.toys.target(game)
     if (toy) {
-      game.session.dispatch(toy.command, game.away)
+      game.session.dispatch(toy.command, game.privateMeadow)
       return
     }
     const a = game.near()
@@ -428,7 +428,7 @@ export async function start(options: RuntimeOptions = {}) {
   }
   function use(id: Item) {
     if (transitioning || game.play.inputBlocked) return
-    if (!game.away && game.pack.quantity(id) === 0) return tip('这件道具已经用完了')
+    if (!game.privateMeadow && game.pack.quantity(id) === 0) return tip('这件道具已经用完了')
     if (id === 'camera') return photos.shoot()
     if (panel.open && (isLauncher(id) || isTrinket(id) || isStrand(id))) {
       game.pack.equip(id)
@@ -730,7 +730,7 @@ export async function start(options: RuntimeOptions = {}) {
   } catch (error) {
     console.error('[game ready]', error)
   }
-  window.dispatchEvent(new CustomEvent('fmm:ready', { detail: hooks.api }))
+  if (options.exposeHooks !== false) window.dispatchEvent(new CustomEvent('fmm:ready', { detail: hooks.api }))
   render(performance.now())
   byId('boot').hidden = true
   hud.hidden = false

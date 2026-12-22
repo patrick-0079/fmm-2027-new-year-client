@@ -255,9 +255,9 @@ export class GardenSound {
     }
   }
   // One sample per cue, shared across repeated bursts.
-  toy(cue: Cue, pan: number, v: number) {
+  toy(cue: Cue, pan: number, v: number, remote = false) {
     const s = this.synth
-    if (s && this.sfx > 0) s.fireworks.play(cue, pan, v, s.now)
+    if (s && this.sfx > 0) s.fireworks.play(cue, pan, v, s.now, remote ? 'visitor' : 'local')
   }
 
   private ambience(s: Synth, g: Game) {
@@ -404,7 +404,8 @@ export class GardenSound {
             cue,
             panTo(dx, dz, g.yaw) * 0.82,
             gain * (g.away ? 0.33 : g.indoors ? 0.46 : 0.926),
-            s.now
+            s.now,
+            'show'
           )
         })
     } else if ((seconds < -3 || seconds >= SHOW) && !this.record(s, g)) this.playScore(s, g)

@@ -1,6 +1,7 @@
 import type { Portrait } from './fitting.ts'
 import { byId } from './input.ts'
-import { paint, paintItem } from './icons.ts'
+import { paint } from './icons.ts'
+import { paintItem } from './item-icon.ts'
 import { save } from './journal.ts'
 import type { Game } from './game.ts'
 import { isStrand } from './core/hanging.ts'
@@ -191,7 +192,7 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
                 : id === 'shell'
                   ? '听潮'
                   : '使用'
-    const disableUse = !id || (!g.away && pack.quantity(id) === 0)
+    const disableUse = !id || (!g.privateMeadow && pack.quantity(id) === 0)
     if (disableUse && document.activeElement === use) buttons[index].focus({ preventScroll: true })
     use.disabled = disableUse
     move.querySelector('span')!.textContent = index < BELT ? '放回背包' : '放入快捷栏'

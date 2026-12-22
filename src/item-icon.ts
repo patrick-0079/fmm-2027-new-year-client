@@ -1,6 +1,7 @@
+import { paint } from './icons.ts'
 import { Build, LIGHT } from './blocks.ts'
 import { heldModel } from './apparel.ts'
-import { isLantern, isRocket, isWand, type Item } from './core/items.ts'
+import { describe, isSupply, isTrinket, isLantern, isRocket, isWand, type Item } from './core/items.ts'
 
 const size = 112
 const cache = new Map<Item, HTMLCanvasElement>()
@@ -135,4 +136,9 @@ export function paintModel(el: Element, id: Item) {
   el.setAttribute('data-icon', id)
   el.replaceChildren(canvas)
   return true
+}
+
+export function paintItem(el: Element, id: Item) {
+  if ((isSupply(id) || isLantern(id) || isTrinket(id)) && paintModel(el, id)) return
+  paint(el, describe(id)[2])
 }

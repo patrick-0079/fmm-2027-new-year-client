@@ -1,3 +1,4 @@
+import { slotsFor, type Seat } from './core/seats.ts'
 import { Timeline } from './core/timeline.ts'
 import * as T from 'three'
 import { Build, batch, type Action } from './blocks.ts'
@@ -64,6 +65,11 @@ export class Meadow {
   oz = 0
   revision = 0
   private shelter = new Build()
+  private seats = new Map<string, Seat>()
+  seat(key: string) {
+    const seat = this.seats.get(key)
+    if (seat) return { ...seat, x: seat.x - this.ox, z: seat.z - this.oz }
+  }
   private campsite = new T.Scene()
   private campMotion: Motion
 
@@ -79,6 +85,7 @@ export class Meadow {
     const fixed = this.shelter
     fixed.skipGeometry = true
     camp(this.campMotion, fixed.root.at(hearth.x, 0, hearth.z))
+    for (const q of fixed.actions.flatMap(slotsFor)) this.seats.set(q.key, q)
     this.campMotion.init(u)
     const model = this.models[CAMP]
     model.position.set(hearth.x, 0, hearth.z)

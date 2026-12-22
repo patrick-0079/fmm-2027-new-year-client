@@ -15,6 +15,15 @@ export class Track {
   shift(offset: number) {
     for (const frame of this.frames) frame.at += offset
   }
+  translate(dx: number, dz: number) {
+    if (!dx && !dz) return
+    this.point.x += dx
+    this.point.z += dz
+    for (const frame of this.frames) {
+      const p = frame.pose
+      frame.pose = { ...p, x: p.x + dx, z: p.z + dz }
+    }
+  }
   reset() {
     this.frames.length = 0
     this.snap = true

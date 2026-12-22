@@ -61,6 +61,15 @@ export type PlayCommand =
   | { type: 'sit'; key: string }
   | { type: 'rise' }
 export type GameCommand = PlayCommand | SceneIntent
+export function isFirework(m: GameCommand) {
+  return (
+    (m.type === 'launch' && m.flight.item !== 'snowball') ||
+    (m.type === 'use' && m.item === 'sparkler') ||
+    (m.type === 'interact' && m.target === 'sparks') ||
+    (m.type === 'tend' && isStrand(m.item))
+  )
+}
+
 export type RoomEvent =
   | Exclude<PlayCommand, { type: 'use' }>
   | { type: 'use'; item: VisibleItem; carry: Carry }

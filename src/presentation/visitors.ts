@@ -1,3 +1,4 @@
+import { DistantVisitors } from './distant.ts'
 import { SparklerTrail } from '../sparkler.ts'
 import * as T from 'three'
 import { player } from '../actors.ts'
@@ -19,6 +20,9 @@ class Visitor {
   trail?: SparklerTrail
   strike = -Infinity
   distance = Infinity
+  shown = false
+  lag = 0
+  drawn = false
   actor: number
   constructor(id: number) {
     this.actor = id
@@ -33,6 +37,19 @@ export class Visitors {
   private visible: Visitor[] = []
   private spare: Rig[] = []
   private g: Game
+  private distant?: DistantVisitors
+  private oldX = 0
+  private oldZ = 0
+  private align() {
+    const g = this.g
+    const x = g.away ? g.field!.ox : 0,
+      z = g.away ? g.field!.oz : 0
+    if (this.oldX !== x || this.oldZ !== z) {
+      for (const q of this.active.values()) q.track.translate(this.oldX - x, this.oldZ - z)
+      this.oldX = x
+      this.oldZ = z
+    }
+  }
   constructor(g: Game) {
     this.g = g
   }
@@ -47,6 +64,7 @@ export class Visitors {
     }
   }
   setPose(actor: number, pose: Pose, at: number) {
+    this.align()
     let guest = this.active.get(actor)
     if (!guest) {
       guest = new Visitor(actor)
@@ -78,29 +96,44 @@ export class Visitors {
     if (this.spare.length < 3) this.spare.push(q.rig)
     else q.rig.dispose()
     q.rig = undefined
+    q.drawn = false
+    q.lag = 0
   }
   remove(actor: number) {
     const q = this.active.get(actor)
     if (q) this.release(q)
     this.active.delete(actor)
     if (!this.active.size) {
+      this.distant?.dispose()
+      this.distant = undefined
       for (const rig of this.spare) rig.dispose()
       this.spare.length = this.visible.length = 0
     }
   }
   // Normalized coordinates for optional name labels owned by the host.
+  // An optional integration may trace against exactly what is drawn, including
+  // seated, interpolated and crouched visitors. Never expose the rig itself.
+  body(actor: number) {
+    const q = this.active.get(actor)
+    if (!q?.shown || this.g.privateMeadow) return
+    const { x, y, z } = q.rig?.root.position ?? q.track.point
+    const { height, crouch, radius } = q.shape
+    return { x, y, z, height: height + (crouch - height) * q.track.point.crouch, radius }
+  }
   project(actor: number) {
     const q = this.active.get(actor)
-    if (!q?.rig || this.g.away) return
+    if (!q?.shown || this.g.privateMeadow || q.distance > 32 * 32) return
     const camera = this.g.tripod.viewing ? this.g.tripod.lens : this.g.camera
-    const v = this.projected.copy(q.rig.root.position)
+    const v = this.projected.copy(q.rig?.root.position ?? q.track.point)
     v.y += q.shape.height + 0.28 - q.track.point.crouch * (q.shape.height - q.shape.crouch)
     camera.updateWorldMatrix(true, false)
     v.project(camera)
     if (Math.abs(v.z) > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) return
-    return { x: (1 + v.x) * 0.5, y: (1 - v.y) * 0.5 }
+    return { x: (1 + v.x) * 0.5, y: (1 - v.y) * 0.5, distance: q.distance }
   }
   update(dt: number, delay: number) {
+    this.align()
+    this.distant?.begin()
     const g = this.g,
       time = g.session.time
     const list = this.visible,
@@ -108,7 +141,8 @@ export class Visitors {
     list.length = 0
     for (const q of this.active.values()) {
       const p = roster.get(q.actor)
-      const point = p?.visible && !g.away ? q.track.sample(time - delay, dt) : undefined
+      q.shown = false
+      const point = p?.visible && !g.privateMeadow ? q.track.sample(time - delay, dt) : undefined
       if (!point) {
         this.release(q)
         continue
@@ -116,19 +150,37 @@ export class Visitors {
       const x = point.x - g.pos.x,
         z = point.z - g.pos.z
       q.distance = x * x + z * z
-      if (q.distance > 54 * 54) {
+      if (q.distance > (g.away ? 75 * 75 : 54 * 54)) {
         this.release(q)
         continue
       }
       list.push(q)
     }
-    const cap = g.lightMode ? 10 : 22
+    const cap = g.lightMode ? (g.away ? 8 : 10) : g.away ? 16 : 22
     if (list.length > cap) list.sort((a, b) => a.distance - b.distance)
     let builds = 0
     for (let i = 0; i < list.length; i++) {
       const q = list[i]
-      if (i >= cap) {
+      const p = roster.get(q.actor)!
+      if (q.dress !== p.dress) {
+        q.dress = p.dress
+        q.shape = p.dress ? bodyFor(p.dress.form) : standardBody
+      }
+      const far = g.away && q.distance > (g.lightMode ? 14 : 22) ** 2
+      if ((i >= cap || far) && !p.seat) {
         this.release(q)
+        this.distant ??= new DistantVisitors(g.scene)
+        const fps = q.distance > 35 * 35 ? 8 : 15
+        this.distant.add(
+          q.track.point,
+          q.shape,
+          p.dress?.look ?? initial,
+          g.reduced ? 0 : Math.floor(g.time * fps) / fps,
+          time - q.wave < 838,
+          g.u.uDay.value,
+          q.distance
+        )
+        q.shown = true
         continue
       }
       if (!q.rig) {
@@ -136,17 +188,15 @@ export class Visitors {
         q.rig = this.spare.pop() ?? player(g.scene, new T.Camera(), g.u)
         if (!q.rig.root.parent) g.scene.add(q.rig.root)
       }
-      this.draw(q, q.rig, roster.get(q.actor)!, dt, time)
+      q.shown = true
+      this.draw(q, q.rig, p, dt, time)
     }
+    this.distant?.finish()
   }
   private draw(q: Visitor, rig: Rig, p: Player, dt: number, time: number) {
     const g = this.g,
       point = q.track.point
-    const seat = p.seat && g.play.catalog.seats.get(p.seat)
-    if (q.dress !== p.dress) {
-      q.dress = p.dress
-      q.shape = p.dress ? bodyFor(p.dress.form) : standardBody
-    }
+    const seat = p.seat && g.play.seat(p.seat)
     const look = p.dress?.look ?? initial
     const { lamp, sparkUntil, balloon, bouquet } = p.carry
     const hand = (balloon >= 0 && p.hand === 'helium') || (p.tripod && p.hand === 'camera') ? null : p.hand
@@ -160,7 +210,12 @@ export class Visitors {
       root.position.set(point.x, point.y, point.z)
       root.rotation.y = point.yaw + Math.PI
     }
-    const local = g.districts.get(zoneAt(root.position.x, root.position.z))?.u
+    q.lag += dt
+    if (q.distance > 12 * 12 && q.drawn && q.lag < 1 / (g.lightMode ? 15 : 24)) return
+    dt = q.lag
+    q.lag = 0
+    q.drawn = true
+    const local = g.away ? g.u : g.districts.get(zoneAt(root.position.x, root.position.z))?.u
     if (local && rig.uniforms.uOrigin !== local.uOrigin) {
       const { uOrigin, uGridStart, uGridSize, uContact, uCottage, uLight, uOcclusion } = local
       Object.assign(rig.uniforms, { uOrigin, uGridStart, uGridSize, uContact, uCottage, uLight, uOcclusion })

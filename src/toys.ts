@@ -131,7 +131,7 @@ export class Toys {
   active: PyroProp[] = []
   blocks: Box[] = []
   revision = 0
-  onSound?: (cue: Cue, pan: number, volume: number) => void
+  onSound?: (cue: Cue, pan: number, volume: number, remote: boolean) => void
   onHit?: (id: string) => void
   constructor(scene: T.Scene, u: Uniforms) {
     this.scene = scene
@@ -236,7 +236,8 @@ export class Toys {
     this.onSound?.(
       cue,
       pan,
-      Math.min(1, (cue === 'bloom' || cue === 'ice' || cue === 'petals' ? 18 : 4.5) / Math.max(1, d))
+      Math.min(1, (cue === 'bloom' || cue === 'ice' || cue === 'petals' ? 18 : 4.5) / Math.max(1, d)),
+      q.remote
     )
   }
   trace?: SnowTrace
@@ -376,7 +377,7 @@ export class Toys {
       dynamic: isStrand(id)
         ? [...this.blocks, ...(g.tripod?.blocks ?? []), ...(g.tripod?.otherBlocks ?? [])]
         : undefined,
-      trace: g.away ? undefined : this.trace,
+      trace: g.privateMeadow ? undefined : this.trace,
     }
   }
   plan(g: Game, id: Toy): Flight | string {
@@ -389,12 +390,26 @@ export class Toys {
     const result = this.plan(g, id)
     return typeof result === 'string' ? result : this.replay(g, result, false)
   }
+  // Leave room for nearby effects even if the first packets in a volley
+  // come from the far side of the meadow. Never evict a placed collider.
+  private canReplay(g: Game, flight: Flight) {
+    const field = g.away && !g.privateMeadow
+    const cap = field ? (g.reduced ? 6 : g.lightMode ? 9 : 14) : 14
+    const far = field && (flight.pos.x - g.pos.x) ** 2 + (flight.pos.z - g.pos.z) ** 2 > 32 ** 2
+    const limit = far ? Math.ceil(cap * 0.55) : cap
+    if (this.active.length < limit) return true
+    let count = 0
+    for (const q of this.active) {
+      if (q.remote && ++count >= limit) return false
+    }
+    return true
+  }
   replay(g: Game, flight: Flight, remote = true, shooter: string | number | null = null, elapsed = 0) {
-    if (remote && this.active.filter((q) => q.remote).length >= 14) return '场上烟花太多了'
     if (!remote && this.active.filter((q) => !q.remote).length >= 7) return '等这一轮火花落下再试试'
     const { item: id, seed, yaw } = flight
     const moving = id === 'snowball' || isLauncher(id)
     if (!Number.isFinite(elapsed) || (!flight.mount && elapsed > (moving ? 4 : 12))) return '道具效果已结束'
+    if (remote && !this.canReplay(g, flight)) return '场上烟花太多了'
     const pos = new T.Vector3().copy(flight.pos),
       vel = new T.Vector3().copy(flight.velocity)
     const { solid, frame } = flightBounds(flight)
@@ -413,6 +428,10 @@ export class Toys {
     if (isRocket(id)) mesh.position.y += shellHeight(0)
     if (id === 'fountain') mesh.scale.setScalar(1.44)
     if (!remote) this.serial++
+    // Flat artwork is normally viewed from directly under the shell. At
+    // long range that tilt turns it into a line. Keep the shooter's yaw.
+    const range = remote && g.away && isRocket(id) ? Math.hypot(pos.x - g.pos.x, pos.z - g.pos.z) : 0
+    const tilt = range > 8 ? Math.atan2(shellHeight(1) - 2.16, range - 4) : undefined
     const q = {
       id,
       remote,
@@ -437,7 +456,7 @@ export class Toys {
       seed,
       yaw,
       stage: 0,
-      shell: isRocket(id) ? makeShell(id, yaw, seed, g.reduced, g.lightMode) : undefined,
+      shell: isRocket(id) ? makeShell(id, yaw, seed, g.reduced, g.lightMode, tilt) : undefined,
     }
     this.active.push(q)
     this.scene.add(mesh)
@@ -472,7 +491,7 @@ export class Toys {
         }
         return box
       },
-      g.away || (q.remote && q.shooter === null) ? undefined : this.trace,
+      g.privateMeadow || (q.remote && q.shooter === null) ? undefined : this.trace,
       !g.away,
       q.shooter
     )
@@ -825,7 +844,7 @@ export class Toys {
     }
     return t < 5.092
   }
-  private rocket(g: Game, q: PyroProp) {
+  private rocket(g: Game, q: PyroProp, budget: number) {
     const { x, y, z } = q.pos
     const t = q.age - 0.586
     const f = clamp(t / liftTime, 0, 1)
@@ -880,7 +899,8 @@ export class Toys {
       py,
       z,
       t - liftTime,
-      (g.reduced ? 950 : g.lightMode ? 2150 : 4610) / this.active.length
+      budget,
+      q.remote && g.away ? Math.hypot(x - g.pos.x, z - g.pos.z) : 0
     )
   }
   update(g: Game, dt: number) {
@@ -950,7 +970,13 @@ export class Toys {
     const share = Math.floor((g.reduced ? 950 : g.lightMode ? 2150 : 4610) / this.active.length)
     for (let i = this.active.length - 1; i >= 0; i--) {
       const q = this.active[i]
-      g.details.budget?.(share)
+      let budget = share
+      if (q.remote && g.away) {
+        const d2 = (q.pos.x - g.pos.x) ** 2 + (q.pos.z - g.pos.z) ** 2
+        if (d2 > 75 ** 2) budget = Math.floor(share * 0.24)
+        else if (d2 > 32 ** 2) budget = Math.floor(share * 0.55)
+      }
+      g.details.budget?.(budget)
       const playing =
         q.id === 'snowball'
           ? this.snow(g, q)
@@ -964,7 +990,7 @@ export class Toys {
                   ? this.wheel(g, q)
                   : q.id === 'fountain'
                     ? this.fountain(g, q)
-                    : this.rocket(g, q)
+                    : this.rocket(g, q, budget)
       if (!playing) {
         this.detach(q)
         this.recycle(q)

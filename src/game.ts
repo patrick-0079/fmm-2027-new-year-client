@@ -99,6 +99,10 @@ export class Game {
   }
   field?: Meadow
   away = false
+  sharedMeadow = false
+  get privateMeadow() {
+    return this.away && !this.sharedMeadow
+  }
   trialVisit = false
   seed = 2027
   pieces = new Set<string>()
@@ -193,7 +197,7 @@ export class Game {
   punch = 0
   swing() {
     if (this.punch > 0.201) return false
-    return this.session.dispatch({ type: 'gesture', kind: 'swing' }, this.away)
+    return this.session.dispatch({ type: 'gesture', kind: 'swing' }, this.privateMeadow)
   }
   animateSwing() {
     this.punch = 0.383
@@ -204,10 +208,10 @@ export class Game {
   // destroying active projectiles, the tripod or the player's view.
   acceptsPose(p: import('./core/events.ts').Pose, body = this.body) {
     const { x, y, z, crouching, grounded } = p
-    if (this.away || !onMap(x, z) || Math.abs(y) > 200) return false
-    this.addDistrict(zoneAt(x, z))
+    if (this.privateMeadow || (!this.away && !onMap(x, z)) || Math.abs(y) > 200) return false
+    if (!this.away) this.addDistrict(zoneAt(x, z))
     const blocks = this.obstacles(this.nearby(x, z))
-    const base = support(x, z, y, heightAt(x, z), blocks, 0.002, body.radius)
+    const base = support(x, z, y, this.terrain(x, z), blocks, 0.002, body.radius)
     if (
       y < base - 0.002 ||
       (grounded && Math.abs(y - base) > 0.025) ||
@@ -414,7 +418,7 @@ export class Game {
   }
   stand() {
     if (!this.seated) return
-    this.session.dispatch({ type: 'rise' }, this.away)
+    this.session.dispatch({ type: 'rise' }, this.privateMeadow)
     if (this.seated) this.leaveSeat()
   }
   leaveSeat() {
@@ -606,7 +610,7 @@ export class Game {
       this.tripod.viewing ? this.tripod.yaw : this.yaw,
       this.yaw,
       this.first,
-      this.away ? undefined : prepare
+      this.privateMeadow ? undefined : prepare
     )
     if (this.away) this.field!.stream(p, this.lightMode)
     this.session.tick(this.syncWorldTime ? now : this.time * 1000)

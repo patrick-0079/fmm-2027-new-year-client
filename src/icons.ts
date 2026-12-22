@@ -1,6 +1,3 @@
-import { paintModel } from './item-icon.ts'
-import { isSupply, isLantern, isTrinket } from './core/items.ts'
-import { type Item, describe } from './inventory.ts'
 const shapes: Record<string, string[]> = {
   tripod: [
     '......yy....',
@@ -491,10 +488,6 @@ const palette: Record<string, string> = {
   f: '#5ccdd3',
   t: '#b298f1',
   e: '#587fd1',
-}
-export function paintItem(el: Element, id: Item) {
-  if ((isSupply(id) || isLantern(id) || isTrinket(id)) && paintModel(el, id)) return
-  paint(el, describe(id)[2])
 }
 export function paint(el: Element, name: string, swatch = palette) {
   const rows = shapes[name] ?? shapes.heart

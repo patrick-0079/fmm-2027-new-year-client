@@ -241,10 +241,40 @@ export function fireworkSample(ctx: BaseAudioContext, id: Cue) {
 }
 
 export const MAX_FIREWORK_VOICES = 12
-type Voice = { amp: GainNode; pan?: StereoPannerNode; source?: AudioBufferSourceNode }
+export const MAX_VISITOR_VOICES = 6
+type Channel = 'visitor' | 'show' | 'local'
+const family: Partial<Record<Cue, string>> = {
+  bloom: 'burst',
+  ice: 'burst',
+  petals: 'burst',
+  deep: 'burst',
+  rain: 'shimmer',
+  wheel: 'shimmer',
+  gold: 'shimmer',
+  swirl: 'shimmer',
+  twinkle: 'shimmer',
+  lift: 'lift',
+  whistle: 'lift',
+  shoot: 'lift',
+  fuse: 'fuse',
+  crackle: 'fuse',
+  powder: 'fuse',
+  paper: 'fuse',
+  roll: 'fuse',
+}
+type Voice = {
+  amp: GainNode
+  pan?: StereoPannerNode
+  source?: AudioBufferSourceNode
+  channel?: Channel
+  group?: string
+  started: number
+  strength: number
+  direction: number
+}
 export class FireworkAudio {
   private clips = new Map<Cue, AudioBuffer>()
-  private last = new Map<Cue, number>()
+  private last = new Map<string, number>()
   private slots: Voice[] = []
   private rng = seeded(2201)
   private ctx: AudioContext
@@ -256,16 +286,42 @@ export class FireworkAudio {
   get playing() {
     return this.slots.reduce((n, q) => n + Number(!!q.source), 0)
   }
-  play(id: Cue, pan: number, volume: number, at: number) {
-    // Coalesce coincident charges. Keep room for a launch, impact or explosion
-    // when a whole row of fountains is already playing.
-    const ambient = id === 'rain' || id === 'wheel' || id === 'gold' || id === 'swirl'
-    if (
-      volume < 0.01 ||
-      !Number.isFinite(pan + volume + at) ||
-      this.ctx.state === 'closed' ||
-      at - (this.last.get(id) ?? -1) < (ambient ? 0.103 : 0.037) ||
-      (ambient && this.playing >= MAX_FIREWORK_VOICES - 3)
+  play(id: Cue, pan: number, volume: number, at: number, channel: Channel = 'local') {
+    if (volume < 0.01 || !Number.isFinite(pan + volume + at) || this.ctx.state === 'closed') return
+    const ambient = family[id] === 'shimmer'
+    const group = family[id] ?? id
+    const active = this.playing
+    const key = channel + id
+    if (channel === 'visitor') {
+      // Merge near-simultaneous sounds from the same direction. If the closer
+      // one arrives second, steer the existing sample instead of stacking it.
+      let guests = 0,
+        same = 0
+      for (const q of this.slots) {
+        if (!q.source) continue
+        if (q.channel === 'visitor') guests++
+        if (q.group !== group) continue
+        if (q.channel === 'visitor') same++
+        if (at - q.started > (ambient ? 0.16 : 0.085) || Math.abs(q.direction - pan) > 0.66) continue
+        if (q.channel === 'visitor' && volume > q.strength) {
+          q.strength = volume
+          q.direction = pan
+          const t = Math.max(this.ctx.currentTime, at)
+          q.amp.gain.setTargetAtTime(clamp(volume, 0, 1) / Math.sqrt(1 + active * 0.19), t, 0.012)
+          q.pan?.pan.setTargetAtTime(clamp(pan, -1, 1), t, 0.012)
+        }
+        return
+      }
+      if (
+        guests >= MAX_VISITOR_VOICES ||
+        same >= (ambient ? 2 : 3) ||
+        active >= MAX_FIREWORK_VOICES - 3 ||
+        (guests >= 3 && volume < 0.12)
+      )
+        return
+    } else if (
+      at - (this.last.get(key) ?? -1) < (ambient ? 0.103 : 0.037) ||
+      (ambient && active >= MAX_FIREWORK_VOICES - 3)
     )
       return
     let slot = this.slots.find((s) => !s.source)
@@ -276,7 +332,7 @@ export class FireworkAudio {
       const pan = ctx.createStereoPanner?.()
       if (pan) amp.connect(pan).connect(this.output)
       else amp.connect(this.output)
-      this.slots.push((slot = { amp, pan }))
+      this.slots.push((slot = { amp, pan, started: 0, strength: 0, direction: 0 }))
     }
     let buffer = this.clips.get(id)
     if (!buffer) {
@@ -286,7 +342,10 @@ export class FireworkAudio {
     const source = ctx.createBufferSource()
     source.buffer = buffer
     source.playbackRate.value = 0.96 + 0.08 * this.rng()
-    slot.amp.gain.setValueAtTime(clamp(volume, 0, 1) / Math.sqrt(1 + this.playing * 0.142), at)
+    slot.amp.gain.setValueAtTime(
+      clamp(volume, 0, 1) / Math.sqrt(1 + active * (channel === 'visitor' ? 0.19 : 0.142)),
+      at
+    )
     slot.pan?.pan.setValueAtTime(clamp(pan, -1, 1), at)
     source.connect(slot.amp)
     source.onended = () => {
@@ -296,7 +355,12 @@ export class FireworkAudio {
     }
     source.start(at)
     slot.source = source
-    this.last.set(id, at)
+    slot.started = at
+    slot.group = group
+    slot.channel = channel
+    slot.strength = volume
+    slot.direction = pan
+    if (channel !== 'visitor') this.last.set(key, at)
   }
   dispose() {
     for (const q of this.slots) {

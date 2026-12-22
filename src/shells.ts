@@ -316,15 +316,38 @@ export function makeShell(
   return { id, stars, tone, end, seed, yaw, tilt, drag: id === 'willow' ? 1.77 : 3.06 }
 }
 
-export function bloom(g: Game, shell: Shell, x: number, y: number, z: number, age: number, budget: number) {
+export function bloom(
+  g: Game,
+  shell: Shell,
+  x: number,
+  y: number,
+  z: number,
+  age: number,
+  budget: number,
+  range = 0
+) {
   const { tone } = shell
   if (age > shell.end + 0.26) return false
-  const glow = g.reduced ? 0 : 0.128 * Math.exp(-3.24 * age)
+  // Compensate for subpixel stars near the edge of the meadow AOI, while
+  // reducing the screen flash. This does not add particles or change flight.
+  const far = smooth(24, 140, range)
+  const glow = g.reduced ? 0 : 0.128 * Math.exp(-3.24 * age) * (1 - 0.93 * far)
   const flash = g.u.uFlash.value
   flash.x = Math.min(0.255, flash.x + glow * tone[0])
   flash.y = Math.min(0.255, flash.y + glow * tone[1])
   flash.z = Math.min(0.255, flash.z + glow * tone[2])
-  drawShell(g.details.dot.bind(g.details), shell, x, y, z, age, budget, g.lightMode, g.reduced, 0.536)
+  drawShell(
+    g.details.dot.bind(g.details),
+    shell,
+    x,
+    y,
+    z,
+    age,
+    budget,
+    g.lightMode,
+    g.reduced,
+    0.536 * (1 + 1.05 * far)
+  )
   return true
 }
 export function drawShell(

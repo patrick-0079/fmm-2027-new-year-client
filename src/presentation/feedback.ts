@@ -57,7 +57,7 @@ export function feedback(g: Game, audio: GardenSound, hud: Hud) {
         const other = g.session.roster.get(actor)?.pose?.pose
         if (other) {
           const d = Math.hypot(other.x - g.pos.x, other.z - g.pos.z)
-          if (d < 15) audio.toy(e.item === 'drum' ? 'thump' : 'shake', 0, 0.68 * (1 - d / 15))
+          if (d < 15) audio.toy(e.item === 'drum' ? 'thump' : 'shake', 0, 0.68 * (1 - d / 15), true)
         }
       }
       return

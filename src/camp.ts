@@ -19,6 +19,9 @@ import { lantern, bench, pennants, cushion, parcel } from './props.ts'
 import { smooth } from './rules.ts'
 
 export const hearth = { x: 4.166, z: 10.44 }
+export function campBench(p: Part) {
+  bench(p.at(2.388, 0, 0.461, -1.873), 'camp')
+}
 export function camp(m: Motion, p: Part) {
   fireflyJar(m, p.at(2.19, 0, -1.73, -0.51))
   const tent = p.at(-1.995, 0, -2.924, 0.558)
@@ -102,6 +105,6 @@ export function camp(m: Motion, p: Part) {
   for (let i = 0; i < 3; i++)
     p.at(0, 0, 0, (i * Math.PI) / 3).block(0, 0, 1.242, 0.271, 0.437 + i * 0.088, 0.149 + i * 0.088, false)
   p.action('camp', '拨一拨营火', 0, 0.757, 0, 2.547)
-  bench(p.at(2.388, 0, 0.461, -1.873), 'camp')
+  campBench(p)
   lantern(p.at(-1.432, 0, 1.771), 0.68, 1.166)
 }
