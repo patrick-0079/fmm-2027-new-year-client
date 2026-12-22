@@ -32,7 +32,7 @@ try {
   assert.equal(await offlinePacks.locator('#debug').count(), 0)
   await offlinePacks.keyboard.press('p')
   await offlinePacks.waitForSelector('#shutter:visible')
-  await offlinePacks.keyboard.press('r')
+  await offlinePacks.keyboard.press('q')
   await offlinePacks.waitForSelector('#last-shot:visible')
   await offlinePacks.keyboard.press('k')
   await offlinePacks.waitForFunction(() => document.getElementById('photo').naturalWidth > 250)

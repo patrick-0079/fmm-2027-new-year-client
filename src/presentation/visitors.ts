@@ -1,3 +1,4 @@
+import { SparklerTrail } from '../sparkler.ts'
 import * as T from 'three'
 import { player } from '../actors.ts'
 import { bodyFor, seatOffset, standardBody } from '../avatar-models.ts'
@@ -15,6 +16,7 @@ class Visitor {
   shape = standardBody
   rig?: Rig
   wave = -Infinity
+  trail?: SparklerTrail
   strike = -Infinity
   distance = Infinity
   actor: number
@@ -61,7 +63,12 @@ export class Visitors {
     if (!guest) return
     const now = Math.min(this.g.session.time, at)
     if (e.type === 'interact' || (e.type === 'gesture' && e.kind === 'wave')) guest.wave = now
-    if (e.type === 'launch' || e.type === 'use' || (e.type === 'gesture' && e.kind === 'swing'))
+    if (
+      e.type === 'launch' ||
+      e.type === 'tend' ||
+      e.type === 'use' ||
+      (e.type === 'gesture' && e.kind === 'swing')
+    )
       guest.strike = now
     if (e.type === 'leave' || (e.type === 'presence' && !e.visible)) this.remove(actor)
   }
@@ -143,7 +150,8 @@ export class Visitors {
     const look = p.dress?.look ?? initial
     const { lamp, sparkUntil, balloon, bouquet } = p.carry
     const hand = (balloon >= 0 && p.hand === 'helium') || (p.tripod && p.hand === 'camera') ? null : p.hand
-    const spark = sparkUntil > time
+    const left = Math.max(0, Math.min(16, (sparkUntil - time) / 1000))
+    const spark = left > 0
     const root = rig.root
     if (seat) {
       root.position.set(seat.x, seat.y - seatOffset(q.shape), seat.z)
@@ -158,7 +166,7 @@ export class Visitors {
       Object.assign(rig.uniforms, { uOrigin, uGridStart, uGridSize, uContact, uCottage, uLight, uOcclusion })
     }
     rig.applyAppearance(q.shape, look, p.dress?.badge)
-    rig.carry(hand, lamp)
+    rig.carry(hand, lamp, p.carry.lampStyle)
     const strike = (time - q.strike) / 383
     rig.update(
       dt,
@@ -169,12 +177,13 @@ export class Visitors {
       false,
       1,
       balloon,
-      spark,
+      left,
       Math.max(0, Math.min(1, (q.wave + 838 - time) / 500)),
       g.reduced,
       seat ? 0 : point.crouch,
       strike >= 0 && strike < 1 ? strike : 0
     )
+    if (spark && q.distance < 27 * 27) g.details.guestSpark(rig.wand, left, (q.trail ??= new SparklerTrail()))
     rig.wreath.visible = look.crown
     rig.starClip.visible = look.pin === 'clip'
     rig.flowers.visible = bouquet && !spark && !hand

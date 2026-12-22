@@ -1,3 +1,5 @@
+import { isAutomaton } from './core/items.ts'
+import { pocketModel, automaton } from './automata.ts'
 import { type Part, BEAM, WOOD, LIGHT, SOFT, gold, cream, walnut, pine, star, heart } from './blocks.ts'
 import type { Display, Launcher } from './inventory.ts'
 
@@ -59,6 +61,7 @@ export function flowerWheel(p: Part, s = 1) {
 }
 
 export function displayModel(p: Part, id: Display, s = 1) {
+  if (isAutomaton(id)) return s === 1 ? automaton(p, id) : pocketModel(p, id)
   const box = (
     x: number,
     y: number,

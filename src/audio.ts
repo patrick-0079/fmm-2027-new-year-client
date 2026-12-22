@@ -5,7 +5,7 @@ import type { Secret } from './inventory.ts'
 import type { Cue } from './toys.ts'
 import { hearth } from './camp.ts'
 import type { Game } from './game.ts'
-import { bursts } from './night.ts'
+import { midnightAudio } from './presentation/midnight-audio.ts'
 import { clamp, seeded, smooth, SHOW, HOUSE_Z } from './rules.ts'
 import { Synth } from './synth.ts'
 
@@ -37,6 +37,7 @@ export class GardenSound {
   private synth?: Synth
   private music = 0.45
   private sfx = 0.7
+  private parade = midnightAudio()
   private last = NaN
   private beat = 0
   private nextBeat = 0
@@ -397,25 +398,15 @@ export class GardenSound {
       s.note(1174.66, 0.233, 0.028)
     }
     if (seconds >= 0 && seconds < SHOW) {
-      for (const q of bursts) {
-        const dt = seconds - q.t
-        if (dt < 0) break
-        if (dt > 0.265 || this.last >= q.t || (!Number.isFinite(this.last) && dt > 0.078)) continue
-        const dx = q.x - (g.away ? 0 : x),
-          dz = q.z - (g.away ? 0 : z)
-        if (Math.hypot(dx, dz) > 76) continue
-        const pan = panTo(dx, dz, g.yaw) * 0.71
-        const vol =
-          (g.away ? 0.314 : g.indoors ? 0.5 : 1) *
-          (0.427 + 0.69 * (1 - smooth(15, 92, Math.hypot(dx, dz)))) *
-          Math.min(1.13, q.r / 7.1)
-        s.rustle(g.indoors ? 505 : 1187, 1.663, vol * 0.422, 0, pan)
-        s.note(98 + q.r, 1.55, vol * 0.14, 0, 47, pan)
-        if (vol > 0.587)
-          for (let i = 0; i < 4; i++) {
-            s.rustle(1682 + this.rng() * 1863, 0.15, vol * 0.065, 0.135 + this.rng() * 0.84, pan)
-          }
-      }
+      if (this.sfx > 0)
+        this.parade(this.last, seconds, x, z, g.away, (cue, dx, dz, gain) => {
+          s.fireworks.play(
+            cue,
+            panTo(dx, dz, g.yaw) * 0.82,
+            gain * (g.away ? 0.33 : g.indoors ? 0.46 : 0.926),
+            s.now
+          )
+        })
     } else if ((seconds < -3 || seconds >= SHOW) && !this.record(s, g)) this.playScore(s, g)
     this.last = seconds
   }

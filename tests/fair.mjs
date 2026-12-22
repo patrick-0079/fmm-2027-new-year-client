@@ -85,7 +85,7 @@ try {
       },
       { id, item, first, spot: rangeSpot }
     )
-    if (first) await key('r')
+    if (first) await key('q')
     else await p.mouse.click(414, 366, { button: 'right' })
     await p.waitForFunction(() => game.toys.active.some((q) => q.stage === 1))
     const result = await p.evaluate(

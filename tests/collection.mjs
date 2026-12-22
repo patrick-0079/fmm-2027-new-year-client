@@ -138,7 +138,7 @@ try {
   }
   console.log('PASS 两名角色独立收集相同信物和印章，顺序不同，反复拾取不重复结算，分别合成月光铃')
   const travel = async (p, away) => {
-    await p.keyboard.press('r')
+    await p.keyboard.press('q')
     await p.waitForFunction(
       (flag) =>
         !!port.readPose() !== flag && !document.getElementById('crossfade').classList.contains('active'),

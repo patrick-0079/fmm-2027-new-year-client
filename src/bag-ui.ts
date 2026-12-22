@@ -3,7 +3,18 @@ import { byId } from './input.ts'
 import { paint, paintItem } from './icons.ts'
 import { save } from './journal.ts'
 import type { Game } from './game.ts'
-import { BELT, SLOT_COUNT, describe, isLauncher, type Item } from './inventory.ts'
+import { isStrand } from './core/hanging.ts'
+import {
+  BELT,
+  SLOT_COUNT,
+  PAGE_SIZE,
+  describe,
+  isLantern,
+  isTrinket,
+  isLauncher,
+  type Item,
+  lanterns,
+} from './inventory.ts'
 
 export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait) {
   const pack = g.pack,
@@ -17,6 +28,19 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     last = -1,
     timer = 0
   const buttons: HTMLButtonElement[] = []
+  let page = 0
+  const tabs = Array.from(byId('pocket-pages').querySelectorAll('button'))
+  const start = () => BELT + page * PAGE_SIZE
+  const shown = (i: number) => i < BELT || (i >= start() && i < start() + PAGE_SIZE)
+  function changePage(n: number) {
+    if (drag) return
+    const offset = index < BELT ? index : index - start()
+    page = n
+    point(start() + offset)
+  }
+  tabs.forEach((tab, n) => {
+    tab.onclick = () => changePage(n)
+  })
   function make(parent: HTMLElement, i: number, bar = false) {
     const b = document.createElement('button')
     b.type = 'button'
@@ -75,7 +99,7 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
   function paintSlot(b: HTMLButtonElement, i: number) {
     const id = pack.slots[i]
     const equipped =
-      (id === 'lantern' && g.lamp) || (id === 'flowers' && g.bouquet) || (id === 'helium' && g.balloon >= 0)
+      (id === g.lampStyle && g.lamp) || (id === 'flowers' && g.bouquet) || (id === 'helium' && g.balloon >= 0)
     const title = id ? pack.name(id) + ' × ' + pack.amount(id) : '空格'
     b.title = (i < BELT ? i + 1 + ' · ' : '') + title + (equipped ? ' · 已穿戴' : '')
     b.setAttribute(
@@ -100,13 +124,20 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
   }
   let equipped = 0
   function sync() {
-    const flags = Number(g.lamp) | (Number(g.bouquet) << 1) | (Number(g.balloon >= 0) << 2)
+    const flags =
+      Number(g.lamp) |
+      (Number(g.bouquet) << 1) |
+      (Number(g.balloon >= 0) << 2) |
+      (lanterns.indexOf(g.lampStyle) << 3)
     if (last === pack.revision && flags === equipped) return
     equipped = flags
     const saved = pack.temporary || last === pack.revision || save('inventory', pack.encode())
     last = pack.revision
     bar.forEach(paintSlot)
-    document.body.classList.toggle('throwing', pack.hand === 'snowball' || isLauncher(pack.hand))
+    document.body.classList.toggle(
+      'throwing',
+      pack.hand === 'snowball' || isLauncher(pack.hand) || isStrand(pack.hand)
+    )
     if (!bag.hidden) {
       buttons.forEach(paintSlot)
       inspect()
@@ -123,10 +154,13 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     timer = window.setTimeout(() => (el.hidden = true), 1320)
   }
   function inspect() {
+    if (index >= BELT) page = Math.floor((index - BELT) / PAGE_SIZE)
+    tabs.forEach((tab, n) => tab.setAttribute('aria-pressed', String(n === page)))
     const id = pack.slots[index]
     const mark = byId('inspect').querySelector('i')!
     byId('capacity').textContent = pack.slots.slice(BELT).filter(Boolean).length + ' / ' + (SLOT_COUNT - BELT)
     buttons.forEach((b, i) => {
+      b.hidden = !shown(i)
       b.classList.toggle('picked', index === i)
       b.tabIndex = i === index ? 0 : -1
       b.setAttribute('aria-current', String(i === index))
@@ -138,12 +172,14 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     use.querySelector('span')!.textContent =
       id === 'camera'
         ? '拿起相机'
-        : isLauncher(id)
+        : isLauncher(id) || isTrinket(id) || isStrand(id)
           ? '拿在手上'
-          : id === 'lantern'
-            ? g.lamp
+          : isLantern(id)
+            ? g.lamp && g.lampStyle === id
               ? '熄灯'
-              : '点灯'
+              : g.lamp
+                ? '换灯'
+                : '点灯'
             : id === 'flowers'
               ? g.bouquet
                 ? '收起'
@@ -165,6 +201,7 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
   }
   function open() {
     hold(-1)
+    page = 0
     hoverWins = false
     index = pack.selected
     buttons.forEach(paintSlot)
@@ -186,8 +223,10 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
   }
   function quick() {
     if (!pack.slots[index]) return
-    if (index < BELT) transfer(index, pack.slots.indexOf(null, BELT))
-    else {
+    if (index < BELT) {
+      const target = pack.slots.indexOf(null, start())
+      transfer(index, target >= 0 ? target : pack.slots.indexOf(null, BELT))
+    } else {
       const free = pack.slots.slice(0, BELT).indexOf(null)
       transfer(index, free < 0 ? pack.selected : free)
     }
@@ -264,6 +303,10 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     point(target)
   }
   function keydown(code: string, e: KeyboardEvent) {
+    if (code === 'PageUp' || code === 'PageDown') {
+      if (!e.repeat) changePage(code === 'PageUp' ? 0 : 1)
+      return true
+    }
     const slotEvent = e.target === document.body || buttons.includes(e.target as HTMLButtonElement)
     if (heldSlot >= 0 && code === 'KeyF') {
       const original = heldSlot
@@ -277,13 +320,18 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     }
     if (slotEvent) {
       const col = index % BELT
-      // Stored indices 0–8 form the last visual row. Wrap at each edge.
+      // Each page has its own storage rows but shares the last (belt) row.
+      const vertical = (step: number) => {
+        const i = index < BELT ? PAGE_SIZE + index : index - start()
+        const k = (i + step * BELT + PAGE_SIZE + BELT) % (PAGE_SIZE + BELT)
+        return k >= PAGE_SIZE ? k - PAGE_SIZE : start() + k
+      }
       const movement: Record<string, number> = {
         ArrowLeft: index - col + ((col + BELT - 1) % BELT),
         ArrowRight: index - col + ((col + 1) % BELT),
-        ArrowDown: (index + BELT) % SLOT_COUNT,
-        ArrowUp: (index - BELT + SLOT_COUNT) % SLOT_COUNT,
-        Home: BELT,
+        ArrowDown: vertical(1),
+        ArrowUp: vertical(-1),
+        Home: start(),
         End: BELT - 1,
       }
       if (Object.hasOwn(movement, code)) {
@@ -293,7 +341,7 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     }
     if (!(
       /^Digit[1-9]$/.test(code) ||
-      code === 'KeyR' ||
+      code === 'KeyQ' ||
       (slotEvent && code === 'Space') ||
       ((slotEvent || e.shiftKey) && code === 'Enter')
     ))

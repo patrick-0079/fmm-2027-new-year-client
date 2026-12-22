@@ -1,3 +1,6 @@
+import { picture, tones, lengths } from './picture-show.ts'
+import { Sparks, type Dot } from './spark-art.ts'
+import { isPicture } from './core/items.ts'
 import { reach, shellHeight } from './core/pyro.ts'
 export { reach, shellHeight, liftTime } from './core/pyro.ts'
 import type { Rocket } from './inventory.ts'
@@ -32,14 +35,21 @@ export type Shell = ReturnType<typeof makeShell>
 
 // Build each pattern once, in world space. Flat designs face the launch
 // point, even when the player turns or walks away before the burst.
-export function makeShell(id: Rocket, yaw: number, seed: number, reduced: boolean, low: boolean) {
+export function makeShell(
+  id: Rocket,
+  yaw: number,
+  seed: number,
+  reduced: boolean,
+  low: boolean,
+  tilt = Math.atan2(shellHeight(1) - 2.16, reach)
+) {
   const rnd = seeded(seed)
   const c = Math.cos(yaw),
     s = Math.sin(yaw)
-  const tilt = Math.atan2(shellHeight(1) - 2.16, reach)
   const up = Math.cos(tilt),
     toward = Math.sin(tilt)
   const stars: Star[] = []
+  if (isPicture(id)) return { id, stars, tone: tones[id], end: lengths[id], drag: 0, seed, yaw, tilt }
   let end = 0
   function add(
     x: number,
@@ -303,25 +313,46 @@ export function makeShell(id: Rocket, yaw: number, seed: number, reduced: boolea
     saturn: blue,
     butterfly: mint,
   }[id]
-  return { id, stars, tone, end, drag: id === 'willow' ? 1.77 : 3.06 }
+  return { id, stars, tone, end, seed, yaw, tilt, drag: id === 'willow' ? 1.77 : 3.06 }
 }
 
 export function bloom(g: Game, shell: Shell, x: number, y: number, z: number, age: number, budget: number) {
-  const { stars, id, drag, tone } = shell
+  const { tone } = shell
   if (age > shell.end + 0.26) return false
   const glow = g.reduced ? 0 : 0.128 * Math.exp(-3.24 * age)
   const flash = g.u.uFlash.value
   flash.x = Math.min(0.255, flash.x + glow * tone[0])
   flash.y = Math.min(0.255, flash.y + glow * tone[1])
   flash.z = Math.min(0.255, flash.z + glow * tone[2])
+  drawShell(g.details.dot.bind(g.details), shell, x, y, z, age, budget, g.lightMode, g.reduced, 0.536)
+  return true
+}
+export function drawShell(
+  dot: Dot,
+  shell: Shell,
+  x: number,
+  y: number,
+  z: number,
+  age: number,
+  budget: number,
+  low: boolean,
+  reduced: boolean,
+  scale: number,
+  opacity = 1
+) {
+  const { stars, id, drag, tilt, yaw, seed } = shell
+  if (isPicture(id)) {
+    const density = Math.max(
+      0.097,
+      Math.min(reduced ? 0.335 : low ? 0.651 : 1, budget / (id === 'nebula' ? 2960 : 2140))
+    )
+    picture(new Sparks(dot, x, y, z, yaw, tilt, scale, density, reduced, opacity), id, age, seed)
+    return
+  }
   const willow = id === 'willow'
-  const tails = g.reduced
+  const tails = reduced
     ? 1
-    : Math.min(
-        willow ? 15 : 6,
-        g.lightMode ? (willow ? 6 : 3) : 16,
-        Math.max(1, Math.floor(budget / stars.length))
-      )
+    : Math.min(willow ? 15 : 6, low ? (willow ? 6 : 3) : 16, Math.max(1, Math.floor(budget / stars.length)))
   const interval = willow ? 0.045 : 0.031
   for (const star of stars) {
     for (let i = 0; i < tails; i++) {
@@ -331,14 +362,14 @@ export function bloom(g: Game, shell: Shell, x: number, y: number, z: number, ag
       const k = 1 - Math.exp(-drag * t)
       const fraction = i / tails
       const alpha = (1 - smooth(0.98, star.duration, t)) * (1 - fraction)
-      const shimmer = willow && !g.reduced ? 0.84 + 0.16 * Math.sin(t * 22 + star.x * 3) : 1
-      g.details.dot(
-        x + star.x * k + t * t * 0.116,
-        y + star.y * k - t * t * star.gravity,
-        z + star.z * k,
-        star.size * (1 - fraction * 0.72),
+      const shimmer = willow && !reduced ? 0.84 + 0.16 * Math.sin(t * 22 + star.x * 3) : 1
+      dot(
+        x + (star.x * k + t * t * 0.116) * scale,
+        y + (star.y * k - t * t * star.gravity) * scale,
+        z + star.z * k * scale,
+        star.size * scale * (1 - fraction * 0.72),
         willow && i > 5 ? apricot : star.color,
-        alpha * shimmer
+        alpha * shimmer * opacity
       )
     }
   }

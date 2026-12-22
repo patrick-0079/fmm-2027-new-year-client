@@ -1,3 +1,5 @@
+import { isPicture } from '../src/core/items.ts'
+import { voices } from '../src/picture-show.ts'
 import { Session } from '../src/core/session.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
@@ -69,9 +71,9 @@ test('backpack keeps one stack per item and restores only legitimately acquired 
   for (const suit of suits.slice(1, -1)) assert.ok(bag.wardrobe.wearSet(suit))
   assert.ok(bag.swap(bag.slots.indexOf('camera'), 0))
   assert.equal(bag.hand, 'camera')
-  assert.ok(bag.swap(0, 35))
+  assert.ok(bag.swap(0, SLOT_COUNT - 1))
   assert.equal(bag.hand, null)
-  assert.ok(!bag.swap(-1, 5) && !bag.swap(9, 36) && !bag.swap(1, 1))
+  assert.ok(!bag.swap(-1, 5) && !bag.swap(9, SLOT_COUNT) && !bag.swap(1, 1))
   for (const i of [NaN, Infinity, 4.967]) assert.equal(bag.select(i), false)
   bag.select(-1)
   assert.equal(bag.selected, 8)
@@ -300,24 +302,39 @@ test('fuses check clearances, placed props are solid and timed effects recycle a
     assert.ok(toys.launch(g, id))
     assert.equal(sounds[0], isLauncher(id) ? 'shoot' : 'fuse')
     let peak = 0
-    for (let i = 0; i < 120; i++) {
+    for (let i = 0; i < 194; i++) {
       tick(0.063)
       peak = Math.max(peak, particles.length)
     }
     assert.ok(peak > 100, id)
-    assert.equal(toys.active.length, 0)
-    assert.equal(toys.blocks.length, 0)
+    assert.equal(toys.active.length, 0, id)
+    assert.equal(toys.blocks.length, 0, id)
     assert.equal(scene.children.length, 0)
     if (fuses.includes(id))
       assert.equal(
-        sounds.filter((s) => s === (id === 'thunder' ? 'double' : 'crackle')).length,
+        sounds.filter(
+          (s) =>
+            s ===
+            ({ doublekick: 'kick', thunder: 'double', salute: 'roll', bamboo: 'knock' }[id] ?? 'crackle')
+        ).length,
         plans[id].beats.length
       )
     else if (id === 'fountain') assert.ok(sounds.includes('gold'))
     else if (id === 'wheel') assert.ok(sounds.includes('wheel'))
     else if (isLauncher(id))
-      assert.deepEqual(sounds, ['shoot', id === 'confetti' ? 'paper' : id === 'meteor' ? 'ice' : 'twinkle'])
-    else if (isDisplay(id)) assert.ok(sounds.length >= 6)
+      assert.deepEqual(sounds, [
+        'shoot',
+        {
+          confetti: 'paper',
+          meteor: 'ice',
+          mic: 'sing',
+          tidefan: 'swirl',
+          snap: 'crackle',
+          treasure: 'paper',
+        }[id] ?? 'twinkle',
+      ])
+    else if (isDisplay(id)) assert.ok(sounds.length >= 6, id)
+    else if (isPicture(id)) assert.deepEqual(sounds, ['fuse', 'lift', ...voices[id].map(([, s]) => s)])
     else
       assert.deepEqual(sounds, ['fuse', 'lift', id === 'frost' ? 'ice' : id === 'peony' ? 'petals' : 'bloom'])
   }
@@ -422,7 +439,17 @@ test('each firecracker removes whole charges, without scaling or moving any surv
       assert.deepEqual(q.mesh.position, origin)
       assert.deepEqual(geometry.attributes.offset.array, initial)
       assert.deepEqual(geometry.attributes.extent.array, shape)
-      assert.equal(q.mesh.visible, i !== beats.length)
+      if (id === 'doublekick') {
+        const casing = q.mesh.children[0]
+        assert.ok(q.mesh.visible && casing.visible)
+        const y0 = casing.position.y
+        tick(0.368)
+        assert.ok(casing.position.y > y0 + 2)
+        assert.equal(casing.position.x, 0)
+        assert.equal(casing.position.z, 0)
+        tick(0.388)
+        assert.equal(q.mesh.visible, false)
+      } else assert.equal(q.mesh.visible, i !== beats.length)
     }
     assert.equal(q.solid, undefined)
     toys.clear()
@@ -534,8 +561,8 @@ test('hand launchers converge on the reticle, stop at the first thin obstacle an
     assert.ok(shot.pos.z >= target.z && shot.pos.distanceTo(target) < 0.2)
     tick(0.28)
     assert.ok(particles.length > 65)
-    tick(1.5)
-    assert.equal(toys.active.length, 0)
+    tick(id === 'skywriter' ? 10.07 : 2.378)
+    assert.equal(toys.active.length, 0, id)
   }
   assert.deepEqual(hits, [])
   g.indoors = true

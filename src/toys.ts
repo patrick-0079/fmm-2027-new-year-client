@@ -1,3 +1,24 @@
+import { voices } from './picture-show.ts'
+import { isPicture } from './core/items.ts'
+import { joinStars, handArt, type Stroke } from './wand-effects.ts'
+import { perform } from './show-toys.ts'
+import { parts, automaton } from './automata.ts'
+import { isStrand, strands, type Mount, type HangingSite } from './core/hanging.ts'
+import {
+  isTendable,
+  reachFor,
+  canTend,
+  respond,
+  offering,
+  freshResponse,
+  type Response,
+  type Offering,
+} from './core/tending.ts'
+import type { GameCommand } from './core/events.ts'
+import { cameraLimit } from './rules.ts'
+import { isWand, isAutomaton, type Automaton } from './inventory.ts'
+import { buildHanging, hangCounts } from './fuses.ts'
+import { mountAt, type LaunchContext } from './core/flight.ts'
 import { fly, planFlight, flightBounds, hits, type Flight, type Toy, type SnowTrace } from './core/flight.ts'
 export type { Toy, SnowTrace } from './core/flight.ts'
 import { standardBody } from './avatar-models.ts'
@@ -15,10 +36,11 @@ import {
 } from './inventory.ts'
 import { displayParticles, projectiles, tracer, handBurst } from './pyro-effects.ts'
 import { displayModel, platforms, flowerWheel } from './pyro-models.ts'
-import { fuses, buildFuse } from './fuses.ts'
+import { fuses, buildFuse, kickCasing } from './fuses.ts'
+import { doubleLift, kickHeight, wishHeight } from './core/pyro.ts'
 import { bloom, makeShell, liftTime, shellHeight, type Shell } from './shells.ts'
 import { blockMaterial, color3, type Uniforms } from './lighting.ts'
-import { origins, clamp, heightAt, smooth, seeded, type Box } from './rules.ts'
+import { origins, clamp, heightAt, support, smooth, seeded, type Box } from './rules.ts'
 import { shopAt } from './surfaces.ts'
 import type { Game } from './game.ts'
 
@@ -39,9 +61,24 @@ export type Cue =
   | 'rain'
   | 'swirl'
   | 'paper'
+  | 'kick'
+  | 'roll'
+  | 'knock'
+  | 'shake'
+  | 'croak'
+  | 'giggle'
+  | 'pfft'
+  | 'whistle'
+  | 'sing'
+  | 'chord'
+  | 'thump'
+  | 'deep'
+  | 'gong'
+  | 'sneeze'
 export type PyroProp = {
   id: Toy
   remote: boolean
+  floor?: number
   shooter: string | number | null
   lag: number
   mesh: ReturnType<typeof model>
@@ -54,6 +91,11 @@ export type PyroProp = {
   seed: number
   yaw: number
   stage: number
+  mount?: Mount
+  waiting: boolean
+  response: Response
+  stroke?: Stroke
+  notes?: number
   shell?: Shell
 }
 const rose = color3(0xff869a),
@@ -65,6 +107,7 @@ const rose = color3(0xff869a),
 const TAU = 2 * Math.PI
 const issues = {
   seated: '先站起来再用吧',
+  clearance: '这里挂不下，试试更高或更宽的平面',
   indoor: '去开阔的室外放吧',
   airborne: '落地之后再放烟花吧',
   blocked: '前面放不下，找一块平坦的空地吧',
@@ -75,14 +118,15 @@ const ground = (g: Game, x: number, z: number) => (g.away ? g.field!.floor(x, z)
 // A seeded trajectory is sampled at the requested time, independent of FPS.
 // Point sprites share the already allocated sparkler/footprint draw call.
 export class Toys {
-  private cache = new Map<Toy, ReturnType<typeof model>>()
-  private spare = new Map<Toy, ReturnType<typeof model>[]>()
+  private cache = new Map<string, ReturnType<typeof model>>()
+  private spare = new Map<string, ReturnType<typeof model>[]>()
   private material: T.ShaderMaterial
   private scene: T.Scene
   private last = -100
   private ox = 0
   private oz = 0
   private serial = 0
+  private attempts = 0
   private force = 0
   active: PyroProp[] = []
   blocks: Box[] = []
@@ -93,12 +137,14 @@ export class Toys {
     this.scene = scene
     this.material = blockMaterial(u, true)
   }
-  private shape(id: Toy) {
-    if (!this.cache.has(id)) {
+  private shape(id: Toy, mount?: Mount) {
+    const key = mount ? mount + id : id
+    if (!this.cache.has(key)) {
       this.cache.set(
-        id,
+        key,
         model(this.material, (p) => {
-          if (isFuse(id)) buildFuse(p, id)
+          if (mount && isStrand(id)) buildHanging(p, id, mount)
+          else if (isFuse(id)) buildFuse(p, id)
           else if (isDisplay(id)) displayModel(p, id)
           else if (isLauncher(id)) p.cube(0, 0, 0, 0.097, projectiles[id].body, LIGHT)
           else if (id === 'wheel') {
@@ -116,29 +162,50 @@ export class Toys {
           }
         })
       )
+      if (isAutomaton(id)) {
+        for (let n = 0; n < parts[id]; n++) {
+          const piece = model(this.material, (p) => automaton(p, id, n))
+          piece.visible = n === 0
+          this.cache.get(key)!.add(piece)
+        }
+      }
+      if (id === 'doublekick') this.cache.get(key)!.add(model(this.material, kickCasing))
       if (id === 'pinwheel') {
         const disc = model(this.material, flowerWheel)
         disc.position.set(0, 0.901, 0.113)
-        this.cache.get(id)!.add(disc)
+        this.cache.get(key)!.add(disc)
       }
     }
-    const base = this.cache.get(id)!
+    const base = this.cache.get(key)!
     // Only fuses have mutable instance counts. A recycled draw buffer
     // belongs exclusively to one firing until all of its paper has faded.
-    const reuse = this.spare.get(id)?.pop()
+    const reuse = this.spare.get(key)?.pop()
     if (reuse) {
       reuse.visible = true
       if (isFuse(id)) reuse.geometry.instanceCount = base.geometry.instanceCount
       reuse.rotation.set(0, 0, 0)
+      if (isAutomaton(id)) {
+        reuse.scale.setScalar(1)
+        reuse.children.forEach((piece, n) => {
+          piece.visible = n === 0
+          piece.rotation.set(0, 0, 0)
+          piece.position.set(0, 0, 0)
+        })
+      }
+      if (id === 'doublekick') reuse.children[0].visible = false
       if (id === 'pinwheel') reuse.children[0].rotation.z = 0
       return reuse
     }
-    return isFuse(id) ? new T.Mesh(base.geometry.clone(), base.material) : base.clone()
+    const mesh = base.clone()
+    if (isFuse(id)) mesh.geometry = base.geometry.clone()
+    if (id === 'doublekick') mesh.children[0].visible = false
+    return mesh
   }
   private recycle(q: PyroProp) {
     q.mesh.removeFromParent()
-    if (!this.spare.has(q.id)) this.spare.set(q.id, [])
-    this.spare.get(q.id)!.push(q.mesh)
+    const key = q.mount ? q.mount + q.id : q.id
+    if (!this.spare.has(key)) this.spare.set(key, [])
+    this.spare.get(key)!.push(q.mesh)
   }
   // Pooled meshes are not attached to the scene when the GL context is lost.
   releaseGraphics() {
@@ -156,6 +223,8 @@ export class Toys {
     for (const q of this.active) this.recycle(q)
     this.active.length = this.blocks.length = 0
     this.last = -100
+    this.site = undefined
+    this.siteItem = undefined
     this.revision++
   }
   private cue(g: Game, q: PyroProp, cue: Cue) {
@@ -171,32 +240,149 @@ export class Toys {
     )
   }
   trace?: SnowTrace
+  site?: HangingSite
+  private siteAt = -Infinity
+  private siteItem?: Toy
+  private guide(g: Game) {
+    const id = g.pack?.hand
+    if (!isStrand(id) || g.seated || g.hideActor || g.selfie || g.tripod?.viewing) {
+      this.site = undefined
+      this.siteItem = undefined
+      return
+    }
+    // Preview is sampled at 30 Hz. Placement always rechecks the current ray.
+    if (g.time - this.siteAt >= 1 / 30 || id !== this.siteItem) {
+      this.siteItem = id
+      this.siteAt = g.time
+      this.site = mountAt(this.context(g, id), id)
+      if (this.site?.occupied) this.site = undefined
+      if (this.site && !g.grounded) this.site.clear = false
+    }
+    if (!this.site) return
+    const { pos, yaw, clear } = this.site
+    const s = Math.sin(yaw),
+      c = Math.cos(yaw),
+      ink = clear ? mint : red
+    const plan = strands[id]
+    g.details.dot(pos.x, pos.y, pos.z, 0.131, ink, 0.9)
+    for (const beat of plan.beats)
+      for (const q of beat) g.details.dot(pos.x + q.x * c, pos.y + q.y, pos.z - q.x * s, 0.081, ink, 0.76, 3)
+  }
+  target(g: Game) {
+    if (!this.active.length || g.seated || g.selfie || g.tripod?.viewing) return
+    const dir = g.camera.getWorldDirection(this.aim)
+    const from = g.camera.position
+    let best = Infinity,
+      pick: PyroProp | undefined
+    for (const q of this.active) {
+      if (!q.waiting && !(isAutomaton(q.id) && canTend(q.id, q.age, q.response))) continue
+      const p = q.pos
+      const y = q.solid ? (q.solid.hi + q.solid.lo) * 0.5 : p.y
+      const d = Math.hypot(g.pos.x - p.x, g.pos.y + 1.4 - y, g.pos.z - p.z)
+      if (d > reachFor(!!q.waiting)) continue
+      const x = p.x - from.x,
+        h = y - from.y,
+        z = p.z - from.z
+      const depth = x * dir.x + h * dir.y + z * dir.z
+      if (depth < 0) continue
+      const lateral = Math.hypot(x - dir.x * depth, h - dir.y * depth, z - dir.z * depth)
+      const score = lateral + 0.084 * d
+      if (score > best || (lateral > (q.waiting ? 1.19 : 1.45) && d > 2.38)) continue
+      const length = Math.hypot(x, h, z)
+      if (
+        length > 0.1 &&
+        cameraLimit(
+          from.x,
+          from.y,
+          from.z,
+          x / length,
+          h / length,
+          z / length,
+          length,
+          g.build.blocks,
+          'aim'
+        ) <
+          length - 0.07
+      )
+        continue
+      pick = q
+      best = score
+    }
+    if (!pick || !isTendable(pick.id)) return
+    const { id, pos, seed, response } = pick
+    const label = isStrand(id)
+      ? '点燃挂鞭'
+      : id === 'milkfrog'
+        ? '逗奶蛙唱歌'
+        : id === 'lion'
+          ? '挠挠狮鼻'
+          : (id === 'express' ? '给列车装星星' : '点亮爪印') + ' · ' + response.taps + '/3'
+    return {
+      label,
+      command: { type: 'tend' as const, item: id, seed, pos: { x: pos.x, y: pos.y, z: pos.z } },
+    }
+  }
+  private aim = new T.Vector3()
+  private react(g: Game, q: PyroProp, id: Automaton, via: Offering) {
+    const next = respond(id, q.age, q.response, via)
+    if (!next) return
+    q.response = next
+    this.cue(
+      g,
+      q,
+      next.sang
+        ? 'sing'
+        : id === 'lion'
+          ? 'sneeze'
+          : next.taps === 3
+            ? 'chord'
+            : id === 'express'
+              ? 'whistle'
+              : 'twinkle'
+    )
+  }
+  tend(g: Game, e: Extract<GameCommand, { type: 'tend' }>, age: number) {
+    const q = this.active.find(
+      (q) =>
+        q.seed === e.seed &&
+        q.id === e.item &&
+        Math.hypot(q.pos.x - e.pos.x, q.pos.y - e.pos.y, q.pos.z - e.pos.z) < 0.09
+    )
+    if (!q) return
+    if (q.waiting) {
+      q.waiting = false
+      q.lag = Math.min(12, age)
+      if (age < 0.275) this.cue(g, q, 'fuse')
+    } else if (isAutomaton(q.id)) this.react(g, q, q.id, 'tap')
+  }
+  private context(g: Game, id: Toy): LaunchContext {
+    const aim =
+      id === 'snowball' || isLauncher(id) || isStrand(id)
+        ? { from: g.camera.position, dir: g.camera.getWorldDirection(new T.Vector3()) }
+        : undefined
+    return {
+      pos: g.pos,
+      body: g.body ?? standardBody,
+      yaw: g.yaw,
+      third: !g.first && g.distance >= (g.nearView ?? 1.463),
+      crouchBlend: g.crouchBlend,
+      grounded: g.grounded,
+      seated: !!g.seated,
+      inside: g.indoors || (g.zone === 'town' && !!shopAt(-g.pos.x, origins.town.z - g.pos.z)),
+      away: g.away,
+      terrain: (x, z) => ground(g, x, z),
+      blocks: g.obstacles?.() ?? g.build.blocks.concat(this.blocks),
+      aim,
+      dynamic: isStrand(id)
+        ? [...this.blocks, ...(g.tripod?.blocks ?? []), ...(g.tripod?.otherBlocks ?? [])]
+        : undefined,
+      trace: g.away ? undefined : this.trace,
+    }
+  }
   plan(g: Game, id: Toy): Flight | string {
     if (this.active.filter((q) => !q.remote).length >= 7) return '等这一轮火花落下再试试'
     if (g.time - this.last < 0.274) return '休息一下，再来一发'
-    const aim =
-      id === 'snowball' || isLauncher(id)
-        ? { from: g.camera.position, dir: g.camera.getWorldDirection(new T.Vector3()) }
-        : undefined
-    const flight = planFlight(
-      {
-        pos: g.pos,
-        body: g.body ?? standardBody,
-        yaw: g.yaw,
-        third: !g.first && g.distance >= (g.nearView ?? 1.463),
-        crouchBlend: g.crouchBlend,
-        grounded: g.grounded,
-        seated: !!g.seated,
-        inside: g.indoors || (g.zone === 'town' && !!shopAt(-g.pos.x, origins.town.z - g.pos.z)),
-        away: g.away,
-        terrain: (x, z) => ground(g, x, z),
-        blocks: g.obstacles?.() ?? g.build.blocks.concat(this.blocks),
-        aim,
-        trace: g.away ? undefined : this.trace,
-      },
-      id,
-      96048 + this.serial * 191
-    )
+    const flight = planFlight(this.context(g, id), id, 96048 + this.attempts++ * 191)
     return typeof flight === 'string' ? issues[flight] : flight
   }
   launch(g: Game, id: Toy) {
@@ -208,7 +394,7 @@ export class Toys {
     if (!remote && this.active.filter((q) => !q.remote).length >= 7) return '等这一轮火花落下再试试'
     const { item: id, seed, yaw } = flight
     const moving = id === 'snowball' || isLauncher(id)
-    if (!Number.isFinite(elapsed) || elapsed > (moving ? 4 : 12)) return '道具效果已结束'
+    if (!Number.isFinite(elapsed) || (!flight.mount && elapsed > (moving ? 4 : 12))) return '道具效果已结束'
     const pos = new T.Vector3().copy(flight.pos),
       vel = new T.Vector3().copy(flight.velocity)
     const { solid, frame } = flightBounds(flight)
@@ -221,7 +407,7 @@ export class Toys {
       this.ox = g.away ? g.field!.ox : 0
       this.oz = g.away ? g.field!.oz : 0
     }
-    const mesh = this.shape(id)
+    const mesh = this.shape(id, flight.mount)
     mesh.rotation.y = yaw
     mesh.position.copy(pos)
     if (isRocket(id)) mesh.position.y += shellHeight(0)
@@ -232,7 +418,15 @@ export class Toys {
       remote,
       shooter,
       // Bounded catch-up prevents a long pause from becoming a costly physics loop.
-      lag: clamp(elapsed, 0, moving ? 0.45 : 12),
+      mount: flight.mount,
+      waiting: !!flight.mount,
+      response: freshResponse(),
+      // Let paper come to rest on an upstairs floor as well as on the snow.
+      floor:
+        flight.mount && solid
+          ? support(pos.x, pos.z, solid.lo, ground(g, pos.x, pos.z), g.build.blocks, 0, 0.025)
+          : undefined,
+      lag: flight.mount ? 0 : clamp(elapsed, 0, moving ? 0.45 : 12),
       mesh,
       solid,
       frame,
@@ -248,7 +442,7 @@ export class Toys {
     this.active.push(q)
     this.scene.add(mesh)
     if (!remote) this.last = g.time
-    this.cue(g, q, id === 'snowball' ? 'throw' : isLauncher(id) ? 'shoot' : 'fuse')
+    this.cue(g, q, flight.mount ? 'knock' : id === 'snowball' ? 'throw' : isLauncher(id) ? 'shoot' : 'fuse')
     return ''
   }
   private detach(q: PyroProp) {
@@ -270,7 +464,14 @@ export class Toys {
       id,
       dt,
       (x, z) => ground(g, x, z),
-      (p, r) => this.impact(g, p, r),
+      (p, r) => {
+        const box = this.impact(g, p, r)
+        if (box) {
+          const hit = this.active.find((item) => item.solid === box)
+          if (hit && isAutomaton(hit.id)) this.react(g, hit, hit.id, offering(id))
+        }
+        return box
+      },
       g.away || (q.remote && q.shooter === null) ? undefined : this.trace,
       !g.away,
       q.shooter
@@ -280,10 +481,27 @@ export class Toys {
       q.stage = 1
       q.mesh.position.copy(q.pos)
       q.mesh.visible = false
+      const closed = id === 'skywriter' && joinStars(q, this.active)
       this.cue(
         g,
         q,
-        id === 'snowball' ? 'powder' : id === 'confetti' ? 'paper' : id === 'meteor' ? 'ice' : 'twinkle'
+        closed
+          ? 'chord'
+          : id === 'mic'
+            ? 'sing'
+            : id === 'tidefan'
+              ? 'swirl'
+              : id === 'snap'
+                ? 'crackle'
+                : id === 'treasure'
+                  ? 'paper'
+                  : id === 'snowball'
+                    ? 'powder'
+                    : id === 'confetti'
+                      ? 'paper'
+                      : id === 'meteor'
+                        ? 'ice'
+                        : 'twinkle'
       )
       if (!q.remote && contact.impact) this.onHit?.(contact.impact)
     }
@@ -338,7 +556,7 @@ export class Toys {
     return a < 0.533
   }
   private shot(g: Game, q: PyroProp, id: Launcher) {
-    if (q.stage) return handBurst(g, q, id)
+    if (q.stage) return isWand(id) ? handArt(g, q, id) : handBurst(g, q, id)
     const p = q.pos
     q.mesh.position.copy(p)
     tracer(g, q, id)
@@ -350,6 +568,16 @@ export class Toys {
     if (t < 0) {
       g.details.dot(x, y + platforms[id].height, z, 0.178, amber, 1)
       return true
+    }
+    if (isAutomaton(id)) {
+      this.light(
+        g,
+        x,
+        y + 0.568 + (id === 'wishlamp' ? wishHeight(t) : 0),
+        z,
+        id === 'wishlamp' ? 1.14 : 0.673
+      )
+      return perform(g, q, id, t, this.active.length, (cue) => this.cue(g, q, cue))
     }
     const beat = 1 + Math.floor(t / 0.681)
     if (q.stage < beat && t < 4.78) {
@@ -420,35 +648,75 @@ export class Toys {
     const { x, y, z } = q.pos
     const plan = fuses[id],
       t = q.age - 0.413
+    const hanging = q.mount && isStrand(id) ? strands[id] : undefined
+    if (q.waiting) return true
     const c = Math.cos(q.yaw),
       s = Math.sin(q.yaw)
     const index = clamp(Math.floor(t / plan.delay) + 1, 0, plan.beats.length)
     if (index !== q.stage) {
-      this.cue(g, q, id === 'thunder' ? 'double' : 'crackle')
+      this.cue(
+        g,
+        q,
+        id === 'doublekick'
+          ? 'kick'
+          : id === 'thunder'
+            ? 'double'
+            : id === 'salute'
+              ? 'roll'
+              : id === 'bamboo'
+                ? 'knock'
+                : 'crackle'
+      )
       q.stage = index
-      q.mesh.geometry.instanceCount = plan.counts[index]
+      q.mesh.geometry.instanceCount = (q.mount && isStrand(id) ? hangCounts[id] : plan.counts)[index]
       q.mesh.visible = index < plan.beats.length
     }
-    const tall = id === 'thunder'
+    const kick = id === 'doublekick'
+    const tall = id === 'thunder' || kick || id === 'salute' || id === 'bamboo'
+    if (kick) {
+      const casing = q.mesh.children[0]
+      casing.visible = t >= 0 && t < doubleLift
+      q.mesh.visible = t < doubleLift
+      casing.position.y = kickHeight(clamp(t / doubleLift, 0, 1)) - 0.263
+      casing.rotation.y = t * 7
+    }
     for (let i = 0; i < plan.beats.length; i++) {
       const a = t - i * plan.delay
       if (i > index) break
       if (a >= 2.7) continue
-      for (const charge of plan.beats[i]) {
-        const px = x + charge.x * c + charge.z * s,
-          pz = z - charge.x * s + charge.z * c
+      for (let k = 0; k < plan.beats[i].length; k++) {
+        const charge = plan.beats[i][k]
+        const f = hanging?.beats[i][k]
+        const dx = f?.x ?? charge.x,
+          dz = f ? 0 : charge.z,
+          base = f ? y + f.y : y
+        const px = x + dx * c + dz * s,
+          pz = z - dx * s + dz * c
         if (a < 0) {
-          g.details.dot(px, y + plan.height, pz, 0.125 + 0.029 * Math.sin(89 * a), amber, 0.97)
+          g.details.dot(px, base + (f ? 0 : plan.height), pz, 0.125 + 0.029 * Math.sin(89 * a), amber, 0.97)
           continue
         }
-        const rnd = seeded(q.seed + 31 * i + (charge.z < 0 ? 61 : 0))
+        const rnd = seeded(q.seed + 31 * i + Math.round(charge.x * 2711 + charge.z * 1553))
         if (a < 0.238) {
-          this.light(g, px, y + 0.29, pz, 0.87 * (1 - smooth(0, 0.185, a)))
-          g.details.dot(px, y + plan.height, pz, g.reduced ? 0.18 : 0.537, light, 1 - smooth(0, 0.21, a))
+          this.light(g, px, base + 0.29, pz, 0.87 * (1 - smooth(0, 0.185, a)))
+          g.details.dot(
+            px,
+            base + (f ? 0 : plan.height),
+            pz,
+            g.reduced ? 0.18 : 0.537,
+            light,
+            1 - smooth(0, 0.21, a)
+          )
         }
-        if (tall && a < 1.1) {
-          const up = 0.304
-          const height = (f: number) => 0.338 + f * (3.197 - 0.779 * f)
+        if (tall && a < (kick ? 2.24 : 1.33)) {
+          const up = kick ? doubleLift : id === 'salute' ? 0.424 : 0.304
+          const height = (f: number) =>
+            kick
+              ? kickHeight(f)
+              : 0.338 +
+                f *
+                  ((id === 'salute' ? 3.55 + 0.519 * i : id === 'bamboo' ? 2.14 + 0.156 * i : 3.197) -
+                    0.779 * f)
           for (let k = 0; k < (g.reduced ? 1 : 14); k++) {
             const f = (a - k * 0.011) / up
             if (f >= 0 && f <= 1)
@@ -458,10 +726,10 @@ export class Toys {
           if (e >= 0) {
             const apex = y + height(1)
             this.light(g, px, apex, pz, 0.921 * (1 - smooth(0, 0.264, e)))
-            const total = g.reduced ? 9 : g.lightMode ? 28 : 46
+            const total = (g.reduced ? 9 : g.lightMode ? 28 : 46) * (kick ? 4 : 1)
             for (let j = 0; j < total; j++) {
               const h = 1 - (2 * (j + 0.5)) / total
-              const r = (1 - Math.exp(-5.77 * e)) * 0.833
+              const r = (1 - Math.exp(-5.77 * e)) * (kick ? 2.238 : id === 'salute' ? 1.41 : 0.833)
               const width = r * Math.sqrt(1 - h * h),
                 angle = j * 2.399963
               g.details.dot(
@@ -469,26 +737,35 @@ export class Toys {
                 apex + r * h - e * e * 1.631,
                 pz + Math.sin(angle) * width,
                 0.157,
-                j % 4 === 0 ? rose : j % 3 === 0 ? light : amber,
-                1 - smooth(0.18, 0.763, e)
+                j % 3 === 0
+                  ? light
+                  : id === 'bamboo'
+                    ? mint
+                    : id === 'salute'
+                      ? [amber, rose, snow, mint][i]
+                      : j % 4 === 0
+                        ? rose
+                        : amber,
+                1 - smooth(0.18, kick ? 1.41 : 0.763, e)
               )
             }
           }
         }
-        const n = g.reduced ? 3 : g.lightMode ? 10 : tall ? 32 : 18
+        const drop = Math.max(0, base - (q.floor ?? base))
+        const n = g.reduced ? 3 : g.lightMode ? 10 : kick ? 112 : tall ? 32 : 18
         for (let j = 0; j < n; j++) {
           const angle = TAU * rnd(),
             spread = rnd() * 2.61 + 0.24,
             vy = 1.83 + rnd() * 3.16
-          const b = Math.min(a, vy / 6.7),
+          const b = Math.min(a, f ? (vy + Math.sqrt(vy * vy + 26.8 * drop)) / 13.4 : vy / 6.7),
             r = spread * b,
             h = b * (vy - b * 6.7)
           g.details.dot(
             px + r * Math.cos(angle),
-            y + 0.029 + h,
+            base + 0.029 + h,
             pz + r * Math.sin(angle),
             0.026 + 0.043 * rnd(),
-            j % 5 ? red : amber,
+            j % 5 ? (id === 'bamboo' ? mint : id === 'plumfire' ? rose : red) : amber,
             1 - smooth(1.43, 2.7, a),
             3
           )
@@ -582,11 +859,29 @@ export class Toys {
       this.light(g, x, py, z, 1.258)
       return true
     }
-    if (q.stage === 1) {
+    if (isPicture(q.id)) {
+      q.stage = 2
+      const cues = voices[q.id],
+        age = t - liftTime
+      let i = q.notes ?? 0
+      while (i < cues.length && age >= cues[i][0]) {
+        const [at, voice] = cues[i++]
+        if (age - at < 0.25) this.cue(g, q, voice)
+      }
+      q.notes = i
+    } else if (q.stage === 1) {
       q.stage = 2
       this.cue(g, q, q.id === 'frost' ? 'ice' : q.id === 'peony' ? 'petals' : 'bloom')
     }
-    return bloom(g, q.shell!, x, py, z, t - liftTime, 4620 / this.active.length)
+    return bloom(
+      g,
+      q.shell!,
+      x,
+      py,
+      z,
+      t - liftTime,
+      (g.reduced ? 950 : g.lightMode ? 2150 : 4610) / this.active.length
+    )
   }
   update(g: Game, dt: number) {
     this.simulate(g, dt)
@@ -613,12 +908,17 @@ export class Toys {
             }
         }
       }
+      if (q.waiting) continue
       const elapsed = dt + q.lag
       q.lag = 0
       q.age += elapsed
       const id = q.id
       if (!q.stage && (id === 'snowball' || isLauncher(id))) this.fly(g, q, id, elapsed)
-      if (q.solid && isRocket(id) && q.age >= 0.586) this.detach(q)
+      if (
+        q.solid &&
+        ((isRocket(id) && q.age >= 0.586) || (id === 'wishlamp' && wishHeight(q.age - 0.4) > 0.05))
+      )
+        this.detach(q)
       if (q.solid && isFuse(id)) {
         const plan = fuses[id],
           index = clamp(Math.floor((q.age - 0.413) / plan.delay) + 1, 0, plan.beats.length)
@@ -628,7 +928,10 @@ export class Toys {
           s = Math.sin(q.yaw)
         const b = plan.bounds[index]
         if (!b) this.detach(q)
-        else if (q.solid) {
+        else if (q.mount && isStrand(id)) {
+          q.solid.lo = q.pos.y + strands[id].bottom[index]
+          this.revision++
+        } else if (q.solid) {
           q.solid.x = x + c * b.x + s * b.z
           q.solid.z = z - s * b.x + c * b.z
           q.solid.w = b.w
@@ -641,6 +944,7 @@ export class Toys {
     this.oz = oz
   }
   present(g: Game) {
+    this.guide(g)
     if (!this.active.length) return
     this.force = 0
     const share = Math.floor((g.reduced ? 950 : g.lightMode ? 2150 : 4610) / this.active.length)

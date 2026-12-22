@@ -110,7 +110,7 @@ export function fittingRoom(g: Game) {
     figure.wreath.visible = c === bag ? g.wreath : clothes.crown
     figure.starClip.visible = clothes.pin === 'clip'
     figure.flowers.visible = c === bag && g.bouquet
-    figure.update(0, 0, 0, false, false, false, 1, -1, false, 0, true)
+    figure.update(0, 0, 0, false, false, false, 1, -1, 0, 0, true)
     const oldTarget = r.getRenderTarget(),
       alpha = r.getClearAlpha()
     r.getClearColor(clear)

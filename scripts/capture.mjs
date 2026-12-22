@@ -3,6 +3,7 @@ import { mkdir } from 'node:fs/promises'
 import { createServer } from 'vite'
 import { launch, watch } from '../tests/browser-support.mjs'
 import { MIDNIGHT, FLOOR, THIRD, HOUSE_Z } from '../src/rules.ts'
+import { isLauncher, objects } from '../src/core/items.ts'
 import { marks } from '../src/landmarks.ts'
 
 // Take all stills from the playable scenes. No photograph, model or lighting
@@ -27,6 +28,10 @@ export async function capture() {
     const frames = []
     const key = (k) => p.keyboard.press(k)
     const wait = (fn, arg = null) => p.waitForFunction(fn, arg)
+    const frame = () =>
+      p.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+      )
     const night = -5300
     const view = async (
       label,
@@ -71,12 +76,20 @@ export async function capture() {
       '爱心广场 · 第三人称',
       '北京时间 2027 年 1 月 1 日零点，烟花会自动绽放。'
     )
+    await view(['town', 0, 7.15, 0, 0.378], { first: true, clean: true, time: 26.42 })
+    await still('town-show', '钟声与焰火', '迎新小镇 · 钟楼', '零点也可以沿街慢慢走。两旁的挂鞭会依次响起。')
+    await view(['courage', 7.9, 5.14, 0.037, 0.414], { first: true, clean: true, time: 41.64 })
+    await still('garden-show', '花园夜空', '勇气花园 · 花灯下', '从花灯旁抬头看，焰火也会照亮这里的雪地。')
+    await view(['garden', 8.97, 3.784, -0.23, 0.361], { first: true, clean: true, time: 48.2 })
+    await still('greeting', '新年快乐', '爱心广场 · 星空贺词', '跨年的第 48 秒，星星在大屏上方写下四个字。')
+    await view(['garden', 8.97, 3.784, -0.23, 0.335], { first: true, clean: true, time: 57.88 })
+    await still('finale', '金柳迎新', '爱心广场 · 尾声', '一分钟的焰火接近尾声，金色的柳枝从夜空垂下。')
     await view('花拱门', { hud: true })
     await still(
       'entry',
       '从花拱门出发',
       '初雪花园 · 夜晚',
-      'WASD 移动，方向键环顾，V 切换视角，Q 锁定或释放鼠标。按 / 查看完整按键。'
+      'WASD 移动，方向键环顾，V 切换视角，~ 锁定或释放鼠标。按 / 查看完整按键。'
     )
     await key('b')
     await p.waitForSelector('#backpack:visible')
@@ -86,6 +99,14 @@ export async function capture() {
       '初雪花园 · 整理行囊',
       'B 或 I 打开背包，方向键选格，空格拿起或放下。按 Y 可直接进入衣橱。'
     )
+    await key('PageDown')
+    await still(
+      'bag-2',
+      '灯市与爆竹',
+      '旅行背包 · 第二页',
+      '用 PageDown 和 PageUp 翻页。点亮一盏灯再切到其他物品，提灯会移到左手。'
+    )
+    await key('PageUp')
     await key('y')
     await key('ArrowDown')
     await p.waitForSelector('#ensemble-list [data-choice="nova"]:focus')
@@ -137,18 +158,18 @@ export async function capture() {
     await key('f')
     await key('f')
     await view(['garden', 0, 10, 0, 1.06], { suit: 'nova', slot: 1 })
-    await key('r')
+    await key('q')
     await wait(() => game.toys.active.length > 0)
     await p.evaluate(() => (game.toys.active[0].age = 2.606))
     await still(
       'heart',
       '亲手点燃烟花',
       '初雪花园 · 双层爱心',
-      '选中烟花，在空地上按右键或 R 放下。点火后记得抬头看。',
+      '选中烟花，在空地上按右键或 Q 放下。点火后记得抬头看。',
       172
     )
     await view(['garden', 0, 11.09, 0, -0.195], { first: true, suit: 'spring', slot: 3 })
-    await key('r')
+    await key('q')
     await wait(() => game.toys.active.length > 0)
     await p.evaluate(() => (game.toys.active[0].age = 2.22))
     await still(
@@ -159,12 +180,35 @@ export async function capture() {
       174
     )
     for (const [id, title, description, pitch, age] of [
-      ['willow', '鎏金垂柳', '抬头等一等，金色的柳枝会慢慢垂落。', 1.23, 3.24],
-      ['frost', '六角冰花', '冰蓝色的光沿着六条晶枝展开，在枝尖碎成星点。', 1.23, 2.6],
-      ['peony', '锦绣牡丹', '金色花蕊外，紫色和红色的花瓣一层层散开。', 1.23, 2.6],
-      ['saturn', '星环漫游', '一圈金色的星环，斜斜绕着冰蓝色的星球。', 1.23, 2.59],
-      ['butterfly', '流萤蝶梦', '一对粉色和薄荷色的翅膀在夜空中舒展。', 1.23, 2.58],
-      ['digits', '你好 2027', '点火后留在发射点后面，仰头看看今年的数字。', 1.23, 2.55],
+      ['willow', '鎏金垂柳', '抬头等一等，金色的柳枝会慢慢垂落。', 1.14, 3.24],
+      ['frost', '六角冰花', '冰蓝色的光沿着六条晶枝展开，在枝尖碎成星点。', 1.14, 2.6],
+      ['peony', '锦绣牡丹', '金色花蕊外，紫色和红色的花瓣一层层散开。', 1.14, 2.6],
+      ['saturn', '星环漫游', '一圈金色的星环，斜斜绕着冰蓝色的星球。', 1.14, 2.59],
+      ['butterfly', '流萤蝶梦', '一对粉色和薄荷色的翅膀在夜空中舒展。', 1.14, 2.58],
+      ['digits', '你好 2027', '点火后留在发射点后面，仰头看看今年的数字。', 1.14, 2.55],
+      ...[
+        ['bluewhale', 1.14, 4.98],
+        ['medusa', 1.14, 5.1],
+        ['airmail', 1.14, 6.64],
+        ['lucky', 1.14, 5.67],
+        ['chime', 1.14, 4.27],
+        ['nebula', 1.14, 3.96],
+        ['milkfrog', -0.15, 5.79],
+        ['express', -0.26, 3.31],
+        ['lion', -0.047, 2.21],
+        ['pawprint', -0.239, 3.16],
+        ['wishlamp', 0.18, 3.12],
+        ['mic', 0.42, 0.77],
+        ['foxwand', 0.39, 0.85],
+        ['tidefan', 0.44, 0.81],
+        ['snap', -0.28, 0.115],
+        ['treasure', 0.465, 0.87],
+        ['doublekick', 0.91, 1.24],
+        ['bamboo', -0.149, 1.52],
+        ['plumfire', -0.411, 1.15],
+        ['rattler', -0.413, 0.987],
+        ['salute', 0.515, 1.786],
+      ].map(([id, pitch, age]) => [id, objects[id][0], objects[id][1], pitch, age]),
       ['fan', '孔雀开屏', '七束火花从中间向两侧绽开。', 0.026, 3.105],
       ['lotus', '浮灯映莲', '三层花瓣依次浮起来，等一等，花心还会亮起金色。', -0.151, 1.713],
       ['waterfall', '银河垂帘', '从门廊的横梁淌下一帘银光。靠近点，还能从两根立柱间走过去。', -0.162, 2.257],
@@ -183,20 +227,87 @@ export async function capture() {
         game.pack.swap(0, source)
         return source
       }, id)
-      await key('r')
+      // Launch from the new camera ray after the first rendered frame.
+      await frame()
+      await key('q')
       await wait((id) => game.toys.active[0]?.id === id, id)
-      const hand = ['stardust', 'meteor', 'confetti'].includes(id)
+      const hand = isLauncher(id)
       if (hand) await wait(() => game.toys.active[0]?.stage === 1)
       await p.evaluate((age) => (game.toys.active[0].age = age), age)
       await still(
         id,
         title,
         '初雪花园 · ' + (hand ? '手持发射' : pitch > 1 ? '高空礼花' : '雪地焰火'),
-        description,
+        description.replace(/^[^·]{2,5} · /, ''),
         95
       )
       await p.evaluate((slot) => game.pack.swap(0, slot), slot)
     }
+    const equip = async (id) => {
+      await p.evaluate((id) => game.pack.equip(id), id)
+      await frame()
+    }
+    await view(['garden', 0, 11.09, 0, 0.319], { first: true })
+    await equip('crackers')
+    await wait(() => game.toys.site?.clear)
+    await key('q')
+    await wait(() => game.toys.active[0]?.waiting)
+    await key('e')
+    await wait(() => game.toys.active[0]?.age > 0.61)
+    await p.evaluate(() => {
+      game.hideActor = true
+      game.pitch = 0.165
+    })
+    await still(
+      'hanging',
+      '檐下挂鞭',
+      '初雪花园 · 花拱门',
+      '对准墙面或横梁下方，按 Q 挂鞭，再用左键或 E 点火。',
+      155
+    )
+    await view('花拱门', { first: true, clean: true })
+    await equip('skywriter')
+    const points = [
+      [0.416, 0.22],
+      [0.719, 0.172],
+      [0.732, -0.137],
+      [0.394, -0.234],
+    ]
+    for (const [i, point] of points.entries()) {
+      await p.evaluate(([pitch, yaw]) => {
+        game.pitch = pitch
+        game.yaw = yaw
+      }, point)
+      await frame()
+      await key('q')
+      await wait((i) => game.toys.active[i]?.stroke?.index === i, i)
+    }
+    await p.evaluate(() => {
+      game.yaw = 0
+      game.pitch = 0.553
+    })
+    await still(
+      'skywriter',
+      objects.skywriter[0],
+      '初雪花园 · 手持发射',
+      objects.skywriter[1].split(' · ')[1],
+      516
+    )
+    await view('花拱门', { first: true })
+    await equip('koi')
+    await key('q')
+    await equip('sparkler')
+    await key('q')
+    await wait(() => game.spark > 0 && game.hero.wandFirst.visible && game.details.count > 30)
+    await still(
+      'sparkler',
+      '仙女棒与锦鲤灯',
+      '初雪花园 · 手持视角',
+      '点亮锦鲤灯后换到仙女棒。按 Q 点燃，朝空中挥一挥，拖出一串金色火星。',
+      704
+    )
+    await equip('koi')
+    await key('q')
     await view('花拱门', { hud: true, time: -20620, suit: 'spring', first: true })
     const cameraSlot = await p.evaluate(() => game.pack.slots.indexOf('camera'))
     await key('p')
@@ -207,7 +318,7 @@ export async function capture() {
       '照相机 · 第一人称',
       '按 P 拿出相机，右键或再按 P 拍照。保存的照片里不会出现取景框和第一人称手臂。'
     )
-    await key('r')
+    await key('q')
     await p.waitForSelector('#last-shot:visible')
     await key('t')
     await wait(() => game.selfie && game.hero.root.visible)

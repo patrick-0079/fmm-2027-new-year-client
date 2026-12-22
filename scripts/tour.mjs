@@ -145,8 +145,8 @@ try {
         time: -42400,
         slot: 8,
         events: [
-          [0.67, 'KeyR'],
-          [1.63, 'KeyR'],
+          [0.67, 'KeyQ'],
+          [1.63, 'KeyQ'],
         ],
       })
       const hits = g.motion.state.count('snow1')
@@ -275,7 +275,7 @@ try {
           pan: 0.386,
           tilt: -0.14,
           move: [0.1, 0.414],
-          events: [[1.654, 'KeyR']],
+          events: [[1.654, 'KeyQ']],
         }
       )
       const ring = g.motion.state.count(hoop.id)
@@ -298,7 +298,7 @@ try {
         events: [
           [0.2, 'KeyW', true],
           [2.23, 'KeyW', false],
-          [2.65, 'KeyR'],
+          [2.65, 'KeyQ'],
         ],
       })
       const camp = [g.worldX, g.worldZ]
@@ -318,21 +318,21 @@ try {
         suit: 'spring',
         slot: 4,
         tilt: 0.126,
-        events: [[0.262, 'KeyR']],
+        events: [[0.262, 'KeyQ']],
       })
       await shot('亲手点燃樱心礼花', ['garden', 0, 10, 0, -0.15], 4.266, {
         suit: 'nova',
         slot: 2,
         tilt: 1.21,
         move: [0.184, 0.539],
-        events: [[0.268, 'KeyR']],
+        events: [[0.268, 'KeyQ']],
       })
       g.pack.equip('rosette')
       await shot('双喜盘炮', ['garden', 0, 11.09, 0, -0.418], 2.95, {
         first: true,
         clean: true,
         slot: g.pack.selected + 1,
-        events: [[0.32, 'KeyR']],
+        events: [[0.32, 'KeyQ']],
       })
       g.pack.equip('wheel')
       await shot('流光风车', ['garden', 0, 11.09, 0, -0.304], 3.53, {
@@ -340,7 +340,7 @@ try {
         clean: true,
         slot: g.pack.selected + 1,
         tilt: 0.18,
-        events: [[0.13, 'KeyR']],
+        events: [[0.13, 'KeyQ']],
       })
       for (const [title, item, pitch, duration] of [
         ['锦鲤花轮', 'pinwheel', -0.131, 3.42],
@@ -354,7 +354,7 @@ try {
           slot: g.pack.selected + 1,
           tilt: item === 'digits' ? 1.414 : 0,
           move: [0.165, 0.51],
-          events: [[0.24, 'KeyR']],
+          events: [[0.24, 'KeyQ']],
         })
       }
       g.pack.equip('camera')
@@ -365,7 +365,7 @@ try {
         time: -20620,
         events: [
           [1.2, 'KeyT'],
-          [2.96, 'KeyR'],
+          [2.96, 'KeyQ'],
         ],
       })
       const selfie = g.selfie

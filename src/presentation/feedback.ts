@@ -1,3 +1,16 @@
+import { isLantern, isTrinket } from '../core/items.ts'
+const fortunes = [
+  '新芽 · 想做的事，今天就种下第一颗种子',
+  '顺风 · 一路有好天气，也有等你回家的人',
+  '相遇 · 拐过下个街角，会遇到聊得来的朋友',
+  '小满 · 多睡个好觉，醒来正好下第一场雪',
+  '有信 · 惦记的人也正在想你',
+  '春来 · 去年没开的花，今年会开',
+  '长乐 · 忙也有空，闲也有趣',
+  '如愿 · 悄悄许过的愿望，正在路上',
+  '灯火 · 走得再远，也有一盏灯为你亮着',
+  '团圆 · 热汤上桌的时候，大家都在',
+]
 import { scoreText, type Reply } from './activities.ts'
 import { response } from './responses.ts'
 import type { Game } from '../game.ts'
@@ -14,7 +27,7 @@ type Hud = {
 // This is the only scene-event subscriber that needs the HUD. The same
 // accepted result can be observed without a browser or without audio.
 export function feedback(g: Game, audio: GardenSound, hud: Hud) {
-  return g.session.subscribe(({ actor, event: e }) => {
+  return g.session.subscribe(({ actor, event: e, at }) => {
     const mine = actor === g.session.actor
     if (e.type === 'interact' || e.type === 'impact' || e.type === 'align') {
       const id = e.target
@@ -34,6 +47,19 @@ export function feedback(g: Game, audio: GardenSound, hud: Hud) {
       else if (id === 'apple') hud.tip('小心，苹果落下来啦')
       const score = scoreText(state, e)
       if (score) hud.tip(score)
+      return
+    }
+    if (e.type === 'use' && isTrinket(e.item)) {
+      if (mine) {
+        audio.toy(e.item === 'drum' ? 'thump' : 'shake', 0.146, 0.98)
+        if (e.item === 'sticks') hud.tip('新年签 · ' + fortunes[Math.floor(at / 157) % fortunes.length])
+      } else if (!g.away) {
+        const other = g.session.roster.get(actor)?.pose?.pose
+        if (other) {
+          const d = Math.hypot(other.x - g.pos.x, other.z - g.pos.z)
+          if (d < 15) audio.toy(e.item === 'drum' ? 'thump' : 'shake', 0, 0.68 * (1 - d / 15))
+        }
+      }
       return
     }
     if (!mine) return
@@ -57,7 +83,7 @@ export function feedback(g: Game, audio: GardenSound, hud: Hud) {
         break
       case 'use':
         audio.action(e.item === 'sparkler' ? 'sparks' : 'dress')
-        if (e.item === 'lantern') hud.tip(g.lamp ? '点亮了提灯' : '提灯已熄灭')
+        if (isLantern(e.item)) hud.tip(g.lamp ? '点亮了' + g.pack.name(e.item) : '提灯已熄灭')
         break
       case 'shell':
         audio.action('shell')

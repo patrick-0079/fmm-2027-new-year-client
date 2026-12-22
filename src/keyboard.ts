@@ -31,7 +31,7 @@ export const gameKeys = new Set([
   'KeyQ',
   'KeyH',
   'KeyX',
-  'KeyR',
+  'Backquote',
   'BracketLeft',
   'BracketRight',
   'Home',
@@ -39,6 +39,7 @@ export const gameKeys = new Set([
 ])
 
 export function physicalKey(e: KeyboardEvent) {
+  if (e.key === '~' || e.key === '～' || e.key === '`') return 'Backquote'
   if (e.code === 'NumpadEnter') return 'Enter'
   if (/^Numpad[1-9]$/.test(e.code) && /^[1-9]$/.test(e.key)) return 'Digit' + e.key
   if (e.key === '?' || e.key === '？' || e.key === '/') return 'Slash'
@@ -94,10 +95,10 @@ const guide = [
       ['Shift', '按住快跑'],
       ['空格', '跳跃'],
       ['C', '切换蹲姿，或按住 Ctrl'],
-      ['E', '互动、拾取或起身'],
+      ['左键 / E', '互动、拾取或起身'],
       ['X', '挥动右手'],
-      ['R', '使用手中物品'],
-      ['Q', '锁定或释放鼠标'],
+      ['右键 / Q', '使用或放置手中物品'],
+      ['~', '锁定或释放鼠标'],
     ],
   ],
   [
@@ -119,14 +120,14 @@ const guide = [
     '视角与设置',
     'keys',
     [
-      ['Tab / O', '打开设置，O 可关闭'],
+      ['Tab / O', '打开设置，再按返回'],
       ['F', '返回或关闭消息'],
       ['V', '第一、第三人称'],
       ['M', '声音开关'],
       ['Z', '全屏开关'],
       ['H', '隐藏或显示界面'],
       ['/', '按键指南（也可按 ?）'],
-      ['Tab', '菜单中切换焦点'],
+      ['Tab', '菜单切换焦点'],
       ['Shift+Tab', '反向切换焦点'],
     ],
   ],
@@ -137,12 +138,13 @@ const guide = [
       ['1–9', '切换快捷格'],
       ['[  ]', '上一格、下一格'],
       ['↑ ↓ ← →', '背包选格'],
-      ['空格', '拿起或放下物品'],
-      ['F', '取消拿起'],
-      ['Enter / R', '使用物品'],
+      ['空格', '拿起或放下，F 取消'],
+
+      ['Enter / Q', '使用物品'],
       ['1–9', '背包内放入快捷格'],
       ['Shift+Enter', '快速转移'],
       ['A D', '旋转人物预览'],
+      ['PgUp / PgDn', '背包翻页'],
     ],
   ],
   [
@@ -250,6 +252,9 @@ function settingsArrow(code: string) {
 
 const closeKeys: Record<string, string> = {
   backpack: 'KeyB',
+  album: 'KeyJ',
+  'key-page': 'Slash',
+  'map-page': 'KeyG',
   wardrobe: 'KeyY',
   'photo-page': 'KeyK',
   'bell-page': 'KeyL',
@@ -280,18 +285,20 @@ export function bindDialog(panel: HTMLDialogElement, { close, bagKey }: DialogCo
       }
       if (code === 'Tab') {
         consume()
-        focusNext(panel, e.shiftKey)
+        if (section.id === 'options' && panel.dataset.tabToggle === 'true' && !e.shiftKey) {
+          if (!e.repeat) close()
+        } else focusNext(panel, e.shiftKey)
         return
       }
       // Always leave letters, editing and punctuation to the postal editor.
       if (e.target instanceof HTMLTextAreaElement && !e.target.readOnly) return
       if (e.target instanceof HTMLInputElement && e.target.type === 'range' && code === 'Home') return
+      if (section.id === 'backpack' && bagKey(code, e)) return consume()
       if ((code === 'PageUp' || code === 'PageDown') && !(e.target instanceof HTMLInputElement)) {
         consume()
         panel.scrollBy(0, (code === 'PageDown' ? 1 : -1) * panel.clientHeight * 0.82)
         return
       }
-      if (section.id === 'backpack' && bagKey(code, e)) return consume()
       if (code === 'KeyF') {
         consume()
         if (!e.repeat) close()

@@ -25,6 +25,7 @@ export const routing = Object.freeze({
   impact: 'action',
   align: 'action',
   launch: 'action',
+  tend: 'action',
   use: 'action',
   dress: 'action',
   held: 'change',
@@ -207,7 +208,15 @@ function sameRequest(m: Taken, e: RoomEvent) {
     case 'gesture':
       return e.type === 'gesture' && m.kind === e.kind
     case 'launch':
-      return e.type === 'launch' && m.flight.item === e.flight.item
+      return e.type === 'launch' && m.flight.item === e.flight.item && m.flight.mount === e.flight.mount
+    case 'tend':
+      return (
+        e.type === 'tend' &&
+        e.item === m.item &&
+        e.seed === m.seed &&
+        !!e.pos &&
+        Math.hypot(e.pos.x - m.pos.x, e.pos.y - m.pos.y, e.pos.z - m.pos.z) < 0.09
+      )
     case 'sit':
       return e.type === 'sit' && m.key === e.key
     case 'dress':

@@ -246,6 +246,7 @@ export class Play {
   private carry(next: Carry, spark: boolean) {
     const g = this.g
     g.lamp = next.lamp
+    g.lampStyle = next.lampStyle ?? 'lantern'
     g.balloon = next.balloon
     g.bouquet = next.bouquet
     if (spark) {
@@ -266,6 +267,11 @@ export class Play {
   private apply({ scope, actor, event: e, at }: Notice) {
     const g = this.g
     const self = actor === g.session.actor
+    if (e.type === 'tend') {
+      if (self) g.animateSwing()
+      if (g.away === (scope === 'private')) g.toys.tend(g, e, Math.max(0, (g.session.time - at) / 1000))
+      return
+    }
     if (e.type === 'launch') {
       if (self) g.animateSwing()
       if (g.away === (scope === 'private'))

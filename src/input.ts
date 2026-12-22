@@ -10,7 +10,6 @@ export function bindControls(
   tip: (msg: string, duration?: number) => void
 ) {
   const held = new Set<string>()
-  const leftUse = byId<HTMLInputElement>('left-use')
   const stick = byId('joystick'),
     knob = byId('knob'),
     jumpButton = byId('jump')
@@ -39,13 +38,7 @@ export function bindControls(
     endRight()
     if (panel.open || document.hidden) return
     warned = true
-    tip(
-      '右键拖动可能触发浏览器手势，甚至关闭标签页。' +
-        (leftUse.checked
-          ? '请用左键或 R 使用道具。'
-          : '按 R 使用道具，或按 O 在设置里启用「左键使用道具」。'),
-      6800
-    )
+    tip('右键拖动可能触发浏览器手势，甚至关闭标签页。请点按右键，或按 Q 使用道具。', 6800)
   }
   const sight = () => document.body.classList.toggle('aiming', aiming())
   function unlock() {
@@ -61,7 +54,7 @@ export function bindControls(
     pending = false
     freeLook = true
     sight()
-    if (!quiet) tip('浏览器限制了鼠标锁定。按 Q 释放，也可以拖动画面或用方向键')
+    if (!quiet) tip('浏览器限制了鼠标锁定。按 ~ 释放，也可以拖动画面或用方向键')
   }
   function lock(fromPointer = false, silent = false) {
     if (menu() || document.hidden || aiming() || pending) return
@@ -162,7 +155,10 @@ export function bindControls(
       e.ctrlKey &&
       !motions.includes(code) &&
       !code.startsWith('Digit') &&
-      !((held.has('ControlLeft') || held.has('ControlRight')) && code === 'KeyE')
+      !(
+        (held.has('ControlLeft') || held.has('ControlRight')) &&
+        (code === 'KeyE' || code === 'KeyQ' || code === 'Backquote')
+      )
     )
       return
     if (panel.open || e.target instanceof HTMLTextAreaElement) return
@@ -179,7 +175,7 @@ export function bindControls(
         e.preventDefault()
         return
       }
-      if (code === 'KeyQ') {
+      if (code === 'Backquote') {
         e.preventDefault()
         if (aiming() || pending) release()
         else {
@@ -212,12 +208,7 @@ export function bindControls(
       const requested = pending || freeLook
       pending = freeLook = false
       if (!requested || menu() || document.hidden) unlock()
-      else if (!quiet)
-        tip(
-          leftUse.checked
-            ? '左键或 R 使用道具 · X 挥手 · Q 释放鼠标'
-            : '左键挥手 · 点按右键或按 R 使用 · Q 释放鼠标'
-        )
+      else if (!quiet) tip('左键 / E 互动 · 右键 / Q 使用 · ~ 释放鼠标')
     }
     sight()
   })
@@ -326,7 +317,7 @@ export function bindControls(
       py = e.clientY
       run('MousePrimary')
       lock(true)
-    } else if (e.pointerType === 'touch' && drag < 5) run('Swing')
+    } else if (e.pointerType === 'touch' && drag < 5) run('MousePrimary')
   })
   canvas.addEventListener('lostpointercapture', (e) => {
     if (e.pointerId === lookId) lookId = -1

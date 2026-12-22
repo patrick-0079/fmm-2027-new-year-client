@@ -28,6 +28,7 @@
     "test:fair": "node tests/fair.mjs",
     "test:stress": "node tests/stress.mjs",
     "test:pyro": "node tests/pyro.mjs",
+    "test:newyear": "node tests/new-year.mjs",
     "test:throw": "node tests/throw.mjs",
     "test:audio": "node tests/audio.mjs",
     "test:gallery": "node tests/gallery.mjs",

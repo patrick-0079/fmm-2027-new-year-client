@@ -25,7 +25,7 @@ function instruction(g: Game, touch: boolean) {
     const count = targets.filter((k) => g.session.scenes.garden.count(k) > 0).length
     return [
       '飞雪穿环  ' + count + ' / ' + targets.length,
-      count === targets.length ? '到取球台再来一轮' : (touch ? '使用' : 'R / 右键') + ' · 退到金圈，瞄准环心',
+      count === targets.length ? '到取球台再来一轮' : (touch ? '使用' : 'Q / 右键') + ' · 退到金圈，瞄准环心',
     ]
   }
   const b = focus.near

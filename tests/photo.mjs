@@ -72,7 +72,7 @@ try {
   const slots = await p
     .locator('#backpack .slot')
     .evaluateAll((nodes) => nodes.map((n) => [n.dataset.item, n.querySelector('b').textContent]))
-  assert.equal(slots.length, 36)
+  assert.equal(slots.length, 63)
   for (const [id, quantity] of slots) assert.equal(quantity, id ? '∞' : '')
   assert.equal(slots.filter(([id]) => id === 'camera').length, 1)
   assert.equal(slots.filter(([id]) => id === 'moonbell').length, 0)
@@ -90,7 +90,7 @@ try {
   await click('wire')
   await p.waitForFunction(() => game.scene.children.some((c) => c.isLineSegments && c.visible))
   await p.focus('#world')
-  await key('r')
+  await key('q')
   await p.waitForSelector('#last-shot:visible')
   await p.waitForFunction(() => game.scene.children.some((c) => c.isLineSegments && c.visible))
   assert.deepEqual(await p.evaluate(() => framesSaved[0]), {
@@ -161,9 +161,9 @@ try {
       callback(null)
     }
   })
-  await key('r')
+  await key('q')
   await p.waitForFunction(() => document.getElementById('tip').innerText.includes('未能拍下'))
-  await key('r')
+  await key('q')
   await p.waitForSelector('#last-shot:visible')
   await key('k')
   await photoCount(3)

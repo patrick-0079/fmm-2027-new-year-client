@@ -4,11 +4,22 @@ import { targets } from './hoops.ts'
 import { readForm, type Form } from '../avatar-models.ts'
 import { readLook, type Appearance, type Unlock } from '../wardrobe.ts'
 import { landZones, onMap, type LandZone, type Zone } from '../rules.ts'
-import { isItem, isSupply, type Secret, type Slot } from './items.ts'
+import {
+  isItem,
+  isSupply,
+  isLantern,
+  isTrinket,
+  type Lantern,
+  type Trinket,
+  type Secret,
+  type Slot,
+} from './items.ts'
 import { actionScope, type SceneIntent, type SceneEvent } from './scene-events.ts'
 import type { Point3 } from './seats.ts'
 import type { Mark } from './timeline.ts'
 import type { Flight } from './flight.ts'
+import { isMount, isStrand } from './hanging.ts'
+import { isTendable, type Tendable } from './tending.ts'
 
 // Only the current look belongs to a public actor. A wardrobe also contains private
 // favorites and unlocks. Commands never include an actor or a room sequence.
@@ -19,9 +30,15 @@ export type Dress = Readonly<{ form: Form; look: Appearance; badge?: number }>
 export type Pose = Readonly<Point3 & { yaw: number; grounded: boolean; crouching: boolean }>
 export type PoseSample = Readonly<{ actor: number; at: number; pose: Pose }>
 export type Stand = Readonly<Point3 & { yaw: number }>
-export type Carry = Readonly<{ lamp: boolean; balloon: number; bouquet: boolean; sparkUntil: number }>
+export type Carry = Readonly<{
+  lamp: boolean
+  lampStyle?: Lantern
+  balloon: number
+  bouquet: boolean
+  sparkUntil: number
+}>
 export const emptyCarry = (): Carry => ({ lamp: false, balloon: -1, bouquet: false, sparkUntil: 0 })
-export type VisibleItem = 'sparkler' | 'flowers' | 'helium' | 'lantern'
+export type VisibleItem = 'sparkler' | 'flowers' | 'helium' | Lantern | Trinket
 export type Player = Readonly<{
   actor: number
   visible: boolean
@@ -39,6 +56,7 @@ export type PlayCommand =
   | { type: 'tripod'; stand: Stand | null }
   | { type: 'dress'; dress: Dress }
   | { type: 'launch'; flight: Flight }
+  | { type: 'tend'; item: Tendable; pos: Point3; seed: number }
   | { type: 'use'; item: VisibleItem }
   | { type: 'sit'; key: string }
   | { type: 'rise' }
@@ -96,13 +114,15 @@ export const validPose = (p: Pose) =>
 export const validCarry = (p: Carry) =>
   !!p &&
   typeof p.lamp === 'boolean' &&
+  (p.lampStyle === undefined || (p.lamp && isLantern(p.lampStyle))) &&
   typeof p.bouquet === 'boolean' &&
   Number.isInteger(p.balloon) &&
   p.balloon >= -1 &&
   p.balloon <= 3 &&
   validTime(p.sparkUntil)
-export const copyCarry = ({ lamp, balloon, bouquet, sparkUntil }: Carry): Carry => ({
+export const copyCarry = ({ lamp, lampStyle, balloon, bouquet, sparkUntil }: Carry): Carry => ({
   lamp,
+  ...(lamp && lampStyle ? { lampStyle } : {}),
   balloon,
   bouquet,
   sparkUntil,
@@ -121,6 +141,12 @@ export function validFlight(f: Flight) {
     (f.item === 'snowball' || (isSupply(f.item) && (f.item as string) !== 'sparkler')) &&
     validPoint(f.pos) &&
     validPoint(f.velocity) &&
+    (f.mount === undefined ||
+      (isMount(f.mount) &&
+        isStrand(f.item) &&
+        f.velocity.x === 0 &&
+        f.velocity.y === 0 &&
+        f.velocity.z === 0)) &&
     Math.hypot(f.velocity.x, f.velocity.y, f.velocity.z) < 64 &&
     Number.isFinite(f.yaw) &&
     validTime(f.seed)
@@ -188,17 +214,29 @@ export function readCommand(raw: unknown): GameCommand | undefined {
       )
         return { type, dress: publicDress(m.dress) }
       break
+    case 'tend':
+      if (isTendable(m.item) && validPoint(m.pos) && validTime(m.seed))
+        return { type, item: m.item, pos: point(m.pos), seed: m.seed }
+      break
     case 'launch': {
       const f = m.flight
       if (validFlight(f))
         return {
           type,
-          flight: { item: f.item, pos: point(f.pos), velocity: point(f.velocity), yaw: f.yaw, seed: f.seed },
+          flight: {
+            item: f.item,
+            pos: point(f.pos),
+            velocity: point(f.velocity),
+            yaw: f.yaw,
+            seed: f.seed,
+            ...(f.mount ? { mount: f.mount } : {}),
+          },
         }
       break
     }
     case 'use':
-      if (['sparkler', 'flowers', 'helium', 'lantern'].includes(m.item)) return { type, item: m.item }
+      if (isLantern(m.item) || isTrinket(m.item) || ['sparkler', 'flowers', 'helium'].includes(m.item))
+        return { type, item: m.item }
       break
     case 'rise':
       return { type }

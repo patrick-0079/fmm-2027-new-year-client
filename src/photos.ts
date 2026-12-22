@@ -180,7 +180,7 @@ export function cameraUI(game: Game, actions: Actions) {
     game.spark = 0
     canvas.focus({ preventScroll: true })
     rig.viewing = rig.placed
-    actions.tip(rig.placed ? '已切回三脚架取景，按 T 自由走动' : 'P 或 R 拍照，U 架设支架，N 选定时')
+    actions.tip(rig.placed ? '已切回三脚架取景，按 T 自由走动' : 'P 或 Q 拍照，U 架设支架，N 选定时')
   }
   function stand() {
     if (game.takingPhoto) return

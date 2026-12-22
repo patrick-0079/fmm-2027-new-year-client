@@ -1,7 +1,7 @@
 import { standardBody, type Hull } from './avatar-models.ts'
 
 export const MIDNIGHT = Date.parse('2027-01-01T00:00:00+08:00')
-export const SHOW = 32
+export const SHOW = 60
 export const FLOOR = 1.12
 // Heights measured from the entry hall. Both flights use 22 cm risers.
 export const LOFT = 4.62
@@ -53,7 +53,7 @@ export function festivalFrame(now: number) {
     seconds,
     text: clockText(seconds),
     tv: seconds < -10 ? '' : clockText(seconds),
-    dim: smooth(-3.15, -2.85, seconds) * (1 - smooth(29.8, 32, seconds)),
+    dim: smooth(-3.15, -2.85, seconds) * (1 - smooth(SHOW - 2.2, SHOW, seconds)),
   }
 }
 export type Point = { x: number; z: number }

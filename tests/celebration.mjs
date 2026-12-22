@@ -30,6 +30,7 @@ try {
       analysis.fftSize = 2048
       c.main.connect(analysis)
       const wave = new Float32Array(analysis.fftSize)
+      const showFrames = new Set()
       const notes = [],
         digits = [],
         stats = { notes, digits, mismatches: 0, peak: 0, flashes: 0, frames: 0, dim: 0 }
@@ -45,6 +46,10 @@ try {
         if (small !== '' && digits.at(-1) !== small) digits.push(small)
         stats.frames++
         if (g.u.uFlash.value.length() > 0.002) stats.flashes++
+        const fireworks = g.scene.getObjectByName('midnight-show')
+        if (fireworks.visible && fireworks.geometry.drawRange.count > 0 && t >= 0 && t < duration)
+          showFrames.add(Math.floor(t))
+        if (t >= 32 && t < duration - 3 && g.u.uDim.value < 0.98) stats.earlyLights = true
         stats.dim = Math.max(g.u.uDim.value, stats.dim)
         analysis.getFloatTimeDomainData(wave)
         if (t > 0) for (const sample of wave) stats.peak = Math.max(stats.peak, Math.abs(sample))
@@ -54,6 +59,8 @@ try {
           return
         }
         stats.end = [big, small, g.u.uDim.value, g.u.uFlash.value.length()]
+        stats.secondsPlayed = showFrames.size
+        stats.ended = !fireworks.visible && fireworks.geometry.drawRange.count === 0
         window.celebration = stats
       }
       requestAnimationFrame(check)
@@ -69,7 +76,7 @@ try {
   await page.waitForFunction(() => game.first && game.pos.z < 0.5)
   await page.keyboard.up('w')
   await page.keyboard.press('v')
-  await page.waitForFunction(() => !!window.celebration, null, { timeout: 41000 })
+  await page.waitForFunction(() => !!window.celebration, null, { timeout: (SHOW + 10) * 1000 })
   const report = await page.evaluate(() => window.celebration)
   assert.deepEqual(report.notes, [57, 58, 59])
   assert.deepEqual(report.digits, [
@@ -79,11 +86,15 @@ try {
   assert.deepEqual(report.atZero, [1.27, 1.475, -0.658, false])
   assert.equal(report.mismatches, 0)
   assert.ok(report.peak > 0.008 && report.peak < 1)
+  assert.equal(report.secondsPlayed, SHOW)
+  assert.ok(report.ended && !report.earlyLights)
   assert.ok(report.flashes > 0 && report.dim === 1)
   assert.deepEqual(report.end, ['2027', '2027', 0, 0])
   assert.deepEqual(errors, [])
   console.log(
     'PASS 完整跨年倒数与烟花',
+    report.secondsPlayed,
+    '秒，',
     report.frames,
     '帧，双屏差异',
     report.mismatches,

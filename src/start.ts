@@ -7,7 +7,8 @@ import { bindDialog, focusPage, hudBindings, initKeycaps } from './keyboard.ts'
 import { discoveryText } from './wonders.ts'
 import { Game } from './game.ts'
 import './backpack.css'
-import { Backpack, isLauncher, isRocket, isSupply, type Item } from './inventory.ts'
+import { isStrand } from './core/hanging.ts'
+import { Backpack, isLauncher, isRocket, isSupply, isLantern, isTrinket, type Item } from './inventory.ts'
 import { bagUI } from './bag-ui.ts'
 import { fittingRoom } from './fitting.ts'
 import { wardrobeUI } from './wardrobe-ui.ts'
@@ -120,18 +121,6 @@ export async function start(options: RuntimeOptions = {}) {
   const drawBook = journal(game)
   const value = (id: string) => byId<HTMLInputElement>(id)
   const reduced = value('reduce')
-  const leftUse = value('left-use')
-  leftUse.checked = load('left-use') === 'true'
-  function mouseGuide() {
-    byId('mouse-guide').textContent = leftUse.checked
-      ? '左键或 R 使用道具，空手时左键挥手。按 X 随时挥手，Q 释放鼠标。'
-      : '左键挥手，点按右键或按 R 使用道具。设置中可改用左键，Q 释放鼠标。'
-  }
-  mouseGuide()
-  leftUse.onchange = () => {
-    mouseGuide()
-    save('left-use', String(leftUse.checked))
-  }
   game.first = load('view') === 'first'
   const qualitySetting = load('quality', 'auto')
   game.quality = ['high', 'low', 'auto'].includes(qualitySetting) ? qualitySetting : 'auto'
@@ -280,6 +269,7 @@ export async function start(options: RuntimeOptions = {}) {
       open(page)
       return
     }
+    delete panel.dataset.tabToggle
     panel.close()
     game.session.note({ type: 'menu', page: null })
     canvas.focus({ preventScroll: true })
@@ -411,10 +401,18 @@ export async function start(options: RuntimeOptions = {}) {
     if (!saved) tip('浏览器未允许保存，贺卡只在本次散步中可见')
     mailbox = undefined
   })
-  function act() {
+  function act(swingOnMiss = false) {
     if (game.play.inputBlocked) return
+    const toy = game.toys.target(game)
+    if (toy) {
+      game.session.dispatch(toy.command, game.away)
+      return
+    }
     const a = game.near()
-    if (!a) return
+    if (!a) {
+      if (swingOnMiss && game.swing()) audio.action('swing')
+      return
+    }
     if (a.id === 'post') {
       game.session.note({ type: 'postcard', action: 'write' })
       mailbox = a
@@ -432,10 +430,12 @@ export async function start(options: RuntimeOptions = {}) {
     if (transitioning || game.play.inputBlocked) return
     if (!game.away && game.pack.quantity(id) === 0) return tip('这件道具已经用完了')
     if (id === 'camera') return photos.shoot()
-    if (panel.open && isLauncher(id)) {
+    if (panel.open && (isLauncher(id) || isTrinket(id) || isStrand(id))) {
       game.pack.equip(id)
       close()
-      return tip(leftUse.checked ? '对准十字，按 R 或左键发射' : '对准十字，按 R 或点按右键发射')
+      if (isStrand(id)) return tip('瞄准墙面或屋檐下按 Q 挂鞭，左键 / E 点火。面向空地按 Q 直接燃放')
+      if (isTrinket(id)) return tip('按 Q 摇一摇' + game.pack.name(id))
+      return tip('对准十字，按 Q 或点按右键发射')
     }
     if (isPiece(id)) return open('bell-page')
     if (panel.open) close()
@@ -443,11 +443,13 @@ export async function start(options: RuntimeOptions = {}) {
     if (id === 'sparkler') {
       if (game.spark > 0) return tip('手上的仙女棒还亮着呢')
       game.play.use(id)
-    } else if (id === 'lantern' || id === 'flowers' || id === 'helium') game.play.use(id)
+    } else if (isLantern(id) || isTrinket(id) || id === 'flowers' || id === 'helium') game.play.use(id)
     else if (id === 'shell') game.session.note({ type: 'shell' })
     else if (isSupply(id) || id === 'snowball') {
       const problem = game.play.launch(id)
       if (problem) return tip(problem)
+      if (id === 'skywriter') tip('对准不同位置按 Q，写满四颗星就会连成一圈')
+      if (id === 'express' || id === 'pawprint' || id === 'lion') tip('靠近按 E，或试试朝它扔雪球')
       if (isRocket(id)) tip('抬头看，烟花会在发射点正上方绽放')
     }
     // An item already carries its own hand motion. Sending a second gesture
@@ -457,7 +459,6 @@ export async function start(options: RuntimeOptions = {}) {
   }
   function run(key: string) {
     if (transitioning || game.play.inputBlocked) return
-    if (key === 'MousePrimary') key = leftUse.checked && game.pack.hand ? 'Use' : 'Swing'
     if (/^Digit[1-9]$/.test(key)) return pockets.select(Number(key.slice(-1)) - 1)
     switch (key) {
       case 'BracketLeft':
@@ -471,9 +472,8 @@ export async function start(options: RuntimeOptions = {}) {
         if (game.swing()) audio.action('swing')
         break
       case 'Use':
-      case 'KeyR':
+      case 'KeyQ':
         if (game.pack.hand) use(game.pack.hand)
-        else if (game.near()) act()
         else tip('按数字键或滚轮选中物品，按 B 整理背包')
         break
       case 'Slash':
@@ -523,8 +523,9 @@ export async function start(options: RuntimeOptions = {}) {
         save('view', game.first ? 'first' : 'third')
         tip(game.first ? '第一人称' : '第三人称')
         break
+      case 'MousePrimary':
       case 'KeyE':
-        act()
+        act(key === 'MousePrimary')
         break
       case 'KeyM':
         try {
@@ -572,6 +573,7 @@ export async function start(options: RuntimeOptions = {}) {
       case 'KeyO':
       case 'Tab':
         open()
+        panel.dataset.tabToggle = String(key === 'Tab')
         break
     }
   }
@@ -659,8 +661,20 @@ export async function start(options: RuntimeOptions = {}) {
       byId('time').textContent = clock
       lastTime = clock
     }
+    const site = game.toys.site
+    const hint = byId('mount-hint')
+    hint.hidden = !site
+    if (site) {
+      const label = site.clear
+        ? (site.mount === 'wall' ? '挂在墙上' : '挂在下方') + ' · 右键 / Q'
+        : '空间不足，换个挂点'
+      if (hint.textContent !== label) hint.textContent = label
+      hint.classList.toggle('blocked', !site.clear)
+    }
     const a = game.near(),
-      action = a ? (game.seated ? '起身' : game.play.visitOnly(a.id) ? '收集到访纪念' : a.title) : ''
+      action =
+        game.toys.target(game)?.label ??
+        (a ? (game.seated ? '起身' : game.play.visitOnly(a.id) ? '收集到访纪念' : a.title) : '')
     if (action !== prompt) {
       button.hidden = !action
       button.querySelector('span')!.textContent = action

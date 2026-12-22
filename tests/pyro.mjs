@@ -25,16 +25,19 @@ try {
     game.resize()
   })
   for (const id of boxes) {
-    await page.evaluate((id) => {
-      game.home()
-      game.pack.equip(id)
-      game.hideActor = false
-      if (['stardust', 'meteor', 'confetti'].includes(id)) game.pitch = 0.436
-    }, id)
+    await page.evaluate(
+      ({ id, launch }) => {
+        game.home()
+        game.pack.equip(id)
+        game.hideActor = false
+        game.pitch = launch ? 0.436 : -0.247
+      },
+      { id, launch: isLauncher(id) }
+    )
     await page.waitForFunction((id) => game.pack.hand === id && game.hero.toolFirst.visible, id)
     const amount = page.locator('#belt [data-item="' + id + '"] b')
     assert.equal(await amount.innerText(), '∞')
-    await page.keyboard.press('r')
+    await page.keyboard.press('q')
     await page.waitForFunction(
       (id) => (id === 'sparkler' ? game.spark > 0 : game.toys.active[0]?.id === id),
       id
@@ -42,15 +45,35 @@ try {
     assert.equal(await amount.innerText(), '∞')
     if (id === 'sparkler') continue
     const times =
-      id === 'crackers'
-        ? [0.29, 1.11, 1.87, 2.35]
-        : id === 'rosette'
-          ? [0.29, 0.98, 1.72]
-          : id === 'thunder'
-            ? [0.24, 1.131]
-            : rockets.includes(id)
-              ? [1.09, id === 'willow' ? 3.37 : 2.744]
-              : [2.534]
+      id === 'doublekick'
+        ? [0.29, 0.819, 1.456]
+        : id === 'milkfrog'
+          ? [0.8, 2.5, 4.37, 6.236]
+          : id === 'lion'
+            ? [2.69]
+            : id === 'wishlamp'
+              ? [2.48]
+              : id === 'pawprint'
+                ? [3.344]
+                : id === 'express'
+                  ? [3.112]
+                  : id === 'bluewhale'
+                    ? [1.09, 5.127]
+                    : id === 'airmail'
+                      ? [1.09, 6.71]
+                      : id === 'lucky'
+                        ? [1.09, 5.78]
+                        : ['medusa', 'nebula', 'chime'].includes(id)
+                          ? [1.09, 4.6]
+                          : id === 'crackers'
+                            ? [0.29, 1.11, 1.87, 2.35]
+                            : id === 'rosette'
+                              ? [0.29, 0.98, 1.72]
+                              : id === 'thunder'
+                                ? [0.24, 1.131]
+                                : rockets.includes(id)
+                                  ? [1.09, id === 'willow' ? 3.37 : 2.744]
+                                  : [2.534]
     const shots = await page.evaluate(
       async ({ id, times, rocket, hand, display }) => {
         const { neutral } = await import('/src/game.ts')
@@ -60,26 +83,39 @@ try {
         for (const t of times) {
           const toy = game.toys.active[0]
           // Use a zero-dt step for an exact simulation time on slow GPUs.
-          game.pitch = hand
-            ? 0.436
-            : display
-              ? id === 'spiral' || id === 'fan'
-                ? 0.072
-                : -0.173
-              : rocket
-                ? t < 1.5
-                  ? 0.77
-                  : 1.23
-                : id === 'fountain'
-                  ? -0.139
-                  : id === 'thunder'
-                    ? -0.244
-                    : -0.418
+          game.pitch =
+            id === 'doublekick'
+              ? t < 0.39
+                ? -0.326
+                : 0.935
+              : id === 'wishlamp'
+                ? 0.133
+                : hand
+                  ? 0.436
+                  : display
+                    ? id === 'spiral' || id === 'fan'
+                      ? 0.072
+                      : -0.173
+                    : rocket
+                      ? t < 1.5
+                        ? 0.72
+                        : 1.14
+                      : id === 'fountain'
+                        ? -0.139
+                        : id === 'thunder'
+                          ? -0.244
+                          : -0.418
           if (hand) {
             for (let i = 0; i < 34 && !toy.stage; i++) game.toys.update(game, 0.044)
             if (toy.stage !== 1) throw new Error('未到达目标')
           }
-          toy.age = hand ? 0.407 : t
+          toy.age = hand
+            ? id === 'snap'
+              ? 0.164
+              : ['mic', 'foxwand', 'tidefan', 'treasure'].includes(id)
+                ? 0.936
+                : 0.407
+            : t
           game.step(0, neutral(), Date.now())
           const { mesh, pos } = toy
           captured.push({
@@ -102,7 +138,11 @@ try {
       await writeFile(output + 'pyro-' + id + '-' + i + '.jpg', jpeg)
       assert.deepEqual(center, [0, 0])
       if (id !== 'fountain') assert.deepEqual(scale, [1, 1, 1])
-      if (i && !rockets.includes(id)) assert.ok(count < shots[i - 1].count)
+      if (i && ['crackers', 'thunder', 'rosette'].includes(id))
+        assert.ok(
+          count < shots[i - 1].count,
+          id + ' ' + JSON.stringify(shots.map(({ count, stage }) => [count, stage]))
+        )
       if (i > 0 && rockets.includes(id)) assert.ok(dots > 125 && shots[i].stage === 2)
     }
     console.log(
@@ -118,7 +158,7 @@ try {
     game.wardrobe.wearSet('nova')
     game.pack.equip('sakura')
     game.hideActor = false
-    game.pitch = 1.06
+    game.pitch = 0.957
     game.step(0.1, neutral(), Date.now())
     const error = game.toys.launch(game, 'sakura')
     if (error) throw Error(error)

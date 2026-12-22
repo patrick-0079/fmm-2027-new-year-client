@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { preview } from 'vite'
 import { launch, watch, output } from './browser-support.mjs'
+import { MIDNIGHT, SHOW } from '../src/rules.ts'
 
 let server, browser
 try {
@@ -161,7 +162,7 @@ try {
   await place(hoops.spot, 0)
   for (const [i, ring] of hoops.rings.entries()) {
     await aim(ring)
-    await page.keyboard.press('r')
+    await page.keyboard.press('q')
     await page.waitForFunction((i) => steps.some((e) => e.game === 'hoops' && e.current === i + 1), i, {
       timeout: 6000,
     })
@@ -193,6 +194,38 @@ try {
   await page.screenshot({ path: output + 'focus-finish.jpg', quality: 90 })
   assert.deepEqual(errors, [])
   console.log('PASS 正式版三处机位实景对焦，逐个点亮花灯且不自动存照片')
+  // Exercise the same optional clock and event callbacks a host can install.
+  // Stepping across a boundary must give one notice, even when time then stalls.
+  await page.keyboard.press('1')
+  await place({ x: 8.97, z: 3.784 }, -0.23)
+  await aim({ x: 16, y: 13, z: -26 })
+  const items = await page.evaluate(() => {
+    const { supplies, lanterns, hangable, tendables, routing } = port.catalog()
+    return [supplies.length, lanterns.length, hangable.length, tendables.includes('milkfrog'), routing.tend]
+  })
+  assert.deepEqual(items, [44, 7, 4, true, 'action'])
+  await page.evaluate((ms) => {
+    window.phases = []
+    window.testTime = ms
+    window.stopTime = port.clock(() => window.testTime)
+    port.on('festival', ({ phase }) => phases.push(phase))
+    port.on('launch', ({ flight }) => phases.push(flight.item))
+  }, MIDNIGHT - 12000)
+  for (const t of [-12, -9.9, -0.1, 0.1, 1.6, 48, SHOW - 0.1, SHOW + 0.1, SHOW + 2]) {
+    await page.evaluate(
+      (ms) => {
+        window.testTime = ms
+        return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))
+      },
+      MIDNIGHT + t * 1000
+    )
+    if (t === 48) await page.screenshot({ path: output + 'release-greeting.jpg', quality: 94 })
+    if (t < SHOW) assert.ok(!(await page.evaluate(() => phases.includes('finish'))))
+  }
+  assert.deepEqual(await page.evaluate(() => phases), ['countdown', 'midnight', 'finish'])
+  await page.evaluate(() => window.stopTime())
+  assert.deepEqual(errors, [])
+  console.log('PASS 正式版 44 款烟花目录和跨年时钟接口，倒数、零点及散场各通知一次')
 } finally {
   await browser?.close()
   await server?.close()

@@ -1,3 +1,4 @@
+import { sparklerRod, spentSegments } from './sparkler.ts'
 import * as T from 'three'
 import {
   type Build,
@@ -17,7 +18,16 @@ import { balloon, flower, bouquet } from './props.ts'
 import { FLOOR, HOUSE_Z } from './rules.ts'
 import { accessory, heldModel } from './apparel.ts'
 import { badge } from './presentation/badge.ts'
-import { isLauncher, isDisplay, isRocket, type Slot } from './inventory.ts'
+import {
+  isLauncher,
+  isDisplay,
+  isRocket,
+  isLantern,
+  isWand,
+  isTrinket,
+  type Lantern,
+  type Slot,
+} from './inventory.ts'
 import { standardBody, rigFor, type AvatarModel } from './avatar-models.ts'
 import {
   head,
@@ -74,10 +84,8 @@ export function player(scene: T.Scene, camera: T.Camera, u: Uniforms) {
     b.visible = false
     root.add(b)
   }
-  const wand = model(mat, (p) => {
-    p.box(0, 0.27, 0, 0.015, 0.51, 0.017, 0xb6b6cb)
-    p.glyph(star, 0, 0.536, 0, 0.014, 0.024, 0xffdb8a, LIGHT)
-  })
+  const wand = model(mat, (p) => sparklerRod(p, true))
+  const wireCount = wand.geometry.instanceCount
   const wandFirst = wand.clone()
   root.add(wand)
   camera.add(wandFirst)
@@ -229,10 +237,16 @@ export function player(scene: T.Scene, camera: T.Camera, u: Uniforms) {
     }
     worn = look
   }
-  function carry(id: Slot, light = false) {
-    const changed = light !== lit
+  let lampStyle: Lantern = 'lantern'
+  function carry(id: Slot, light = false, style: Lantern = 'lantern') {
+    const changed = light !== lit || style !== lampStyle
+    if (light && style !== lampStyle) {
+      lamp.geometry.dispose()
+      lampStyle = style
+      lamp.geometry = lampFirst.geometry = model(mat, (p) => heldModel(p, style, true)).geometry
+    }
     lit = light
-    if (held === id && !(changed && id === 'lantern')) return
+    if (held === id && !(changed && isLantern(id))) return
     held = id
     if (tool.children.length) {
       ;(tool.children[0] as T.Mesh).geometry.dispose()
@@ -240,7 +254,7 @@ export function player(scene: T.Scene, camera: T.Camera, u: Uniforms) {
       toolFirst.clear()
     }
     if (!id) return
-    const prop = model(mat, (p) => heldModel(p, id, lit))
+    const prop = model(mat, (p) => heldModel(p, id, lit && id === style))
     tool.add(prop)
     toolFirst.add(prop.clone())
   }
@@ -281,12 +295,13 @@ export function player(scene: T.Scene, camera: T.Camera, u: Uniforms) {
       first: boolean,
       aspect: number,
       balloonIndex: number,
-      spark: boolean,
+      remaining: number,
       wave: number,
       reduced: boolean,
       crouch = 0,
       strike = 0
     ) {
+      const spark = remaining > 0
       phase += (dt * walk * 2.91) / rig.leg
       const stride = air ? 0.23 : Math.sin(phase) * Math.min(0.69, walk * 0.129)
       const bob = reduced ? 0 : Math.abs(stride) * 0.089 * rig.leg
@@ -338,7 +353,11 @@ export function player(scene: T.Scene, camera: T.Camera, u: Uniforms) {
       }
       const sway = reduced ? 0 : bob
       const arm = limbs[0]
-      if (held || spark) arm.rotation.x = -1.154 + 0.094 * stride
+      if (held || spark) {
+        arm.rotation.x = -1.154 + 0.094 * stride
+        // Swing the right wrist clear of the hair in the chase camera.
+        arm.rotation.z -= spark ? 0.439 : 0.248
+      }
       arm.rotation.x = arm.rotation.x * (1 - arc) - arc * 1.679 - 0.322 * cross
       arm.rotation.y = arc * 0.367
       arm.rotation.z -= 0.241 * arc
@@ -356,7 +375,7 @@ export function player(scene: T.Scene, camera: T.Camera, u: Uniforms) {
           .set(0, (-0.567 * rig.arm) / 1.015, 0.069 * rig.width)
           .applyEuler(arm.rotation)
           .add(arm.position)
-        tool.rotation.set(-0.262 - 0.632 * arc, 0.21 * arc, -0.134 + 0.137 * arc)
+        tool.rotation.set(-0.262 - 0.632 * arc, 0.21 * arc, 0.153 - 0.137 * arc)
         toolFirst.position
           .set(0, -0.553, 0.046)
           .multiply(hand.scale)
@@ -365,7 +384,15 @@ export function player(scene: T.Scene, camera: T.Camera, u: Uniforms) {
         toolFirst.rotation.set(-0.328 - 0.691 * arc, -0.147 + arc * 0.41, -0.154 + arc * 0.22)
         toolFirst.scale.setScalar(isRocket(held) ? 0.492 : 0.62)
         if (isDisplay(held)) toolFirst.scale.setScalar(0.53)
-        if (isLauncher(held)) {
+        if (isTrinket(held)) {
+          const twist = (held === 'drum' ? 1.07 : 0.66) * Math.sin(6 * Math.PI * arc) * arc
+          tool.rotation.y += twist
+          toolFirst.rotation.y += twist
+          toolFirst.rotation.x = -0.22 - 0.193 * arc
+        } else if (isWand(held)) {
+          toolFirst.rotation.set(-0.37 - 0.59 * arc, -0.29, -0.21 + 0.23 * arc)
+          toolFirst.scale.setScalar(0.48)
+        } else if (isLauncher(held)) {
           // The local +Y axis is the muzzle. Keep it on the same side as
           // the throwing hand in the world and in the first-person view.
           tool.rotation.set(1.36 - 0.16 * arc, 0.034, -0.07)
@@ -394,7 +421,7 @@ export function player(scene: T.Scene, camera: T.Camera, u: Uniforms) {
       if (balloonIndex >= 0) limbs[2].rotation.z = 0.294
       // A lit lantern can stay in the free hand while using a map,
       // snowball or bell. Its light follows the physical handle.
-      const left = lit && (held !== 'lantern' || spark)
+      const left = lit && (held !== lampStyle || spark)
       lamp.visible = left && !first
       lampFirst.visible = left && first
       if (left) {
@@ -405,6 +432,7 @@ export function player(scene: T.Scene, camera: T.Camera, u: Uniforms) {
           .applyEuler(limbs[2].rotation)
           .add(limbs[2].position)
         lamp.rotation.z = 0.186 * stride
+        lamp.rotation.y = lampStyle === 'koi' && !reduced ? 0.18 * Math.sin(t * 3.4) : 0
         lampFirst.position.set(-hx, -0.194 + sway * 0.26, -0.486)
         lampFirst.rotation.y = 0.462
         lampFirst.rotation.z = 0.122 * stride
@@ -416,13 +444,15 @@ export function player(scene: T.Scene, camera: T.Camera, u: Uniforms) {
           .set(0, (-0.561 * rig.arm) / 1.015, 0.047 * rig.width)
           .applyEuler(arm.rotation)
           .add(arm.position)
-        wand.rotation.z = -0.293 + 0.093 * Math.sin(t * 6.21)
+        wand.geometry.instanceCount = wireCount - spentSegments(remaining)
+        wand.rotation.z = 0.472 + (reduced ? 0 : 0.145 * Math.sin(t * 5.27) - 0.71 * arc)
+        wand.rotation.x = -0.47 * arc
         wandFirst.position
           .set(0, -0.553, 0.046)
           .multiply(hand.scale)
           .applyEuler(hand.rotation)
           .add(hand.position)
-        wandFirst.rotation.z = 0.312
+        wandFirst.rotation.z = 0.312 + (reduced ? 0 : 0.056 * Math.sin(t * 4.37) + 0.639 * arc)
         wandFirst.scale.setScalar(0.601)
         wandFirst.rotation.x = -0.69 * arc
       }

@@ -3,7 +3,7 @@ import * as T from 'three'
 import { type Game } from './game.ts'
 import { byId } from './input.ts'
 import { eyeHeight } from './avatar-models.ts'
-import { MIDNIGHT, beijing } from './rules.ts'
+import { MIDNIGHT, SHOW, beijing } from './rules.ts'
 import { marks } from './landmarks.ts'
 import './debug.css'
 import type { Action } from './blocks.ts'
@@ -136,7 +136,17 @@ export function debug(
     <span class="desk">模拟北京时间</span>
     <div class="row"><input id="date" aria-label="北京时间" type="datetime-local" step="1" value="2026-12-31T23:59:50"><button id="apply">应用</button></div>
     <div class="row">${['清晨', '正午', '黄昏', '夜晚'].map((item, i) => '<button data-h="' + [6, 12, 18, 22][i] + '">' + item + '</button>').join('')}</div>
-    <div class="row">${[-10, -3, 0, 1.6, 10, 32].map((n) => '<button data-t="' + n + '">' + (n > 0 ? '+' : '') + n + 's</button>').join('')}</div>
+    ${[
+      [-10, -3, 0, 1.6, 10],
+      [25, 32, 48, 57, SHOW],
+    ]
+      .map(
+        (row) =>
+          '<div class="row">' +
+          row.map((n) => '<button data-t="' + n + '">' + (n > 0 ? '+' : '') + n + 's</button>').join('') +
+          '</div>'
+      )
+      .join('')}
     <div class="row"><button id="pause">定格时钟</button><button id="restore" class="reset">恢复真实时间</button></div>
     <hr>
     <label class="flag"><input type="checkbox" id="wire">碰撞体与互动范围</label>

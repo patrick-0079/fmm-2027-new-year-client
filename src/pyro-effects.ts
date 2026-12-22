@@ -181,6 +181,12 @@ export const projectiles = {
   stardust: { ...ballistics.stardust, colour: gold, body: 0xffcb54 },
   meteor: { ...ballistics.meteor, colour: aqua, body: 0x86f5ff },
   confetti: { ...ballistics.confetti, colour: pink, body: 0xff82b6 },
+  mic: { ...ballistics.mic, colour: lavender, body: 0xff76ac },
+  foxwand: { ...ballistics.foxwand, colour: gold, body: 0xff904c },
+  tidefan: { ...ballistics.tidefan, colour: gold, body: 0xff6836 },
+  skywriter: { ...ballistics.skywriter, colour: blue, body: 0x93fff9 },
+  snap: { ...ballistics.snap, colour: pearl, body: 0xffe9a9 },
+  treasure: { ...ballistics.treasure, colour: gold, body: 0xfc4543 },
 } as const
 
 export function tracer(g: Game, q: PyroProp, id: Launcher) {

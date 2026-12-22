@@ -1,4 +1,5 @@
 import { festival } from './presentation/festival.ts'
+import { paradeStands } from './parade.ts'
 import type { Timeline } from './core/timeline.ts'
 import { fair } from './fair-models.ts'
 import * as T from 'three'
@@ -35,6 +36,7 @@ export function construct(zone: Zone, skipGeometry = false, timeline?: Timeline)
   }
   fair(motion, zone)
   festival(motion, zone)
+  if (zone !== 'meadow') paradeStands(build.root, zone)
   routes(motion, zone)
   collectible(motion, zone)
   if (zone === 'garden') paths(motion)

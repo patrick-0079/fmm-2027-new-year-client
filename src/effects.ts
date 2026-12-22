@@ -1,17 +1,15 @@
+import { SparklerTrail } from './sparkler.ts'
 import { activityIds } from './core/scene-events.ts'
 import { hearth } from './camp.ts'
 import * as T from 'three'
 import { type Action } from './blocks.ts'
 import { type Game } from './game.ts'
-import { FLOOR, THIRD, HOUSE_Z, seeded, smooth } from './rules.ts'
+import { FLOOR, THIRD, HOUSE_Z, smooth } from './rules.ts'
 import { color3 } from './lighting.ts'
 import { isPiece } from './bell.ts'
 import { surface } from './surfaces.ts'
 
 // Pixel motes, steam and sparkler embers share a single dynamic draw call.
-// Positions of the older embers are integrated in world space, so a moving
-// wand leaves a curved train of particles under gravity.
-type Ember = { p: T.Vector3; v: T.Vector3; life: number; max: number; size: number }
 const limit = 6144
 const peach = color3(0xff9eac),
   hot = color3(0xffdc83),
@@ -32,9 +30,12 @@ export class Details {
   }
   private active?: Action
   private started = -1
-  private embers: Ember[] = []
+  private trail = new SparklerTrail()
+  private guests: { wand: T.Object3D; left: number; trail: SparklerTrail }[] = []
+  guestSpark(wand: T.Object3D, left: number, trail: SparklerTrail) {
+    if (this.guests.length < 8) this.guests.push({ wand, left, trail })
+  }
   private cursor = new T.Vector3()
-  private carry = 0
   private pixels = { value: 720 }
   private mesh: T.Points
   private prints: T.InstancedMesh
@@ -42,7 +43,6 @@ export class Details {
   private tracks: { x: number; y: number; z: number; angle: number; t: number }[] = []
   private footDistance = 0
   private temp = new T.Object3D()
-  private rng = seeded(671)
   private lastPos = new T.Vector3()
   private originX = 0
   private originZ = 0
@@ -115,8 +115,9 @@ export class Details {
     this.started = t
   }
   clear() {
-    this.embers.length = this.tracks.length = 0
-    this.carry = this.footDistance = 0
+    this.trail.clear()
+    this.guests.length = this.tracks.length = 0
+    this.footDistance = 0
     this.active = undefined
     this.prints.count = 0
   }
@@ -220,39 +221,15 @@ export class Details {
         }
     }
   }
-  private sparkler(g: Game, dt: number) {
+  private sparkler(g: Game) {
     if (g.spark > 0 && !g.hideActor && (g.hero.wand.visible || g.hero.wandFirst.visible)) {
-      const wand = g.hero.wand.visible ? g.hero.wand : g.hero.wandFirst
-      const p = wand.localToWorld(this.cursor.set(0, 0.537, 0))
-      const scale = g.hero.wand.visible ? 1 : 0.573
-      g.u.uWand.value.set(p.x, p.y, p.z, (0.915 + 0.093 * Math.sin(g.time * 33)) * Math.min(1, g.spark * 2))
-      this.dot(p.x, p.y, p.z, 0.307 * scale, light, 0.933)
-      this.carry += dt * (g.reduced ? 10 : 102)
-      while (this.carry >= 1) {
-        const a = this.rng() * Math.PI * 2,
-          r = (0.483 + this.rng() * 0.978) * scale
-        const life = 0.123 + this.rng() * 0.468
-        this.embers.push({
-          p: p.clone(),
-          v: new T.Vector3(Math.cos(a) * r, (this.rng() - 0.23) * 2.491 * scale, Math.sin(a) * r),
-          max: life,
-          life,
-          size: (0.023 + 0.044 * this.rng()) * scale,
-        })
-        this.carry--
-      }
+      const first = g.hero.wandFirst.visible
+      const wand = first ? g.hero.wandFirst : g.hero.wand
+      const { p, intensity } = this.trail.draw(this, wand, g.spark, first ? 0.601 : 1, g.reduced, g.lightMode)
+      g.u.uWand.value.set(p.x, p.y, p.z, intensity)
     } else g.u.uWand.value.w = 0
-    for (let i = this.embers.length - 1; i >= 0; i--) {
-      const e = this.embers[i]
-      if ((e.life -= dt) <= 0) {
-        this.embers.splice(i, 1)
-        continue
-      }
-      e.v.y -= 4.572 * dt
-      e.p.addScaledVector(e.v, dt)
-      const ratio = e.life / e.max
-      this.dot(e.p.x, e.p.y, e.p.z, e.size, ratio > 0.61 ? light : hot, Math.sqrt(ratio))
-    }
+    for (const guest of this.guests) guest.trail.draw(this, guest.wand, guest.left, 1, g.reduced, true, true)
+    this.guests.length = 0
   }
   private footsteps(g: Game, dt: number) {
     const p = g.pos
@@ -267,10 +244,7 @@ export class Details {
         m.x += dx
         m.z += dz
       }
-      for (const e of this.embers) {
-        e.p.x += dx
-        e.p.z += dz
-      }
+      this.trail.shift(dx, dz)
       if (this.active) {
         this.active.x += dx
         this.active.z += dz
@@ -411,7 +385,7 @@ export class Details {
           ? 49
           : 74
     this.footsteps(g, dt)
-    this.sparkler(g, dt)
+    this.sparkler(g)
     const lantern = g.u.uLantern.value
     if (g.lamp) {
       const h = g.hero

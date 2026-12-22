@@ -1,6 +1,6 @@
 import { Wardrobe } from './closet.ts'
 import { collectibles, isStamp, readCollection, type Collection, type Collected } from './core/collection.ts'
-import { isSupply, describe } from './core/items.ts'
+import { isSupply, describe, lanterns, trinkets } from './core/items.ts'
 import { type Profile, type Stock, validStock, readProfile } from './core/profile.ts'
 import { boxes, type Item, type Slot, isItem, SLOT_COUNT, BELT, secrets, type Secret } from './core/items.ts'
 export * from './core/items.ts'
@@ -119,7 +119,7 @@ export class Backpack {
       for (const k of data.rewards) if (collectibles.rewards.includes(k)) this.rewards.add(k)
     const whole = materials.has('stone') && materials.has('ribbon') && materials.has('silver')
     this.wardrobe = new Wardrobe(data.wardrobe, this.seen.has('choir'))
-    const owned = new Set<Item>(['camera', ...boxes, 'snowball', 'lantern'])
+    const owned = new Set<Item>(['camera', ...boxes, 'snowball', ...lanterns, ...trinkets])
     if (whole) owned.add('moonbell')
     else for (const k of ['stone', 'ribbon', 'silver'] as const) if (materials.has(k)) owned.add(k)
     if (this.seen.has('echo')) owned.add('shell')

@@ -1,3 +1,7 @@
+import { handLamp, keepsake, wandModel, pictureTube } from './holiday-props.ts'
+import { isLantern, isTrinket, isWand, isPicture, isFuse } from './core/items.ts'
+import { pocketVolley } from './fuses.ts'
+import { sparklerRod } from './sparkler.ts'
 import { displayModel, launcherModel } from './pyro-models.ts'
 import { type Part, SOFT, WOOD, LIGHT, BEAM, LEAF, gold, cream, snow, star, heart } from './blocks.ts'
 import { isRocket, isLauncher, isDisplay, type Slot } from './inventory.ts'
@@ -305,6 +309,10 @@ function cameraBody(p: Part) {
 
 export function heldModel(p: Part, id: Slot, lit = true) {
   if (id === 'camera') cameraBody(p)
+  else if (isTrinket(id)) keepsake(p, id)
+  else if (isLantern(id) && id !== 'lantern') handLamp(p, id, lit)
+  else if (isPicture(id)) pictureTube(p, id)
+  else if (isWand(id)) wandModel(p, id)
   else if (isLauncher(id)) launcherModel(p, id)
   else if (isDisplay(id)) displayModel(p, id, 0.39)
   else if (isRocket(id)) {
@@ -384,7 +392,8 @@ export function heldModel(p: Part, id: Slot, lit = true) {
       q.box(0, 0, 0, 0.083, 0.141, 0.083, 0xd92f40)
       for (const k of [-1, 1]) q.box(0, k * 0.048, 0, 0.086, 0.017, 0.086, gold)
     }
-  } else if (id === 'lantern') {
+  } else if (isFuse(id)) pocketVolley(p, id)
+  else if (id === 'lantern') {
     p.box(0, -0.166, 0, 0.235, 0.302, 0.232, lit ? 0xffcb72 : 0x8e839e, lit ? LIGHT : SOFT)
     for (const k of [-1, 1]) {
       p.box(0, -0.163 + k * 0.162, 0, 0.271, 0.067, 0.272, 0x854732, WOOD)
@@ -411,8 +420,7 @@ export function heldModel(p: Part, id: Slot, lit = true) {
     p.cube(0, 0.016, 0, 0.092, gold, LIGHT)
     p.glyph(star, 0, 0.217, -0.116, 0.019, 0.035, cream, LIGHT)
   } else if (id === 'sparkler') {
-    p.box(0, 0.182, 0, 0.021, 0.536, 0.022, 0x9897ad)
-    p.glyph(star, 0, 0.459, 0, 0.026, 0.035, 0xffdf92)
+    sparklerRod(p)
   } else if (id === 'flowers') bouquet(p, 0.537)
   else if (id === 'shell') {
     for (let i = -2; i <= 2; i++)

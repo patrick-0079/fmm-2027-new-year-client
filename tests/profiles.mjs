@@ -77,7 +77,7 @@ try {
   assert.equal(await page.evaluate((d) => port.setSelf({ dress: d }), star), false)
   assert.equal(await page.evaluate(() => port.setStock({ sakura: -2 })), false)
   await key('2')
-  await key('r')
+  await key('q')
   await frame()
   assert.equal(await page.locator('.slot[data-slot="1"] b').first().innerText(), '0')
   assert.deepEqual(await page.evaluate(() => requests), [])
@@ -168,7 +168,7 @@ try {
   assert.equal(await page.evaluate(() => requests.length), 2)
   assert.ok(await page.evaluate(() => port.setSelf({ hand: 'digits' })))
   await frame()
-  await key('r')
+  await key('q')
   await page.waitForFunction(() => requests.some((m) => m.type === 'launch'))
   assert.deepEqual(
     await page.evaluate(() => {

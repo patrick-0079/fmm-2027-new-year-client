@@ -24,7 +24,7 @@ import { arrival } from './wild.ts'
 import { hearth } from './camp.ts'
 import { pieces } from './bell.ts'
 import { shopAt } from './surfaces.ts'
-import { Backpack, isLauncher } from './inventory.ts'
+import { Backpack, isLauncher, type Lantern } from './inventory.ts'
 import {
   bodyFor,
   sameForm,
@@ -189,6 +189,7 @@ export class Game {
     return ''
   }
   lamp = false
+  lampStyle: Lantern = 'lantern'
   punch = 0
   swing() {
     if (this.punch > 0.201) return false
@@ -730,7 +731,7 @@ export class Game {
     this.hero.applyAppearance(shape, this.wardrobe.look, this.wardrobe.badge)
     const held = this.tripod.placed && this.pack.hand === 'camera' ? null : this.pack.hand
     const equipped = held === 'helium' && this.balloon >= 0
-    this.hero.carry(equipped || this.selfie ? null : held, this.lamp)
+    this.hero.carry(equipped || this.selfie ? null : held, this.lamp, this.lampStyle)
     this.hero.update(
       dt,
       this.time,
@@ -740,7 +741,7 @@ export class Game {
       eyeView,
       cam.aspect,
       this.balloon,
-      this.spark > 0,
+      this.spark,
       this.selfie || (posing && this.tripod.locked && !held) ? 1 : Math.min(1, this.wave * 2),
       this.reduced,
       this.crouchBlend,

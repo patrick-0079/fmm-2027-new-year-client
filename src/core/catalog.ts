@@ -3,7 +3,9 @@ import { type Action, type Point3, type Seat, slotsFor, withinReach } from './se
 import { badgeCount, type GameCommand } from './events.ts'
 import { routing } from './hooks.ts'
 import { sharedItems } from './profile.ts'
-import { boxes } from './items.ts'
+import { hangable, strands, isStrand } from './hanging.ts'
+import { tendables, reachFor } from './tending.ts'
+import { boxes, lanterns, trinkets, launchers } from './items.ts'
 import { collectibles } from './collection.ts'
 import { suits } from '../wardrobe.ts'
 import { hoops, hoopRadius, rangeSpot, minThrow } from './hoops.ts'
@@ -16,6 +18,11 @@ export function capabilities() {
     routing: { ...routing },
     items: [...sharedItems],
     supplies: [...boxes],
+    lanterns: [...lanterns],
+    trinkets: [...trinkets],
+    launchers: [...launchers],
+    hangable: [...hangable],
+    tendables: [...tendables],
     suits: [...suits],
     badgeCount,
     collectibles: {
@@ -112,6 +119,17 @@ export class Catalog {
           !!bud &&
           this.zones.get(m.target) === m.zone &&
           (!from || Math.hypot(from.x - bud.star.x, from.z - bud.star.z) <= 10.5 + margin)
+        )
+      }
+      case 'tend': {
+        if (!from) return true
+        // Hanging positions point to the hook. A player reaches for the
+        // centre of the string, which rises as each packet disappears.
+        const hanging = isStrand(m.item)
+        const y = m.pos.y + (isStrand(m.item) ? strands[m.item].bottom[0] * 0.5 : 0.46)
+        return (
+          Math.hypot(m.pos.x - from.x, y - from.y - 1.4, m.pos.z - from.z) <=
+          reachFor(hanging) + 0.24 + margin
         )
       }
       case 'impact':

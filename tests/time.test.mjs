@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
-import { beijing, TestClock, deviceNotice, festivalFrame, MIDNIGHT } from '../src/rules.ts'
+import { beijing, TestClock, deviceNotice, festivalFrame, MIDNIGHT, SHOW } from '../src/rules.ts'
 
 test('Beijing clock, day/night transitions and the absolute 2027 instant', () => {
   assert.equal(new Date(MIDNIGHT).toISOString(), '2026-12-31T16:00:00.000Z')
@@ -27,7 +27,11 @@ test('both clocks, dimming and exact countdown boundaries', () => {
     assert.equal(frame(s).tv, '2027')
     assert.equal(frame(s).text, '2027')
   }
-  assert.equal(frame(32).dim, 0)
+  assert.equal(SHOW, 60)
+  assert.equal(frame(32).dim, 1)
+  assert.equal(frame(57).dim, 1)
+  assert.ok(frame(59).dim > 0 && frame(59).dim < 1)
+  assert.equal(frame(SHOW).dim, 0)
   assert.equal(frame(74).seconds, 74)
 })
 

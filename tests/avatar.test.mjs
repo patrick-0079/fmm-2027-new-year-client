@@ -357,7 +357,7 @@ test('all body extremes keep fitted clothes, a grounded sole and usable camera a
           face: expressions[tried % expressions.length],
         }
         avatar.applyAppearance(body, look)
-        avatar.update(0, 0, 0, false, false, false, 1.7, -1, false, 0, true)
+        avatar.update(0, 0, 0, false, false, false, 1.7, -1, 0, 0, true)
         assert.equal(head.position.y, body.headY)
         assert.equal(right.position.y, body.shoulder)
         assert.ok(Math.abs(legL.position.y - 0.67 * legL.scale.y) < 1e-6)
@@ -369,7 +369,7 @@ test('all body extremes keep fitted clothes, a grounded sole and usable camera a
         assert.equal(head.material, torso.material)
         assert.equal(torso.material, avatar.hand.material)
         assert.ok(legR.position.x - legL.position.x >= 0.197 * legR.scale.x)
-        avatar.update(0, 0, 0, false, false, false, 1.7, -1, false, 0, true, 1)
+        avatar.update(0, 0, 0, false, false, false, 1.7, -1, 0, 0, true, 1)
         assert.ok(Math.abs(head.position.y + 0.4175 * head.scale.y - body.crouch) < 0.055)
         ;[head, torso, left, legL, right, legR, avatar.hand].forEach((mesh, i) =>
           assert.equal(mesh.geometry, original[i])
@@ -414,7 +414,7 @@ test('shared lights keep separate textiles and exchange only the chosen attachme
   assert.equal(a.root.getObjectByName('waist'), waist)
   assert.equal(a.root.getObjectByName('charm'), charm)
   assert.ok(!a.root.getObjectByName('belt'))
-  a.update(0, 0, 0, false, true, false, 1.7, -1, false, 0, true)
+  a.update(0, 0, 0, false, true, false, 1.7, -1, 0, 0, true)
   assert.equal(a.root.getObjectByName('lap').visible, true)
   assert.equal(a.root.getObjectByName('lap').rotation.x, a.root.children[3].rotation.x)
   a.applyAppearance(min, { ...withoutBelt, bottom: 'cocoa', socks: 'none', shoes: 'none' })

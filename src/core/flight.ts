@@ -4,9 +4,17 @@ import { cameraLimit, collider, onMap, overlaps, type Box } from '../rules.ts'
 import { isFuse, isDisplay, isRocket, isLauncher, type Supply, type Launcher } from './items.ts'
 import { ballistics, platforms, fuseLayout, reach as rocketReach, shellHeight } from './pyro.ts'
 import type { Point3 } from './seats.ts'
+import { isStrand, hangingSite, strandHull, type Mount } from './hanging.ts'
 
 export type Toy = Exclude<Supply, 'sparkler'> | 'snowball'
-export type Flight = Readonly<{ item: Toy; pos: Point3; velocity: Point3; yaw: number; seed: number }>
+export type Flight = Readonly<{
+  item: Toy
+  pos: Point3
+  velocity: Point3
+  yaw: number
+  seed: number
+  mount?: Mount
+}>
 export type SnowTrace = (
   origin: Readonly<Point3>,
   direction: Readonly<Point3>,
@@ -25,11 +33,26 @@ export type LaunchContext = {
   away: boolean
   seated: boolean
   blocks: Box[]
+  dynamic?: Box[]
   terrain: (x: number, z: number) => number
   aim?: { from: Point3; dir: Point3 }
   trace?: SnowTrace
 }
-export type LaunchIssue = 'seated' | 'indoor' | 'airborne' | 'blocked' | 'overhead'
+export type LaunchIssue = 'seated' | 'indoor' | 'airborne' | 'blocked' | 'overhead' | 'clearance'
+export function mountAt(g: LaunchContext, id: Toy) {
+  if (!isStrand(id) || !g.aim) return
+  const { x, y, z } = g.pos
+  return hangingSite(
+    id,
+    g.aim,
+    { x, y: y + eyeHeight(g.body, g.crouchBlend), z },
+    g.body.radius,
+    g.yaw,
+    g.terrain,
+    g.blocks,
+    g.dynamic
+  )
+}
 export function hits(blocks: Box[], x: number, y: number, z: number, r: number) {
   return blocks.find((b) => b.solid && b.lo < y + r && b.hi > y - r && overlaps(b, x, z, r))
 }
@@ -60,7 +83,7 @@ function aimVelocity(g: LaunchContext, origin: Point3, launcher?: Launcher) {
   const delta = plus(plus(from, dir, reach), origin, -1)
   const distance2 = dot(delta, delta)
   if (reach < 0.11 || distance2 < 0.025 || dot(delta, dir) <= 0.07) return straight
-  if (shot) return scale(delta, shot.speed / Math.sqrt(distance2))
+  if (shot && launcher !== 'snap') return scale(delta, shot.speed / Math.sqrt(distance2))
   const k = throwSpeed * throwSpeed - fall * delta.y
   const t = Math.sqrt((2 * distance2) / (k + Math.sqrt(Math.max(0, k * k - fall * fall * distance2))))
   const velocity = scale(delta, 1 / t)
@@ -72,16 +95,25 @@ function dimensions(id: Toy) {
   const fuse = isFuse(id) ? fuseLayout[id] : undefined
   const footprint = fuse?.bounds[0]
   const platform = isDisplay(id) ? platforms[id] : undefined
-  const span = footprint?.w ?? platform?.w ?? (id === 'wheel' ? 0.414 : id === 'fountain' ? 0.206 : 0.18)
-  const depth = footprint?.d ?? platform?.d ?? span
-  const clear = platform?.clear ?? (id === 'fountain' ? 3.38 : 2.94)
-  const row = id === 'crackers' || id === 'thunder'
+  const span = footprint
+    ? footprint.w + Math.abs(footprint.x)
+    : (platform?.w ?? (id === 'wheel' ? 0.414 : id === 'fountain' ? 0.206 : 0.18))
+  const depth = footprint ? footprint.d + Math.abs(footprint.z) : (platform?.d ?? span)
+  const clear = fuse?.clear ?? platform?.clear ?? (id === 'fountain' ? 3.38 : 2.94)
+  const row = id === 'crackers' || id === 'thunder' || id === 'bamboo' || id === 'rattler'
   const high = fuse?.height ?? platform?.height ?? (rocket ? 0.987 : id === 'wheel' ? 0.56 : 0.493)
 
   return { span, depth, clear, row, high }
 }
 export function planFlight(g: LaunchContext, id: Toy, seed: number): Flight | LaunchIssue {
   if (g.seated) return 'seated'
+  const site = mountAt(g, id)
+  if (site) {
+    if (!site.clear) return 'clearance'
+    if (!g.grounded) return 'airborne'
+    const { pos, yaw, mount } = site
+    return { item: id, pos, yaw, mount, seed, velocity: { x: 0, y: 0, z: 0 } }
+  }
   if (id !== 'snowball' && id !== 'confetti' && g.inside) return 'indoor'
   const { pos: p, body: shape, blocks, third } = g,
     s = Math.sin(g.yaw),
@@ -155,11 +187,11 @@ export function planFlight(g: LaunchContext, id: Toy, seed: number): Flight | La
   if (!(third && !rocket && place(row ? 1.233 : 1.318)) && !place(0)) return 'blocked'
   const { x, z } = pos,
     y = pos.y - 0.013
-  // The entire swept cylinder is vertical, including the rocket nose.
+  // The entire swept cylinder is vertical, including clearance for the top of the burst.
   if (
     rocket &&
     blocks.some(
-      (b) => b.solid && b.hi > y + 0.046 && b.lo < pos.y + shellHeight(1) + 0.66 && overlaps(b, x, z, 0.202)
+      (b) => b.solid && b.hi > y + 0.046 && b.lo < pos.y + shellHeight(1) + 3.26 && overlaps(b, x, z, 0.202)
     )
   )
     return 'overhead'
@@ -168,13 +200,29 @@ export function planFlight(g: LaunchContext, id: Toy, seed: number): Flight | La
 }
 
 // Receivers rebuild the hull from the item, never from arbitrary wire geometry.
-export function flightBounds({ item: id, pos, yaw }: Flight): { solid?: Box; frame?: Box[] } {
+export function flightBounds({ item: id, pos, yaw, mount }: Flight): { solid?: Box; frame?: Box[] } {
+  if (mount && isStrand(id)) return { solid: strandHull(id, pos, yaw) }
   if (id === 'snowball' || isLauncher(id)) return {}
   const { x, z } = pos,
     y = pos.y - 0.013,
     s = Math.sin(yaw),
     c = Math.cos(yaw)
   const { span, depth, high } = dimensions(id)
+  if (isFuse(id)) {
+    const b = fuseLayout[id].bounds[0]
+    return {
+      solid: collider(
+        x + c * b.x + s * b.z,
+        z - s * b.x + c * b.z,
+        b.w * 2,
+        b.d * 2,
+        yaw,
+        y,
+        y + high,
+        false
+      ),
+    }
+  }
   let solid: Box, frame: Box[] | undefined
   if (id === 'waterfall') {
     // Leave the arch clear between the posts, below the spray bar.
@@ -221,7 +269,7 @@ export function fly(
   const steps = Math.max(1, Math.ceil(travel / (snow ? 0.076 : 0.054)))
   const seconds = snow ? dt / steps : travel / steps / speed
   for (let i = 0; i < steps; i++) {
-    if (snow) v.y -= fall * seconds
+    if (snow || id === 'snap') v.y -= fall * seconds
     const length = Math.hypot(v.x, v.y, v.z)
     const step = length * seconds
     if (trace && step > 0) {

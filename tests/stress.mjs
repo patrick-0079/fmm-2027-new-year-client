@@ -4,10 +4,11 @@ import { launch, watch, output } from './browser-support.mjs'
 import { writeFile } from 'node:fs/promises'
 import { displays, fuses } from '../src/inventory.ts'
 import { MAX_FIREWORK_VOICES } from '../src/firework-audio.ts'
-import { MIDNIGHT } from '../src/rules.ts'
+import { durations } from '../src/show-toys.ts'
+import { MIDNIGHT, SHOW } from '../src/rules.ts'
 
 const ids = ['fountain', 'wheel', ...fuses, ...displays]
-const duration = Number(process.argv.find((s) => s.startsWith('--seconds='))?.slice(10) || 35)
+const duration = Number(process.argv.find((s) => s.startsWith('--seconds='))?.slice(10) || SHOW + 7)
 const server = await createServer({
   mode: 'debug',
   server: { host: '127.0.0.1', port: 5261, watch: null, hmr: false },
@@ -25,13 +26,14 @@ try {
   await p.keyboard.press('m')
   await p.waitForFunction(() => audio.synth?.ctx.state === 'running')
   await p.evaluate(
-    ({ ids, midnight }) => {
+    ({ ids, midnight, durations }) => {
       const g = game
       g.first = true
       g.quality = 'high'
       g.resize()
       g.teleport(0, 1.56, 0, -0.41)
       const stats = (window.stats = {
+        durations,
         requests: 0,
         starting: g.toys.serial,
         maxDots: 0,
@@ -56,7 +58,7 @@ try {
         const before = g.toys.serial
         stats.requests++
         window.dispatchEvent(
-          new KeyboardEvent('keydown', { code: 'KeyR', key: 'r', bubbles: true, cancelable: true })
+          new KeyboardEvent('keydown', { code: 'KeyQ', key: 'q', bubbles: true, cancelable: true })
         )
         if (g.toys.serial === before) return false
         stats.placed[item] = (stats.placed[item] ?? 0) + 1
@@ -91,7 +93,7 @@ try {
         }
       }
     },
-    { ids, midnight: MIDNIGHT }
+    { ids, midnight: MIDNIGHT, durations }
   )
   // Saturate each model pool, including the independently shrinking fuse buffers.
   // Advance simulation for placement and retirement; render the dense middle at wall-clock speed.
@@ -128,7 +130,9 @@ try {
         if (!g.toys.active.length || g.details.count < 12) throw Error('missing effects ' + id)
         if (g.details.count > (g.reduced ? 1300 : g.lightMode ? 2470 : 4930))
           throw Error('particle budget ' + g.details.count)
-        for (const q of pool) q.age = 8.1
+        // Clockwork toys play a 400 ms fuse before their timed performance.
+        const end = stats.durations[id] ? 0.4 + stats.durations[id] : 8.1
+        for (const q of pool) q.age = end + 0.002
         await frame()
         await frame()
         if (pool.length || g.toys.blocks.length) throw Error('not retired ' + id)
@@ -200,7 +204,7 @@ try {
     game.first = true
     game.pack.equip('fountain')
   })
-  await p.keyboard.press('r')
+  await p.keyboard.press('q')
   await p.waitForFunction(() => game.toys.active[0]?.age > 1)
   const report = await p.evaluate(() => {
     game.toys.clear()

@@ -1,4 +1,4 @@
-import { type Supply, type Item, isSupply, boxes } from './items.ts'
+import { type Supply, type Item, isSupply, boxes, lanterns, trinkets } from './items.ts'
 import { type Dress, type GameCommand, readCommand, validTime } from './events.ts'
 import { sameForm } from '../avatar-models.ts'
 import { readCollection, type Collection } from './collection.ts'
@@ -27,7 +27,7 @@ import {
 // These values are delivered to the owner only. There is no implicit decrement,
 // generation of receipts or assumption about how a host persists them.
 export type Stock = Readonly<Partial<Record<Supply, number>>>
-export const sharedItems = [...boxes, 'snowball', 'lantern', 'flowers', 'helium'] as const
+export const sharedItems = [...boxes, 'snowball', ...lanterns, ...trinkets, 'flowers', 'helium'] as const
 export type SharedItem = (typeof sharedItems)[number]
 export type Part = Exclude<keyof Appearance, 'designs'>
 export type Parts = { readonly [K in Part]?: readonly Appearance[K][] }

@@ -158,7 +158,7 @@ export function fairTalk(id: string, n: number): [string, string, string] | unde
     case 'range':
       return [
         '飞雪穿环',
-        '退到雪地的金圈附近，对准环心按 R 或右键扔雪球。离开两步以上，穿过空心才算。',
+        '退到雪地的金圈附近，对准环心按 Q 或右键扔雪球。离开两步以上，穿过空心才算。',
         'snowball',
       ]
     case 'musicbox':

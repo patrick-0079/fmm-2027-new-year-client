@@ -1,5 +1,6 @@
 import { clamp, seeded } from './rules.ts'
 import type { Cue } from './toys.ts'
+import { doubleLift } from './core/pyro.ts'
 
 // A complete cue is one short mono sample. Bake the noise, pitch bends and
 // delayed crackles once per type rather than building a filter graph per spark.
@@ -21,6 +22,20 @@ const durations: Record<Cue, number> = {
   rain: 0.78,
   swirl: 0.86,
   paper: 0.59,
+  kick: 1.987,
+  roll: 1.12,
+  knock: 0.381,
+  shake: 0.74,
+  croak: 0.448,
+  giggle: 0.64,
+  pfft: 0.39,
+  whistle: 1.04,
+  sing: 1.162,
+  chord: 1.396,
+  thump: 0.42,
+  deep: 2.46,
+  gong: 2.46,
+  sneeze: 0.889,
 }
 export function fireworkSample(ctx: BaseAudioContext, id: Cue) {
   const buffer = ctx.createBuffer(1, Math.ceil(rate * durations[id]), rate)
@@ -72,6 +87,94 @@ export function fireworkSample(ctx: BaseAudioContext, id: Cue) {
   }
   const bell = (time: number, f: number, gain = 0.028) => layer('tone', time, 0.69, f, f * 1.001, gain, 0.018)
   switch (id) {
+    case 'kick':
+      pop(0, 1700, 1.08)
+      layer('tone', 0.065, 0.594, 478, 1344, 0.045, 0.155)
+      layer('hiss', 0.023, 0.51, 775, 2148, 0.11, 0.2)
+      layer('pop', doubleLift, 1.143, 1488, 314, 0.395, 0.009)
+      layer('tone', doubleLift, 1.2, 138, 45, 0.102, 0.016)
+      for (let i = 0; i < 6; i++) pop(doubleLift + 0.16 + rnd() * 0.567, 1677, 0.131)
+      break
+    case 'roll':
+      for (let i = 0; i < 4; i++) pop(i * 0.035, 1650 + i * 310, 0.59)
+      layer('pop', 0.424, 0.65, 1520, 336, 0.245, 0.028)
+      layer('tone', 0.424, 0.68, 97, 55, 0.083, 0.036)
+      break
+    case 'knock':
+    case 'thump':
+      for (let i = 0; i < 2; i++) {
+        const f = id === 'knock' ? 548 : 184
+        const start = 0.137 * i
+        layer('pop', start, 0.139, 1370, 418, 0.117, 0.082)
+        layer('tone', start, 0.235, f * 1.13, f * 0.69, 0.105, 0.044)
+        layer('tone', start, 0.164, f * 1.88, f * 1.69, 0.031, 0.041)
+      }
+      break
+    case 'shake':
+      for (let j = 0; j < 3; j++)
+        for (let i = 0; i < 7; i++) {
+          const t = j * 0.181 + rnd() * 0.078,
+            f = 581 + 426 * rnd()
+          layer('pop', t, 0.091, 2102, 924, 0.063, 0.09)
+          layer('tone', t, 0.063, f, f * 0.926, 0.032, 0.06)
+        }
+      bell(0.468, 1396)
+      break
+    case 'croak':
+    case 'giggle':
+    case 'sing':
+      for (const [i, pitch] of (id === 'croak'
+        ? [134, 182]
+        : id === 'giggle'
+          ? [246, 294, 354]
+          : [392, 493.88, 587.33, 783.99]
+      ).entries()) {
+        const t = i * (id === 'sing' ? 0.203 : 0.161)
+        const f = pitch * (id === 'croak' ? 0.92 : 1)
+        for (let n = 1; n <= 5; n++) {
+          layer('tone', t, 0.134, f * n * 0.765, f * n * 1.43, 0.112 / n, 0.49)
+          layer('tone', t + 0.077, 0.194, f * n * 1.23, f * n * 0.737, 0.062 / n, 0.16)
+        }
+        layer('hiss', t + 0.047, 0.087, 998, 423, 0.043, 0.34)
+        if (id === 'sing') bell(t, f * 2, 0.047)
+      }
+      break
+    case 'pfft':
+      for (let i = 0; i < 5; i++) layer('tone', 0.034 * i, 0.094, 139 - i * 12, 109 - i * 12, 0.077, 0.17)
+      layer('hiss', 0, 0.25, 431, 209, 0.151, 0.14)
+      bell(0.184, 1567, 0.032)
+      break
+    case 'sneeze':
+      layer('hiss', 0, 0.39, 682, 1946, 0.142, 0.819)
+      layer('tone', 0.05, 0.28, 189, 365, 0.07, 0.721)
+      layer('hiss', 0.32, 0.55, 3418, 694, 0.196, 0.042)
+      pop(0.35, 1655, 0.796)
+      break
+    case 'whistle':
+      for (const hz of [622, 784])
+        for (const at of [0, 0.331]) {
+          layer('tone', at, 0.512, hz * 0.967, hz * 1.052, 0.043, 0.23)
+          layer('hiss', at, 0.416, 1157, 624, 0.051, 0.195)
+        }
+      break
+    case 'chord':
+      for (const [i, f] of [523.25, 659.25, 783.99, 1046.5, 1567.98].entries()) {
+        bell(0.108 * i, f, 0.051)
+        bell(0.108 * i + 0.21, f * 2, 0.018)
+      }
+      break
+    case 'deep':
+      layer('tone', 0, 2.387, 182, 52, 0.121, 0.167)
+      layer('tone', 0.132, 2.25, 287, 105, 0.067, 0.192)
+      layer('hiss', 0.047, 2.27, 409, 1865, 0.076, 0.21)
+      break
+    case 'gong':
+      for (const [i, ratio] of [1, 2.01, 2.96, 4.17, 5.33].entries()) {
+        layer('tone', 0, 2.374, 261.6 * ratio, 261.2 * ratio, 0.101 / (1 + i), 0.014)
+        layer('tone', 0.066, 2.383, 260.3 * ratio, 260.6 * ratio, 0.033 / (1 + i), 0.03)
+      }
+      layer('pop', 0.01, 0.367, 646, 281, 0.104, 0.038)
+      break
     case 'fuse':
       layer('hiss', 0, 0.47, 1950, 2770, 0.117, 0.32)
       for (let i = 0; i < 5; i++) layer('pop', i * 0.074, 0.081, 2960, 930, 0.047)

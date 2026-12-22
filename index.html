@@ -24,7 +24,7 @@
       <div id="viewfinder" hidden>
         <div class="focus-mark" aria-hidden="true"></div>
         <div id="camera-bar" class="glass" role="group" aria-label="拍摄操作">
-          <button id="shutter" title="拍照（右键、R 或 P）">
+          <button id="shutter" title="拍照（右键、Q 或 P）">
             <i data-icon="lens"></i><span>拍照</span><kbd>P</kbd>
           </button>
           <button id="selfie" aria-pressed="false"><span>自拍</span><kbd>T</kbd></button>
@@ -88,11 +88,12 @@
         <span class="motion-hint"><kbd>空格</kbd> 跳跃</span>
         <span class="motion-hint"><kbd>C</kbd> 下蹲</span>
         <span><kbd>E</kbd> 互动</span>
-        <span><kbd>R</kbd> 使用</span>
+        <span><kbd>Q</kbd> 使用</span>
         <span><kbd>X</kbd> 挥手</span>
-        <span><kbd>Q</kbd><i data-icon="mouse"></i> 锁定</span>
+        <span><kbd>~</kbd><i data-icon="mouse"></i> 鼠标</span>
       </div>
       <div id="joystick" hidden><div id="knob"></div></div>
+      <div id="mount-hint" hidden></div>
       <button id="jump" class="glass icon" hidden aria-label="跳跃"><i data-icon="up"></i></button>
       <button id="crouch" class="glass touch-action" aria-label="下蹲">蹲</button>
       <button id="use" class="glass touch-action" aria-label="使用手中道具">用</button>
@@ -151,10 +152,6 @@
                 for="sfx"
               ></output
             ></label>
-            <label class="setting">
-              <span>左键使用道具<small>避开右键手势</small></span>
-              <input type="checkbox" id="left-use" />
-            </label>
             <div class="setting-keys">
               <span><kbd>↑</kbd><kbd>↓</kbd> 选项</span><span><kbd>←</kbd><kbd>→</kbd> 调节</span
               ><span><kbd>空格</kbd> 开关</span>
@@ -188,7 +185,9 @@
       </section>
       <section id="key-page" hidden>
         <div id="key-groups"></div>
-        <p class="key-note" id="mouse-guide"></p>
+        <p class="key-note" id="mouse-guide">
+          左键或 E 互动，右键或 Q 使用物品。~ 切换鼠标。再次按打开面板的快捷键即可返回。
+        </p>
         <div class="menu-actions">
           <button id="guide-settings" data-key="KeyO">游戏设置</button>
           <button id="guide-return" class="accent" data-key="Slash">继续散步</button>
@@ -198,7 +197,7 @@
         <div id="photo-empty" hidden>
           <i data-icon="lens"></i>
           <strong>留一张跨年纪念照吧</strong>
-          <p>按 P 拿起相机，再按 P 或 R 拍照。<br />按 T 可以自拍，按 V 切换视角。</p>
+          <p>按 P 拿起相机，再按 P 或 Q 拍照。<br />按 T 可以自拍，按 V 切换视角。</p>
         </div>
         <div id="photo-sheet" hidden>
           <div id="photo-image"><img id="photo" alt="游戏照片" /></div>
@@ -336,6 +335,24 @@
           <div class="pockets">
             <div class="pocket-title">
               随身物品 <small id="capacity"></small>
+              <div id="pocket-pages" role="group" aria-label="切换背包页">
+                <button
+                  type="button"
+                  aria-keyshortcuts="PageUp"
+                  aria-label="背包第一页"
+                  title="第一页 · Page Up"
+                >
+                  Ⅰ
+                </button>
+                <button
+                  type="button"
+                  aria-keyshortcuts="PageDown"
+                  aria-label="背包第二页"
+                  title="第二页 · Page Down"
+                >
+                  Ⅱ
+                </button>
+              </div>
               <button id="bag-wardrobe" data-key="KeyY"><i data-icon="coat"></i>角色衣橱</button>
             </div>
             <div class="slots" role="group" aria-label="背包物品" id="storage"></div>
@@ -352,15 +369,15 @@
             <p id="item-info"></p>
           </div>
           <button id="move-slot" data-key="Shift+Enter"><span></span></button>
-          <button id="use-slot" class="accent" data-key="KeyR"><span></span></button>
+          <button id="use-slot" class="accent" data-key="KeyQ"><span></span></button>
         </div>
         <div id="bag-help" class="key-help">
           <span><kbd>方向键</kbd> 选格</span>
-          <span><kbd>Home</kbd><kbd>End</kbd> 首尾格</span>
+          <span><kbd>PgUp</kbd><kbd>PgDn</kbd> 翻页</span>
           <span><kbd>空格</kbd> <span id="swap-help">拿起 / 放下</span></span>
           <span><kbd>Enter</kbd> 使用</span><span><kbd>B</kbd> 关闭</span>
         </div>
-        <p class="touch-guide">拖动交换位置，轻点选择物品。点角色衣橱换装。</p>
+        <p class="touch-guide">轻点 Ⅰ 或 Ⅱ 切换背包页，拖动物品交换位置。</p>
         <p id="bag-status" role="status" hidden></p>
       </section>
       <section id="bell-page" hidden>

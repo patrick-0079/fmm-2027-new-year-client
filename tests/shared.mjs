@@ -91,7 +91,7 @@ try {
 
   await a.keyboard.press('8')
   await frame(a)
-  await a.keyboard.press('r')
+  await a.keyboard.press('q')
   await a.waitForFunction(() => published.some((e) => e.type === 'launch'))
   const shot = await a.evaluate(() => published.find((e) => e.type === 'launch'))
   assert.deepEqual(await a.evaluate(() => published.filter((e) => e.type === 'gesture')), [])

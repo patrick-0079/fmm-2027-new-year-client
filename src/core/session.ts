@@ -1,6 +1,7 @@
 import { landZones, zoneKeys, type LandZone, type Zone } from '../rules.ts'
 import { actionScope, decideScene, relatedChange, type SceneIntent } from './scene-events.ts'
 import { Timeline } from './timeline.ts'
+import { isLantern, isTrinket } from './items.ts'
 import {
   emptyCarry,
   copyCarry,
@@ -44,9 +45,13 @@ const player = (actor: number): Player => ({
   carry: emptyCarry(),
 })
 function use(p: Carry, item: VisibleItem, at: number): Carry {
+  if (isLantern(item)) {
+    const { lampStyle = 'lantern', ...rest } = p
+    const lamp = !(p.lamp && lampStyle === item)
+    return lamp && item !== 'lantern' ? { ...rest, lamp, lampStyle: item } : { ...rest, lamp }
+  }
+  if (isTrinket(item)) return p
   switch (item) {
-    case 'lantern':
-      return { ...p, lamp: !p.lamp }
     case 'helium':
       return { ...p, balloon: p.balloon === 3 ? -1 : p.balloon + 1 }
     case 'flowers':
