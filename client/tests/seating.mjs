@@ -21,7 +21,12 @@ const pages = [],
 const bed = groups.find((g) => g.anchor.id === 'bed').anchor
 mkdirSync('.test-results', { recursive: true })
 async function visitor(user, n, target = 'bed', spot) {
-  const [x, y, z, yaw] = spot ?? [bed.x + (n === 3 ? 1.43 : 0.86), bed.y - 0.889, bed.z, 1.571]
+  const [x, y, z, yaw] = spot ?? [
+    bed.x + (n === 3 ? 1.43 : 1.07),
+    bed.y - 0.889,
+    bed.z + (n === 3 ? 0 : n - 1) * 1.045,
+    1.571,
+  ]
   const tab = await browser.newPage({ viewport: { width: 1040, height: 680 } })
   tab.setDefaultTimeout(24000)
   tab.on('pageerror', (e) => errors.push(e.message))
@@ -144,8 +149,20 @@ try {
     ['benchTeaGarden-1', [-11.604, 0, -8.216, 0]],
     ['seat0-0', [9.218, 0.4, -1.753, -0.49]],
   ]) {
-    const slots = groups.find((g) => g.anchor.id === id).slots.length
-    const group = await Promise.all(users.slice(0, slots).map((u, n) => visitor(u, n, id, spot)))
+    const { anchor, slots: places } = groups.find((g) => g.anchor.id === id)
+    const slots = places.length
+    // Start abreast of the cushions so everyone can approach at once.
+    const group = await Promise.all(
+      users.slice(0, slots).map((u, n) => {
+        const ahead = places[n]
+        return visitor(u, n, id, [
+          spot[0] + (ahead.x - anchor.x) * 1.06,
+          spot[1],
+          spot[2] + (ahead.z - anchor.z) * 1.06,
+          spot[3],
+        ])
+      })
+    )
     await Promise.all(group.map((p) => p.click('#sit')))
     await Promise.all(group.map((p) => check(p, '起身', slots + '/' + slots)))
     await group[0].waitForTimeout(450)

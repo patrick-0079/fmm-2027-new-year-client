@@ -8,61 +8,13 @@ import { seating } from './seated.ts'
 import { MIDNIGHT, clamp, zoneAt } from '../.engine/src/rules.ts'
 import { isRocket, isSuit, isSupply, type ObjectId } from '../.engine/src/inventory.ts'
 import type { Toys } from '../.engine/src/toys.ts'
-import { makeShell, shellHeight } from '../.engine/src/shells.ts'
+import { makeShell } from '../.engine/src/shells.ts'
 import { photo } from './photo.ts'
 import { releaseGraphics } from '../.engine/src/world.ts'
 import type { Effect, Player, Pose, Stock, Welcome } from './types.ts'
 import { insignia, styleFace, visitor } from './visuals.ts'
-
-// Interpolate remote avatars only. Local physics and the camera run on
-// the same frame as the player's inputs, even on a slow connection.
-function track(p: Player, at: number) {
-  const samples: { pose: Pose; at: number }[] = [{ pose: p, at }]
-  const position = new T.Vector3(p.x, p.y, p.z)
-  let crouch = Number(p.crouching),
-    air = !p.grounded
-  let heading = p.yaw + Math.PI,
-    speed = 0
-  return {
-    position,
-    get air() {
-      return air
-    },
-    get crouch() {
-      return crouch
-    },
-    get speed() {
-      return speed
-    },
-    get heading() {
-      return heading
-    },
-    add(pose: Pose, at: number) {
-      if (at < samples[samples.length - 1].at) return
-      samples.push({ pose, at })
-      if (samples.length > 6) samples.shift()
-    },
-    update(now: number, dt: number) {
-      const at = now - 110
-      while (samples.length > 1 && samples[1].at <= at) samples.shift()
-      const a = samples[0],
-        b = samples[1] ?? a
-      const k = clamp((at - a.at) / Math.max(1, b.at - a.at), 0, 1)
-      crouch = Number(a.pose.crouching) * (1 - k) + Number(b.pose.crouching) * k
-      air = !(k > 0.5 ? b : a).pose.grounded
-      const x = a.pose.x + (b.pose.x - a.pose.x) * k
-      const z = a.pose.z + (b.pose.z - a.pose.z) * k
-      const dx = x - position.x,
-        dz = z - position.z
-      const moving = Math.hypot(dx, dz) / Math.max(dt, 0.001)
-      const target = moving > 0.04 ? Math.atan2(dx, dz) : a.pose.yaw + Math.PI
-      const ease = 1 - Math.exp(-18 * dt)
-      heading += Math.atan2(Math.sin(target - heading), Math.cos(target - heading)) * ease
-      speed += (Math.min(moving, 6.1) - speed) * ease
-      position.set(x, a.pose.y + (b.pose.y - a.pose.y) * k, z)
-    },
-  }
-}
+import { poseYaw, track } from './motion.ts'
+import { PlayerContacts } from './contacts.ts'
 
 function bindInput(canvas: HTMLCanvasElement, g: Game, signal: AbortSignal) {
   const keys = new Set<string>()
@@ -185,6 +137,7 @@ export function createScene(
   const { signal } = life
   const input = bindInput(canvas, g, signal)
   const seats = seating(g, ui)
+  const contacts = new PlayerContacts()
   const idle = neutral()
   let lost = false,
     last = performance.now()
@@ -212,6 +165,7 @@ export function createScene(
     snapshotTime = 0
 
   const hero = g.hero
+  hero.root.name = 'local-player'
   window.addEventListener('resize', () => g.resize(), { signal })
   canvas.addEventListener(
     'webglcontextlost',
@@ -251,7 +205,9 @@ export function createScene(
   function join(p: Player) {
     if (p.id === own?.id) return
     leave(p.id)
-    guests.set(p.id, { id: p.id, actor: visitor(g, p), motion: track(p, snapshotTime) })
+    const actor = visitor(g, p)
+    actor.root.name = 'remote-player-' + p.id
+    guests.set(p.id, { id: p.id, actor, motion: track(p, snapshotTime) })
     if (p.presence) seats.update(p.id, p.presence)
   }
   let stock: Stock
@@ -272,10 +228,13 @@ export function createScene(
     const self = w.players.find((p) => p.id === w.id)
     if (!self) throw new Error('未收到自身角色信息')
     snapshotTime = w.now
+    const previousView = own?.id === self.id ? { yaw: g.yaw, pitch: g.pitch } : null
     own = { id: self.id, look: self.look }
     g.addDistrict(zoneAt(self.x, self.z))
     g.hideActor = false
     g.teleport(self.x, self.z, self.yaw, -0.106, self.y)
+    // Recover the body pose without snapping an orbiting camera on reconnect.
+    if (previousView) Object.assign(g, previousView)
     seats.reset(self.id, w.players)
     g.toys.clear()
     g.spark = 0
@@ -328,36 +287,42 @@ export function createScene(
     // The particle buffer is finite. During bursts reserve room for local
     // effects and bound the work each spectator performs for other players.
     if (id !== own?.id && (g.toys.active.length >= (g.lightMode ? 8 : 14) || document.hidden)) return
-    // The stock deduction succeeded. Reuse the original shape, trajectory
-    // and particles at the shooter's pose, without sharing single-player cooldowns
-    // or introducing a solid collider into anybody else's path.
-    const source: Game = Object.assign(Object.create(g), {
-      pos: new T.Vector3(x, y, z),
-      yaw,
-      pitch: e.pitch,
-      first: e.first,
-      distance: 5.17,
-      grounded: true,
-      seated: null,
-      crouchBlend: Number(e.crouching),
-    })
-    launcher.clear()
-    if (launcher.launch(source, item)) return
-    const prop = launcher.active.pop()!
-    prop.solid = undefined
-    const flight = e.flight
-    if (flight) {
-      prop.pos.fromArray(flight.pos)
-      prop.mesh.position.copy(prop.pos)
-      if (isRocket(item)) prop.mesh.position.y += shellHeight(0)
-      if (flight.velocity) prop.velocity.fromArray(flight.velocity)
-      prop.mesh.rotation.y = prop.yaw = flight.yaw
+    // A pose carries body direction. Replay the actual shot the shooter
+    // planned with their camera, even when looking over their shoulder.
+    const seed = (at + id * 191) >>> 0
+    let prop
+    if (e.flight) {
+      const { pos, velocity, yaw: rotation } = e.flight
+      prop = g.toys.createProp(
+        g,
+        item,
+        new T.Vector3(...pos),
+        new T.Vector3(...(velocity ?? [])),
+        rotation,
+        seed
+      )
+    } else {
+      // A legacy sender may omit the resolved trajectory.
+      const source: Game = Object.assign(Object.create(g), {
+        pos: new T.Vector3(x, y, z),
+        yaw,
+        pitch: e.pitch,
+        first: e.first,
+        distance: 5.17,
+        grounded: true,
+        seated: null,
+        crouchBlend: Number(e.crouching),
+      })
+      launcher.clear()
+      if (launcher.launch(source, item)) return
+      prop = launcher.active.pop()!
+      prop.solid = undefined
+      prop.seed = seed
+      if (isRocket(item)) prop.shell = makeShell(item, prop.yaw, seed, g.reduced, g.lightMode)
     }
     const distance = g.pos.distanceTo(prop.pos)
     if (distance < 24)
       audio.toy(item === 'snowball' ? 'throw' : 'fuse', 0, Math.min(1, 3 / Math.max(1, distance)))
-    prop.seed = (at + id * 191) >>> 0
-    if (isRocket(item)) prop.shell = makeShell(item, prop.yaw, prop.seed, g.reduced, g.lightMode)
     starts.set(prop, at)
     // Toys processes entries in reverse order.
     if (id === own?.id) g.toys.active.push(prop)
@@ -387,6 +352,8 @@ export function createScene(
     // Keep the path from player to camera clear without moving either one.
     const s = Math.sin(g.yaw),
       c = Math.cos(g.yaw)
+    contacts.reset(own.id)
+    if (g.seated) contacts.add(own.id, g.pos, { seated: true })
     let detailed = 0
     nearest.forEach(({ id, actor, motion }) => {
       const seat = seats.get(id)
@@ -403,7 +370,10 @@ export function createScene(
         side < 1.05 + back * 0.22
       if (seat) actor.root.position.set(seat.x, seat.y - 0.58, seat.z)
       else actor.root.position.copy(motion.position)
-      actor.root.rotation.y = seat?.heading ?? motion.heading
+      // A model behind the camera still occupies space. Use the seated
+      // model's actual position, never its reserved place to stand up.
+      if (d2 < 60 ** 2) contacts.add(id, actor.root.position, seat ? { seated: true } : motion)
+      actor.root.rotation.y = motion.heading
       actor.root.visible = d2 < 60 ** 2 && (seat !== undefined || d2 > 0.12) && (!blocksView || !!seat)
       if (actor.root.visible)
         actor.update(
@@ -416,11 +386,12 @@ export function createScene(
           !!seat
         )
     })
+    contacts.arrange(g.build.blocks)
     for (const prop of g.toys.active) {
       const at = starts.get(prop)
       if (at != null && prop.id !== 'snowball') prop.age = Math.max(0, (now - at) / 1000 - dt)
     }
-    const festival = g.step(dt, controls, now)
+    const festival = g.step(dt, controls, now, contacts.prepare)
     photos.finishFrame()
     seats.refresh()
     actions.refresh()
@@ -466,7 +437,7 @@ export function createScene(
         x: +p.x.toFixed(3),
         y: +p.y.toFixed(3),
         z: +p.z.toFixed(3),
-        yaw: +g.yaw.toFixed(5),
+        yaw: poseYaw(g.eyeMode && !g.seated ? g.yaw + Math.PI : g.facing),
         grounded: g.grounded,
         crouching: g.crouching,
       }

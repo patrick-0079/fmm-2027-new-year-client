@@ -15,6 +15,7 @@
     "test:crowd": "node crowd.mjs",
     "test:fallback": "node tests/fallback.mjs",
     "test:site": "node tests/portal.mjs",
+    "test:motion": "node tests/motion.mjs",
     "test:seats": "node tests/seating.mjs",
     "test:recovery": "node tests/recovery.mjs",
     "postinstall": "node sync.mjs",

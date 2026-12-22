@@ -156,7 +156,7 @@ export function connection(hooks: {
     open,
     now,
     command(body: object) {
-      // Capture the latest camera direction even if Use arrived between input ticks.
+      // Flush body pose before commands, including seat claims and item use.
       input(true)
       return send({ ...body, key: crypto.randomUUID() })
     },

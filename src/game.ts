@@ -35,6 +35,7 @@ import {
   support,
   inHouse,
   cameraLimit,
+  type Box,
   type Zone,
   zones,
   beijing,
@@ -47,6 +48,17 @@ import {
   landZones,
   onMap,
 } from './rules.ts'
+
+// A scene can prepare transient movement constraints once per frame. The
+// returned step is still subject to the normal terrain and wall checks.
+export type PrepareMovement = (
+  position: T.Vector3,
+  grounded: boolean,
+  crouching: boolean,
+  blocks: Box[],
+  terrain: (x: number, z: number) => number,
+  stepSeconds: number
+) => typeof stride
 
 export type Controls = {
   forward: number
@@ -181,6 +193,9 @@ export class Game {
   private samples = 0
   private longFrames = 0
   private heading = Math.PI
+  get facing() {
+    return this.selfie ? this.yaw : this.heading
+  }
   private aim = new T.Vector3()
   private shoulder = 0
   private renderedY = 0
@@ -427,7 +442,7 @@ export class Game {
     this.watchAction = found?.id ?? ''
     return found
   }
-  step(dt: number, input: Controls, now: number) {
+  step(dt: number, input: Controls, now: number, prepare?: PrepareMovement) {
     this.time += dt
     this.pet = Math.max(0, this.pet - dt)
     this.punch = Math.max(0, this.punch - dt)
@@ -465,9 +480,11 @@ export class Game {
         this.grounded = false
         this.jumpBuffer = this.grace = 0
       }
+      const steps = Math.max(1, Math.ceil(dt * Math.max(80, this.velocity.length() / 0.072)))
+      // Resolve an existing overlap before measuring walking velocity.
+      const walk = prepare?.(p, this.grounded, this.crouching, b, this.terrain, dt / steps) ?? stride
       const prevX = p.x,
         prevZ = p.z
-      const steps = Math.max(1, Math.ceil(dt * Math.max(80, this.velocity.length() / 0.072)))
       for (let j = 0; j < steps; j++) {
         const d = dt / steps
         const acc = this.grounded ? (length > 0.03 ? 37.2 : 56) : 13.34
@@ -478,7 +495,7 @@ export class Game {
         this.velocity.y += az * k
         const px = p.x,
           pz = p.z
-        const groundY = stride(
+        const groundY = walk(
           p,
           this.velocity.x * d,
           this.velocity.y * d,
@@ -521,7 +538,7 @@ export class Game {
     const y = this.renderedY
     this.hero.root.position.set(p.x, y, p.z)
     if (this.pack.hand !== 'camera') this.selfie = false
-    this.hero.root.rotation.y = this.selfie ? this.yaw : this.heading
+    this.hero.root.rotation.y = this.facing
     this.u.uHero.value.set(p.x, p.y, p.z)
     if (!this.away && this.zone !== this.actorLightRegion) {
       const { uOrigin, uContact, uCottage, uLight, uOcclusion } = this.districts.get(this.zone)!.u

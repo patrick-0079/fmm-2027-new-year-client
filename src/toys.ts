@@ -242,12 +242,19 @@ export class Toys {
       this.ox = g.away ? g.field!.ox : 0
       this.oz = g.away ? g.field!.oz : 0
     }
+    const q = this.createProp(g, id, pos, vel, yaw, 96048 + this.serial++ * 191, solid)
+    this.active.push(q)
+    this.last = g.time
+    this.cue(g, q, id === 'snowball' ? 'throw' : 'fuse')
+    return ''
+  }
+  // Playback can construct the same prop at a previously resolved placement.
+  createProp(g: Game, id: Toy, pos: T.Vector3, vel: T.Vector3, yaw: number, seed: number, solid?: Box): Prop {
     const mesh = this.shape(id)
     mesh.rotation.y = yaw
     mesh.position.copy(pos)
     if (isRocket(id)) mesh.position.y += shellHeight(0)
     if (id === 'fountain') mesh.scale.setScalar(1.44)
-    const seed = 96048 + this.serial++ * 191
     const q = {
       id,
       mesh,
@@ -260,11 +267,8 @@ export class Toys {
       stage: 0,
       shell: isRocket(id) ? makeShell(id, yaw, seed, g.reduced, g.lightMode) : undefined,
     }
-    this.active.push(q)
     this.scene.add(mesh)
-    this.last = g.time
-    this.cue(g, q, id === 'snowball' ? 'throw' : 'fuse')
-    return ''
+    return q
   }
   private detach(q: Prop) {
     if (!q.solid) return
