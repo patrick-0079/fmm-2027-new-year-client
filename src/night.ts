@@ -172,9 +172,9 @@ function weather(scene: T.Scene, u: Uniforms) {
   points.frustumCulled = false
   points.renderOrder = 3
   scene.add(points)
-  return (height: number, reduced: boolean, lower: boolean) => {
+  return (height: number, reduced: boolean, lower: boolean, level: number) => {
     mat.uniforms.pixels.value = height
-    geo.setDrawRange(0, stars + (reduced ? 0 : lower ? 1000 : flakes))
+    geo.setDrawRange(0, stars + (reduced ? 0 : level === 2 ? 550 : lower || level === 1 ? 1000 : flakes))
   }
 }
 
@@ -397,10 +397,10 @@ export function night(scene: T.Scene, u: Uniforms) {
   const river = stream(scene, u)
   const snow = weather(scene, u),
     show = fireworks(scene, u)
-  return (t: number, seconds: number, height: number, low: boolean, reduced: boolean) => {
+  return (t: number, seconds: number, height: number, low: boolean, reduced: boolean, level = 0) => {
     river.visible = !u.uMeadow.value
     u.uTime.value = reduced ? 0 : t
-    snow(height, reduced, low)
-    show(seconds, height, low, reduced)
+    snow(height, reduced, low, level)
+    show(seconds, height, low || level === 2, reduced)
   }
 }

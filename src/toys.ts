@@ -1,3 +1,4 @@
+import { particleBudget } from './core/effect-load.ts'
 import { voices } from './picture-show.ts'
 import { isPicture } from './core/items.ts'
 import { joinStars, handArt, type Stroke } from './wand-effects.ts'
@@ -437,7 +438,7 @@ export class Toys {
       seed,
       yaw,
       stage: 0,
-      shell: isRocket(id) ? makeShell(id, yaw, seed, g.reduced, g.lightMode) : undefined,
+      shell: isRocket(id) ? makeShell(id, yaw, seed, g.reduced, g.lightEffects) : undefined,
     }
     this.active.push(q)
     this.scene.add(mesh)
@@ -611,7 +612,7 @@ export class Toys {
       return true
     }
     const rnd = seeded(q.seed)
-    const n = g.reduced ? 21 : g.lightMode ? 88 : 168
+    const n = g.reduced ? 21 : g.lightEffects ? 88 : 168
     this.light(g, x, y + 0.694, z, (1.46 + 0.151 * Math.sin(t * 9.17)) * (1 - smooth(4.36, 5.27, t)))
     const epoch = Math.floor(t * n)
     if (q.stage < 1 + t / 0.52 && t < 4.65) {
@@ -629,7 +630,7 @@ export class Toys {
       const h = 0.391 + a * vy * strength - a * a * 7.79
       if (h < 0) continue
       const size = 0.12 + 0.083 * Math.cos(i * 17)
-      for (let k = 0; k < (g.reduced ? 1 : this.active.length >= 5 ? 2 : 3); k++) {
+      for (let k = 0; k < (g.reduced ? 1 : g.effectLevel > 0 || this.active.length >= 5 ? 2 : 3); k++) {
         const b = a - k * 0.018
         if (b < 0) continue
         g.details.dot(
@@ -726,7 +727,7 @@ export class Toys {
           if (e >= 0) {
             const apex = y + height(1)
             this.light(g, px, apex, pz, 0.921 * (1 - smooth(0, 0.264, e)))
-            const total = (g.reduced ? 9 : g.lightMode ? 28 : 46) * (kick ? 4 : 1)
+            const total = (g.reduced ? 9 : g.lightEffects ? 28 : 46) * (kick ? 4 : 1)
             for (let j = 0; j < total; j++) {
               const h = 1 - (2 * (j + 0.5)) / total
               const r = (1 - Math.exp(-5.77 * e)) * (kick ? 2.238 : id === 'salute' ? 1.41 : 0.833)
@@ -752,7 +753,7 @@ export class Toys {
           }
         }
         const drop = Math.max(0, base - (q.floor ?? base))
-        const n = g.reduced ? 3 : g.lightMode ? 10 : kick ? 112 : tall ? 32 : 18
+        const n = g.reduced ? 3 : g.lightEffects ? 10 : kick ? 112 : tall ? 32 : 18
         for (let j = 0; j < n; j++) {
           const angle = TAU * rnd(),
             spread = rnd() * 2.61 + 0.24,
@@ -793,7 +794,7 @@ export class Toys {
       this.cue(g, q, 'wheel')
       q.stage++
     }
-    const rate = g.reduced ? 9 : g.lightMode ? 32 : 64
+    const rate = g.reduced ? 9 : g.lightEffects ? 32 : 64
     const now = Math.floor(t * rate)
     for (let j = now; j >= Math.max(0, now - rate); j--) {
       const begin = j / rate
@@ -808,7 +809,7 @@ export class Toys {
           pz = z - 0.335 * s - 0.157 * c
         const v = 1.392 + rnd() * 1.742,
           vy = 1.118 + rnd() * 2.74
-        for (let i = 0; i < (g.reduced || g.lightMode ? 1 : this.active.length >= 5 ? 2 : 3); i++) {
+        for (let i = 0; i < (g.reduced || g.lightEffects ? 1 : this.active.length >= 5 ? 2 : 3); i++) {
           const age = t - begin - i * 0.021
           const h = 0.418 + age * (vy - age * 5.941)
           if (age < 0 || h < 0) continue
@@ -841,7 +842,7 @@ export class Toys {
       q.stage = 1
     }
     q.mesh.visible = f < 1
-    const n = g.reduced ? 7 : g.lightMode ? 37 : 68
+    const n = g.reduced ? 7 : g.lightEffects ? 37 : 68
     for (let i = 0; i < n; i++) {
       const age = i / n
       const k = (t - age * 0.831) / liftTime
@@ -880,7 +881,7 @@ export class Toys {
       py,
       z,
       t - liftTime,
-      (g.reduced ? 950 : g.lightMode ? 2150 : 4610) / this.active.length
+      particleBudget(g.reduced, g.lightMode, g.effectLevel) / this.active.length
     )
   }
   update(g: Game, dt: number) {
@@ -947,7 +948,7 @@ export class Toys {
     this.guide(g)
     if (!this.active.length) return
     this.force = 0
-    const share = Math.floor((g.reduced ? 950 : g.lightMode ? 2150 : 4610) / this.active.length)
+    const share = Math.floor(particleBudget(g.reduced, g.lightMode, g.effectLevel) / this.active.length)
     for (let i = this.active.length - 1; i >= 0; i--) {
       const q = this.active[i]
       g.details.budget?.(share)

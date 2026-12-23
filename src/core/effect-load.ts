@@ -1,0 +1,41 @@
+// Render-only feedback. Sample elapsed time so a 15 Hz machine does not
+// have to struggle through the same number of frames as a 60 Hz machine.
+export class EffectLoad {
+  level = 0
+  private elapsed = 0
+  private frames = 0
+  private slow = 0
+  private pressure = 0
+  private recovery = 0
+
+  sample(dt: number, automatic: boolean) {
+    if (!automatic || !(dt > 0 && dt <= 0.25)) {
+      if (!automatic) this.level = 0
+      this.elapsed = this.frames = this.slow = this.pressure = this.recovery = 0
+      return
+    }
+    this.elapsed += dt
+    this.frames++
+    if (dt > 0.043) this.slow++
+    if (this.elapsed < 0.75) return
+    const fps = this.frames / this.elapsed
+    // Keep stable 30 Hz displays at full detail. Require consecutive bad
+    // windows to shed detail, and much longer headroom to add it back.
+    const busy = fps < 27 || this.slow * 5 > this.frames
+    const stable = fps >= 29 && this.slow * 20 <= this.frames
+    this.pressure = busy ? this.pressure + 1 : 0
+    this.recovery = stable ? this.recovery + this.elapsed : 0
+    if (this.pressure >= 2) {
+      this.level = Math.min(2, this.level + 1)
+      this.pressure = 0
+    } else if (this.recovery >= 5) {
+      this.level = Math.max(0, this.level - 1)
+      this.recovery = 0
+    }
+    this.elapsed = this.frames = this.slow = 0
+  }
+}
+
+export function particleBudget(reduced: boolean, low: boolean, level: number) {
+  return reduced ? 950 : level === 2 ? 1550 : low ? 2150 : level === 1 ? 3160 : 4610
+}
