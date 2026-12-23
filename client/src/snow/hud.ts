@@ -1,3 +1,7 @@
+import { hints, keyName } from '../../../src/bindings.ts'
+import { onlineTitle as titleFor } from '../online.ts'
+import { maps } from './layout.ts'
+import { formatNames } from './protocol.ts'
 import { paint } from '../../../src/icons.ts'
 import { el, modes, type Access } from './club.ts'
 import type { Fighter, IceFrame, Result, Start } from './protocol.ts'
@@ -6,30 +10,37 @@ import { clamp } from './motion.ts'
 import './hud.css'
 
 function teamFormat(start: Start) {
-  const n = start.players.length / 2
+  const n = start.teamSize
   return n + 'v' + n
 }
 function roundName(start: Start) {
   return start.mode === 'team' ? teamFormat(start) + ' ' + modes.team : modes[start.mode]
 }
 export type Exit = (action: 'again' | 'quit' | 'free') => void
-const buttons = `<button data-play="volume" title="切换声音（M）"><i></i></button>
-<button data-play="view" title="切换视角（V）">视角</button>
-<button data-play="score" title="战绩（Tab）">战绩</button>
-<button data-play="exit" title="离场（Esc）">离场</button>`
+const actions = [
+  ['volume', '切换声音', 'KeyM', 'sound'],
+  ['view', '切换视角', 'KeyV', 'lens'],
+  ['score', '战绩', 'Tab', 'wreath'],
+  ['exit', '离场', 'KeyX', 'close'],
+  ['sneak', '潜行', 'KeyC', 'crouch'],
+  ['jump', '跳跃', 'Space', 'up'],
+  ['shot', '投掷', 'KeyQ', 'snowball'],
+]
+const buttons = actions.map(([id]) => '<button data-play="' + id + '"><i></i></button>')
 const template = `<div class="ice-haze"></div><div class="ice-tags"></div>
 <div class="ice-strip" role="group" aria-label="对局状态">
  <div class="ice-left ice-glass"><div class="ice-own"></div><div class="ice-hearts"></div><span class="ice-safe"></span></div>
  <div class="ice-center ice-glass"><strong></strong><small></small></div>
  <div class="ice-right ice-glass"><div class="ice-other"></div><div class="ice-hearts"></div></div>
 </div>
-<div class="ice-actions ice-glass">${buttons}</div>
+<div class="ice-details ice-glass"><strong></strong><span></span><small></small></div>
+<div class="ice-actions ice-glass">${buttons.slice(0, 4).join('')}</div>
 <div class="ice-state" role="status" hidden><strong></strong><span></span></div>
 <div class="ice-aim"><div class="ice-cross"></div><div class="ice-confirm"></div><div class="ice-hits"></div>
 <div class="ice-ammo"><i></i><i></i><i></i></div><div class="ice-rest"></div></div>
-<div class="ice-guide"><b>WASD</b> 移动　<b>Shift</b> 快跑　<b>空格</b> 跳跃　<b>C</b> 潜行　拖动瞄准　<b>Q / 点击</b> 投掷　<b>~</b> 锁定鼠标</div>
+<div class="ice-guide"></div>
 <div class="ice-stick"><i></i></div>
-<div class="ice-touch-actions"><button data-play="sneak">蹲</button><button data-play="jump">跳</button><button data-play="shot"><i></i>投掷</button></div>
+<div class="ice-touch-actions">${buttons.slice(4).join('')}</div>
 <div class="ice-scores ice-glass" hidden></div>
 <div class="ice-dialog" hidden><section class="ice-glass" role="dialog" aria-modal="true" aria-labelledby="ice-head">
  <i class="ice-badge"></i><small class="ice-sub"></small><h2 id="ice-head"></h2>
@@ -43,16 +54,17 @@ const clock = (t: number) => {
   const s = Math.max(0, Math.ceil(t / 1000))
   return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0')
 }
-function hearts(row: HTMLElement, n: number) {
-  if (row.dataset.hp === String(n)) return
+function hearts(row: HTMLElement, n: number, max: number) {
+  if (row.dataset.hp === String(n) && row.children.length === max) return
   row.dataset.hp = String(n)
-  if (!row.children.length)
-    for (let i = 0; i < 5; i++) {
-      const heart = document.createElement('i')
-      paint(heart, 'heart')
-      row.append(heart)
-    }
-  row.setAttribute('aria-label', n * 20 + ' / 100 HP')
+  row.dataset.max = String(max)
+  while (row.children.length > max) row.lastElementChild!.remove()
+  while (row.children.length < max) {
+    const heart = document.createElement('i')
+    paint(heart, 'heart')
+    row.append(heart)
+  }
+  row.setAttribute('aria-label', n * 20 + ' / ' + max * 20 + ' HP')
   for (const [i, v] of Array.from(row.children).entries()) v.classList.toggle('empty', i >= n)
 }
 const teamName = (v: number) => (v === 1 ? '红队' : v === 2 ? '蓝队' : '')
@@ -86,7 +98,8 @@ export class Hud {
   private mask: HTMLElement
   private lastHit = 0
   private lastDamage = 0
-  private lastScore = ''
+  private lastScore = new WeakMap<HTMLElement, string>()
+  private series: HTMLElement
   constructor(root: HTMLElement, access: Access, start: Start, exit: Exit, shot: () => void) {
     this.start = start
     this.root = root
@@ -107,13 +120,35 @@ export class Hud {
     this.shield = get('.ice-safe')
     this.pop = get('.ice-dialog')
     this.panel = get('.ice-dialog section')
-    this.root.classList.toggle('large-teams', start.mode === 'team' && start.players.length >= 8)
+    this.root.classList.toggle('large-teams', start.teamSize >= 4)
     this.sheet = get('.ice-scores')
     this.hit = get('.ice-hits')
     this.mask = get('.ice-haze')
     this.rest = get('.ice-rest')
     this.ammo = Array.from(root.querySelectorAll('.ice-ammo i'))
-    paint(get('[data-play=shot] i'), 'snowball')
+    for (const [id, name, code, icon] of actions) {
+      const btn = get('[data-play=' + id + ']')
+      titleFor(btn, name, code, 'fight')
+      paint(el(btn, 'i'), icon)
+    }
+    label(get('.ice-details strong'), '房间 ' + start.code)
+    label(get('.ice-details span'), maps[start.map].name + ' · ' + formatNames[start.rounds])
+    this.series = get('.ice-details small')
+    const guide = get('.ice-guide')
+    for (const [keys, desc] of [
+      ['WASD', '移动'],
+      ['Shift', '快跑'],
+      ['空格', '跳跃'],
+      ['C', '潜行'],
+      ['Q / 点击', '投掷'],
+      ['~', '鼠标锁定'],
+      ['Tab', '战绩'],
+      ['X', '离场'],
+    ]) {
+      const b = document.createElement('b')
+      b.textContent = keys === 'Tab' ? keyName('Tab', 'fight') : hints(keys, 'fight')
+      guide.append(b, ' ' + desc + '　')
+    }
     this.music()
     this.keys = new SnowControls(root, {
       quit: () => this.toggleQuit(),
@@ -185,21 +220,23 @@ export class Hud {
       )
     const rows = players.map((p) => {
       const member = this.start.players.find((m) => m.id === p.id)
-      const side = teamName(member?.team ?? 0)
+      const side = team ? teamName(member?.team ?? 0) : ''
       const name = (p.id === this.access.self ? '你 · ' : '') + (member?.name ?? '…')
       return [
         (side ? side + '　' : '') + name + (p.offline ? ' · 断线' : ''),
+        String(p.wins),
+        p.hp + '/' + p.maxHp,
         String(p.kos),
         String(p.hits),
         String(p.lost),
       ]
     })
     const text = JSON.stringify(rows)
-    if (this.lastScore === text && node.childElementCount) return
-    this.lastScore = text
+    if (this.lastScore.get(node) === text && node.childElementCount) return
+    this.lastScore.set(node, text)
     node.replaceChildren()
     const table = document.createElement('table')
-    for (const [i, cells] of [['玩家', '击倒', '命中', '变雪人'], ...rows].entries()) {
+    for (const [i, cells] of [['玩家', '胜局', '生命', '击倒', '命中', '阵亡'], ...rows].entries()) {
       const row = table.insertRow()
       if (i > 0 && team) row.dataset.side = String(side(players[i - 1].id))
       if (i > 0 && players[i - 1].id === this.access.self) row.className = 'is-me'
@@ -212,25 +249,34 @@ export class Hud {
       this.exit('quit')
       return
     }
+    if (this.showing) {
+      this.scoreboard(false)
+      return
+    }
     this.confirm = !this.confirm
     this.scoreboard(false)
     this.pop.hidden = !this.confirm
+    el(this.root, '.ice-actions').inert = this.confirm
+    el(this.root, '.ice-touch-actions').inert = this.confirm
     this.keys.pause(this.confirm)
     if (!this.confirm) return
     paint(el(this.panel, '.ice-badge'), 'snowball')
-    label(el(this.panel, '.ice-sub'), '霜糖雪堡　/　' + roundName(this.start))
+    label(el(this.panel, '.ice-sub'), maps[this.start.map].name + '　/　' + roundName(this.start))
     label(el(this.panel, 'h2'), '离开雪场？')
     label(
       el(this.panel, 'p'),
       this.frame?.phase === 5
-        ? '将停止等待对手，返回原来的位置。'
+        ? '离开房间，返回原来的位置。'
         : this.start.mode === 'free'
           ? '你会离开本轮乱斗，其他玩家继续比赛。'
           : this.start.mode === 'team'
             ? '离场后队友将少一人。比赛仍在继续。'
-            : '现在离开将视为认输。比赛仍在继续。'
+            : this.start.mode === 'practice'
+              ? '退出本次陪练，返回原来的位置。'
+              : '现在离开将视为认输。'
     )
     label(el(this.panel, '[data-play=again]'), '继续游戏')
+    el(this.panel, '[data-play=again]').focus({ preventScroll: true })
   }
   get blocked() {
     return !!this.result || this.confirm
@@ -239,27 +285,42 @@ export class Hud {
     this.frame = f
     this.me = me
     const mine = this.start.players.find((p) => p.id === me.id)
-    const side = mine?.team ?? 0
+    const side = this.start.mode === 'team' ? (mine?.team ?? 0) : 0
     label(this.own, (side ? teamName(side) + '　' : '') + (mine?.name ?? '我'))
     this.own.dataset.side = String(side)
-    hearts(this.health, me.hp)
+    hearts(this.health, me.hp, me.maxHp)
+    const { mode } = this.start
+    const enemyWins = Math.max(
+      0,
+      ...f.players
+        .filter(
+          (p) =>
+            !p.gone &&
+            p.id !== me.id &&
+            (!mine?.team || this.start.players.find((m) => m.id === p.id)?.team !== mine.team)
+        )
+        .map((p) => p.wins)
+    )
+    const series = mode === 'free' ? me.wins + ' 胜' : '胜局 ' + me.wins + ' ∶ ' + enemyWins
+    label(this.series, '第 ' + f.round + ' 局　' + series + (me.maxHp > 5 ? '　补偿 +1 ♥' : ''))
     // Protection, damage and KO indicators must change on the same server
     // snapshot for all players, even if one browser is rendering late.
     const safe = me.hp > 0 && me.shield > 0
     label(this.shield, safe ? '护盾 ' + (Math.ceil(me.shield / 100) / 10).toFixed(1) + ' 秒' : '')
-    const { mode } = this.start
     if (mode === 'duel' || mode === 'practice') {
-      const enemy = f.players.find((q) => q.id !== me.id && !q.gone)
+      const enemy = f.players.find((q) => !q.gone && (mode === 'practice' ? q.id === 0 : q.id !== me.id))
       this.rival.classList.toggle('safe', !!enemy && enemy.hp > 0 && enemy.shield > 0)
       const info = this.start.players.find((q) => q.id === enemy?.id)
       label(this.other, info?.name ?? '等待对手')
       this.other.dataset.side = String(info?.team ?? 0)
       this.rival.hidden = false
-      hearts(this.rival, enemy?.hp ?? 0)
+      hearts(this.rival, enemy?.hp ?? 0, enemy?.maxHp ?? 5)
     } else {
       this.rival.hidden = false
       if (mode === 'team') {
-        label(this.other, '红队　／　蓝队')
+        const count = (n: number) =>
+          f.players.filter((p) => !p.gone && this.start.players.find((m) => m.id === p.id)?.team === n).length
+        label(this.other, '红队 ' + count(1) + '　蓝队 ' + count(2))
         label(this.rival, f.red + '　:　' + f.blue)
       } else {
         label(this.other, '本轮击倒')
@@ -329,13 +390,20 @@ export class Hud {
     label(el(this.panel, '.ice-sub'), roundName(this.start) + '　·　' + caption)
     label(
       el(this.panel, 'p'),
-      '命中 ' + (this.me?.hits ?? 0) + ' 次　·　用时 ' + Math.ceil(result.elapsed / 1000) + ' 秒'
+      '胜局 ' +
+        (this.me?.wins ?? 0) +
+        '　·　本局命中 ' +
+        (this.me?.hits ?? 0) +
+        ' 次　·　用时 ' +
+        Math.ceil(result.elapsed / 1000) +
+        ' 秒'
     )
     label(el(this.panel, '[data-play=again]'), '再来一局')
     if (this.frame) {
       this.table(el(this.panel, '.ice-summary'), this.frame)
       this.refreshVote(this.frame)
     }
+    el(this.panel, '[data-play=leave]').focus({ preventScroll: true })
     this.access.host.sound.toy(win ? 'twinkle' : 'powder', 0, 0.55)
   }
 
@@ -349,7 +417,17 @@ export class Hud {
     const phase = f.phase
     label(
       this.timer,
-      phase === 5 ? '热身' : phase === 2 ? clock(left) : phase === 4 ? '终场' : phase === 3 ? '暂停' : '准备'
+      phase === 6
+        ? '局间'
+        : phase === 5
+          ? '热身'
+          : phase === 2
+            ? clock(left)
+            : phase === 4
+              ? '终场'
+              : phase === 3
+                ? '暂停'
+                : '准备'
     )
     this.timer.classList.toggle('urgent', phase === 2 && left <= 10000)
     label(
@@ -364,30 +442,45 @@ export class Hud {
     if (wall - this.lastDamage > 420) this.mask.classList.remove('hurt')
     const load = phase === 0 || !p.ready
     const down = p.hp === 0
+    const seconds = Math.ceil(left / 1000)
     const text =
-      phase === 3
-        ? '等待重连'
-        : load
-          ? '准备入场'
-          : phase === 5
-            ? '自由热身'
-            : phase === 1
-              ? String(Math.max(1, Math.ceil(left / 1000)))
-              : phase === 2 && down
-                ? '变成雪人啦'
-                : ''
+      phase === 6
+        ? p.won
+          ? '本局获胜'
+          : f.players.some((q) => q.won)
+            ? '本局落败'
+            : '本局平手'
+        : phase === 3
+          ? '等待重连'
+          : load
+            ? '准备入场'
+            : phase === 5
+              ? '自由热身'
+              : phase === 1
+                ? String(Math.max(1, Math.ceil(left / 1000)))
+                : phase === 2 && down
+                  ? '变成雪人啦'
+                  : ''
     this.state.hidden = !text || this.blocked
     if (!this.state.hidden) {
       const line =
-        phase === 3
-          ? Math.ceil(left / 1000) + ' 秒后继续'
-          : load
-            ? '正在连接其他玩家'
-            : phase === 5
-              ? '等待下一位玩家加入 · 可以练习投掷'
-              : phase === 1
-                ? '可以移动，倒计时结束后投掷'
-                : Math.max(1, Math.ceil((p.respawn - age) / 1000)) + ' 秒后重新上场'
+        phase === 6
+          ? seconds + ' 秒后进入第 ' + (f.round + 1) + ' 局'
+          : phase === 3
+            ? Math.ceil(left / 1000) + ' 秒后继续'
+            : load
+              ? '正在连接其他玩家'
+              : phase === 5
+                ? '已就绪 ' +
+                  f.players.filter((q) => !q.gone && q.ready).length +
+                  '/' +
+                  (this.start.teamSize * 2 || 2) +
+                  '　·　等待开场，可练习投掷'
+                : phase === 1
+                  ? '可以移动，倒计时结束后投掷'
+                  : this.start.mode === 'practice' && down
+                    ? '等待队友完成本局'
+                    : Math.max(1, Math.ceil((p.respawn - age) / 1000)) + ' 秒后重新上场'
       label(el(this.state, 'strong'), text)
       label(el(this.state, 'span'), line)
       this.state.classList.toggle('warm', phase === 5)

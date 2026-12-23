@@ -1,3 +1,4 @@
+import { command, textInput } from '../../src/bindings.ts'
 import backdrop from './login-garden.jpg'
 import { paint } from '../../src/icons.ts'
 import { probe } from './api.ts'
@@ -137,15 +138,17 @@ export function createDoor(stats: Monitor, actions: Actions) {
   el('#room-back').onclick = el('#room-cancel').onclick = cancel
   // Some browsers can force-close on repeated Escape even when cancel was prevented.
   dialog.onkeydown = (e) => {
-    if (e.key === 'Escape' && !editing) e.preventDefault()
+    if (e.key === 'Escape') e.preventDefault()
+    if (editing && !textInput(e) && !e.ctrlKey && !e.altKey && !e.metaKey && command(e, 'door') === 'KeyX') {
+      e.preventDefault()
+      e.stopPropagation()
+      if (!e.repeat) cancel()
+    }
   }
   dialog.onclose = () => {
     if (!scene.hidden && !dialog.open) dialog.showModal()
   }
-  dialog.oncancel = (e) => {
-    e.preventDefault()
-    cancel()
-  }
+  dialog.oncancel = (e) => e.preventDefault()
   form.oninput = () => {
     if (!submit.disabled && submit.type === 'submit') message('')
   }

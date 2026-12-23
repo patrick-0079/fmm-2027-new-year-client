@@ -43,12 +43,12 @@ fn land(g: &mut Match, from: usize, to: usize, at: i64) {
 
 #[test]
 fn map_spawns_and_cover() {
-    for i in 0..RINK.spawns.len() {
-        let (mut p, _) = spawn(i);
+    for i in 0..RINK.maps[0].spawns.len() {
+        let (mut p, _) = spawn(&RINK.maps[0], i);
         let q = p;
-        bound(&mut p);
+        bound(&RINK.maps[0], &mut p);
         assert_eq!(q.distance2(p), 0.);
-        assert!(!solid(Position { y: 1., ..p }));
+        assert!(!solid(&RINK.maps[0], Position { y: 1., ..p }));
     }
     let mut g = game(Mode::Duel);
     g.players[0].p.z = -3.55;
@@ -58,11 +58,11 @@ fn map_spawns_and_cover() {
         z: -3.55,
     };
     let mut b = snowball(&g.players[0]);
-    assert_eq!(b.fly(&g.players, 0.45), Some(None));
+    assert_eq!(b.fly(g.rules.layout(), &g.players, 0.45), Some(None));
     assert!(b.p.x < -6.8);
     let mut p = g.players[0].p;
     p.x = -6.84;
-    bound(&mut p);
+    bound(&RINK.maps[0], &mut p);
     assert!(p.x < -7.1);
 }
 #[test]
@@ -98,7 +98,7 @@ fn movement_countdown_inputs_and_frame_integrity() {
     assert!(g.balls[0].v.x > 0. && g.balls[0].v.y > 0.);
     let pkt = g.frame(T + 50);
     let v = wire::payload(&pkt).unwrap();
-    assert_eq!(v.len(), 23 + 24 * 2 + 16);
+    assert_eq!(v.len(), 25 + 26 * 2 + 16);
     assert_eq!(v[0], 0x72);
     assert_eq!(v[21], 1);
     g.update_input(1, throw(2), T + 650);
@@ -112,7 +112,7 @@ fn movement_countdown_inputs_and_frame_integrity() {
 }
 #[test]
 fn cooldown_and_continuous_regeneration() {
-    let mut a = Fighter::new(1, 0, Mode::Duel);
+    let mut a = Fighter::new(1, 0, Rules::select(Mode::Duel, Some(0), 1, None).unwrap());
     for (n, (delta, permitted, ammo)) in [
         (0, true, 2),
         (599, false, 2),
@@ -160,7 +160,7 @@ fn team_passes_friendly_and_respawns() {
     g.players[2].p.z = 0.;
     g.players[1].p.x = -5.;
     let mut b = snowball(&g.players[0]);
-    assert_eq!(b.fly(&g.players, 0.3), Some(Some(1)));
+    assert_eq!(b.fly(g.rules.layout(), &g.players, 0.3), Some(Some(1)));
     for i in 0..5 {
         land(&mut g, 0, 1, T + i * 1000)
     }
@@ -254,7 +254,7 @@ fn clients_cannot_report_hits_health_scores_or_outcomes() {
         json!({"op":"frame","key":7,"red":10,"blue":0}),
         json!({"op":"result","key":7,"winners":[1]}),
         json!({"op":"ready","key":7,"hp":5,"shield":1500}),
-        json!({"op":"queue","mode":"team","teamSize":5,"team":1}),
+        json!({"op":"create","mode":"team","rounds":3,"teamSize":5,"team":1}),
     ] {
         let packet = wire::control(&json!({"type":"snow","cmd":cmd}));
         assert!(wire::parse(wire::payload(&packet).unwrap()).is_none());
@@ -297,9 +297,9 @@ fn two_balls_in_one_tick_resolve_once_and_respect_crouching() {
     b.p.y = RINK.standing - 0.05;
     b.p.x -= 0.75;
     g.players[1].crouched = true;
-    assert_eq!(b.fly(&g.players, 0.04), None);
+    assert_eq!(b.fly(g.rules.layout(), &g.players, 0.04), None);
     g.players[1].crouched = false;
-    assert_eq!(b.fly(&g.players, 0.01), Some(Some(1)));
+    assert_eq!(b.fly(g.rules.layout(), &g.players, 0.01), Some(Some(1)));
 }
 
 #[test]
@@ -382,7 +382,7 @@ fn quick_duel_allows_one_player_to_enter_immediately() {
 
 #[test]
 fn every_team_size_needs_both_sides_ready_and_spawns_without_overlaps() {
-    for size in super::super::TEAM_SIZES {
+    for size in 2usize..=5 {
         let n = (size * 2) as u16;
         let mut g = Match::create(7, Mode::Team, (1..=n).collect(), T);
         for id in 1..n {
@@ -409,7 +409,7 @@ fn every_team_size_needs_both_sides_ready_and_spawns_without_overlaps() {
         let frame = g.frame(T + 1000);
         let payload = wire::payload(&frame).unwrap();
         assert_eq!(payload[20], n as u8);
-        assert_eq!(payload.len(), 23 + n as usize * 24);
+        assert_eq!(payload.len(), 25 + n as usize * 26);
         g.tick(T + 4000);
         assert_eq!(g.phase(T + 4000).0, 2);
         g.players[n as usize - 1].hp = 1;
@@ -423,4 +423,164 @@ fn every_team_size_needs_both_sides_ready_and_spawns_without_overlaps() {
             assert_eq!(g.vote(id), id == n);
         }
     }
+}
+
+#[test]
+fn every_map_has_four_times_the_floor_and_connected_clear_spawns() {
+    assert!(RINK.maps.len() >= 5);
+    for map in &RINK.maps {
+        assert!(map.half_width * map.half_depth >= 28. * 22.);
+        for &[x, z, w, d, h] in &map.blocks {
+            assert!(w > 0. && d > 0. && h > 0.);
+            assert!(x.abs() + w * 0.5 < map.half_width && z.abs() + d * 0.5 < map.half_depth);
+        }
+        // Half-metre grid for a moving, full-sized actor. A valid spawn must
+        // be reachable from the middle without crossing a single collider.
+        let mut frontier = vec![(0_i32, 0_i32)];
+        let mut seen = std::collections::HashSet::new();
+        while let Some((x, z)) = frontier.pop() {
+            if seen.contains(&(x, z)) {
+                continue;
+            }
+            let p = Position {
+                x: x as f64 * 0.5,
+                y: 0.,
+                z: z as f64 * 0.5,
+            };
+            let mut q = p;
+            bound(map, &mut q);
+            if p.distance2(q) > 1e-9 {
+                continue;
+            }
+            seen.insert((x, z));
+            frontier.extend([(x - 1, z), (x + 1, z), (x, z - 1), (x, z + 1)]);
+        }
+        for i in 0..10 {
+            let (p, _) = spawn(map, i);
+            assert!(
+                seen.contains(&((2. * p.x) as i32, (2. * p.z) as i32)),
+                "{} disconnected slot {i}",
+                map.name
+            );
+            assert!(!solid(map, Position { y: 1., ..p }));
+            for j in 0..i {
+                assert!(p.distance2(spawn(map, j).0) > 4.)
+            }
+        }
+    }
+}
+#[test]
+fn rooms_validate_selections_and_do_not_start_an_underfilled_team() {
+    assert!(Rules::select(Mode::Free, None, 2, None).is_err());
+    assert!(Rules::select(Mode::Team, None, 3, Some(6)).is_err());
+    assert!(Rules::select(Mode::Duel, Some(200), 1, None).is_err());
+    assert!(Rules::select(Mode::Practice, None, 1, Some(2)).is_err());
+    let rules = Rules::select(Mode::Team, Some(3), 7, Some(2)).unwrap();
+    let mut g = Match::room(9, 387125, rules, vec![1], T);
+    g.ready(1, T);
+    for i in 2..=3 {
+        g.add(i, T);
+        g.ready(i, T);
+    }
+    g.tick(T + 55_000);
+    assert_eq!(g.phase(T + 55_000).0, 5);
+    assert!(!g.open(Mode::Free, T + 55_000));
+    assert!(g.open(Mode::Team, T + 55_000));
+    g.players[0].hp = 1;
+    land(&mut g, 1, 0, T + 55_000);
+    assert_eq!(g.players[0].hp, 1);
+    g.add(4, T + 56_000);
+    g.ready(4, T + 56_500);
+    assert_eq!(g.phase(T + 56_500), (1, 3000));
+    assert!(g.players.iter().all(|p| p.hp == 5));
+}
+#[test]
+fn series_counts_only_wins_resets_inputs_and_ends_at_threshold() {
+    for n in [1, 3, 5, 7] {
+        let rules = Rules::select(Mode::Duel, Some(4), n, None).unwrap();
+        let mut g = Match::room(77, 333333, rules, vec![1, 2], T);
+        g.ready(1, T);
+        g.ready(2, T);
+        if n > 1 {
+            let end = g.end;
+            g.tick(end);
+            assert_eq!(g.phase(end), (6, 4000));
+            assert!(g.players.iter().all(|p| p.wins == 0));
+            g.tick(end + 4000);
+        }
+        for win in 1..=n / 2 + 1 {
+            let at = g.start.unwrap() + 1;
+            g.players[1].hp = 1;
+            land(&mut g, 0, 1, at);
+            assert_eq!(g.players[0].wins, u16::from(win));
+            if win > n / 2 {
+                assert_eq!(g.result.as_ref().unwrap().winners, vec![1]);
+                break;
+            }
+            assert!(g.result.is_none());
+            assert_eq!(g.phase(at), (6, 4000));
+            assert!(g.players[0].won);
+            g.update_input(1, throw(win.into()), at + 100);
+            g.tick(at + 4000);
+            assert_eq!(g.phase(at + 4000), (1, 3000));
+            assert!(g.balls.is_empty());
+            assert!(
+                g.players
+                    .iter()
+                    .all(|p| p.hp == 5 && p.input.flags == 0 && p.kos == 0 && p.ammo == AMMO)
+            );
+        }
+    }
+}
+#[test]
+fn endless_team_bonus_is_one_heart_and_survives_respawn() {
+    let rules = Rules::select(Mode::Team, Some(1), 0, Some(2)).unwrap();
+    let mut g = Match::room(9, 888888, rules, vec![1, 2, 3, 4], T - 3000);
+    for id in 1..=4 {
+        g.ready(id, T - 3000)
+    }
+    g.players[0].hp = 3;
+    g.retire(3, T);
+    assert_eq!(g.players[0].hp, 4);
+    assert_eq!(g.players[1].hp, 5);
+    g.balance();
+    assert_eq!(g.players[0].hp, 4);
+    g.revive(0, T + 2000);
+    assert_eq!(g.players[0].hp, 6);
+    for i in 1..=9 {
+        let end = g.end;
+        g.score = [10, 4];
+        g.tick(end);
+        assert_eq!(g.players[0].wins, i);
+        assert_eq!(g.phase(end), (6, 4000));
+        g.tick(end + 4000);
+        assert!(g.result.is_none());
+        assert_eq!(g.players[0].hp, 6);
+        assert_eq!(g.round, i + 1);
+        assert_eq!(g.score, [0, 0]);
+    }
+    g.retire(2, g.end - 1000);
+    assert_eq!(g.players[0].hp, 5);
+    assert!(!g.players[0].bonus);
+}
+#[test]
+fn practice_can_add_a_partner_and_preserves_round_during_an_interruption() {
+    let rules = Rules::select(Mode::Practice, Some(2), 3, None).unwrap();
+    let mut g = Match::room(100, 421254, rules, vec![1], T - 3000);
+    g.ready(1, T - 3000);
+    assert!(g.open(Mode::Practice, T));
+    g.add(2, T);
+    g.ready(2, T);
+    assert_eq!(g.players[2].team, 1);
+    assert!(!g.open(Mode::Practice, T));
+    g.players[1].hp = 1;
+    land(&mut g, 2, 1, T + 2000);
+    assert_eq!(g.phase(T + 2000), (6, 4000));
+    assert!(g.players[0].won && g.players[2].won);
+    g.missing(2, T + 2200);
+    g.ready(2, T + 4200);
+    assert_eq!(g.phase(T + 4200), (6, 3800));
+    g.tick(T + 8000);
+    assert_eq!(g.round, 2);
+    assert_eq!(g.players[0].wins, 1);
 }

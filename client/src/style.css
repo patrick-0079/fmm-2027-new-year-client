@@ -1,32 +1,49 @@
-#hud-tools #enter-room {
-  border-color: #ffd69c96;
-  color: #ffe4a5;
-  gap: 8px;
-  padding-inline: 13px;
+#room-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   white-space: nowrap;
+  padding: 0 14px;
+  min-height: var(--button, 44px);
+  font-size: 14px;
 }
-#enter-room[data-online] strong {
-  max-width: 10em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+#room-identity strong {
+  max-width: 9em;
   overflow: hidden;
-  color: var(--text);
-  text-decoration: underline 2px #fd789c;
-  text-underline-offset: 4px;
+  text-overflow: ellipsis;
 }
-#enter-room small {
-  font: inherit;
-  color: var(--text);
+#room-identity small {
+  font-size: 13px;
+  color: #ffeed3;
 }
-#enter-room small:before {
+#room-identity small:before {
   content: '';
   display: inline-block;
   width: 8px;
   height: 8px;
-  border-radius: 50%;
-  margin: 0 6px 1px 2px;
   background: #85efce;
   box-shadow: 0 0 9px #7aefcd6b;
+  border-radius: 50%;
+  margin: 0 7px 1px 0;
+}
+#leave-room {
+  color: #ffacbd;
+}
+#options .menu-actions:has(#leave-room) {
+  flex-wrap: wrap;
+}
+@media (max-width: 930px) {
+  #room-identity strong {
+    display: none;
+  }
+  #room-identity {
+    padding: 0 10px;
+  }
+}
+@media (max-width: 620px) {
+  #room-identity {
+    display: none;
+  }
 }
 #room-dialog,
 #room-retry {
@@ -270,14 +287,6 @@
   flex: 1;
   border-radius: 2px;
 }
-@media (max-width: 900px) {
-  #enter-room[data-online] strong {
-    max-width: 5em;
-  }
-  #hud-tools #enter-room {
-    padding-inline: 9px;
-  }
-}
 @media (max-height: 550px) {
   #network-monitor {
     padding: 10px 14px;
@@ -384,20 +393,6 @@
   right: var(--edge);
   top: var(--edge);
 }
-/* Game styles are lazy-loaded. Keep hints below both rows of controls. */
-#hud:has(#enter-room) #tip,
-#hud:has(#enter-room) #notice {
-  top: calc(var(--edge) + 114px);
-}
-@media (max-width: 460px) {
-  #hud:has(#enter-room) #tip,
-  #hud:has(#enter-room) #notice {
-    top: calc(var(--edge) + 136px);
-  }
-}
-#hud-tools #enter-room[data-online] strong {
-  max-width: 7em;
-}
 @media (max-width: 820px), (max-height: 560px) {
   .at-door #room-dialog {
     margin: auto;
@@ -419,9 +414,6 @@
   }
   .at-door #room-dialog input:not([type='checkbox']) {
     padding: 9px 12px;
-  }
-  #hud-tools #enter-room[data-online] strong {
-    max-width: 4em;
   }
 }
 @media (max-height: 480px) and (min-width: 520px) {
@@ -456,8 +448,109 @@
     margin-bottom: 8px;
   }
 }
-@media (max-width: 660px) {
-  #enter-room small {
-    display: none;
+body.photographing #guest-tags {
+  visibility: hidden;
+}
+.guest-tag:not([hidden]) {
+  will-change: transform;
+}
+#online-list {
+  position: fixed;
+  z-index: 60;
+  left: 50%;
+  top: 14vh;
+  transform: translateX(-50%);
+  pointer-events: none;
+  width: min(620px, 94vw);
+  padding: 16px;
+  background: linear-gradient(125deg, #252448f5, #151832f5);
+  border: 1px solid #e3dfff4d;
+  box-shadow: 0 18px 68px #0f163966;
+  color: #fff3de;
+  border-radius: 20px;
+  font-size: 14px;
+}
+#online-list h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 5px 12px;
+  font-size: 19px;
+}
+#online-list h2 i {
+  width: 26px;
+  height: 26px;
+}
+#online-list h2 span {
+  margin-left: auto;
+  color: #93efd1;
+  font-size: 15px;
+}
+.online-scroll {
+  overflow: auto;
+  max-height: calc(72dvh - 90px);
+  scrollbar-width: thin;
+}
+#online-list table {
+  border-spacing: 0;
+  width: 100%;
+  text-align: left;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+#online-list th {
+  position: sticky;
+  top: 0;
+  color: #cfceef;
+  background: #353658;
+  font-weight: normal;
+  font-size: 13px;
+}
+#online-list td,
+#online-list th {
+  padding: 9px 10px;
+  border-bottom: 1px solid #ffffff12;
+}
+#online-list :is(th, td):last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+#online-list td:first-child {
+  max-width: 14em;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  font-weight: 700;
+}
+#online-list .me {
+  color: #ffdd93;
+  background: #ffca8214;
+}
+#online-list small {
+  display: block;
+  margin-top: 10px;
+  text-align: center;
+  color: #cccce9;
+}
+#online-list .fast {
+  color: #93efd1;
+}
+#online-list .fair {
+  color: #ffdd93;
+}
+#online-list .slow {
+  color: #ff94af;
+}
+@media (max-width: 520px) {
+  #online-list {
+    padding: 12px;
+    font-size: 12px;
+  }
+  #online-list td,
+  #online-list th {
+    padding: 8px 5px;
+  }
+  #online-list td:first-child {
+    max-width: 7em;
   }
 }

@@ -1,5 +1,6 @@
 .ice-battle {
-  cursor: crosshair;
+  cursor: default;
+  outline: none;
   touch-action: none;
   overflow: hidden;
   --signal: #fff;
@@ -557,5 +558,119 @@
     justify-items: end;
     padding-right: clamp(24px, 5vw, 95px);
     background: linear-gradient(90deg, #0e15340c 34%, #10173992);
+  }
+}
+
+.ice-battle.ice-tracking,
+.ice-battle.ice-tracking :is(.ice-actions, .ice-guide, .ice-actions button) {
+  cursor: none;
+}
+.ice-battle.ice-tracking .ice-actions {
+  pointer-events: none;
+}
+.ice-aim {
+  z-index: 1;
+}
+.ice-details {
+  pointer-events: none;
+  position: absolute;
+  left: var(--edge);
+  top: var(--edge);
+  padding: 9px 14px;
+  display: grid;
+  gap: 3px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  font-size: 12px;
+  color: #d9e6ff;
+  line-height: 1.35;
+}
+.ice-details strong {
+  font-size: 16px;
+  color: #ffda94;
+  letter-spacing: 0.07em;
+}
+.ice-details small {
+  font-size: 12px;
+  color: #a2eee0;
+}
+.ice-left .ice-hearts[data-max='6'] i {
+  width: 18px;
+}
+.ice-left .ice-hearts[data-max='6'] i:last-child:not(.empty) {
+  filter: hue-rotate(52deg) drop-shadow(0 1px 3px #ffdc73);
+}
+.ice-tags > div:not([hidden]) {
+  will-change: transform;
+}
+.ice-choices {
+  flex-wrap: wrap;
+}
+.ice-scores {
+  max-width: 96vw;
+  min-width: min(430px, 96vw);
+  top: 50%;
+  transform: translate(-50%, -50%);
+  background: #182041ee;
+  z-index: 2;
+}
+.ice-aim:has(~ .ice-scores:not([hidden])) {
+  opacity: 0;
+}
+.ice-touch-actions i {
+  width: 24px;
+  height: 24px;
+}
+@media (max-width: 990px) {
+  .ice-details {
+    top: calc(var(--edge) + 82px);
+    font-size: 11px;
+    padding: 7px 10px;
+  }
+  .ice-details strong {
+    font-size: 14px;
+  }
+}
+@media (max-width: 670px), (max-height: 540px) {
+  .ice-details {
+    padding: 5px 9px;
+    font-size: 11px;
+    top: calc(var(--edge) + 64px);
+    gap: 1px;
+  }
+  .ice-details strong,
+  .ice-details small {
+    font-size: 11px;
+  }
+  .ice-actions {
+    top: calc(var(--edge) + 64px);
+  }
+  .ice-actions button {
+    padding: 5px 7px;
+  }
+  .ice-scores {
+    padding: 8px;
+    min-width: min(360px, 96vw);
+  }
+  .ice-battle td {
+    font-size: 12px;
+    padding: 3px 5px;
+  }
+  .ice-battle td:first-child {
+    max-width: 100px;
+  }
+  .ice-state.warm {
+    top: auto;
+    bottom: 10%;
+    transform: translateX(-50%);
+  }
+}
+@media (max-width: 470px) {
+  .ice-strip {
+    transform: translateX(-50%) scale(0.72);
+  }
+  .ice-battle td {
+    padding: 3px;
+    font-size: 11px;
   }
 }

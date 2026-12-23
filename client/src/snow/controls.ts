@@ -1,3 +1,4 @@
+import { command, isRebinding, textInput } from '../../../src/bindings.ts'
 import { clamp, wrap } from './motion.ts'
 const keys: Readonly<Record<string, number>> = {
   KeyW: 1,
@@ -5,9 +6,6 @@ const keys: Readonly<Record<string, number>> = {
   KeyA: 4,
   KeyD: 8,
   ShiftLeft: 16,
-  ShiftRight: 16,
-  ControlLeft: 32,
-  ControlRight: 32,
 }
 type Commands = {
   quit: () => void
@@ -35,6 +33,33 @@ export class SnowControls {
   private knob: HTMLElement
   private cb: Commands
   private paused = false
+  private captured = false
+  private restore = false
+  private setAim(aiming: boolean) {
+    this.arena.classList.toggle('ice-tracking', aiming)
+  }
+  private lock() {
+    if (
+      this.paused ||
+      this.stop.signal.aborted ||
+      document.hidden ||
+      this.arena.classList.contains('ice-touch')
+    )
+      return
+    this.setAim(true)
+    if (document.pointerLockElement === this.arena) return
+    try {
+      // Browsers may deny a delayed lock (e.g. on reconnect). Keep the
+      // cursor hidden and retry on the next click inside the game.
+      this.arena.requestPointerLock?.()?.catch(() => {})
+    } catch {
+      /* pointer motion fallback */
+    }
+  }
+  private unlock() {
+    this.setAim(false)
+    if (document.pointerLockElement === this.arena) document.exitPointerLock()
+  }
   private release = () => {
     this.held.clear()
     this.pad = this.edges = 0
@@ -42,23 +67,22 @@ export class SnowControls {
     this.sneak = false
     this.knob.style.transform = ''
     this.cb.stats(false)
-    if (document.pointerLockElement === this.arena) document.exitPointerLock()
+    this.unlock()
   }
   private keyboard = (e: KeyboardEvent) => {
-    if (e.altKey || e.metaKey || e.isComposing || e.code === 'F3') return
-    const key = e.code
-    if (e.ctrlKey && !(key in keys) && !this.held.has('ControlLeft') && !this.held.has('ControlRight')) return
-    if (this.paused && key !== 'Escape' && key !== 'KeyM') return
+    if (e.altKey || e.metaKey || e.ctrlKey || textInput(e) || isRebinding() || e.defaultPrevented) return
+    const key = command(e, 'fight')
+    if (this.paused && key !== 'KeyX' && key !== 'KeyM') return
     if (
       !keys[key] &&
       !key.startsWith('Arrow') &&
-      !['Tab', 'KeyC', 'Space', 'KeyQ', 'KeyM', 'KeyV', 'Escape', 'Backquote'].includes(key)
+      !['Tab', 'KeyC', 'Space', 'KeyQ', 'KeyM', 'KeyV', 'KeyX', 'Backquote'].includes(key)
     )
       return
     e.preventDefault()
     e.stopImmediatePropagation()
     if (e.repeat) return
-    if (key === 'Escape') {
+    if (key === 'KeyX') {
       this.cb.quit()
       return
     }
@@ -73,13 +97,8 @@ export class SnowControls {
     if (key === 'KeyV') this.first = !this.first
     if (key === 'KeyQ') this.cb.shot()
     if (key === 'Backquote') {
-      if (document.pointerLockElement === this.arena) document.exitPointerLock()
-      else
-        try {
-          this.arena.requestPointerLock?.()?.catch(() => {})
-        } catch {
-          /* dragging remains available */
-        }
+      if (this.arena.classList.contains('ice-tracking')) this.unlock()
+      else this.lock()
     }
   }
   private look(dx: number, dy: number, factor = 1) {
@@ -97,13 +116,27 @@ export class SnowControls {
     window.addEventListener(
       'keyup',
       (e) => {
-        this.held.delete(e.code)
-        if (e.code === 'Tab') this.cb.stats(false)
+        const key = command(e, 'fight')
+        this.held.delete(key)
+        if (key === 'Tab') this.cb.stats(false)
       },
       { capture: true, signal }
     )
     window.addEventListener('blur', this.release, { signal })
     document.addEventListener('visibilitychange', this.release, { signal })
+    document.addEventListener(
+      'pointerlockchange',
+      () => {
+        const active = document.pointerLockElement === arena
+        if (active && (this.paused || !arena.classList.contains('ice-tracking'))) this.unlock()
+        if (!active && this.captured) this.setAim(false)
+        this.captured = active
+      },
+      { signal }
+    )
+    arena.tabIndex = -1
+    arena.focus({ preventScroll: true })
+    if (matchMedia('(pointer:fine)').matches) this.lock()
     arena.addEventListener('contextmenu', (e) => e.preventDefault(), { signal })
     const joystick = (e: PointerEvent) => {
       const r = pad.getBoundingClientRect()
@@ -130,7 +163,8 @@ export class SnowControls {
           joystick(e)
           return
         }
-        if (e.button === 2 || document.pointerLockElement === arena) {
+        if (e.pointerType === 'mouse' && (e.button === 0 || e.button === 2)) {
+          if (document.pointerLockElement !== arena) this.lock()
           this.cb.shot()
           return
         }
@@ -147,6 +181,10 @@ export class SnowControls {
       'pointermove',
       (e) => {
         if (this.paused || document.pointerLockElement === arena) return
+        if (e.pointerType === 'mouse' && arena.classList.contains('ice-tracking')) {
+          this.look(e.movementX, e.movementY)
+          return
+        }
         if (e.pointerId === this.stickId) joystick(e)
         else if (e.pointerId === this.aimId) {
           const dx = e.clientX - this.x,
@@ -203,7 +241,13 @@ export class SnowControls {
   }
   pause(value: boolean) {
     this.paused = value
-    if (value) this.release()
+    if (value) {
+      this.restore = this.arena.classList.contains('ice-tracking')
+      this.release()
+    } else {
+      this.arena.focus({ preventScroll: true })
+      if (this.restore) this.lock()
+    }
   }
   dispose() {
     this.stop.abort()

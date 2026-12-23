@@ -1,4 +1,4 @@
-import rink from '../../../server/src/room/snow/rink.json' with { type: 'json' }
+import { rink } from './layout.ts'
 import type { Fighter, Point } from './protocol.ts'
 
 export type Move = { flags: number; yaw: number }

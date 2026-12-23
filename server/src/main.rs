@@ -115,7 +115,7 @@ async fn serve(path: &Path) -> Result<()> {
         .routes()
         .into_make_service_with_connect_info::<SocketAddr>();
     eprintln!(
-        "fmm-v3 game API, capacity={capacity}, TLS={}",
+        "fmm-v4 game API, capacity={capacity}, TLS={}",
         tls.is_some()
     );
     macro_rules! run {

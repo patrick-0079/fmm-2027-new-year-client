@@ -80,6 +80,7 @@ function received(c, m, n, packet) {
   if (m.op === 'start') {
     if (c.round !== undefined) throw Error('overlapping rounds')
     c.round = m.key
+    c.code = m.code
     c.send({ type: 'snow', cmd: { op: 'ready', key: m.key } })
   }
   if (m.op === 'frame') {
@@ -141,11 +142,16 @@ async function scenario(mode, active, teamSize) {
     c.frames = 0
     c.pose(pose(c.index, 0))
   }
-  const cmd = mode === 'team' ? { op: 'queue', mode, teamSize } : { op: 'queue', mode }
-  for (const c of ice) c.send({ type: 'snow', cmd })
+  const slots = mode === 'team' ? teamSize * 2 : { free: 8, duel: 2, practice: 1 }[mode]
+  const hosts = ice.filter((_, i) => i % slots === 0)
+  for (const c of hosts)
+    c.send({ type: 'snow', cmd: { op: 'create', mode, rounds: 0, ...(mode === 'team' ? { teamSize } : {}) } })
+  await until(() => hosts.every((c) => c.round !== undefined), 'allocate rooms')
+  for (const [i, c] of ice.entries())
+    if (i % slots)
+      c.send({ type: 'snow', cmd: { op: 'join', mode, code: hosts[Math.floor(i / slots)].code } })
   await until(() => ice.every((c) => c.phase === 2), 'join ' + mode)
   const rooms = new Set(ice.map((c) => c.round)).size
-  const slots = mode === 'team' ? teamSize * 2 : { free: 8, duel: 2, practice: 1 }[mode]
   assert.equal(rooms, Math.ceil(active / slots))
   if (mode === 'team') {
     for (const id of new Set(ice.map((c) => c.round)))

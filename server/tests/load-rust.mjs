@@ -198,13 +198,13 @@ try {
     'unexpected frames: ' + perClient
   )
   const db = new DatabaseSync(env.FMM_DB, { readOnly: true })
-  const saved = db.prepare("SELECT COUNT(*) AS n FROM players WHERE json_extract(stock,'$.sakura')=7").get().n
+  const saved = db.prepare('SELECT COUNT(*) AS n FROM players WHERE last_fire>0').get().n
   db.close()
   assert.equal(saved, count)
   durations.sort((a, b) => a - b)
   console.log(
     JSON.stringify({
-      version: 'fmm-v3',
+      version: 'fmm-v4',
       count,
       inputs,
       elapsed: round(elapsed),

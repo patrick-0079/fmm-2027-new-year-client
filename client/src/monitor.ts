@@ -1,3 +1,4 @@
+import { command, isRebinding, keyName, onBindings, textInput } from '../../src/bindings.ts'
 import type { PictureCache } from './art.ts'
 import type { Hooks } from '../../src/hooks.ts'
 
@@ -15,6 +16,7 @@ export class Monitor {
   nearby = 0
   meadow = false
   snow?: number
+  snowName = ''
   reconnects = 0
   corrupt = 0
   buffered = 0
@@ -70,11 +72,20 @@ export class Monitor {
       panel.append(line)
       this.info.set(caption, value)
     }
+    const refresh = () => {
+      panel.querySelector('small')!.textContent = '只读　' + keyName('F3') + ' 收起'
+    }
+    onBindings(refresh)
+    refresh()
     document.body.append(panel)
     window.addEventListener(
       'keydown',
       (event) => {
-        if (event.code !== 'F3' || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return
+        if (event.ctrlKey || event.metaKey || event.altKey || textInput(event) || isRebinding()) return
+        const key = command(event, document.body.classList.contains('at-rink') ? 'fight' : 'play')
+        if (key !== 'F3' && !(key === 'KeyX' && this.active)) return
+        if (key === 'F3' && event.code !== 'F3' && document.querySelector('dialog[open]:not(#snow-panel)'))
+          return
         event.preventDefault()
         event.stopImmediatePropagation()
         if (event.repeat) return
@@ -162,7 +173,7 @@ export class Monitor {
     put(
       '地图 / 同步人数',
       this.online
-        ? (this.snow !== undefined ? '霜糖雪堡' : this.meadow ? '花海' : '主地图') +
+        ? (this.snow !== undefined ? this.snowName : this.meadow ? '花海' : '主地图') +
             ' · ' +
             (this.snow ?? this.nearby) +
             ' 人'

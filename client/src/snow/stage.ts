@@ -1,3 +1,4 @@
+import { Nameplates } from '../tags.ts'
 import * as T from 'three'
 import { snowInput } from '../wire.ts'
 import type { Dress } from '../../../src/hooks.ts'
@@ -5,6 +6,7 @@ import type { Access } from './club.ts'
 import { Hud, type Exit } from './hud.ts'
 import { Model } from './players.ts'
 import { Effects } from './effects.ts'
+import { selectMap } from './layout.ts'
 import { castle, disposeObject } from './rink.ts'
 import type { IceFrame, Start, Result, Participant, Fighter, Point } from './protocol.ts'
 import { aim, origin, velocity, clamp, Prediction, solid } from './motion.ts'
@@ -14,14 +16,16 @@ const cameraTo = new T.Vector3()
 const interactive = (f: IceFrame) => f.phase === 1 || f.phase === 2 || f.phase === 5
 
 export class SnowStage {
+  private plates = new Nameplates()
   private scene = new T.Scene()
-  private camera = new T.PerspectiveCamera(57, 1, 0.046, 125)
+  private camera = new T.PerspectiveCamera(57, 1, 0.046, 168)
   private snow: ReturnType<typeof castle>
   private access: Access
   private root: HTMLElement
   private exit: Exit
   private hud?: Hud
   private effects: Effects
+  private map = 0
   private match?: Start
   private heroes = new Map<number, Model>()
   private frame?: IceFrame
@@ -41,6 +45,7 @@ export class SnowStage {
     this.access = access
     this.root = root
     this.exit = exit
+    selectMap(0)
     this.scene.add(this.camera)
     this.snow = castle(this.scene)
     this.effects = new Effects(this.scene)
@@ -59,6 +64,16 @@ export class SnowStage {
   start(m: Start) {
     this.clear()
     this.match = m
+    if (m.map !== this.map) {
+      this.camera.removeFromParent()
+      disposeObject(this.scene)
+      this.scene = new T.Scene()
+      this.scene.add(this.camera)
+      selectMap(m.map)
+      this.map = m.map
+      this.snow = castle(this.scene, m.map)
+      this.effects = new Effects(this.scene)
+    }
     this.hud = new Hud(this.root, this.access, m, this.exit, this.throw)
     this.roster(m.players)
   }
@@ -108,6 +123,7 @@ export class SnowStage {
       !before ||
       (!before.hp && !!me.hp) ||
       (!before.ready && me.ready) ||
+      previous?.round !== f.round ||
       (previous?.phase === 5 && f.phase === 1)
     const side = this.team(id)
     this.me = me
@@ -295,9 +311,11 @@ export class SnowStage {
           mine && !!this.outcome,
           this.outcome?.winners.includes(other.id) ?? false,
           g.reduced,
-          this.camera
+          this.camera,
+          this.plates
         )
     }
+    this.plates.flush()
     const shot = this.flight,
       delta = shot ? (at - shot.time) / 1000 : 0
     const forecast = shot && delta >= 0 && delta < 0.24 ? { ...shot, age: delta } : undefined

@@ -1,3 +1,4 @@
+import { onlineGuide, onlineKeys } from './online.ts'
 import { paint } from '../../src/icons.ts'
 import type { Find, Hooks } from '../../src/hooks.ts'
 import { Session, ApiError } from './api.ts'
@@ -7,6 +8,7 @@ import { createDoor, type SaveLogin } from './door.ts'
 import './style.css'
 
 function multiplayer() {
+  onlineKeys()
   let api: Hooks
   let host: import('../../src/start.ts').ActivityHost
   let starting: Promise<Hooks> | undefined
@@ -30,6 +32,7 @@ function multiplayer() {
                 host = activityHost
                 api = hooks
                 stats.attach(api)
+                onlineGuide()
                 unblock ??= api.suspendInput()
                 resolve(api)
               },
@@ -45,17 +48,27 @@ function multiplayer() {
   const tools = document.getElementById('hud-tools')!
   const button = document.createElement('button')
   button.id = 'enter-room'
-  button.className = 'glass'
-  button.innerHTML = '<i aria-hidden="true"></i><strong></strong><small hidden></small>'
+  button.className = 'glass icon'
+  button.dataset.priority = '4'
+  button.type = 'button'
+  button.title = '修改昵称'
+  button.setAttribute('aria-label', '修改昵称')
+  button.innerHTML = '<i aria-hidden="true"></i>'
   paint(button.querySelector('i')!, 'fox')
-  const title = button.querySelector('strong')!,
-    count = button.querySelector('small')!
+  const identity = document.createElement('div')
+  identity.id = 'room-identity'
+  identity.className = 'glass'
+  identity.innerHTML = '<strong></strong><small hidden></small>'
+  document.querySelector('#topbar .place')!.after(identity)
+  const title = identity.querySelector('strong')!,
+    count = identity.querySelector('small')!
   const leave = document.createElement('button')
   leave.id = 'leave-room'
-  leave.className = 'glass'
+  leave.type = 'button'
   leave.textContent = '退出登录'
   leave.hidden = true
-  tools.prepend(button, leave)
+  document.querySelector('#options .menu-actions')!.prepend(leave)
+  tools.prepend(button)
   const labels = document.createElement('div')
   labels.id = 'guest-tags'
   labels.setAttribute('aria-hidden', 'true')
@@ -83,7 +96,11 @@ function multiplayer() {
   document.body.append(reconnect)
   reconnect.setAttribute('closedby', 'none')
   reconnect.oncancel = (e) => e.preventDefault()
-  reconnect.querySelector('button')!.onclick = leave.onclick = () => signOut()
+  reconnect.querySelector('button')!.onclick = leave.onclick = () => {
+    const panel = document.querySelector<HTMLDialogElement>('#panel')
+    if (panel?.open) panel.close()
+    signOut()
+  }
   button.onclick = () => {
     if (!room?.ready) return
     unblock ??= api.suspendInput()

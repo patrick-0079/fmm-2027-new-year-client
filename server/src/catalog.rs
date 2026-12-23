@@ -4,7 +4,6 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap as Map, BTreeSet as Set};
 use std::sync::LazyLock;
 
-pub type Stock = Map<String, u32>;
 pub type Collection = Map<String, Set<String>>;
 pub const FUFU: u16 = 101;
 pub const BADGES: u16 = 768;
@@ -186,23 +185,6 @@ pub fn guest_suit() -> String {
     pool[random.gen_range(0..pool.len())].clone()
 }
 
-pub fn gift(host: bool) -> Stock {
-    GAME.supplies
-        .iter()
-        .map(|id| {
-            let n = match id.as_str() {
-                "sakura" | "comet" => 8,
-                "fountain" | "crackers" => 6,
-                "sparkler" => 12,
-                "rosette" | "thunder" => 3,
-                "wheel" => 2,
-                _ if GAME.launchers.contains(id) => 8,
-                _ => 4,
-            };
-            (id.clone(), n * if host { 10 } else { 1 })
-        })
-        .collect()
-}
 pub fn valid_name(name: &str) -> bool {
     let mut digits = 0;
     (1..=12).contains(&name.chars().count()) && name.chars().all(|c|{

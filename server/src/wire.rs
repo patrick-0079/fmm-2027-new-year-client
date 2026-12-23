@@ -1,4 +1,4 @@
-//! WSS subprotocol fmm-v3. All application frames end in CRC32/IEEE, LE.
+//! WSS subprotocol fmm-v4. All application frames end in CRC32/IEEE, LE.
 //! Pose samples have their own fixed layout. Controls are bounded MessagePack.
 use crate::{
     art::{Art, Versions},
@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{f64::consts::PI, io::Cursor};
 pub const MAX_INPUT: usize = 24 * 1024;
-pub const PROTOCOL: &str = "fmm-v3";
+pub const PROTOCOL: &str = "fmm-v4";
 
 pub(crate) fn seal(mut data: Vec<u8>) -> Bytes {
     data.extend_from_slice(&crc32fast::hash(&data).to_le_bytes());
@@ -63,7 +63,7 @@ pub fn volley(at: i64, shots: &[(u16, Flight)]) -> Bytes {
             GAME.supplies
                 .iter()
                 .position(|item| item == &f.item)
-                .expect("paid supply")
+                .expect("validated firework")
         };
         data.extend_from_slice(&id.to_le_bytes());
         data.push(index as u8);
@@ -94,6 +94,7 @@ pub enum Request {
     Snow {
         cmd: crate::room::snow::Order,
     },
+    Players {},
     Ping {
         ts: u32,
     },

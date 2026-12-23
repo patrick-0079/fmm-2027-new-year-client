@@ -1,3 +1,4 @@
+import type { Nameplates } from '../tags.ts'
 import * as T from 'three'
 import { player } from '../../../src/actors.ts'
 import { bodyFor } from '../../../src/avatar-models.ts'
@@ -112,7 +113,8 @@ export class Model {
     celebrating: boolean,
     win: boolean,
     reduced: boolean,
-    camera: T.PerspectiveCamera
+    camera: T.PerspectiveCamera,
+    labels: Nameplates
   ) {
     if (p.gone || p.offline || !p.ready) {
       this.base.visible = false
@@ -210,14 +212,9 @@ export class Model {
     }
     projected.project(camera)
     hidden ||= Math.abs(projected.z) >= 1 || Math.abs(projected.x) > 1.05 || Math.abs(projected.y) > 1
-    this.tag.hidden = hidden
-    if (!hidden)
-      this.tag.style.transform =
-        'translate3d(' +
-        Math.round((projected.x * 0.5 + 0.5) * innerWidth) +
-        'px,' +
-        Math.round((0.5 - projected.y * 0.5) * innerHeight) +
-        'px,0) translate(-50%,-100%)'
+    if (hidden) {
+      if (!this.tag.hidden) this.tag.hidden = true
+    } else labels.add(this.tag, projected.x * 0.5 + 0.5, 0.5 - projected.y * 0.5, ray.lengthSq())
   }
   dispose() {
     this.hero?.dispose()

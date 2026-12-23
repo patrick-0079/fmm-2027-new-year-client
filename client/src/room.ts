@@ -1,5 +1,7 @@
 import type { Hooks, Pose, Finish, Unregister, GameCommand, Find, RoomEvent } from '../../src/hooks.ts'
 import { landZones } from '../../src/rules.ts'
+import { Nameplates } from './tags.ts'
+import { Directory } from './online.ts'
 import { ServerClock } from './clock.ts'
 import { contacts, makeSpace } from './contacts.ts'
 import { PictureCache } from './art.ts'
@@ -10,6 +12,7 @@ import { command, move, Decoder } from './wire.ts'
 import type { Other, Reply, ServerMessage, Welcome, ZoneChange } from './types.ts'
 import type { Monitor } from './monitor.ts'
 
+import { maps } from './snow/layout.ts'
 import { SnowClub } from './snow/club.ts'
 import type { ActivityHost } from '../../src/start.ts'
 import { shift, transform } from './space.ts'
@@ -60,7 +63,7 @@ export class Room {
   private lastPacket = performance.now()
   private pingAt = 0
   private pingId = 0
-  private lastLabels = 0
+  private directory?: Directory
   private timer = 0
   private mounted = false
   private handshaking = true
@@ -174,7 +177,6 @@ export class Room {
           this.api.notify(r.error || '操作未确认')
           return
         }
-        if (r.spent) this.api.setStock({ ...this.api.readStock(), [r.spent[0]]: r.spent[1] })
         if (dressing && r.event.type === 'dress') {
           // The receipt acknowledges precisely our own submitted bytes.
           this.committed = m.dress
@@ -221,39 +223,15 @@ export class Room {
       makeSpace(this.api, others)
     }
   }
+  private plates = new Nameplates()
   private project = () => {
-    const now = performance.now()
-    if (now - this.lastLabels < (this.labels.size > 16 ? 48 : 30)) return
-    this.lastLabels = now
-    const candidates: { tag: HTMLElement; x: number; y: number; distance: number; half: number }[] = []
-    const width = innerWidth,
-      height = innerHeight
+    if (!this.labels.size || document.body.classList.contains('photographing')) return
     for (const [id, tag] of this.labels) {
       const pos = this.api.project(id)
-      if (!pos) {
-        if (!tag.hidden) tag.hidden = true
-        continue
-      }
-      // Conservative text widths avoid measuring layout after every write.
-      candidates.push({
-        tag,
-        x: Math.round(pos.x * width),
-        y: Math.round(pos.y * height),
-        distance: pos.distance,
-        half: 23 + 8 * (tag.textContent?.length ?? 0),
-      })
+      if (pos) this.plates.add(tag, pos.x, pos.y, pos.distance)
+      else if (!tag.hidden) tag.hidden = true
     }
-    candidates.sort((a, b) => a.distance - b.distance)
-    const placed: typeof candidates = []
-    for (const label of candidates) {
-      const { tag, x, y, half } = label
-      const hidden =
-        placed.length >= 12 || placed.some((q) => Math.abs(q.x - x) < q.half + half && Math.abs(q.y - y) < 35)
-      if (tag.hidden !== hidden) tag.hidden = hidden
-      if (hidden) continue
-      placed.push(label)
-      tag.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0) translate(-50%,-100%)'
-    }
+    this.plates.flush()
   }
   private flushPose() {
     const data = this.takePose()
@@ -365,6 +343,7 @@ export class Room {
     const field = (resume?.meadow || (!resume && fromField)) && a.resumeMeadow(resume?.pose)
     if (!field && !this.snow) this.scene(m)
     this.mounted = true
+    this.directory = new Directory(m.id, () => this.send(command({ type: 'players' })))
     this.off.push(
       contacts(a, m.id),
       a.on('frame', this.project),
@@ -453,6 +432,7 @@ export class Room {
       if (!this.club) return
       if (m.op === 'start') {
         this.snow = true
+        this.stats.snowName = maps[m.map]?.name ?? '雪球对战'
         this.hand = this.pose = undefined
         this.switching = 0
         this.clearPeers()
@@ -492,6 +472,9 @@ export class Room {
     }
     if (this.switching && !['zone', 'result', 'pong', 'count'].includes(m.type)) return
     switch (m.type) {
+      case 'players':
+        this.directory?.show(m.people)
+        break
       case 'zone':
         if (!this.switching) throw Error('意外地图切换')
         if (--this.switching > 0) break
@@ -569,6 +552,7 @@ export class Room {
     if (socket.readyState < WebSocket.CLOSING) socket.close()
     clearInterval(this.timer)
     this.club?.dispose()
+    this.directory?.dispose()
     this.club = undefined
     this.snow = false
     this.stats.snow = undefined

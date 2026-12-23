@@ -1,5 +1,5 @@
 import type { Picture } from './art.ts'
-import type { ActorUpdate, Profile, Mark, RoomEvent, Supply } from '../../src/hooks.ts'
+import type { ActorUpdate, Profile, Mark, RoomEvent } from '../../src/hooks.ts'
 import type { LandZone } from '../../src/rules.ts'
 export type Other = ActorUpdate & { id: number; name: string; art: number[] }
 export type Publication = { event: RoomEvent; at: number }
@@ -38,13 +38,13 @@ export type Reply = {
   dressReady?: number
   error?: string
   name?: string
-  spent?: [Supply, number]
 }
 export type ServerMessage =
   | import('./snow/protocol.ts').SnowMessage
   | Picture
   | Welcome
   | ZoneChange
+  | { type: 'players'; people: [number, string, string, string, number | null][] }
   | { type: 'count'; online: number }
   | Reply
   | { type: 'join'; peer: Other; at: number }

@@ -1,8 +1,9 @@
 //! A bounded, transient match. Only movement keys and aim come from the wire.
-//! The small static rink is shared with the browser. No world chunks, inventory
+//! The map definitions are shared with the browser. No world chunks, inventory
 //! or account records are involved in simulating a throw.
 use crate::wire;
 use axum::body::Bytes;
+use rand::Rng;
 use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
 
@@ -23,8 +24,6 @@ const BOT: u16 = 0;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Rink {
-    half_width: f64,
-    half_depth: f64,
     radius: f64,
     standing: f64,
     crouching: f64,
@@ -36,6 +35,14 @@ struct Rink {
     throw_speed: f64,
     fall: f64,
     ball: f64,
+    maps: Vec<Layout>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Layout {
+    name: String,
+    half_width: f64,
+    half_depth: f64,
     blocks: Vec<[f64; 5]>,
     // Ordered red/blue pairs mirrored across the centre of the rink.
     spawns: [[f64; 2]; 10],
@@ -67,6 +74,56 @@ impl Mode {
     }
 }
 
+/// Map choice and the victory threshold are resolved once per room, never per client.
+#[derive(Clone, Copy, Debug)]
+pub struct Rules {
+    pub mode: Mode,
+    pub map: usize,
+    pub rounds: u8,
+    pub team_size: usize,
+}
+impl Rules {
+    pub fn select(
+        mode: Mode,
+        map: Option<usize>,
+        rounds: u8,
+        team_size: Option<usize>,
+    ) -> Result<Self, &'static str> {
+        if !matches!(rounds, 0 | 1 | 3 | 5 | 7) {
+            return Err("不支持的回合模式");
+        }
+        let team_size = match (mode, team_size) {
+            (Mode::Team, Some(n @ 2..=5)) => n,
+            (Mode::Team, _) => return Err("每队可选 2 到 5 人"),
+            (_, None) => 0,
+            _ => return Err("只有团战可设置队伍人数"),
+        };
+        let map = map.unwrap_or_else(|| rand::thread_rng().gen_range(0..RINK.maps.len()));
+        if map >= RINK.maps.len() {
+            return Err("地图不存在");
+        }
+        Ok(Self {
+            mode,
+            map,
+            rounds,
+            team_size,
+        })
+    }
+    pub fn duel() -> Self {
+        Self::select(Mode::Duel, None, 1, None).expect("default rules")
+    }
+    fn layout(self) -> &'static Layout {
+        &RINK.maps[self.map]
+    }
+    pub fn seats(self) -> usize {
+        match self.mode {
+            Mode::Duel => 2,
+            Mode::Team => self.team_size * 2,
+            Mode::Free => FREE_LIMIT,
+            Mode::Practice => 3,
+        }
+    }
+}
 #[derive(Default, Clone, Copy)]
 pub struct Input {
     pub seq: u16,
@@ -125,6 +182,9 @@ pub struct Fighter {
     shot_aim: Option<(f64, f64)>,
     last_input: i64,
     hp: u8,
+    bonus: bool,
+    wins: u16,
+    won: bool,
     ammo: u8,
     shield: i64,
     respawn: i64,
@@ -134,19 +194,20 @@ pub struct Fighter {
     hits: u16,
     lost: u8,
 }
-fn spawn(index: usize) -> (Position, f64) {
-    let [x, z] = RINK.spawns[index];
+fn spawn(map: &Layout, index: usize) -> (Position, f64) {
+    let [x, z] = map.spawns[index];
     (Position { x, y: 0., z }, (-x).atan2(z))
 }
-fn bound(p: &mut Position) {
-    let m = &*RINK;
-    p.x = p.x.clamp(m.radius - m.half_width, m.half_width - m.radius);
-    p.z = p.z.clamp(m.radius - m.half_depth, m.half_depth - m.radius);
+fn bound(m: &Layout, p: &mut Position) {
+    p.x =
+        p.x.clamp(RINK.radius - m.half_width, m.half_width - RINK.radius);
+    p.z =
+        p.z.clamp(RINK.radius - m.half_depth, m.half_depth - RINK.radius);
     for &[x, z, w, d, _] in &m.blocks {
         let dx = p.x - x;
         let dz = p.z - z;
-        let overlap_x = w * 0.5 + m.radius - dx.abs();
-        let overlap_z = d * 0.5 + m.radius - dz.abs();
+        let overlap_x = w * 0.5 + RINK.radius - dx.abs();
+        let overlap_z = d * 0.5 + RINK.radius - dz.abs();
         if overlap_x > 0. && overlap_z > 0. {
             if overlap_x < overlap_z {
                 p.x += overlap_x * dx.signum()
@@ -157,13 +218,15 @@ fn bound(p: &mut Position) {
     }
 }
 impl Fighter {
-    fn new(id: u16, index: usize, mode: Mode) -> Self {
-        let (p, yaw) = spawn(index);
+    fn new(id: u16, index: usize, rules: Rules) -> Self {
+        let (p, yaw) = spawn(rules.layout(), index);
         Self {
             id,
             p,
-            team: if mode == Mode::Free {
+            team: if rules.mode == Mode::Free {
                 0
+            } else if rules.mode == Mode::Practice {
+                if id == BOT { 2 } else { 1 }
             } else {
                 1 + (index % 2) as u8
             },
@@ -202,7 +265,7 @@ impl Fighter {
             self.refill = 0
         }
     }
-    fn advance(&mut self, at: i64, dt: f64) {
+    fn advance(&mut self, map: &Layout, at: i64, dt: f64) {
         self.supply(at);
         if at - self.last_input > 350 {
             self.input.flags = 0;
@@ -232,7 +295,7 @@ impl Fighter {
         } else {
             self.vy - RINK.gravity * dt
         };
-        bound(&mut self.p);
+        bound(map, &mut self.p);
     }
     fn shoot(&mut self, at: i64, number: u16) -> Option<Ball> {
         if self.input.flags & 128 == 0 {
@@ -313,19 +376,19 @@ struct Ball {
     v: Position,
     born: i64,
 }
-fn solid(p: Position) -> bool {
+fn solid(map: &Layout, p: Position) -> bool {
     let r = RINK.ball;
     p.y <= r
-        || p.x.abs() >= RINK.half_width - r
-        || p.z.abs() >= RINK.half_depth - r
-        || RINK.blocks.iter().any(|&[x, z, w, d, h]| {
+        || p.x.abs() >= map.half_width - r
+        || p.z.abs() >= map.half_depth - r
+        || map.blocks.iter().any(|&[x, z, w, d, h]| {
             p.y <= h + r && (p.x - x).abs() <= w * 0.5 + r && (p.z - z).abs() <= d * 0.5 + r
         })
 }
 impl Ball {
     // Swept substeps are shorter than the projectile radius. Test scenery
     // before actors so a shoulder next to a wall can't be hit through it.
-    fn fly(&mut self, actors: &[Fighter], dt: f64) -> Option<Option<usize>> {
+    fn fly(&mut self, map: &Layout, actors: &[Fighter], dt: f64) -> Option<Option<usize>> {
         let steps = ((RINK.throw_speed + self.v.y.abs()) * dt / 0.09)
             .ceil()
             .max(1.) as usize;
@@ -335,7 +398,7 @@ impl Ball {
             self.p.z += self.v.z * step;
             self.p.y += self.v.y * step - RINK.fall * step * step * 0.5;
             self.v.y -= RINK.fall * step;
-            if solid(self.p) {
+            if solid(map, self.p) {
                 return Some(None);
             }
             if let Some(i) = actors.iter().position(|a| {
@@ -364,6 +427,11 @@ pub struct Outcome {
 }
 pub struct Match {
     pub key: u32,
+    pub code: u32,
+    pub rules: Rules,
+    round: u16,
+    next_round: Option<i64>,
+    played: i64,
     pub mode: Mode,
     pub players: Vec<Fighter>,
     pub result: Option<Outcome>,
@@ -384,20 +452,37 @@ pub struct Match {
 }
 
 impl Match {
-    pub fn create(key: u32, mode: Mode, mut ids: Vec<u16>, now: i64) -> Self {
+    #[cfg(test)]
+    fn create(key: u32, mode: Mode, ids: Vec<u16>, now: i64) -> Self {
+        let rules = Rules::select(
+            mode,
+            Some(0),
+            1,
+            (mode == Mode::Team).then_some(ids.len() / 2),
+        )
+        .unwrap();
+        Self::room(key, 123456, rules, ids, now)
+    }
+    pub fn room(key: u32, code: u32, rules: Rules, mut ids: Vec<u16>, now: i64) -> Self {
+        let mode = rules.mode;
         if mode == Mode::Practice {
-            ids.push(BOT)
+            ids.insert(1, BOT)
         }
         let players = ids
             .into_iter()
             .enumerate()
             .map(|(i, id)| Fighter {
                 deadline: now + 20_000,
-                ..Fighter::new(id, i, mode)
+                ..Fighter::new(id, i, rules)
             })
             .collect();
         Self {
             key,
+            code,
+            rules,
+            round: 1,
+            next_round: None,
+            played: 0,
             mode,
             players,
             announced: false,
@@ -419,7 +504,8 @@ impl Match {
     }
     fn warmup(&self) -> bool {
         self.start.is_none()
-            && matches!(self.mode, Mode::Free | Mode::Duel)
+            && self.mode != Mode::Practice
+            && (self.mode != Mode::Team || self.online() < self.rules.seats())
             && self.players.iter().any(|p| !p.gone && p.ready)
     }
     pub fn online(&self) -> usize {
@@ -429,14 +515,11 @@ impl Match {
         self.mode == mode
             && self.result.is_none()
             && self.paused.is_none()
-            && match mode {
-                Mode::Free => {
-                    (1..FREE_LIMIT).contains(&self.online())
-                        && (self.start.is_none() || self.end > at)
-                }
-                Mode::Duel => self.start.is_none() && self.players.len() == 1 && self.online() == 1,
-                _ => false,
-            }
+            && (1..self.rules.seats()).contains(&self.online())
+            && (self.start.is_none()
+                || (matches!(mode, Mode::Free | Mode::Practice)
+                    && self.end > at
+                    && self.next_round.is_none()))
     }
     pub fn add(&mut self, id: u16, at: i64) {
         // Reuse departed slots; a busy drop-in room must never grow beyond eight.
@@ -448,7 +531,7 @@ impl Match {
             .unwrap_or(self.players.len());
         let a = Fighter {
             deadline: at + 20_000,
-            ..Fighter::new(id, i, self.mode)
+            ..Fighter::new(id, i, self.rules)
         };
         if i == self.players.len() {
             self.players.push(a)
@@ -456,6 +539,20 @@ impl Match {
             self.players[i] = a
         }
         self.until = at + 20_000;
+    }
+    pub fn location(&self, at: i64) -> (&'static str, &'static str) {
+        (
+            self.rules.layout().name.as_str(),
+            match self.phase(at).0 {
+                0 => "加载中",
+                1 => "倒计时",
+                2 => "对战中",
+                3 => "暂停",
+                4 => "结算中",
+                5 => "等待队友",
+                _ => "局间休息",
+            },
+        )
     }
     pub fn elapsed(&self) -> i64 {
         self.elapsed
@@ -479,7 +576,7 @@ impl Match {
         self.players.iter().any(|p| p.id == id && !p.gone)
     }
     pub fn update_input(&mut self, id: u16, input: Input, at: i64) {
-        if self.result.is_some() || self.paused.is_some() {
+        if self.result.is_some() || self.paused.is_some() || self.next_round.is_some() {
             return;
         }
         let start = match self.start {
@@ -522,7 +619,9 @@ impl Match {
             if p.ready || (p.offline && at >= p.deadline) {
                 return;
             }
-            let drop_in = self.mode == Mode::Free && self.start.is_some() && !p.offline;
+            let drop_in = matches!(self.mode, Mode::Free | Mode::Practice)
+                && self.start.is_some()
+                && !p.offline;
             p.ready = true;
             p.offline = false;
             p.input.seq = 0;
@@ -542,6 +641,9 @@ impl Match {
                 *start += delta;
             }
             self.end += delta;
+            if let Some(next) = &mut self.next_round {
+                *next += delta;
+            }
             self.until += delta;
             self.last = at;
             for p in &mut self.players {
@@ -561,26 +663,61 @@ impl Match {
             }
         }
         let ready = self.players.iter().filter(|p| !p.gone && p.ready).count();
-        if ready < 2 || (self.mode != Mode::Free && ready != self.online()) {
+        if ready < 2
+            || (self.mode != Mode::Free && ready != self.online())
+            || (self.mode == Mode::Team && ready < self.rules.seats())
+        {
             return;
         }
         if self.start.is_none() {
-            // No warmup ammunition, projectiles or advantageous positions carry over.
-            self.balls.clear();
-            self.impacts.clear();
-            for (i, p) in self.players.iter_mut().enumerate() {
-                (p.p, p.input.yaw) = spawn(i);
-                p.input.flags = 0;
-                p.vy = 0.;
-                p.crouched = false;
-                p.ammo = AMMO;
-                p.refill = 0;
-                p.cooldown = 0;
+            self.begin_round(at);
+        }
+    }
+    fn begin_round(&mut self, at: i64) {
+        self.balls.clear();
+        self.impacts.clear();
+        self.score = [0, 0];
+        self.next_round = None;
+        // Start from clean input and ammunition, without losing the last ACK or
+        // turning a disconnected or retired player into a participant again.
+        for (i, p) in self.players.iter_mut().enumerate() {
+            let old = std::mem::replace(p, Fighter::new(p.id, i, self.rules));
+            p.ready = old.ready;
+            p.gone = old.gone;
+            p.offline = old.offline;
+            p.deadline = old.deadline;
+            p.rejoined = old.rejoined;
+            p.wins = old.wins;
+            p.input.seq = old.input.seq;
+        }
+        self.balance();
+        let start = at + 3000;
+        self.start = Some(start);
+        self.end = start + self.mode.duration();
+        self.last = at;
+    }
+    fn balance(&mut self) {
+        if self.mode != Mode::Team {
+            return;
+        }
+        let mut sizes = [0usize; 3];
+        for a in self.players.iter().filter(|a| !a.gone) {
+            sizes[a.team as usize] += 1;
+        }
+        let small = if sizes[1] + 1 == sizes[2] {
+            1
+        } else if sizes[2] + 1 == sizes[1] {
+            2
+        } else {
+            0
+        };
+        for p in &mut self.players {
+            let bonus = p.team == small && !p.gone;
+            if bonus && !p.bonus && p.hp > 0 {
+                p.hp += 1;
             }
-            let start = at + 3000;
-            self.start = Some(start);
-            self.end = start + self.mode.duration();
-            self.last = at;
+            p.bonus = bonus;
+            p.hp = p.hp.min(HP + u8::from(bonus));
         }
     }
     pub fn missing(&mut self, id: u16, now: i64) {
@@ -620,8 +757,15 @@ impl Match {
         if self.mode == Mode::Free {
             return;
         }
+        if self.start.is_none() && self.mode != Mode::Practice {
+            if self.paused.is_some() {
+                self.ready(u16::MAX, now);
+            }
+            return;
+        }
+        self.balance();
         let alive: Vec<_> = self.players.iter().filter(|q| !q.gone).collect();
-        let teams_empty = self.mode == Mode::Team
+        let teams_empty = matches!(self.mode, Mode::Team | Mode::Practice)
             && !(alive.iter().any(|p| p.team == 1) && alive.iter().any(|p| p.team == 2));
         if alive.len() < 2 || teams_empty || self.start.is_none() {
             let winners = if self.start.is_none() {
@@ -647,16 +791,26 @@ impl Match {
         if self.result.is_some() {
             return;
         }
-        self.elapsed = self.start.map_or(0, |s| {
-            (self.paused.unwrap_or(now) - s).clamp(0, self.mode.duration())
-        });
+        self.elapsed = self.played
+            + self
+                .start
+                .filter(|_| self.next_round.is_none())
+                .map_or(0, |s| {
+                    (self.paused.unwrap_or(now) - s).clamp(0, self.mode.duration())
+                });
         self.result = Some(Outcome { winners, reason });
         self.until = now + SCORE_MS;
         self.paused = None;
         self.balls.clear();
     }
     fn settle(&mut self, at: i64, reason: &'static str) {
+        let humans = || self.players.iter().filter(|a| !a.gone && a.id != BOT);
+        // In co-op practice the two friends share a victory. Compare the bot's
+        // health with the average of the humans' remaining health on timeout.
+        let team_hp = humans().map(|a| a.hp).sum::<u8>();
         let points = |p: &Fighter| match self.mode {
+            Mode::Practice if p.id == BOT => p.hp * humans().count() as u8,
+            Mode::Practice => team_hp,
             Mode::Free => p.kos,
             Mode::Team => self.score[(p.team - 1) as usize],
             _ => p.hp,
@@ -668,10 +822,35 @@ impl Match {
             .filter(|p| !p.gone && Some(points(p)) == high)
             .map(|p| p.id)
             .collect();
-        if winners.len() > 1 && (self.mode != Mode::Team || self.score[0] == self.score[1]) {
-            winners.clear()
+        if winners.len() > 1
+            && match self.mode {
+                Mode::Team => self.score[0] == self.score[1],
+                Mode::Practice => winners.contains(&BOT),
+                _ => true,
+            }
+        {
+            winners.clear();
         }
-        self.finish(at, winners, reason);
+        let mut clinched = false;
+        for p in &mut self.players {
+            p.won = winners.contains(&p.id);
+            if p.won {
+                p.wins = p.wins.saturating_add(1);
+                clinched |= p.wins > u16::from(self.rules.rounds / 2);
+            }
+        }
+        // A draw awards no win. In a series, replay until a side reaches
+        // the target. Endless play has round results but no final score screen.
+        if self.rules.rounds == 1 || (self.rules.rounds != 0 && clinched) {
+            self.finish(at, winners, reason);
+        } else {
+            self.played += self
+                .start
+                .map_or(0, |s| (at - s).clamp(0, self.mode.duration()));
+            self.next_round = Some(at + 4000);
+            self.balls.clear();
+            self.last_phase = 255;
+        }
     }
     // Choose a clear spawn on the team's own half, favouring distance from
     // enemies. Always consider teammates for overlap prevention.
@@ -681,10 +860,10 @@ impl Match {
         let slots = if self.mode == Mode::Free {
             FREE_LIMIT
         } else {
-            RINK.spawns.len()
+            self.rules.layout().spawns.len()
         };
         for j in 0..slots {
-            let (p, _) = spawn(j);
+            let (p, _) = spawn(self.rules.layout(), j);
             if team != 0 && (p.x < 0.) != (team == 1) {
                 continue;
             }
@@ -700,9 +879,9 @@ impl Match {
             }
         }
         let a = &mut self.players[i];
-        (a.p, a.input.yaw) = spawn(best.1);
+        (a.p, a.input.yaw) = spawn(self.rules.layout(), best.1);
         a.vy = 0.;
-        a.hp = HP;
+        a.hp = HP + u8::from(a.bonus);
         a.ammo = AMMO;
         a.refill = 0;
         a.input.flags = 0;
@@ -732,8 +911,8 @@ impl Match {
                 a.p.z += nz * amount;
                 b.p.x -= nx * amount;
                 b.p.z -= nz * amount;
-                bound(&mut a.p);
-                bound(&mut b.p);
+                bound(self.rules.layout(), &mut a.p);
+                bound(self.rules.layout(), &mut b.p);
             }
         }
     }
@@ -747,7 +926,7 @@ impl Match {
             let a = &mut self.players[i];
             event.target = a.id;
             event.kind = 1;
-            if at >= a.shield {
+            if self.start.is_some() && at >= a.shield {
                 a.hp -= 1;
                 let out = a.hp == 0;
                 a.shield = at + 1000;
@@ -775,7 +954,16 @@ impl Match {
                     } else {
                         owner.kos
                     };
-                    if score >= self.mode.limit() {
+                    let ended = if self.mode == Mode::Practice {
+                        self.players.iter().any(|p| p.id == BOT && p.hp == 0)
+                            || !self
+                                .players
+                                .iter()
+                                .any(|p| p.id != BOT && !p.gone && p.hp > 0)
+                    } else {
+                        score >= self.mode.limit()
+                    };
+                    if ended {
                         self.settle(at, "score");
                     }
                 }
@@ -791,15 +979,26 @@ impl Match {
             if self.players[i].respawn != 0 && self.players[i].respawn <= now {
                 self.revive(i, now)
             }
-            let target = self.players[0].p;
+            let target = if self.players[i].id == BOT {
+                let bot = self.players[i].p;
+                self.players
+                    .iter()
+                    .filter(|p| p.id != BOT && p.alive())
+                    .min_by(|a, b| bot.distance2(a.p).total_cmp(&bot.distance2(b.p)))
+                    .map(|a| a.p)
+            } else {
+                None
+            };
             let p = &mut self.players[i];
             if !p.alive() {
                 continue;
             }
-            if p.id == BOT && live {
+            if let Some(target) = target
+                && live
+            {
                 p.bot(now, target)
             }
-            p.advance(now, dt);
+            p.advance(self.rules.layout(), now, dt);
         }
         self.separate();
         if !live {
@@ -807,9 +1006,9 @@ impl Match {
         }
         let flights = std::mem::take(&mut self.balls);
         for mut b in flights {
-            if let Some(target) = b.fly(&self.players, dt) {
+            if let Some(target) = b.fly(self.rules.layout(), &self.players, dt) {
                 self.land(b, target, now);
-                if self.result.is_some() {
+                if self.result.is_some() || self.next_round.is_some() {
                     return;
                 }
             } else if now - b.born < 3000 {
@@ -849,13 +1048,23 @@ impl Match {
             }
             return;
         }
-        if self.mode == Mode::Free {
+        if let Some(until) = self.next_round {
+            if now >= until {
+                self.round = self.round.saturating_add(1);
+                self.begin_round(now);
+            }
+            return;
+        }
+        if self.mode == Mode::Free || self.start.is_some() || self.warmup() {
             for i in 0..self.players.len() {
                 let a = &self.players[i];
                 if !a.gone && !a.ready && now >= a.deadline {
                     self.retire(a.id, now)
                 }
             }
+        }
+        if self.result.is_some() {
+            return;
         }
         let dt = ((now - self.last) as f64 / 1000.).clamp(0., TICK * 2.);
         self.last = now;
@@ -882,6 +1091,8 @@ impl Match {
             (4, self.until - at)
         } else if let Some(t) = self.paused {
             (3, t + MAX_PAUSE - at)
+        } else if let Some(next) = self.next_round {
+            (6, next - at)
         } else if let Some(s) = self.start {
             if at < s {
                 (1, s - at)
@@ -898,7 +1109,7 @@ impl Match {
         let (phase, left) = self.phase(at);
         let clock = self.paused.unwrap_or(at);
         let mut out = Vec::with_capacity(
-            24 + self.players.len() * 24 + self.balls.len() * 16 + self.impacts.len() * 13,
+            29 + self.players.len() * 26 + self.balls.len() * 16 + self.impacts.len() * 13,
         );
         out.push(0x72);
         out.extend(self.key.to_le_bytes());
@@ -912,6 +1123,7 @@ impl Match {
             self.balls.len() as u8,
             self.impacts.len() as u8,
         ]);
+        out.extend(self.round.to_le_bytes());
         let put = |out: &mut Vec<u8>, v: f64| out.extend(((v * 100.).round() as i16).to_le_bytes());
         let vec3 = |out: &mut Vec<u8>, p: Position| {
             put(out, p.x);
@@ -928,7 +1140,9 @@ impl Match {
                 | (p.offline as u8) << 1
                 | (p.gone as u8) << 2
                 | (p.ready as u8) << 3
-                | (p.again as u8) << 4;
+                | (p.again as u8) << 4
+                | (p.bonus as u8) << 5
+                | (p.won as u8) << 6;
             out.extend([
                 p.hp,
                 p.ammo,
@@ -942,6 +1156,7 @@ impl Match {
             ]);
             out.extend(p.hits.to_le_bytes());
             out.push((p.vy * 12.).round() as i8 as u8);
+            out.extend(p.wins.to_le_bytes());
         }
         for b in &self.balls {
             out.extend(b.number.to_le_bytes());

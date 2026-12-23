@@ -1,7 +1,8 @@
-// A small baked voxel scene. Its playable dimensions and hard cover come
+// A batched voxel scene. Its playable dimensions and hard cover come
 // directly from the Rust collision map, including all silhouettes and gaps.
 import * as T from 'three'
-import rink from '../../../server/src/room/snow/rink.json' with { type: 'json' }
+import { skyline, themes } from './skyline.ts'
+import { rink } from './layout.ts'
 export { rink }
 const pink = [0xc73865, 0xfc7594, 0x893655, 0xffbdba]
 const blue = [0x2477bc, 0x53d6ef, 0x295286, 0xafeeff]
@@ -137,7 +138,7 @@ export function disposeObject(root: T.Object3D) {
   root.clear()
 }
 
-function atmosphere(scene: T.Scene) {
+function atmosphere(scene: T.Scene, id: number) {
   const starfield = new T.ShaderMaterial({
     side: T.BackSide,
     depthWrite: false,
@@ -168,7 +169,7 @@ function atmosphere(scene: T.Scene) {
   dome.renderOrder = -100
   dome.frustumCulled = false
   scene.add(dome)
-  scene.fog = new T.Fog(0xb7bada, 21, 77)
+  scene.fog = new T.Fog(themes[id].fog, 30, 96)
 }
 function stamps(stamps: Stamp[], glow: boolean) {
   const geo = new T.PlaneGeometry(1, 1)
@@ -207,14 +208,15 @@ function stamps(stamps: Stamp[], glow: boolean) {
   return mesh
 }
 
-export function castle(scene: T.Scene) {
+export function castle(scene: T.Scene, id = 0) {
   const m = new Blocks(),
     q = m.box.bind(m),
-    rnd = randomSource()
+    rnd = randomSource(2027 + id),
+    theme = themes[id]
   const halos: Stamp[] = [],
     shadows: Stamp[] = []
   const { halfWidth: X, halfDepth: Z } = rink
-  atmosphere(scene)
+  atmosphere(scene, id)
   const cast = (x: number, z: number, w: number, d: number) => {
     shadows.push([x, 0.022, z, w * 1.34 + 0.66, d * 1.34 + 0.55, 0x384c83])
     shadows.push([x - 0.22, 0.021, z + 0.21, w * 1.51 + 1, d * 1.45 + 1, 0x6f72b1])
@@ -246,7 +248,7 @@ export function castle(scene: T.Scene) {
   // Blue spruce tiers, distant sugar mountains and warm cottage windows.
   for (let i = 0; i < 37; i++) {
     const a = (2 * Math.PI * i) / 37,
-      r = 44 + rnd() * 14
+      r = 62 + rnd() * 15
     const h = 5 + Math.floor(rnd() * 12)
     for (let j = 0; j < h; j += 1.7) {
       const size = h * 1.15 - j + 2
@@ -265,9 +267,9 @@ export function castle(scene: T.Scene) {
   }
   for (let i = 0; i < 85; i++) {
     const a = i * 2.4,
-      r = 19 + 17 * rnd(),
+      r = Math.min((X + 7) / Math.abs(Math.cos(a)), (Z + 11) / Math.abs(Math.sin(a))) + 12 * rnd(),
       x = Math.cos(a) * r,
-      z = Math.sin(a) * r * 0.92
+      z = Math.sin(a) * r
     const h = 2.6 + rnd() * 6
     q(x, h * 0.21, z, 0.18 * h, h * 0.42, 0.18 * h, 0x574461)
     for (let j = 0; j < 4; j++) {
@@ -279,8 +281,8 @@ export function castle(scene: T.Scene) {
     q(x, h * 0.99, z, h * 0.066, h * 0.14, h * 0.066, snow)
   }
   for (const side of [-1, 1])
-    for (const x of [-14, -5, 6, 15]) {
-      const z = side * (17.5 + rnd() * 1.3),
+    for (const x of [-21, -12, -4, 5, 13, 22]) {
+      const z = side * (Z + 14 + rnd() * 1.3),
         h = 2 + rnd() * 2
       q(x, h / 2, z, 5, h, 3.45, 0x99586e)
       for (let j = 0; j < 6; j++) {
@@ -296,11 +298,20 @@ export function castle(scene: T.Scene) {
       }
     }
   // Subtle tiles, brittle ice seams and a central inlaid snowflake.
-  q(0, -0.39, 0, 81, 0.7, 81, shade)
+  q(0, -0.39, 0, 152, 0.7, 152, shade)
   for (let i = -X; i < X; i++)
     for (let j = -Z; j < Z; j++) {
-      const ice = i >= -2 && i < 2
-      q(i + 0.5, -0.106, j + 0.5, 0.999, 0.212, 0.999, ice ? 0xb9dbf7 : 0xd8e5fb, 0.93 + rnd() * 0.063)
+      const ice =
+        id === 1
+          ? Math.abs(j + 0.5) < 2 || Math.abs(i + 0.5) < 2
+          : id === 2
+            ? Math.abs(j + 0.5) % 8 < 2
+            : id === 3
+              ? Math.abs(i + 0.5) % 12 < 3
+              : id === 4
+                ? Math.floor((i + X) / 3) % 2 === Math.floor((j + Z) / 3) % 2
+                : i >= -2 && i < 2
+      q(i + 0.5, -0.106, j + 0.5, 0.999, 0.212, 0.999, ice ? theme.ice : theme.snow, 0.93 + rnd() * 0.063)
       if (rnd() < 0.73)
         q(
           i + 0.12 + 0.74 * rnd(),
@@ -315,9 +326,9 @@ export function castle(scene: T.Scene) {
   for (const side of [-1, 1]) {
     const p = side < 0 ? pink : blue
     q(2 * side, 0.004, 0, 0.062, 0.009, 2 * Z, p[3])
-    for (let j = -Z; j < Z; j++) q(side * 12.43, 0.003, j + 0.5, 0.128, 0.008, 0.65, p[3])
+    for (let j = -Z; j < Z; j++) q(side * (X - 2.43), 0.003, j + 0.5, 0.128, 0.008, 0.65, p[3])
     for (let i = -X; i < X; i++) q(i + 0.5, 0.003, side * (Z - 1.1), 0.85, 0.008, 0.107, 0xb8cfe8)
-    pixel(heart, 0.137, (x, z) => q(side * 10.9 + z * side, 0.009, x, 0.138, 0.012, 0.138, p[3]))
+    pixel(heart, 0.137, (x, z) => q(side * (X - 4.3) + z * side, 0.009, x, 0.138, 0.012, 0.138, p[3]))
   }
   pixel(flake, 0.334, (x, z) => q(x, 0.012, z, 0.335, 0.014, 0.335, 0xf9ffff))
   for (const s of [-1, 1]) for (const t of [-1, 1]) q(s * 1.71, 0.01, t * 1.71, 0.285, 0.014, 0.285, snow)
@@ -326,7 +337,7 @@ export function castle(scene: T.Scene) {
   for (const [i, [x, z, w, d, h]] of rink.blocks.entries()) {
     const pal = x < 0 ? pink : blue
     cast(x, z, w, d)
-    const gift = [4, 5, 10, 11].includes(i)
+    const gift = id === 4 ? i % 4 < 2 : id === 3 ? false : [4, 5, 10, 11, 26, 27].includes(i)
     if (gift) {
       q(x, h * 0.49, z, w - 0.05, h * 0.98, d - 0.05, pal[0])
       q(x, h * 0.41, z, w - 0.025, 0.084, d - 0.025, pal[1])
@@ -354,7 +365,7 @@ export function castle(scene: T.Scene) {
       const nx = Math.ceil(w / 1.27),
         nz = Math.ceil(d / 1.3),
         ny = Math.ceil(h / 0.58)
-      const ice = i === 6 || i === 7
+      const ice = i % 6 === 0 || i % 6 === 1
       q(x, h * 0.48, z, w - 0.058, h * 0.96, d - 0.058, ice ? 0x64a4d1 : 0x93aed5)
       for (let j = 0; j < ny; j++)
         for (let a = 0; a < nx; a++)
@@ -366,12 +377,12 @@ export function castle(scene: T.Scene) {
               w / nx - 0.021,
               (h - 0.16) / ny - 0.02,
               d / nz - 0.021,
-              ice ? 0x9cdeef : 0xc6def8,
+              ice ? theme.accent : theme.brick,
               0.9 + rnd() * 0.12
             )
           }
       q(x, h - 0.085, z, w, 0.17, d, snow)
-      const accent = ice ? 0xe0fdff : pal[1]
+      const accent = ice ? 0xe0fdff : id === 2 ? 0xffe99d : pal[1]
       q(x, h - 0.316, z, w + 0.008, 0.098, d + 0.008, accent)
       for (const side of [-1, 1]) {
         if (h > 2)
@@ -394,11 +405,12 @@ export function castle(scene: T.Scene) {
 
   for (const side of [-1, 1]) {
     const p = side < 0 ? pink : blue
+    skyline(id, side, X, Z, q, lamp, rnd)
     // Fort wall, arched gatehouse, striped trim and a pennant on each tower.
     const face = (y: number, z: number, w: number, h: number, d: number, c: number, inset = 0) =>
       q(side * (X + w / 2 + inset), y, z, w, h, d, c)
     face(1.18, 0, 1.86, 2.36, Z * 2 + 1, p[2], 0.22)
-    for (let i = -10; i <= 10; i++) {
+    for (let i = -Z; i <= Z; i++) {
       if (Math.abs(i) < 2) continue
       for (let row = 0; row < 5; row++)
         face(0.238 + 0.47 * row, i, 0.51, 0.446, 0.972, row === 0 ? 0x8198c4 : 0xb4cce9, 0.09)
@@ -443,7 +455,7 @@ export function castle(scene: T.Scene) {
       }
     banner(side * (X + 0.88), 5.01, 0, 1, p)
     for (const d of [-1, 1]) {
-      for (const j of [3.91, 9.84]) {
+      for (const j of [3.91, Z * 0.52, Z - 1.25]) {
         const z = j * d,
           h = j < 5 ? 5.55 : 3.5,
           w = j < 5 ? 2.26 : 1.97
@@ -490,7 +502,7 @@ export function castle(scene: T.Scene) {
         q(i, 1.07, z, 0.544, 0.66, 0.58, night)
         lamp(i, 1.69, z, 0.389)
       }
-      if (i % 5 === 0 && i !== 0) {
+      if (i % 7 === 0 && i !== 0) {
         const visitor = snowman(i < 0 ? pink[1] : blue[1])
         visitor.scale.setScalar(0.83)
         visitor.position.set(i, 1.05, z + side * 0.896)
@@ -498,7 +510,7 @@ export function castle(scene: T.Scene) {
         scene.add(visitor)
       }
     }
-    for (let j = -1; j <= 1; j++) {
+    for (let j = -2; j <= 2; j++) {
       const x = j * 9.1,
         z = side * (Z + 1.83)
       for (const d of [-1, 1]) {
@@ -519,7 +531,7 @@ export function castle(scene: T.Scene) {
     }
   }
   scene.add(m.build(), stamps(shadows, false), stamps(halos, true))
-  const seeds = new Float32Array(720 * 3)
+  const seeds = new Float32Array(1400 * 3)
   for (let i = 0; i < seeds.length; i++) seeds[i] = rnd()
   const g = new T.BufferGeometry()
   g.setAttribute('position', new T.BufferAttribute(seeds, 3))
@@ -528,7 +540,7 @@ export function castle(scene: T.Scene) {
     depthWrite: false,
     uniforms: { time: { value: 0 } },
     vertexShader: `uniform float time;varying float opacity;void main(){
-    vec3 p=(position-.5)*vec3(36.,0.,33.);p.y=fract(position.y-time*.077)*12.;
+    vec3 p=(position-.5)*vec3(72.,0.,59.);p.y=fract(position.y-time*.077)*12.;
     p.x+=sin(time*.41+p.z)*.76;p.z+=cos(time*.34+p.y)*.47;
     vec4 v=modelViewMatrix*vec4(p,1.);
     opacity=.79*smoothstep(1.,6.,-v.z);
@@ -543,6 +555,6 @@ export function castle(scene: T.Scene) {
   return (time: number, low: boolean, reduced: boolean) => {
     material.uniforms.time.value = time
     flakes.visible = !reduced
-    g.setDrawRange(0, low ? 168 : 720)
+    g.setDrawRange(0, low ? 330 : 1400)
   }
 }

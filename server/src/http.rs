@@ -274,7 +274,27 @@ async fn play(app: App, mut socket: WebSocket, token: String) {
         Err(code) => code,
         Ok(mut link) => {
             let id = link.id;
+            // Browsers answer transport pings without JS or a client-supplied
+            // latency. Only accept the current socket's outstanding nonce.
+            let mut probe = None;
+            let mut next_probe = std::time::Instant::now();
             let code = loop {
+                if std::time::Instant::now() >= next_probe {
+                    let sent = std::time::Instant::now();
+                    let nonce = rand::random::<[u8; 4]>();
+                    probe = Some((nonce, sent));
+                    next_probe = sent + Duration::from_secs(5);
+                    if !matches!(
+                        timeout(
+                            Duration::from_secs(3),
+                            socket.send(Message::Ping(nonce.to_vec().into()))
+                        )
+                        .await,
+                        Ok(Ok(()))
+                    ) {
+                        break 4008;
+                    }
+                }
                 // A revoke drops the output sender and signals the reason in
                 // one critical section. Prioritize the reason even if both
                 // channels wake at once. Reads and writes stay fair.
@@ -308,7 +328,16 @@ async fn play(app: App, mut socket: WebSocket, token: String) {
                             Ok(wait) => wait,
                             Err(code) => break code,
                         },
-                        Message::Ping(_) | Message::Pong(_) => false,
+                        Message::Pong(value) => {
+                            if let Some((nonce, sent)) = probe
+                                && value.as_ref() == nonce
+                            {
+                                hub.latency(id, sent.elapsed().as_millis().clamp(1, 9999) as u16);
+                                probe = None;
+                            }
+                            false
+                        }
+                        Message::Ping(_) => false,
                         Message::Close(_) => break 1000,
                         Message::Text(_) => break INVALID,
                     }

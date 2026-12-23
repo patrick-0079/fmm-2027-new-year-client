@@ -33,6 +33,7 @@ class Visitor {
 // histories small, reuse rigs and avoid rebuilding clothing on pose updates.
 export class Visitors {
   private projected = new T.Vector3()
+  private viewProjection = new T.Matrix4()
   private active = new Map<number, Visitor>()
   private visible: Visitor[] = []
   private spare: Rig[] = []
@@ -123,11 +124,9 @@ export class Visitors {
   project(actor: number) {
     const q = this.active.get(actor)
     if (!q?.shown || this.g.privateMeadow || q.distance > 32 * 32) return
-    const camera = this.g.tripod.viewing ? this.g.tripod.lens : this.g.camera
     const v = this.projected.copy(q.rig?.root.position ?? q.track.point)
     v.y += q.shape.height + 0.28 - q.track.point.crouch * (q.shape.height - q.shape.crouch)
-    camera.updateWorldMatrix(true, false)
-    v.project(camera)
+    v.applyMatrix4(this.viewProjection)
     if (Math.abs(v.z) > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) return
     return { x: (1 + v.x) * 0.5, y: (1 - v.y) * 0.5, distance: q.distance }
   }
@@ -192,6 +191,11 @@ export class Visitors {
       this.draw(q, q.rig, p, dt, time)
     }
     this.distant?.finish()
+    // The frame event immediately follows this update. Project labels from
+    // exactly the same camera and interpolated positions as the WebGL pass.
+    const camera = g.tripod.viewing ? g.tripod.lens : g.camera
+    camera.updateWorldMatrix(true, false)
+    this.viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
   }
   private draw(q: Visitor, rig: Rig, p: Player, dt: number, time: number) {
     const g = this.g,
@@ -203,6 +207,9 @@ export class Visitors {
     const left = Math.max(0, Math.min(16, (sparkUntil - time) / 1000))
     const spark = left > 0
     const root = rig.root
+    // A photographer can hide their own first-person rig, never the guests.
+    root.visible = true
+    root.name = 'visitor-' + q.actor
     if (seat) {
       root.position.set(seat.x, seat.y - seatOffset(q.shape), seat.z)
       root.rotation.y = seat.heading

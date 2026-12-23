@@ -9,15 +9,30 @@ export type Lobby = {
   op: 'lobby'
   at: number
   closed: boolean
-  queue: 'team' | null
-  teamSize: TeamSize | null
-  /** Waiting players, ordered by teamSizes. Matches already in play are excluded. */
-  teamCounts: number[]
   nearby: { id: number; name: string; retry: number }[]
-  counts: Record<Exclude<Mode, 'practice'>, number>
+  counts: Record<Mode, number>
 }
 export type Invite = { type: 'snow'; op: 'invite' | 'sent'; key: number; until: number; name: string }
-export type Start = { type: 'snow'; op: 'start'; key: number; players: Participant[]; mode: Mode }
+export const formats = [1, 3, 5, 7, 0] as const
+export type Format = (typeof formats)[number]
+export const formatNames: Record<Format, string> = {
+  1: '一局一胜',
+  3: '三局两胜',
+  5: '五局三胜',
+  7: '七局四胜',
+  0: '无尽模式',
+}
+export type Start = {
+  type: 'snow'
+  op: 'start'
+  key: number
+  code: number
+  map: number
+  rounds: Format
+  teamSize: TeamSize | 0
+  players: Participant[]
+  mode: Mode
+}
 export type Result = {
   type: 'snow'
   op: 'result'
@@ -40,6 +55,9 @@ export type Fighter = Point & {
   ack: number
   yaw: number
   hp: number
+  maxHp: number
+  wins: number
+  won: boolean
   ammo: number
   crouched: boolean
   offline: boolean
@@ -64,6 +82,7 @@ export type IceFrame = {
   at: number
   left: number
   phase: number
+  round: number
   red: number
   blue: number
   players: Fighter[]
@@ -71,7 +90,7 @@ export type IceFrame = {
   impacts: Impact[]
 }
 
-// Little-endian 23-byte header followed by three bounded arrays. This decoder
+// Little-endian 25-byte header followed by three bounded arrays. This decoder
 // is also exercised against the Rust release binary by the loopback tests.
 export function readIce(v: DataView): IceFrame {
   const key = v.getUint32(1, true),
@@ -83,9 +102,11 @@ export function readIce(v: DataView): IceFrame {
   const n = v.getUint8(20),
     b = v.getUint8(21),
     hits = v.getUint8(22)
-  if (!key || phase > 5 || n < 1 || n > 10 || v.byteLength !== 23 + 24 * n + 16 * b + 13 * hits)
+  if (!key || phase > 6 || n < 1 || n > 10 || v.byteLength !== 25 + 26 * n + 16 * b + 13 * hits)
     throw Error('雪场快照长度异常')
-  let offset = 23
+  const round = v.getUint16(23, true)
+  if (!round) throw Error('雪场局数异常')
+  let offset = 25
   const byte = () => v.getUint8(offset++)
   function short() {
     offset += 2
@@ -107,7 +128,8 @@ export function readIce(v: DataView): IceFrame {
       hp = byte(),
       ammo = byte(),
       flags = byte()
-    if (hp > 5 || ammo > 3 || flags > 31) throw Error('雪场角色状态异常')
+    const maxHp = flags & 32 ? 6 : 5
+    if (hp > maxHp || ammo > 3 || flags > 127) throw Error('雪场角色状态异常')
     players.push({
       id,
       ack,
@@ -120,6 +142,8 @@ export function readIce(v: DataView): IceFrame {
       gone: !!(flags & 4),
       ready: !!(flags & 8),
       vote: !!(flags & 16),
+      maxHp,
+      won: !!(flags & 64),
       kos: byte(),
       lost: byte(),
       shield: 20 * byte(),
@@ -128,10 +152,11 @@ export function readIce(v: DataView): IceFrame {
       cooldown: 20 * byte(),
       hits: short(),
       vy: v.getInt8(offset++) / 12,
+      wins: short(),
     })
   }
   for (let i = 0; i < b; i++) balls.push({ id: short(), owner: short(), ...point(), v: point() })
   for (let i = 0; i < hits; i++)
     impacts.push({ id: short(), owner: short(), target: short(), ...point(), kind: byte() })
-  return { type: 'snow', op: 'frame', key, at, left, phase, red, blue, players, balls, impacts }
+  return { type: 'snow', op: 'frame', key, at, left, phase, round, red, blue, players, balls, impacts }
 }

@@ -52,6 +52,8 @@ struct Member {
     controls: Budget,
     bytes: Budget,
     rename: Budget,
+    directory: Budget,
+    latency: Option<u16>,
 }
 impl Member {
     fn send(&self, data: &Bytes) -> bool {
@@ -93,6 +95,7 @@ pub struct Hub {
     field: World,
     seed: u32,
     population: usize,
+    directory: Option<(i64, Bytes)>,
     last_full: i64,
     full: bool,
     last_sweep: i64,
@@ -116,6 +119,7 @@ impl Hub {
             field: World::default(),
             seed: std::env::var("FMM_MEADOW_SEED").map_or(Ok(2027), |n| n.parse())?,
             population: 0,
+            directory: None,
             last_full: 0,
             full: true,
             last_sweep: 0,
@@ -233,6 +237,8 @@ impl Hub {
             controls: Budget::default(),
             bytes: Budget::default(),
             rename: Budget::default(),
+            directory: Budget::default(),
+            latency: None,
         };
         if !member.send(&welcome) {
             return Err(SLOW);
@@ -308,6 +314,50 @@ impl Hub {
         m.last_seen = at;
         Ok(())
     }
+    pub fn latency(&mut self, id: u16, ms: u16) {
+        if let Some(m) = self.members.get_mut(&id) {
+            m.latency = Some(ms)
+        }
+    }
+    // The opt-in list never exports account names, auth data, codes or poses.
+    // All readers within one burst share a single encoded frame.
+    fn player_list(&mut self, id: u16, at: i64) -> Result<bool, u16> {
+        if self
+            .directory
+            .as_ref()
+            .is_none_or(|(time, _)| at - *time >= 250)
+        {
+            let people = self
+                .members
+                .iter()
+                .map(|(peer, m)| {
+                    let (place, status) = m
+                        .snow
+                        .key
+                        .and_then(|k| self.snow.location(k, at))
+                        .unwrap_or_else(|| {
+                            let state = match m.avatar.pose {
+                                _ if m.avatar.seat.is_some() => "休息中",
+                                None => "入场中",
+                                Some(p) if !p.grounded => "跳跃中",
+                                Some(p) if p.crouching => "潜行中",
+                                _ if m.snow.busy => "互动中",
+                                _ => "游玩中",
+                            };
+                            (if m.avatar.meadow { "花海" } else { "花园" }, state)
+                        });
+                    (peer, &m.avatar.data.name, place, status, m.latency)
+                })
+                .collect::<Vec<_>>();
+            self.directory = Some((at, control(&json!({"type":"players","people":people}))));
+        }
+        self.members
+            .get(&id)
+            .ok_or(REVOKED)?
+            .send(&self.directory.as_ref().unwrap().1)
+            .then_some(false)
+            .ok_or(SLOW)
+    }
     // Caller has just checked this socket's generation, session, account status
     // and revision under the same lock, including for pose and ping frames.
     pub fn binary(&mut self, id: u16, data: &[u8], at: i64) -> Result<bool, u16> {
@@ -361,6 +411,12 @@ impl Hub {
         let generation = m.generation;
         let seq = match &request {
             Request::Art { .. } | Request::Snow { .. } => unreachable!(),
+            Request::Players {} => {
+                if !m.directory.allow(at, 1000, 3) {
+                    return Ok(false);
+                }
+                return self.player_list(id, at);
+            }
             Request::Ping { ts } => {
                 let pong = control(&json!({"type":"pong","ts":ts,"at":at}));
                 return m.send(&pong).then_some(false).ok_or(SLOW);
@@ -436,7 +492,7 @@ impl Hub {
     }
     // Each connection can enqueue at most one action before waiting for a flush.
     // Stage durable actions against private copies. A failed commit must expose
-    // neither cooldowns and inventory nor new outfits, props and effects.
+    // no cooldowns, outfits, props or effects from failed writes.
     fn stage_saves(&self, saves: &mut [Save], at: i64) -> Result<(World, World, Vec<Staged>)> {
         let mut world = self.world.clone();
         let mut field = self.field.clone();
@@ -496,7 +552,7 @@ impl Hub {
             }
         };
         // Install every committed avatar before public broadcasts, which can
-        // evict slow readers. Receipts and inventory go only to the owner.
+        // evict slow readers. Receipts go only to the owner.
         let mut fired = Vec::new();
         let mut distant = Vec::new();
         let mut outfits = Vec::new();
@@ -537,9 +593,6 @@ impl Hub {
                         }
                         _ => unreachable!(),
                     }
-                    if let Some(spent) = applied.spent {
-                        result["spent"] = json!(spent);
-                    }
                 }
                 Err(error) => result["error"] = json!(error),
             }
@@ -565,9 +618,6 @@ impl Hub {
         }
     }
     fn effect(id: u16, at: i64, applied: Applied, result: &mut Value) -> Bytes {
-        if let Some(spent) = applied.spent {
-            result["spent"] = json!(spent)
-        }
         let outgoing = control(&json!({"type":"event","id":id,"event":applied.event,"at":at}));
         result["event"] = applied.event;
         outgoing
@@ -581,7 +631,10 @@ impl Hub {
         result: &mut Value,
     ) -> Decision<Option<Bytes>> {
         match request {
-            Request::Ping { .. } | Request::Art { .. } | Request::Snow { .. } => unreachable!(),
+            Request::Players {}
+            | Request::Ping { .. }
+            | Request::Art { .. }
+            | Request::Snow { .. } => unreachable!(),
             Request::Go { .. } => {
                 let mut cmd = parsed.ok_or("无效的游戏操作")?;
                 if let Command::Sit { key } = &cmd

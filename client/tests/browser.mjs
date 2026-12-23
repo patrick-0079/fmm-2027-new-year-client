@@ -90,6 +90,10 @@ async function create(width, height) {
   assert.equal(await page.evaluate(() => !!window.game), false)
   assert.equal(await page.locator('#network-monitor').isVisible(), false)
   await page.keyboard.press('F3')
+  // Typing in the account field cannot trigger a game hotkey.
+  assert(!(await page.isVisible('#network-monitor')))
+  await page.focus('#room-submit')
+  await page.keyboard.press('F3')
   const panel = page.locator('#network-monitor')
   await panel.waitFor({ state: 'visible' })
   assert.equal(await panel.locator('button,input,textarea,select,a,[contenteditable]').count(), 0)
@@ -109,7 +113,7 @@ async function enter({ page, traffic }, account, pass, shot) {
   await page.fill('#room-login input[name=account]', account)
   await page.fill('#room-login input[name=password]', pass)
   await page.click('#room-submit')
-  await page.waitForSelector('#leave-room:visible, #room-error:visible')
+  await page.waitForSelector('#room-identity small:visible, #room-error:visible')
   if (await page.locator('#room-error').isVisible())
     throw Error('Login failed: ' + (await page.locator('#room-error').innerText()))
   assert.equal(page.url(), url)
@@ -133,6 +137,10 @@ async function signOut({ page, traffic }) {
   const response = page.waitForResponse(
     (r) => r.url().endsWith('/api/logout') && r.request().method() === 'POST'
   )
+  await page.bringToFront()
+  assert(!(await page.isVisible('#leave-room')))
+  await page.keyboard.press('o')
+  await page.waitForSelector('#leave-room:visible')
   assert.equal(await page.innerText('#leave-room'), '退出登录')
   await page.click('#leave-room')
   await atDoor(page)
@@ -140,7 +148,7 @@ async function signOut({ page, traffic }) {
   await page.waitForSelector('#room-state[data-ready]')
   assert.equal(page.url(), url)
   assert.equal(traffic.streams, streams)
-  assert.equal(await page.textContent('#enter-room strong'), '')
+  assert.equal(await page.textContent('#room-identity strong'), '')
 }
 async function prefilled(page) {
   await page.waitForSelector('#room-state[data-ready]')
@@ -207,11 +215,74 @@ try {
       await enter(b, FMM_TEST_B, FMM_PASS_B, false)
       await wait(() => a.traffic.in.some((m) => m.type === 'join') && a.traffic.poses > 1, 'peer')
       await p.bringToFront()
+      const seeList = async (page, places = []) => {
+        await page.keyboard.down('Tab')
+        await page.waitForFunction(
+          ({ people, places }) => {
+            const rows = Array.from(document.querySelectorAll('#online-list:not([hidden]) tbody tr'))
+            return (
+              people.every((name) => rows.some((row) => row.cells[0].textContent === name)) &&
+              places.every((place) => rows.some((row) => row.cells[1].textContent === place))
+            )
+          },
+          { people: [a.traffic.in[0].name, b.traffic.in[0].name], places }
+        )
+        const contents = await page.innerText('#online-list')
+        assert(!contents.includes(FMM_TEST_A) && !contents.includes(FMM_TEST_B))
+        assert(!(await page.isVisible('#panel')))
+        await capture(page, places.length ? 'cross-map' : 'online')
+        await page.keyboard.up('Tab')
+        await page.waitForSelector('#online-list', { state: 'hidden' })
+      }
+      await seeList(p)
+      if (!FMM_SITE) {
+        await p.keyboard.down('s')
+        const movement = await p.evaluate(async () => {
+          const positions = []
+          for (let i = 0; i < 18; i++) {
+            await new Promise((resolve) => requestAnimationFrame(resolve))
+            const node = document.querySelector('.guest-tag:not([hidden])')
+            if (node) positions.push(node.style.transform)
+          }
+          return positions
+        })
+        await p.keyboard.up('s')
+        assert(new Set(movement).size >= 5, 'visible guest tracks camera')
+        assert(
+          movement.some((text) => /\d\.\d+px/.test(text)),
+          'sub-pixel labels'
+        )
+        await p.waitForTimeout(330)
+        await capture(p, 'before-camera')
+        await p.keyboard.press('p')
+        await p.waitForSelector('body.photographing', { state: 'attached' })
+        assert.equal(await p.locator('.guest-tag').count(), 1)
+        assert.equal(await p.locator('.guest-tag').isVisible(), false)
+        await p.mouse.move(635, 401)
+        await p.mouse.wheel(0, 100)
+        await p.waitForFunction(() => document.querySelector('#zoom-level').textContent === '0.9×')
+        await capture(p, 'camera')
+        await p.mouse.click(635, 401)
+        await p.waitForFunction(() => document.querySelector('#last-shot img')?.naturalWidth > 200)
+        await p.keyboard.press('p')
+        await p.waitForSelector('.guest-tag:visible')
+        if (await p.locator('body.aiming').count()) await p.keyboard.press('Backquote')
+        await p.waitForSelector('body.aiming', { state: 'detached' })
+        await p.keyboard.press('k')
+        await p.waitForFunction(() => document.querySelector('#photo').naturalWidth > 260)
+        const download = p.waitForEvent('download')
+        await p.click('#download-photo')
+        await (await download).saveAs(join(output, 'room-photo.png'))
+        await p.keyboard.press('x')
+        await p.keyboard.press('Home')
+        await p.waitForTimeout(450)
+        console.log('OK moving labels, hidden names in camera, zoom and stored group shot')
+      }
       await p.keyboard.down('w')
       await p.waitForTimeout(680)
       await p.keyboard.up('w')
       await p.waitForTimeout(320)
-      await p.keyboard.press('x')
+      await p.keyboard.press('f')
       await wait(() => b.traffic.in.some((m) => m.type === 'event' && m.event.type === 'gesture'), 'wave')
       if (!FMM_SITE) {
         await p.keyboard.press('2')
@@ -301,7 +372,8 @@ try {
             const { page, traffic } = client
             const before = traffic.in.length
             await page.bringToFront()
-            await page.keyboard.press('l')
+            await page.keyboard.press('9')
+            await page.keyboard.press('q')
             await wait(
               () => traffic.in.slice(before).some((m) => m.type === 'zone' && m.meadow === field),
               'zone response'
@@ -310,6 +382,7 @@ try {
             await page.waitForSelector('#crossfade.active', { state: 'hidden' })
           }
           await changeZone(a, true)
+          await seeList(p, ['花海', '花园'])
           assert.equal(await p.locator('.guest-tag').count(), 0)
           await b.page.waitForSelector('.guest-tag', { state: 'detached' })
           const gate = a.traffic.in.length
@@ -327,7 +400,7 @@ try {
           )
           await capture(p, 'meadow')
           await p.keyboard.press('F3')
-          await p.keyboard.press('x')
+          await p.keyboard.press('f')
           // The arrival faces the camp table. Back away to clear ground.
           await p.keyboard.down('s')
           await p.waitForTimeout(1500)
@@ -387,12 +460,12 @@ try {
       )
     }
     if (!FMM_SITE) {
-      const initialName = await p.textContent('#enter-room strong')
+      const initialName = await p.textContent('#room-identity strong')
       await p.evaluate(() => window.breakTestConnection())
       await p.waitForSelector('#room-retry:visible')
       await wait(() => a.traffic.in.filter((m) => m.type === 'welcome').length === 2, 'reconnected')
       await p.waitForSelector('#room-retry', { state: 'hidden' })
-      assert.equal(await p.textContent('#enter-room strong'), initialName)
+      assert.equal(await p.textContent('#room-identity strong'), initialName)
       console.log('OK reconnect with a new ticket')
     }
     await signOut(a)
@@ -405,7 +478,7 @@ try {
       await enter(a, FMM_TEST_B, FMM_PASS_B, false)
       const welcomes = a.traffic.in.filter((m) => m.type === 'welcome')
       assert.notEqual(welcomes.at(-1).name, welcomes[0].name)
-      assert.equal(await p.textContent('#enter-room strong'), welcomes.at(-1).name)
+      assert.equal(await p.textContent('#room-identity strong'), welcomes.at(-1).name)
       const offline = (r) =>
         r.fulfill({ status: 503, headers: { 'Access-Control-Allow-Origin': '*' }, body: 'offline' })
       let attempts = 0
@@ -554,6 +627,7 @@ try {
         await r.fetch()
         await r.fulfill({ status: 503, headers: { 'Access-Control-Allow-Origin': '*' }, body: 'offline' })
       })
+      await p.keyboard.press('o')
       await p.click('#leave-room')
       await atDoor(p)
       await p.waitForSelector('#room-state[data-ready]')

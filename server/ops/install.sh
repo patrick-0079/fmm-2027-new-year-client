@@ -104,7 +104,7 @@ systemctl daemon-reload
 systemctl restart "$unit"
 curl --noproxy '*' -fsS --retry 5 --retry-delay 1 --retry-connrefused --max-time 4 \
   --connect-to "$FMM_PUBLIC_IP:15790:127.0.0.1:15790" -H "Origin: ${FMM_CLIENT_ORIGINS%%,*}" \
-  -I "https://$FMM_PUBLIC_IP:15790/api/login" | grep -qi '^x-fmm-protocol: fmm-v3'
+  -I "https://$FMM_PUBLIC_IP:15790/api/login" | grep -qi '^x-fmm-protocol: fmm-v4'
 systemctl is-active --quiet "$unit"
 systemctl enable "$unit"
 trap - ERR

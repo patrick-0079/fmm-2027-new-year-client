@@ -95,8 +95,25 @@ try {
   await page.fill('[name=account]', account)
   await page.fill('[name=password]', password)
   await page.click('#room-submit')
-  await page.waitForSelector('#leave-room:visible')
-  await page.keyboard.press('l')
+  await page.waitForSelector('#room-identity small:visible')
+  await page.keyboard.down('Tab')
+  await page.waitForFunction(
+    () => document.querySelectorAll('#online-list:not([hidden]) tbody tr').length === 50
+  )
+  assert.equal(
+    await page
+      .locator('#online-list td:nth-child(2)')
+      .allInnerTexts()
+      .then((a) => a.filter((v) => v === '花海').length),
+    49
+  )
+  await page.keyboard.press('PageDown')
+  await page.waitForFunction(() => document.querySelector('.online-scroll').scrollTop > 0)
+  await page.screenshot({ path: join(output, 'room-directory.png') })
+  await page.keyboard.up('Tab')
+  console.log('OK 50 in cross-map player list and scroll')
+  await page.keyboard.press('9')
+  await page.keyboard.press('q')
   await page.waitForSelector('body.in-field', { state: 'attached' })
   await page.waitForFunction(() => document.querySelectorAll('.guest-tag').length === 49)
   await page.waitForSelector('#crossfade.active', { state: 'hidden' })
@@ -224,10 +241,12 @@ try {
   await page.screenshot({ path: join(output, 'room-crowd-far.png') })
   assert.equal(streams, 1)
   assert.deepEqual(errors, [])
-  await page.keyboard.press('l')
+  await page.keyboard.press('9')
+  await page.keyboard.press('q')
   await page.waitForFunction(
     () => !document.body.classList.contains('in-field') && !document.querySelector('.guest-tag')
   )
+  await page.keyboard.press('o')
   await page.click('#leave-room')
   await page.waitForSelector('#room-state[data-ready]')
   assert(!(await page.isVisible('#hud')))

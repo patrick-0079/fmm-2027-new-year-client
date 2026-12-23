@@ -3,8 +3,9 @@
 //! projectile broadcast, persistent rank, rewards, extra endpoint or database.
 mod lobby;
 mod play;
-use self::play::{Input, MIDNIGHT, Match, Mode, intermission};
+use self::play::{Input, MIDNIGHT, Match, Mode, Rules, intermission};
 use super::{BTreeMap, Budget, Bytes, Hub, INVALID, Member, REVOKED, SLOW, Value, control, json};
+use rand::Rng;
 use serde::Deserialize;
 
 #[derive(Default)]
@@ -31,10 +32,16 @@ pub enum Order {
         key: u32,
         yes: bool,
     },
-    Queue {
+    Create {
         mode: Mode,
+        map: Option<usize>,
+        rounds: u8,
         #[serde(rename = "teamSize")]
         team_size: Option<usize>,
+    },
+    Join {
+        mode: Mode,
+        code: Option<u32>,
     },
     Cancel,
     Ready {
@@ -58,14 +65,16 @@ impl Invitation {
         self.from == id || self.to == id
     }
 }
-const TEAM_SIZES: [usize; 4] = [2, 3, 4, 5];
+enum Entry {
+    New(Rules),
+    Join(u32),
+    Rematch(Rules, u32),
+}
 pub(super) struct Arena {
     pub(super) enabled: bool,
     serial: u32,
     games: BTreeMap<u32, Match>,
     pub(super) returns: BTreeMap<u16, (u32, bool, super::Pose)>,
-    // One FIFO per format. A player can wait in at most one of them.
-    teams: [Vec<u16>; TEAM_SIZES.len()],
     invites: Vec<Invitation>,
     cooldown: BTreeMap<(u16, u16), i64>,
 }
@@ -76,10 +85,12 @@ impl Arena {
             serial: 0,
             games: BTreeMap::new(),
             returns: BTreeMap::new(),
-            teams: Default::default(),
             invites: vec![],
             cooldown: BTreeMap::new(),
         }
+    }
+    pub(super) fn location(&self, key: u32, at: i64) -> Option<(&'static str, &'static str)> {
+        self.games.get(&key).map(|g| g.location(at))
     }
     fn next(&mut self) -> u32 {
         self.serial = self.serial.wrapping_add(1).max(1);
@@ -150,7 +161,8 @@ impl Hub {
         }
         Ok(())
     }
-    fn begin_snow(&mut self, ids: Vec<u16>, mode: Mode, at: i64, rematch: bool) {
+    fn begin_snow(&mut self, ids: Vec<u16>, entry: Entry, at: i64) {
+        let rematch = matches!(entry, Entry::Rematch(..));
         // Finish ordinary writes in flight before moving to a separate channel.
         self.flush_saves(at);
         if !ids.iter().all(|id| {
@@ -163,27 +175,36 @@ impl Hub {
             }
             return;
         }
-        let existing = if !rematch && ids.len() == 1 {
-            self.snow
-                .games
-                .values()
-                .filter(|g| g.open(mode, at))
-                .min_by_key(|g| (g.phase(at).0 == 2, std::cmp::Reverse(g.online())))
-                .map(|g| g.key)
-        } else {
-            None
-        };
-        let mut added = None;
-        let key = if let Some(key) = existing {
-            self.snow.games.get_mut(&key).unwrap().add(ids[0], at);
-            added = Some(ids[0]);
-            key
-        } else {
-            let key = self.snow.next();
-            self.snow
-                .games
-                .insert(key, Match::create(key, mode, ids.clone(), at));
-            key
+        let (key, added) = match entry {
+            Entry::Join(key) => {
+                let Some(game) = self.snow.games.get_mut(&key) else {
+                    return;
+                };
+                if !game.open(game.mode, at) {
+                    self.notice(ids[0], "房间已满或本局已结束");
+                    return;
+                }
+                game.add(ids[0], at);
+                (key, Some(ids[0]))
+            }
+            Entry::New(rules) | Entry::Rematch(rules, _) => {
+                let code = match entry {
+                    Entry::Rematch(_, code) => code,
+                    _ => {
+                        let mut rng = rand::thread_rng();
+                        let mut code = rng.gen_range(100000..1000000);
+                        while self.snow.games.values().any(|g| g.code == code) {
+                            code = 100000 + (code - 99999) % 900000;
+                        }
+                        code
+                    }
+                };
+                let key = self.snow.next();
+                self.snow
+                    .games
+                    .insert(key, Match::room(key, code, rules, ids.clone(), at));
+                (key, None)
+            }
         };
         for &id in &ids {
             let m = self.members.get_mut(&id).unwrap();
@@ -225,7 +246,8 @@ impl Hub {
             })
             .collect();
         let start = control(
-            &json!({"type":"snow","op":"start","key":key,"mode":game.mode,"players":players}),
+            &json!({"type":"snow","op":"start","key":key,"mode":game.mode,"code":game.code,"map":game.rules.map,
+             "rounds":game.rules.rounds,"teamSize":game.rules.team_size,"players":players}),
         );
         let roster = reconnect
             .map(|_| control(&json!({"type":"snow","op":"roster","key":key,"players":players})));

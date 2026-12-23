@@ -153,7 +153,6 @@ pub struct Avatar {
 }
 pub struct Applied {
     pub event: Value,
-    pub spent: Option<(String, u32)>,
 }
 impl Avatar {
     pub fn new(id: u16, data: Character) -> Self {
@@ -222,29 +221,14 @@ impl Avatar {
         }
         Ok(())
     }
-    fn pay(
-        &mut self,
-        db: &Database,
-        item: Option<&str>,
-        at: i64,
-    ) -> Decision<Option<(String, u32)>> {
-        // Persist the deadline with the stock. Re-login, reconnect, item
-        // switching and restarts cannot shorten this account-wide cooldown.
+    // Unlimited items still share one durable, account-wide firework cooldown.
+    fn fire(&mut self, db: &Database, at: i64) -> Decision<()> {
         if at - self.data.last_fire < FIRE_MS {
             return Err(BUSY);
         }
-        let mut next = self.data.stock.clone();
-        let spent = if let Some(item) = item {
-            let left = next.get_mut(item).ok_or(DENIED)?;
-            *left = left.checked_sub(1).ok_or("这件烟花已用完")?;
-            Some((item.to_owned(), *left))
-        } else {
-            None
-        };
-        db.spend(self.id, &next, at).map_err(|_| SAVE)?;
-        self.data.stock = next;
+        db.record_fire(self.id, at).map_err(|_| SAVE)?;
         self.data.last_fire = at;
-        Ok(spent)
+        Ok(())
     }
     pub fn act(
         &mut self,
@@ -262,7 +246,6 @@ impl Avatar {
         {
             return Err(DENIED);
         }
-        let mut spent = None;
         let mut with_carry = false;
         let mut scene = None;
         let kind = match cmd {
@@ -373,7 +356,10 @@ impl Avatar {
                     }
                     self.snow = at;
                 } else {
-                    spent = self.pay(db, Some(&f.item), at)?;
+                    if !GAME.supplies.contains(&f.item) {
+                        return Err(DENIED);
+                    }
+                    self.fire(db, at)?;
                 }
                 if moving {
                     self.shot = at;
@@ -405,7 +391,7 @@ impl Avatar {
                     return Err(GONE);
                 }
                 if p.flight.mount.is_some() {
-                    self.pay(db, None, at)?;
+                    self.fire(db, at)?;
                 }
                 p.taps += 1;
                 p.last = at;
@@ -413,7 +399,7 @@ impl Avatar {
             }
             Use { item } => {
                 if item == "sparkler" {
-                    spent = self.pay(db, Some(item), at)?
+                    self.fire(db, at)?
                 } else if !GAME.lanterns.contains(item)
                     && !GAME.trinkets.contains(item)
                     && !matches!(item.as_str(), "helium" | "flowers")
@@ -450,7 +436,7 @@ impl Avatar {
                 };
                 if let Some(item) = item {
                     if item == "sparkler" {
-                        spent = self.pay(db, Some(item), at)?;
+                        self.fire(db, at)?;
                     }
                     self.carry.toggle(item, at);
                     with_carry = true;
@@ -462,6 +448,6 @@ impl Avatar {
         if with_carry {
             event["carry"] = json!(self.carry)
         }
-        Ok(Applied { event, spent })
+        Ok(Applied { event })
     }
 }

@@ -39,7 +39,7 @@ export function driver(backend, origin) {
     return (await post('ticket', {}, token)).ticket
   }
   function dial(key, from = origin) {
-    return new WebSocket(backend.replace(/^http/, 'ws') + '/ws', ['fmm-v3', 'ticket.' + key], {
+    return new WebSocket(backend.replace(/^http/, 'ws') + '/ws', ['fmm-v4', 'ticket.' + key], {
       origin: from,
       handshakeTimeout: 5000,
     })

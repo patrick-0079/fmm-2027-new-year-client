@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import rink from '../../server/src/room/snow/rink.json' with { type: 'json' }
+import { rink, maps, selectMap } from '../src/snow/layout.ts'
 import { teamSizes } from '../src/snow/protocol.ts'
 import { Decoder, crc32, snowInput } from '../src/wire.ts'
 import { Prediction, aim, arc, bound, height, origin, solid, step, velocity } from '../src/snow/motion.ts'
@@ -22,7 +22,7 @@ test('snow input carries move, sprint, jump and throw in a single checked sample
 })
 
 test('ice frame decoder validates CRC, size, participant count, phase and health', () => {
-  const b = new Uint8Array(23 + 24 + 4)
+  const b = new Uint8Array(25 + 26 + 4)
   const v = new DataView(b.buffer)
   const read = () => {
     v.setUint32(b.length - 4, crc32(b.subarray(0, -4)), true)
@@ -33,28 +33,37 @@ test('ice frame decoder validates CRC, size, participant count, phase and health
   v.setBigUint64(5, 1790000000000n, true)
   b[17] = 2
   b[20] = 1
-  b[23] = 12
-  v.setInt16(27, -835, true)
-  b[35] = 4
-  b[36] = 2
-  b[37] = 9
-  b[40] = 25
+  b[23] = 2
+  b[25] = 12
+  v.setInt16(29, -835, true)
+  b[37] = 6
+  b[38] = 2
+  b[39] = 9 | 32 | 64
+  b[42] = 25
+  b[49] = 1
   const f = read()
+  assert.deepEqual(
+    [f.round, f.players[0].maxHp, f.players[0].hp, f.players[0].wins, f.players[0].won],
+    [2, 6, 6, 1, true]
+  )
   assert.equal(f.players[0].x, -8.35)
   assert.equal(f.players[0].shield, 500)
   assert(f.players[0].crouched && f.players[0].ready)
   assert.equal(f.at, 1790000000000)
-  b[35] ^= 1
+  b[37] ^= 1
   assert.throws(() => new Decoder().read(b), /校验/)
+  b[37] ^= 1
   for (const [offset, bad] of [
     [20, 0],
     [20, 11],
     [21, 1],
     [22, 1],
-    [17, 6],
-    [35, 6],
-    [36, 4],
-    [37, 32],
+    [17, 7],
+    [23, 0],
+    [37, 7],
+    [38, 4],
+    [39, 128],
+    [39, 9],
   ]) {
     const saved = b[offset]
     b[offset] = bad
@@ -65,43 +74,48 @@ test('ice frame decoder validates CRC, size, participant count, phase and health
 
 test('all four formats decode a full team snapshot and spawn on mirrored sides', () => {
   assert.deepEqual(teamSizes, [2, 3, 4, 5])
-  assert.equal(rink.spawns.length, 2 * Math.max(...teamSizes))
-  for (const size of [...teamSizes, 6]) {
-    const n = size * 2
-    const packet = new Uint8Array(23 + 24 * n + 4)
-    const v = new DataView(packet.buffer)
-    packet[0] = 0x72
-    packet[1] = 88
-    packet[17] = 1
-    packet[20] = n
-    for (let i = 0; i < n; i++) {
-      const offset = 23 + i * 24
-      packet[offset] = i + 1
-      packet[offset + 12] = 5
-      packet[offset + 13] = 3
-      packet[offset + 14] = 8
-      if (i >= rink.spawns.length) continue
-      const [x, z] = rink.spawns[i]
-      assert.equal(x < 0, i % 2 === 0)
-      if (i % 2 === 1) {
-        near(x, -rink.spawns[i - 1][0])
-        near(z, -rink.spawns[i - 1][1])
+  for (const i of maps.keys()) {
+    selectMap(i)
+    assert.equal(rink.spawns.length, 2 * Math.max(...teamSizes))
+    for (const size of [...teamSizes, 6]) {
+      const n = size * 2
+      const packet = new Uint8Array(25 + 26 * n + 4)
+      const v = new DataView(packet.buffer)
+      packet[0] = 0x72
+      packet[1] = 88
+      packet[17] = 1
+      packet[23] = 1
+      packet[20] = n
+      for (let i = 0; i < n; i++) {
+        const offset = 25 + i * 26
+        packet[offset] = i + 1
+        packet[offset + 12] = 5
+        packet[offset + 13] = 3
+        packet[offset + 14] = 8
+        if (i >= rink.spawns.length) continue
+        const [x, z] = rink.spawns[i]
+        assert.equal(x < 0, i % 2 === 0)
+        if (i % 2 === 1) {
+          near(x, -rink.spawns[i - 1][0])
+          near(z, -rink.spawns[i - 1][1])
+        }
+        v.setInt16(offset + 4, Math.round(x * 100), true)
+        v.setInt16(offset + 8, Math.round(z * 100), true)
       }
-      v.setInt16(offset + 4, Math.round(x * 100), true)
-      v.setInt16(offset + 8, Math.round(z * 100), true)
+      v.setUint32(packet.length - 4, crc32(packet.subarray(0, -4)), true)
+      if (size === 6) {
+        assert.throws(() => new Decoder().read(packet), /异常/)
+        continue
+      }
+      const frame = new Decoder().read(packet).value
+      assert.deepEqual(
+        frame.players.map((p) => [p.x, p.z]),
+        rink.spawns.slice(0, n)
+      )
+      assert(frame.players.every((p) => p.ready && p.hp === 5 && p.ammo === 3))
     }
-    v.setUint32(packet.length - 4, crc32(packet.subarray(0, -4)), true)
-    if (size === 6) {
-      assert.throws(() => new Decoder().read(packet), /异常/)
-      continue
-    }
-    const frame = new Decoder().read(packet).value
-    assert.deepEqual(
-      frame.players.map((p) => [p.x, p.z]),
-      rink.spawns.slice(0, n)
-    )
-    assert(frame.players.every((p) => p.ready && p.hp === 5 && p.ammo === 3))
   }
+  selectMap(0)
 })
 
 test('sprint, diagonal normalization, jumping, crouching and snowball use coexist', () => {
@@ -119,18 +133,28 @@ test('sprint, diagonal normalization, jumping, crouching and snowball use coexis
 })
 
 test('shared rink geometry keeps spawns clear and blocks movement and low shots', () => {
-  for (const [x, z] of rink.spawns) {
-    const p = player(x, z)
+  assert(maps.length >= 5)
+  for (const i of maps.keys()) {
+    selectMap(i)
+    assert(rink.halfWidth * rink.halfDepth >= 14 * 11 * 4)
+    for (const [x, z, w, d, h] of rink.blocks) {
+      assert(Math.abs(x) + w / 2 <= rink.halfWidth && Math.abs(z) + d / 2 <= rink.halfDepth)
+      assert(solid({ x, y: h - 0.2, z }, rink.ball))
+    }
+    for (const [x, z] of rink.spawns) {
+      const p = player(x, z)
+      bound(p)
+      assert.deepEqual([p.x, p.z], [x, z])
+      assert(!solid(origin(p), rink.ball))
+    }
+    const [x, z, w, , h] = rink.blocks[0]
+    const p = player(x - w / 2, z)
     bound(p)
-    assert.deepEqual([p.x, p.z], [x, z])
-    assert(!solid(origin(p), rink.ball))
+    near(p.x, x - w / 2 - rink.radius)
+    assert(solid({ x, y: h, z }, rink.ball))
+    assert(!solid({ x, y: h + rink.ball + 0.01, z }, rink.ball))
   }
-  const [x, z, w, , h] = rink.blocks[0]
-  const p = player(x - w / 2, z)
-  bound(p)
-  near(p.x, x - w / 2 - rink.radius)
-  assert(solid({ x, y: h, z }, rink.ball))
-  assert(!solid({ x, y: h + rink.ball + 0.01, z }, rink.ball))
+  selectMap(0)
   const c = player()
   step(c, { flags: 8, yaw: 0 }, 0.05, [player(0.8)])
   near(c.x, 0.8 - 2 * rink.radius)

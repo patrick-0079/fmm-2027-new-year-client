@@ -1,9 +1,7 @@
 //! SQLite owns durable data. One writer updates each online character's
 //! in-memory mirror after commit. No per-frame reads or periodic save loop.
 use crate::auth;
-use crate::catalog::{
-    self, BADGES, Collection, Dress, FUFU, GAME, Stock, valid_account, valid_name,
-};
+use crate::catalog::{self, BADGES, Collection, Dress, FUFU, GAME, valid_account, valid_name};
 use anyhow::{Context, Result, bail, ensure};
 use rand::seq::IteratorRandom;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
@@ -58,7 +56,6 @@ pub struct Character {
     pub name: String,
     pub dress: Dress,
     pub initial: String,
-    pub stock: Stock,
     pub collected: Collection,
     pub last_fire: i64,
     pub last_dress: i64,
@@ -66,7 +63,7 @@ pub struct Character {
 impl Character {
     pub fn profile(&self) -> Value {
         let host = self.dress.badge == FUFU;
-        json!({"dress":self.dress,"stock":self.stock,"suits":self.dress.suits(&self.initial),
+        json!({"dress":self.dress,"suits":self.dress.suits(&self.initial),
                "collection":self.collected,"earnable":["tide","clip","crown"],
                "unlocks":if host{vec!["tide","clip","crown"]}else{vec![]}})
     }
@@ -227,7 +224,7 @@ impl Database {
             .query_row(params![self.host, id], |r| Ok((r.get(0)?, r.get(1)?)))?;
         let row = tx
             .prepare_cached(
-                "SELECT nickname,badge,initial_suit,dress,stock,last_fire,last_dress,art FROM players WHERE id=?",
+                "SELECT nickname,badge,initial_suit,dress,last_fire,last_dress,art FROM players WHERE id=?",
             )?
             .query_row([id], |r| {
                 Ok((
@@ -235,34 +232,23 @@ impl Database {
                     r.get::<_, u16>(1)?,
                     r.get::<_, String>(2)?,
                     r.get::<_, String>(3)?,
-                    r.get::<_, String>(4)?,
+                    r.get::<_, i64>(4)?,
                     r.get::<_, i64>(5)?,
-                    r.get::<_, i64>(6)?,
-                    r.get::<_, Vec<u8>>(7)?,
+                    r.get::<_, Vec<u8>>(6)?,
                 ))
             })
             .optional()?;
         let first = row.is_none();
-        let grant = catalog::gift(host);
-        let (name, badge, initial, dress, stock, last_fire, last_dress) = if let Some((
+        let (name, badge, initial, dress, last_fire, last_dress) = if let Some((
             name,
             badge,
             initial,
             raw,
-            saved,
             last_fire,
             last_dress,
             raw_art,
         )) = row
         {
-            let stock: Stock = serde_json::from_str(&saved)?;
-            ensure!(
-                stock.len() == grant.len()
-                    && stock
-                        .iter()
-                        .all(|(k, n)| grant.get(k).is_some_and(|max| n <= max)),
-                "库存损坏"
-            );
             (
                 name,
                 badge,
@@ -276,7 +262,6 @@ impl Database {
                     );
                     dress
                 },
-                stock,
                 last_fire,
                 last_dress,
             )
@@ -288,9 +273,10 @@ impl Database {
                 catalog::guest_suit()
             };
             let dress = Dress::new(badge, &initial);
-            tx.execute("INSERT INTO players(id,nickname,badge,initial_suit,dress,stock) VALUES(?,?,?,?,?,?)",
-                params![id,default,badge,initial,serde_json::to_string(&dress)?,serde_json::to_string(&grant)?])?;
-            (default, badge, initial, dress, grant, 0, 0)
+            // Retain the v3 NOT NULL column without ever loading or updating old quantities.
+            tx.execute("INSERT INTO players(id,nickname,badge,initial_suit,dress,stock) VALUES(?,?,?,?,?,'{}')",
+                params![id,default,badge,initial,serde_json::to_string(&dress)?])?;
+            (default, badge, initial, dress, 0, 0)
         };
         ensure!(
             host == (badge == FUFU) && GAME.suits.contains(&initial),
@@ -318,7 +304,6 @@ impl Database {
             name,
             dress,
             initial,
-            stock,
             collected,
             last_fire,
             last_dress,
@@ -344,11 +329,11 @@ impl Database {
         );
         Ok(())
     }
-    pub fn spend(&self, id: u16, stock: &Stock, at: i64) -> Result<()> {
+    pub fn record_fire(&self, id: u16, at: i64) -> Result<()> {
         ensure!(
             self.sql
-                .prepare_cached("UPDATE players SET stock=?,last_fire=? WHERE id=?")?
-                .execute(params![serde_json::to_string(stock)?, at, id])?
+                .prepare_cached("UPDATE players SET last_fire=? WHERE id=?")?
+                .execute(params![at, id])?
                 == 1
         );
         Ok(())
