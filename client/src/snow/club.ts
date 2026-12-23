@@ -68,7 +68,7 @@ const menu = `<section class="frost-lobby" aria-label="雪球大作战">
     <p class="frost-info">每种人数单独匹配　·　90 秒一局，先得 10 分获胜</p>
   </div>
   <aside class="frost-friends ice-glass">
-    <div class="ice-near-heading"><strong>附近约战</strong><small>12 米以内</small></div>
+    <div class="ice-near-heading"><strong>附近 1v1</strong><small>同地图 · 12 米内</small></div>
     <div class="ice-near"></div>
     <label><input type="checkbox" checked> 接收约战邀请</label>
   </aside>
@@ -78,8 +78,8 @@ const menu = `<section class="frost-lobby" aria-label="雪球大作战">
 <div class="ice-loading" role="status" hidden>正在铺雪…</div>
 <div class="ice-text" role="status" hidden></div>`
 
-// Maps are lazy-loaded only after a signed-in user opens the snow club. A
-// disconnected or older server never leaves a half-working menu in solo.
+// The snow club belongs to one live room. Load the map on first use and
+// remove the entire menu when this room disconnects.
 export class SnowClub {
   private access: Access
   private open: HTMLButtonElement
@@ -393,7 +393,7 @@ export class SnowClub {
     if (!names.length) {
       node('p', 'ice-empty', list).textContent = joined
         ? '匹配中，暂时无法约战'
-        : '走近花园或花海中的好友，就可以邀请对方来一局。'
+        : '走近同一张地图上的玩家，邀请对方去雪场单挑。对方接受后开赛。'
     }
     for (const { id, name, retry } of names) {
       const b = node('button', '', list)

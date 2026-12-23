@@ -229,6 +229,8 @@ try {
     () => !document.body.classList.contains('in-field') && !document.querySelector('.guest-tag')
   )
   await page.click('#leave-room')
+  await page.waitForSelector('#room-state[data-ready]')
+  assert(!(await page.isVisible('#hud')))
   console.log('OK 50-player meadow, crowd movement, name tags, simultaneous effects, return')
 } catch (err) {
   if (page) await page.screenshot({ path: join(output, 'room-crowd-error.png') }).catch(() => {})

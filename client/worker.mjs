@@ -28,6 +28,8 @@ assert(
   scripts.includes(api) && scripts.includes('fmm-v3') && !scripts.includes('验收调试'),
   '请使用同一环境重新构建联机版'
 )
+assert(scripts.includes('退出登录') && scripts.includes('记住密码'))
+assert(!/进入单机|继续单机|返回单机/.test(scripts), '联机版不能提供单机入口')
 execFileSync(process.execPath, ['scripts/verify-packs.mjs', '--site=' + dir], { stdio: 'inherit' })
 const headers = await readFile('public/_headers', 'utf8').then((text) => text.replaceAll('\r\n', '\n'))
 await writeFile(
@@ -45,7 +47,7 @@ await writeFile(
     api +
     ' ' +
     api.replace(/^http/, 'ws') +
-    "; media-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'\n"
+    "; media-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'\n"
 )
 if (process.argv[2] === 'deploy') {
   assert(api.startsWith('https://'), '公网联机必须使用 TLS')

@@ -100,9 +100,12 @@ async function create(width, height) {
 }
 async function enter({ page, traffic }, account, pass, shot) {
   const url = page.url()
-  if (!(await page.locator('#room-dialog').isVisible())) await page.click('#enter-room')
+  await page.waitForSelector('#room-state[data-ready]')
   await page.locator('#room-dialog').waitFor({ state: 'visible' })
-  if (shot) await capture(page, 'login')
+  if (shot) {
+    await capture(page, 'login')
+    await page.check('#room-remember')
+  }
   await page.fill('#room-login input[name=account]', account)
   await page.fill('#room-login input[name=password]', pass)
   await page.click('#room-submit')
@@ -115,6 +118,38 @@ async function enter({ page, traffic }, account, pass, shot) {
   assert.equal(traffic.in[0].type, 'welcome')
 }
 
+async function atDoor(page) {
+  await page.waitForSelector('#room-dialog:visible')
+  await page.keyboard.press('Escape')
+  assert(await page.locator('#room-dialog').isVisible())
+  for (const id of ['room-cancel', 'room-back', 'leave-room', 'hud', 'world', 'room-retry'])
+    assert(!(await page.locator('#' + id).isVisible()))
+  assert.doesNotMatch(await page.innerText('#room-dialog'), /单机/)
+  assert.equal(await page.locator('.guest-tag, #snow-open, .frost-game, .ice-invite').count(), 0)
+}
+async function signOut({ page, traffic }) {
+  const url = page.url()
+  const streams = traffic.streams
+  const response = page.waitForResponse(
+    (r) => r.url().endsWith('/api/logout') && r.request().method() === 'POST'
+  )
+  assert.equal(await page.innerText('#leave-room'), '退出登录')
+  await page.click('#leave-room')
+  await atDoor(page)
+  assert.equal((await response).status(), 200)
+  await page.waitForSelector('#room-state[data-ready]')
+  assert.equal(page.url(), url)
+  assert.equal(traffic.streams, streams)
+  assert.equal(await page.textContent('#enter-room strong'), '')
+}
+async function prefilled(page) {
+  await page.waitForSelector('#room-state[data-ready]')
+  await page.waitForSelector('#room-remember:checked')
+  await page.waitForSelector('#room-forget:visible')
+  assert(await page.isChecked('#room-remember'))
+  assert((await page.inputValue('[name=account]')) === FMM_TEST_A)
+  assert((await page.inputValue('[name=password]')) === FMM_PASS_A)
+}
 try {
   if (!FMM_SITE) {
     const headers = readFileSync(join(outDir, '_headers'), 'utf8').match(
@@ -137,25 +172,29 @@ try {
   const a = await create(1280, 800)
   const p = a.page
   await capture(p, 'lobby')
+  await atDoor(p)
+  assert(!(await p.isChecked('#room-remember')))
+  assert(!(await p.isVisible('#room-forget')))
   if (!FMM_SITE) {
     await p.keyboard.press('Escape')
     assert(await p.locator('#room-dialog').isVisible())
     await p.fill('[name=account]', 'unallocated_demo')
     await p.fill('[name=password]', 'unused')
+    await p.check('#room-remember')
     await p.click('#room-submit')
     await p.waitForSelector('#room-error:visible')
-    assert.equal(await p.locator('#hud').isVisible(), false)
+    await atDoor(p)
     assert.equal(await p.inputValue('[name=password]'), '')
     assert.equal(a.traffic.packs, 0)
     assert.equal(a.traffic.streams, 0)
     console.log('OK failed login stays at the door')
   }
-  const beforeSolo = a.traffic.auth
-  await p.click('#room-cancel')
-  await p.waitForSelector('#enter-room:visible')
-  await capture(p, 'solo')
-  assert.equal(a.traffic.auth, beforeSolo)
-  console.log('OK login first, HEAD only, no 3D assets, read-only F3, enter solo')
+  await p.reload({ waitUntil: 'domcontentloaded' })
+  await p.waitForSelector('#room-state[data-ready]')
+  assert(!(await p.isChecked('#room-remember')))
+  assert.equal(await p.inputValue('[name=password]'), '')
+  assert.equal(a.traffic.packs, 0)
+  console.log('OK login only, HEAD only, no 3D assets, read-only F3, failed login not saved')
   if (FMM_TEST_A && FMM_PASS_A) {
     await enter(a, FMM_TEST_A, FMM_PASS_A, true)
     await p.keyboard.press('F3')
@@ -336,7 +375,10 @@ try {
         )
         await capture(p, 'together')
       }
-      await b.page.click('#leave-room')
+      await signOut(b)
+      assert.equal(await b.page.inputValue('[name=account]'), '')
+      assert.equal(await b.page.inputValue('[name=password]'), '')
+      assert(!(await b.page.isChecked('#room-remember')))
       await wait(() => a.traffic.in.some((m) => m.type === 'leave'), 'leave')
       console.log(
         FMM_SITE
@@ -353,28 +395,117 @@ try {
       assert.equal(await p.textContent('#enter-room strong'), initialName)
       console.log('OK reconnect with a new ticket')
     }
-    await p.click('#leave-room')
-    await p.waitForSelector('#leave-room', { state: 'hidden' })
-    assert.equal(await p.textContent('#enter-room strong'), '进入联机模式')
-    console.log('OK return to solo')
+    await signOut(a)
+    await prefilled(p)
+    if (!FMM_SITE && FMM_TEST_B && FMM_PASS_B) {
+      // Reuse the live WebGL engine for a different account, without inheriting A's password.
+      await p.fill('[name=account]', FMM_TEST_B)
+      assert.equal(await p.inputValue('[name=password]'), '')
+      assert(!(await p.isChecked('#room-remember')))
+      await enter(a, FMM_TEST_B, FMM_PASS_B, false)
+      const welcomes = a.traffic.in.filter((m) => m.type === 'welcome')
+      assert.notEqual(welcomes.at(-1).name, welcomes[0].name)
+      assert.equal(await p.textContent('#enter-room strong'), welcomes.at(-1).name)
+      const offline = (r) =>
+        r.fulfill({ status: 503, headers: { 'Access-Control-Allow-Origin': '*' }, body: 'offline' })
+      let attempts = 0
+      await p.route('**/api/ticket', (r) => {
+        attempts++
+        return offline(r)
+      })
+      await p.evaluate(() => window.breakTestConnection())
+      await p.waitForSelector('#room-error:visible')
+      await atDoor(p)
+      await prefilled(p)
+      assert.equal(attempts, 2)
+      assert.match(await p.innerText('#room-error'), /重连/)
+      await p.unroute('**/api/ticket')
+      console.log('OK account switch, failed reconnect twice returns to login with remembered account')
+      await p.fill('[name=password]', 'unused')
+      await p.click('#room-submit')
+      await p.waitForSelector('#room-error:visible')
+      assert.match(await p.innerText('#room-error'), /密码/)
+    }
+    const auth = a.traffic.auth
+    await p.reload({ waitUntil: 'domcontentloaded' })
+    await prefilled(p)
+    await atDoor(p)
+    assert.equal(a.traffic.auth, auth)
+    assert(!JSON.stringify(await p.evaluate(() => [localStorage, sessionStorage])).includes(FMM_PASS_A))
+    if (!FMM_SITE) {
+      const record = await p.evaluate(
+        () =>
+          new Promise((resolve, reject) => {
+            const request = indexedDB.open('fmm-multiplayer')
+            request.onerror = () => reject(request.error)
+            request.onsuccess = () => {
+              const db = request.result
+              const item = db.transaction('credentials').objectStore('credentials').get('login')
+              item.onerror = () => reject(item.error)
+              item.onsuccess = () => {
+                const value = item.result
+                resolve({
+                  fields: Object.keys(value).sort(),
+                  ciphertext: value.data instanceof ArrayBuffer,
+                  extractable: value.key.extractable,
+                })
+              }
+              db.close()
+            }
+          })
+      )
+      assert.deepEqual(record, { fields: ['data', 'iv', 'key'], ciphertext: true, extractable: false })
+      await p.uncheck('#room-remember')
+      await p.waitForSelector('#room-forget', { state: 'hidden' })
+      await p.reload({ waitUntil: 'domcontentloaded' })
+      await p.waitForSelector('#room-state[data-ready]')
+      assert.equal(await p.inputValue('[name=password]'), '')
+      await enter(a, FMM_TEST_A, FMM_PASS_A, true)
+      const streams = a.traffic.streams
+      const response = p.waitForResponse(
+        (r) => r.url().endsWith('/api/logout') && r.request().method() === 'POST'
+      )
+      await p.evaluate(() => window.breakTestConnection())
+      await p.click('#room-retry button')
+      await atDoor(p)
+      await prefilled(p)
+      assert.equal((await response).status(), 200)
+      await p.waitForTimeout(1100)
+      assert.equal(a.traffic.streams, streams)
+      assert(await p.evaluate(() => document.getElementById('hud').inert))
+      console.log('OK non-exportable key, uncheck deletes, logout during reconnect cancels retry')
+    }
+    await p.click('#room-forget')
+    await p.waitForSelector('#room-forget', { state: 'hidden' })
+    assert(!(await p.isChecked('#room-remember')))
+    assert.equal(await p.inputValue('[name=password]'), '')
+    await p.reload({ waitUntil: 'domcontentloaded' })
+    await p.waitForSelector('#room-state[data-ready]')
+    assert.equal(await p.inputValue('[name=account]'), '')
+    assert.equal(await p.inputValue('[name=password]'), '')
+    assert(!(await p.isVisible('#room-forget')))
+    console.log('OK logout 200, login only, opt-in prefill after reload, no auto login, explicit deletion')
   }
   if (!FMM_SITE) {
+    const auth = a.traffic.auth
+    const packs = a.traffic.packs
     await p.route('**/api/login', (r) =>
       r.fulfill({ status: 503, headers: { 'Access-Control-Allow-Origin': '*' }, body: 'offline' })
     )
     await p.reload({ waitUntil: 'domcontentloaded' })
-    await p.waitForSelector('#enter-room:visible')
-    assert(!(await p.locator('#room-dialog').isVisible()))
-    await p.click('#enter-room')
-    await p.fill('[name=account]', 'offline_user')
-    await p.fill('[name=password]', 'unused')
-    await p.click('#room-submit')
     await p.waitForSelector('#room-error:visible')
-    await p.click('#room-cancel')
-    assert.equal(await p.evaluate(() => document.getElementById('hud').inert), false)
-    console.log('OK offline fallback')
-
+    await atDoor(p)
+    assert.match(await p.innerText('#room-error'), /服务器/)
+    assert.equal(await p.innerText('#room-submit'), '重新连接')
+    await capture(p, 'offline')
     await p.unroute('**/api/login')
+    await p.click('#room-submit')
+    await p.waitForSelector('#room-state[data-ready]')
+    await atDoor(p)
+    assert.equal(a.traffic.auth, auth)
+    assert.equal(a.traffic.packs, packs)
+    console.log('OK offline stays on login, manual retry checks availability only')
+
     await p.route('**/api/login', (r) =>
       r.fulfill({
         status: 204,
@@ -385,28 +516,51 @@ try {
         },
       })
     )
-    const logins = a.traffic.auth
     await p.reload({ waitUntil: 'domcontentloaded' })
     await p.waitForSelector('#room-submit[type=button]')
     assert.match(await p.innerText('#room-error'), /刷新页面/)
     assert.equal(await p.innerText('#room-submit'), '刷新页面')
-    await p.click('#room-cancel')
-    await p.waitForSelector('#enter-room:visible')
-    assert.equal(a.traffic.auth, logins)
-    console.log('OK version mismatch offers reload or solo without login')
-
-    // Simulate an old HTML page asking for a chunk removed by a deploy.
+    await atDoor(p)
+    assert.equal(a.traffic.auth, auth)
+    assert.equal(a.traffic.packs, packs)
+    console.log('OK version mismatch offers reload only')
     await p.unroute('**/api/login')
-    await p.route('**/assets/start-*.js', (r) => r.abort('failed'))
-    await p.reload({ waitUntil: 'domcontentloaded' })
-    await p.waitForSelector('#room-state[data-ready]')
-    await p.click('#room-cancel')
-    await p.waitForSelector('#reload:visible')
-    assert.match(await p.innerText('#loading'), /重新加载/)
-    await p.unroute('**/assets/start-*.js')
-    await p.click('#reload')
-    await p.waitForSelector('#room-state[data-ready]')
-    console.log('OK retry after lost game chunk')
+    if (FMM_TEST_A && FMM_PASS_A) {
+      // Simulate an old HTML page asking for a chunk removed by a deploy.
+      await p.route('**/assets/start-*.js', (r) => r.abort('failed'))
+      await p.click('#room-submit')
+      await p.waitForSelector('#room-state[data-ready]')
+      await p.fill('[name=account]', FMM_TEST_A)
+      await p.fill('[name=password]', FMM_PASS_A)
+      await p.click('#room-submit')
+      await p.waitForSelector('#room-error:visible')
+      assert.match(await p.innerText('#room-error'), /刷新页面/)
+      await atDoor(p)
+      await p.unroute('**/assets/start-*.js')
+      await p.click('#room-submit')
+      await p.waitForSelector('#room-state[data-ready]')
+      console.log('OK retry after lost game chunk')
+      await p.addInitScript(() => {
+        Object.defineProperty(window, 'indexedDB', {
+          get() {
+            throw new DOMException('Storage unavailable', 'SecurityError')
+          },
+        })
+      })
+      await p.reload({ waitUntil: 'domcontentloaded' })
+      await p.waitForSelector('#room-remember:disabled')
+      await enter(a, FMM_TEST_A, FMM_PASS_A, false)
+      await p.route('**/api/logout', async (r) => {
+        await r.fetch()
+        await r.fulfill({ status: 503, headers: { 'Access-Control-Allow-Origin': '*' }, body: 'offline' })
+      })
+      await p.click('#leave-room')
+      await atDoor(p)
+      await p.waitForSelector('#room-state[data-ready]')
+      assert.match(await p.innerText('#room-error'), /暂未确认注销/)
+      assert.equal(await p.inputValue('[name=password]'), '')
+      console.log('OK manual login without IndexedDB, lost logout response still clears local session')
+    }
   }
   assert.deepEqual(errors.flat(), [])
 } catch (e) {

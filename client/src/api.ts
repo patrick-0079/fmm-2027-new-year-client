@@ -85,10 +85,16 @@ export class Session {
     socket.binaryType = 'arraybuffer'
     return socket
   }
-  close() {
+  async close() {
     this.lifetime.abort()
     const token = this.token
     this.token = ''
-    if (token) void this.request('logout', {}, token).catch(() => {})
+    if (!token) return true
+    try {
+      await this.request('logout', {}, token)
+      return true
+    } catch (error) {
+      return error instanceof ApiError && error.status === 401
+    }
   }
 }

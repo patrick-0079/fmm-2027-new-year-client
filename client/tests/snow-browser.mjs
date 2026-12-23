@@ -315,10 +315,13 @@ try {
   for (const c of actors) {
     await c.page.click('#leave-room')
     await c.page.waitForSelector('#snow-open', { state: 'detached' })
+    await c.page.waitForSelector('#room-state[data-ready]')
+    assert(await c.page.isVisible('#room-dialog'))
+    assert(!(await c.page.isVisible('#hud')))
     assert.equal(await c.page.locator('.frost-game,.ice-invite').count(), 0)
     assert.deepEqual(c.errors, [])
   }
-  console.log('OK no battle UI or hooks left in solo')
+  console.log('OK logout returns to login with no battle UI or hooks')
 } catch (e) {
   for (const [i, c] of actors.entries()) {
     console.log(

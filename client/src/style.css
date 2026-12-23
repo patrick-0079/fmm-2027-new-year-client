@@ -82,13 +82,55 @@
   line-height: 1.75;
   margin: 12px 0 22px;
 }
+#room-login {
+  border: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
 #room-dialog label {
   display: grid;
   gap: 7px;
   margin-top: 15px;
   font-size: 14px;
 }
-#room-dialog input {
+#room-login > label:first-child {
+  margin-top: 0;
+}
+#room-preferences {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+  min-height: 32px;
+}
+#room-dialog #room-preferences label {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  min-height: 32px;
+  cursor: pointer;
+}
+#room-remember {
+  accent-color: #ffdc91;
+  width: 17px;
+  height: 17px;
+  cursor: pointer;
+}
+#room-device {
+  color: #bbc8e8;
+  font-size: 12px;
+}
+#room-forget {
+  color: #ffdc91;
+  font-size: 13px;
+  min-height: 32px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+#room-dialog input:not([type='checkbox']) {
   font-weight: 500;
   font-family: inherit;
   font-size: 16px;
@@ -332,7 +374,10 @@
   letter-spacing: 0.08em;
 }
 .at-door #room-sub {
-  margin-bottom: 20px;
+  margin-bottom: 18px;
+}
+.at-door .room-actions {
+  margin-top: 16px;
 }
 .at-door #network-monitor {
   left: auto;
@@ -367,14 +412,48 @@
   .at-door #room-sub {
     margin: 8px 0;
   }
-  .at-door #room-dialog label {
+  .at-door #room-dialog label,
+  .at-door .room-actions,
+  #room-preferences {
     margin-top: 9px;
   }
-  .at-door #room-dialog input {
+  .at-door #room-dialog input:not([type='checkbox']) {
     padding: 9px 12px;
   }
   #hud-tools #enter-room[data-online] strong {
     max-width: 4em;
+  }
+}
+@media (max-height: 480px) and (min-width: 520px) {
+  .at-door #room-dialog {
+    width: min(560px, 94vw);
+    padding: 14px 22px;
+  }
+  .at-door #room-brand {
+    margin-bottom: 8px;
+  }
+  .at-door #room-login {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 16px;
+  }
+  .at-door #room-login > label {
+    min-width: 0;
+    margin: 0;
+  }
+  .at-door #room-preferences {
+    grid-column: 1 / -1;
+  }
+  .at-door #room-error {
+    margin-top: 6px;
+  }
+}
+@media (max-height: 360px) {
+  .at-door #room-sub {
+    display: none;
+  }
+  .at-door .room-line {
+    margin-bottom: 8px;
   }
 }
 @media (max-width: 660px) {

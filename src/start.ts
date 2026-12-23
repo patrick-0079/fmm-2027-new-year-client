@@ -47,13 +47,18 @@ function failed(message: string, error?: unknown) {
 export type ActivityHost = {
   graphics: Pick<Game, 'renderer' | 'u' | 'lightEffects' | 'effectLevel' | 'reduced'>
   sound: Pick<GardenSound, 'enabled' | 'toy' | 'action'>
+  setPaused: (paused: boolean) => void
   toggleSound: () => void
   sensitivity: () => number
   busy: () => boolean
   present: (draw: (dt: number) => void) => () => void
   clearEffects: () => void
 }
-export type RuntimeOptions = { ready?: (hooks: Hooks, host: ActivityHost) => void; exposeHooks?: boolean }
+export type RuntimeOptions = {
+  ready?: (hooks: Hooks, host: ActivityHost) => void
+  exposeHooks?: boolean
+  startPaused?: boolean
+}
 export async function start(options: RuntimeOptions = {}) {
   initKeycaps()
   const canvas = byId<HTMLCanvasElement>('world')
@@ -642,9 +647,10 @@ export async function start(options: RuntimeOptions = {}) {
   const updateTrial = trialHud(game, byId('trail-cue'))
   let activity: ((dt: number) => void) | undefined
   let raf = 0
+  let paused = !!options.startPaused
   function render(now: number) {
     raf = 0
-    if (document.hidden || locked) return
+    if (document.hidden || locked || paused) return
     const delta = Math.max(0, (now - last) / 1000),
       dt = Math.min(0.086, delta)
     last = now
@@ -708,9 +714,10 @@ export async function start(options: RuntimeOptions = {}) {
     inspector?.tick(delta, a)
     raf = requestAnimationFrame(render)
   }
-  document.addEventListener('visibilitychange', () => {
-    audio.focus(!document.hidden && !locked)
-    if (document.hidden) {
+  function updateActivity() {
+    const active = !document.hidden && !locked && !paused
+    audio.focus(active)
+    if (!active) {
       photos.cancel()
       cancelAnimationFrame(raf)
       raf = 0
@@ -718,7 +725,8 @@ export async function start(options: RuntimeOptions = {}) {
       last = performance.now()
       raf = requestAnimationFrame(render)
     }
-  })
+  }
+  document.addEventListener('visibilitychange', updateActivity)
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault()
     locked = true
@@ -741,16 +749,19 @@ export async function start(options: RuntimeOptions = {}) {
     game.session.note({ type: 'context', state: 'restored' })
     locked = false
     byId('boot').hidden = true
-    canvas.focus({ preventScroll: true })
-    audio.focus(!document.hidden)
-    last = performance.now()
-    if (!raf && !document.hidden) raf = requestAnimationFrame(render)
+    if (!paused) canvas.focus({ preventScroll: true })
+    updateActivity()
   })
   if (__GAME_DEBUG__ && import.meta.env.DEV) Object.assign(window, { game, audio })
   try {
     options.ready?.(hooks.api, {
       graphics: game,
       sound: audio,
+      setPaused(value) {
+        if (paused === value) return
+        paused = value
+        updateActivity()
+      },
       toggleSound,
       sensitivity: () => value('sensitivity').valueAsNumber / 10,
       busy: () =>
@@ -784,7 +795,8 @@ export async function start(options: RuntimeOptions = {}) {
     console.error('[game ready]', error)
   }
   if (options.exposeHooks !== false) window.dispatchEvent(new CustomEvent('fmm:ready', { detail: hooks.api }))
-  render(performance.now())
+  if (paused) updateActivity()
+  else render(performance.now())
   byId('boot').hidden = true
   hud.hidden = false
   if (!canSave) tip('浏览器存储不可用，收集进度可能无法保存')

@@ -10,7 +10,7 @@ const percentile = (list: number[], p: number) =>
 // passwords or authorization tokens. There is no command channel or debug flag.
 export class Monitor {
   pictures?: PictureCache
-  status = '单机模式'
+  status = '正在连接'
   online = 0
   nearby = 0
   meadow = false
