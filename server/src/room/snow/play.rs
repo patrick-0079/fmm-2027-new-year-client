@@ -10,6 +10,7 @@ pub const MIDNIGHT: i64 = 1798732800000;
 pub fn intermission(now: i64) -> bool {
     (MIDNIGHT - 90_000..MIDNIGHT + 65_000).contains(&now)
 }
+const FREE_LIMIT: usize = 8;
 const HP: u8 = 5;
 const AMMO: u8 = 3;
 const REFILL: i64 = 1500;
@@ -36,7 +37,8 @@ struct Rink {
     fall: f64,
     ball: f64,
     blocks: Vec<[f64; 5]>,
-    spawns: [[f64; 2]; 8],
+    // Ordered red/blue pairs mirrored across the centre of the rink.
+    spawns: [[f64; 2]; 10],
 }
 static RINK: LazyLock<Rink> =
     LazyLock::new(|| serde_json::from_str(include_str!("rink.json")).expect("rink geometry"));
@@ -62,14 +64,6 @@ impl Mode {
     }
     pub fn duration(self) -> i64 {
         if self.duel() { 60_000 } else { 90_000 }
-    }
-    pub fn capacity(self) -> usize {
-        match self {
-            Self::Practice => 1,
-            Self::Duel => 2,
-            Self::Team => 4,
-            Self::Free => 8,
-        }
     }
 }
 
@@ -435,11 +429,12 @@ impl Match {
         self.mode == mode
             && self.result.is_none()
             && self.paused.is_none()
-            && self.online() < mode.capacity()
-            && self.online() > 0
             && match mode {
-                Mode::Free => self.start.is_none() || self.end > at,
-                Mode::Duel => self.start.is_none() && self.players.len() == 1,
+                Mode::Free => {
+                    (1..FREE_LIMIT).contains(&self.online())
+                        && (self.start.is_none() || self.end > at)
+                }
+                Mode::Duel => self.start.is_none() && self.players.len() == 1 && self.online() == 1,
                 _ => false,
             }
     }
@@ -683,7 +678,12 @@ impl Match {
     fn revive(&mut self, i: usize, now: i64) {
         let team = self.players[i].team;
         let mut best = (-1., 0);
-        for j in 0..RINK.spawns.len() {
+        let slots = if self.mode == Mode::Free {
+            FREE_LIMIT
+        } else {
+            RINK.spawns.len()
+        };
+        for j in 0..slots {
             let (p, _) = spawn(j);
             if team != 0 && (p.x < 0.) != (team == 1) {
                 continue;

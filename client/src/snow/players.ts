@@ -108,7 +108,6 @@ export class Model {
     yaw: number,
     dt: number,
     t: number,
-    age: number,
     first: boolean,
     celebrating: boolean,
     win: boolean,
@@ -149,7 +148,7 @@ export class Model {
     this.doll.position.y = alive ? pos.y : 0
     this.doll.rotation.y = turn
     this.doll.visible = !alive || !this.hero
-    this.shield.visible = p.shield > age && alive
+    this.shield.visible = p.shield > 0 && alive
     this.shield.position.y = pos.y + this.height / 2
     this.shield.scale.y = (this.height + 0.38) / 1.5
     this.ring.visible = alive

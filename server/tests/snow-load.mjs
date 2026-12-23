@@ -76,7 +76,7 @@ async function until(f, label) {
     await wait(32)
   }
 }
-function received(c, m, n) {
+function received(c, m, n, packet) {
   if (m.op === 'start') {
     if (c.round !== undefined) throw Error('overlapping rounds')
     c.round = m.key
@@ -93,10 +93,10 @@ function received(c, m, n) {
       c.frames++
       impacts += m.impacts.length
       const id = m.key + '-' + m.at
-      const digest = m.players.map((p) => p.hp * 100 + p.kos).join(',') + '/' + m.red + '/' + m.blue
+      // Compare every byte including projectiles, impact coordinates and shield timers.
       const prev = digests.get(id)
-      if (prev && prev !== digest) issues++
-      else if (!prev) digests.set(id, digest)
+      if (prev && !prev.equals(packet)) issues++
+      else if (!prev) digests.set(id, packet)
     }
   }
   if (m.type === 'zone' && m.fromSnow) {
@@ -118,7 +118,7 @@ function received(c, m, n) {
 async function fill(total) {
   for (let i = clients.length; i < total; i++) {
     const c = { index: i, phase: -1, ping: 0, launched: 0 }
-    const api = await connect(await login('snow' + i, password), (m, n) => received(c, m, n))
+    const api = await connect(await login('snow' + i, password), (m, n, packet) => received(c, m, n, packet))
     Object.assign(c, api)
     c.send({ type: 'snow', cmd: { op: 'options', allow: true, busy: false } })
     clients.push(c)
@@ -132,7 +132,7 @@ const pose = (i, t) => ({
   grounded: true,
   crouching: false,
 })
-async function scenario(mode, active) {
+async function scenario(mode, active, teamSize) {
   combatants = active
   const count = clients.length,
     ice = clients.slice(0, active)
@@ -141,10 +141,16 @@ async function scenario(mode, active) {
     c.frames = 0
     c.pose(pose(c.index, 0))
   }
-  for (const c of ice) c.send({ type: 'snow', cmd: { op: 'queue', mode } })
+  const cmd = mode === 'team' ? { op: 'queue', mode, teamSize } : { op: 'queue', mode }
+  for (const c of ice) c.send({ type: 'snow', cmd })
   await until(() => ice.every((c) => c.phase === 2), 'join ' + mode)
   const rooms = new Set(ice.map((c) => c.round)).size
-  assert.equal(rooms, Math.ceil(active / { free: 8, duel: 2, team: 4, practice: 1 }[mode]))
+  const slots = mode === 'team' ? teamSize * 2 : { free: 8, duel: 2, practice: 1 }[mode]
+  assert.equal(rooms, Math.ceil(active / slots))
+  if (mode === 'team') {
+    for (const id of new Set(ice.map((c) => c.round)))
+      assert.equal(ice.filter((c) => c.round === id).length, slots)
+  }
   await wait(350)
   packets = impacts = bytes = fire = positions = issues = 0
   latencies = []
@@ -195,6 +201,7 @@ async function scenario(mode, active) {
   if (failures) console.error([...new Set(replies.map((x) => x.error).filter(Boolean))])
   const metrics = {
     mode,
+    teamSize,
     count,
     active,
     rooms,
@@ -238,22 +245,22 @@ try {
     } catch {}
     await wait(45)
   }
+  const teamsOnly = process.argv[4] === 'teams'
   await fill(50)
-  for (const [mode, n] of [
-    ['duel', 50],
-    ['free', 50],
-    ['free', 24],
-  ])
-    await scenario(mode, n)
+  if (!teamsOnly) {
+    await scenario('duel', 50)
+    await scenario('free', 50)
+    await scenario('free', 24)
+  }
+  await scenario('team', 50, 5)
   await fill(80)
-  for (const [mode, n] of [
-    ['duel', 80],
-    ['team', 80],
-    ['free', 80],
-    ['free', 40],
-    ['practice', 80],
-  ])
-    await scenario(mode, n)
+  for (const size of [2, 3, 4, 5]) await scenario('team', 80 - (80 % (size * 2)), size)
+  if (!teamsOnly) {
+    await scenario('duel', 80)
+    await scenario('free', 80)
+    await scenario('free', 40)
+    await scenario('practice', 80)
+  }
   console.log('READY')
 } finally {
   for (const c of clients) c.ws.terminate()

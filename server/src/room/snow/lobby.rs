@@ -1,5 +1,7 @@
 //! Social and matchmaking rules. Queues contain only currently connected ids.
-use super::{Arena, Hub, Invitation, Member, Mode, Order, REVOKED, SLOW, intermission, json};
+use super::{
+    Arena, Hub, Invitation, Member, Mode, Order, REVOKED, SLOW, TEAM_SIZES, intermission, json,
+};
 
 impl Member {
     pub(super) fn available_for_snow(&self) -> bool {
@@ -10,11 +12,11 @@ impl Member {
     }
 }
 impl Arena {
-    fn waiting(&self, id: u16) -> Option<Mode> {
-        self.queue.iter().find(|q| q.0 == id).map(|q| q.1)
-    }
-    fn count(&self, mode: Mode) -> usize {
-        self.queue.iter().filter(|q| q.1 == mode).count()
+    fn waiting(&self, id: u16) -> Option<usize> {
+        self.teams
+            .iter()
+            .position(|q| q.contains(&id))
+            .map(|i| TEAM_SIZES[i])
     }
     fn visitors(&self, mode: Mode, at: i64) -> usize {
         self.games
@@ -51,17 +53,21 @@ impl Hub {
         let nearby:Vec<_>=self.members.iter().filter(|(b,_)|self.nearby_pair(id,**b)&&!self.snow.pending(**b))
             .map(|(&b,m)|json!({"id":b,"name":m.avatar.data.name,"retry":self.snow.cooldown.get(&(id,b)).copied().unwrap_or(0)}))
             .collect();
-        let queue = self.snow.waiting(id);
+        let team_size = self.snow.waiting(id);
+        let queue = team_size.map(|_| Mode::Team);
+        let counts = self.snow.teams.each_ref().map(Vec::len);
         self.snow_send(
             id,
             json!({"type":"snow","op":"lobby","at":at,
-            "nearby":nearby,"queue":queue,
+            "nearby":nearby,"queue":queue,"teamSize":team_size,"teamCounts":counts,
             "closed":intermission(at),"counts":{"duel":self.snow.visitors(Mode::Duel,at),
-            "team":self.snow.count(Mode::Team),"free":self.snow.visitors(Mode::Free,at)}}),
+            "team":counts[0],"free":self.snow.visitors(Mode::Free,at)}}),
         );
     }
     pub(super) fn cancel_snow(&mut self, id: u16, why: &str) {
-        self.snow.queue.retain(|q| q.0 != id);
+        for queue in &mut self.snow.teams {
+            queue.retain(|&player| player != id);
+        }
         if let Some(pos) = self.snow.invites.iter().position(|q| q.involves(id)) {
             let q = self.snow.invites.remove(pos);
             self.notice(if q.from == id { q.to } else { q.from }, why);
@@ -142,20 +148,22 @@ impl Hub {
         self.snow.cooldown.remove(&(q.from, to));
         self.begin_snow(vec![q.from, to], Mode::Duel, at, false);
     }
-    fn try_match(&mut self, mode: Mode, at: i64) {
-        if self.snow.count(mode) < mode.capacity() {
+    fn join_team(&mut self, id: u16, size: usize, at: i64) {
+        let Some(index) = TEAM_SIZES.iter().position(|&n| n == size) else {
+            self.notice(id, "每队可选 2 到 5 人");
+            return;
+        };
+        let total = size * 2;
+        if total > self.capacity {
+            self.notice(id, "当前服务器容纳不了这场团战，请选择更小的队伍");
             return;
         }
-        let mut ids = Vec::new();
-        self.snow.queue.retain(|&(id, q)| {
-            if mode == q && ids.len() < mode.capacity() {
-                ids.push(id);
-                false
-            } else {
-                true
-            }
-        });
-        self.begin_snow(ids, mode, at, false);
+        let queue = &mut self.snow.teams[index];
+        queue.push(id);
+        if queue.len() == total {
+            let ids = std::mem::take(queue);
+            self.begin_snow(ids, Mode::Team, at, false);
+        }
     }
     pub(in crate::room) fn snow_order(&mut self, id: u16, cmd: Order, at: i64) -> Result<(), u16> {
         if !self.snow.enabled {
@@ -225,15 +233,16 @@ impl Hub {
         match cmd {
             Order::Invite { player } => self.invite_snow(id, player, at),
             Order::Answer { key, yes } => self.answer_snow(id, key, yes, at),
-            Order::Queue { mode } => {
+            Order::Queue { mode, team_size } => {
                 if self.snow.pending(id) {
                     self.notice(id, "请先处理约战邀请");
                     return Ok(());
                 }
                 if self.snow.waiting(id).is_none() {
                     if mode == Mode::Team {
-                        self.snow.queue.push((id, mode));
-                        self.try_match(mode, at);
+                        self.join_team(id, team_size.unwrap_or(2), at);
+                    } else if team_size.is_some() {
+                        self.notice(id, "只有红蓝团战能选择每队人数");
                     } else {
                         self.begin_snow(vec![id], mode, at, false);
                     }
@@ -267,21 +276,23 @@ impl Hub {
                 self.notice(b, "约战邀请已过期");
             }
         }
-        if !self.snow.queue.is_empty() {
+        if self.snow.teams.iter().any(|q| !q.is_empty()) {
             let mut removed = vec![];
-            self.snow.queue.retain(|&(id, _)| {
-                if !closing
-                    && self
-                        .members
-                        .get(&id)
-                        .is_some_and(|m| m.available_for_snow() && at - m.last_seen < 10_000)
-                {
-                    true
-                } else {
-                    removed.push(id);
-                    false
-                }
-            });
+            for queue in &mut self.snow.teams {
+                queue.retain(|&id| {
+                    if !closing
+                        && self
+                            .members
+                            .get(&id)
+                            .is_some_and(|m| m.available_for_snow() && at - m.last_seen < 10_000)
+                    {
+                        true
+                    } else {
+                        removed.push(id);
+                        false
+                    }
+                });
+            }
             for id in removed {
                 self.notice(
                     id,

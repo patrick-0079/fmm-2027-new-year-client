@@ -1,4 +1,4 @@
-// Runs against a private loopback room, with five freshly created test ids.
+// Runs against a private loopback room with freshly created test accounts.
 import assert from 'node:assert/strict'
 import { setTimeout as delay } from 'node:timers/promises'
 import { snowInput } from '../../client/src/wire.ts'
@@ -196,5 +196,212 @@ export async function snowChecks(
     )
   } finally {
     await Promise.all([...live].map((c) => c.close().catch(() => {})))
+  }
+}
+
+// Drive a real round through input packets only. No fake hits, clocks or test-only
+// routes. Each observer parses its own WebSocket and retains the exact wire frames.
+async function teamCombat(group, key, full) {
+  const [a, b] = group
+  const logs = group.map((c) => {
+    const log = { frames: [], impacts: [] }
+    c.observe((m, packet) => {
+      if (m.key !== key || log.result) return
+      if (m.op === 'result') log.result = m
+      if (m.op !== 'frame' || (m.phase !== 2 && m.phase !== 4)) return
+      log.frames.push(packet)
+      log.latest = m
+      if (m.impacts.length) log.impacts.push(m)
+      const p = m.players[1]
+      if (p.lost === 1 && p.hp === 5 && p.shield > 0) log.revived ??= m
+    })
+    return log
+  })
+  let seq = 0
+  const heartbeat = setInterval(() => {
+    for (const c of group) c.send({ type: 'ping', ts: ++seq })
+  }, 2500)
+  try {
+    await until(() => logs.every((l) => l.latest?.phase === 2), 'team kickoff')
+    // Send twice inside one second, but outside the throw cooldown. The second
+    // ball must hit a shield. Only five of the six shots may damage the target.
+    for (const [i, ms] of [0, 720, 1250, 1300, 1400, 1550].entries()) {
+      if (ms) await delay(ms)
+      a.ws.send(snowInput(key, i + 1, 128, Math.PI / 2, 0.285))
+    }
+    await until(() => logs.every((l) => l.impacts.length >= 6), 'all six collisions')
+    for (const { impacts } of logs) {
+      assert.deepEqual(
+        impacts.map((m) => m.players[1].hp),
+        [4, 4, 3, 2, 1, 0]
+      )
+      assert.deepEqual(
+        impacts.map((m) => m.players[0].hits),
+        [1, 1, 2, 3, 4, 5]
+      )
+      assert.deepEqual(
+        impacts.map((m) => m.impacts[0].kind),
+        [2, 1, 2, 2, 2, 3]
+      )
+      for (const [i, m] of impacts.entries()) {
+        assert.equal(m.impacts.length, 1)
+        assert.equal(m.impacts[0].owner, a.welcome.id)
+        assert.equal(m.impacts[0].target, b.welcome.id)
+        assert(m.players[1].shield > 0)
+        assert(m.players.slice(2).every((p) => p.hp === 5))
+        assert.deepEqual([m.red, m.blue], [Number(i === 5), 0])
+      }
+    }
+    await until(() => logs.every((l) => l.revived), 'team respawn')
+    for (const log of logs) assert.deepEqual(log.revived, logs[0].revived)
+    if (full) {
+      await until(() => logs.every((l) => l.result), 'full team result', 95000)
+      const winners = group.filter((_, i) => i % 2 === 0).map((c) => c.welcome.id)
+      for (const { result, latest } of logs) {
+        assert.deepEqual(result, logs[0].result)
+        assert.equal(result.reason, 'time')
+        assert.equal(result.elapsed, 90000)
+        assert.deepEqual(result.winners, winners)
+        assert.deepEqual([latest.phase, latest.red, latest.blue], [4, 1, 0])
+      }
+    }
+    const count = full ? logs[0].frames.length : Math.min(...logs.map((l) => l.frames.length))
+    assert(count > (full ? 1600 : 150))
+    for (const { frames } of logs.slice(1)) {
+      if (full) assert.equal(frames.length, count)
+      for (let i = 0; i < count; i++)
+        assert(frames[i].equals(logs[0].frames[i]), 'mismatched team frame ' + i)
+    }
+    console.log(
+      'OK 5v5: ' +
+        count +
+        ' byte-identical frames for all 10 players, 6 collisions, shield, 5 hits, KO, respawn' +
+        (full ? ', final score and winners' : '')
+    )
+  } finally {
+    clearInterval(heartbeat)
+    for (const c of group) c.observe(undefined)
+  }
+}
+
+export async function teamChecks({ login, connect }, password) {
+  const clients = []
+  const join = (c, teamSize) => order(c, 'queue', { mode: 'team', teamSize })
+  const cancel = async (c) => {
+    order(c, 'cancel')
+    await next(c, 'lobby', (m) => m.queue === null && m.teamSize === null)
+  }
+  const sizes = [2, 3, 4, 5]
+  async function seat(token, x) {
+    let observe
+    const c = await connect(token, (m, _, packet) => observe?.(m, packet))
+    c.observe = (listener) => {
+      observe = listener
+    }
+    c.pose(pose(x))
+    order(c, 'options', { allow: true, busy: false })
+    return c
+  }
+  try {
+    for (let i = 0; i < 10; i++) clients.push(await seat(await login('snow_' + (i + 1), password), i))
+    const a = clients[0]
+    for (const n of [0, 1, 6, 100]) {
+      join(a, n)
+      assert.match((await next(a, 'notice')).message, /2 到 5/)
+    }
+    order(a, 'queue', { mode: 'free', teamSize: 3 })
+    assert.match((await next(a, 'notice')).message, /只有红蓝团战/)
+    // One person in each queue must never trigger a 2v2 or add an extra seat.
+    for (const [i, n] of sizes.entries()) {
+      join(clients[i], n)
+      await next(clients[i], 'lobby', (m) => m.teamSize === n)
+    }
+    join(a, 5)
+    const same = await next(a, 'lobby')
+    assert.equal(same.teamSize, 2)
+    assert.deepEqual(same.teamCounts, [1, 1, 1, 1])
+    await clients[3].close()
+    await delay(150)
+    order(clients[1], 'lobby')
+    assert.deepEqual((await next(clients[1], 'lobby')).teamCounts, [1, 1, 1, 0])
+    clients[3] = await seat(clients[3].token, 3)
+    await Promise.all(clients.slice(0, 3).map(cancel))
+    for (const n of sizes) {
+      await delay(1050)
+      const group = clients.slice(0, n * 2)
+      for (let i = 0; i < group.length - 1; i++) {
+        join(group[i], n)
+        const state = await next(group[i], 'lobby')
+        assert.equal(state.queue, 'team')
+        assert.equal(state.teamSize, n)
+        assert.deepEqual(
+          state.teamCounts,
+          sizes.map((s) => (s === n ? i + 1 : 0))
+        )
+      }
+      const last = group.at(-1)
+      order(last, 'lobby')
+      const almost = await next(last, 'lobby')
+      assert.equal(almost.teamCounts[n - 2], 2 * n - 1)
+      assert.equal(almost.queue, null)
+      join(last, n)
+      const starts = await Promise.all(group.map((c) => next(c, 'start')))
+      const key = starts[0].key
+      for (const start of starts) {
+        assert.equal(start.key, key)
+        assert.equal(start.mode, 'team')
+        assert.deepEqual(
+          start.players.map((p) => p.id),
+          group.map((c) => c.welcome.id)
+        )
+        assert.deepEqual(
+          start.players.map((p) => p.team),
+          group.map((_, i) => (i % 2) + 1)
+        )
+      }
+      for (const u of group.slice(0, -1)) order(u, 'ready', { key })
+      await next(
+        a,
+        'frame',
+        (m) => m.key === key && m.phase === 0 && m.players.filter((p) => p.ready).length === 2 * n - 1
+      )
+      order(last, 'ready', { key })
+      const ready = await Promise.all(
+        group.map((c) => next(c, 'frame', (m) => m.key === key && m.phase === 1))
+      )
+      for (const f of ready) {
+        assert.equal(f.players.length, n * 2)
+        assert(
+          f.players.every(
+            (p, i) => p.ready && p.hp === 5 && p.ammo === 3 && (i % 2 === 0 ? p.x < 0 : p.x > 0)
+          )
+        )
+      }
+      if (n === 5) {
+        await last.close()
+        await next(a, 'frame', (m) => m.key === key && m.phase === 3)
+        const returning = await seat(last.token, 9)
+        group[9] = clients[9] = returning
+        assert(returning.welcome.inSnow)
+        const rejoin = await next(returning, 'start')
+        assert.equal(rejoin.key, key)
+        assert.equal(rejoin.players.length, 10)
+        assert.equal(rejoin.players[9].team, 2)
+        order(returning, 'ready', { key })
+        await next(
+          returning,
+          'frame',
+          (m) => m.key === key && [1, 2].includes(m.phase) && m.players.every((p) => p.ready)
+        )
+        await teamCombat(group, key, process.argv.includes('--full-match'))
+      }
+      for (const u of group) order(u, 'quit', { key })
+      await Promise.all(group.map((c) => c.wait((m) => m.type === 'zone' && m.fromSnow)))
+    }
+    console.log(
+      'OK 2v2 to 5v5: invalid sizes, exclusive queues, disconnect and cancel, ready quorum, sides and 10-player reconnect'
+    )
+  } finally {
+    await Promise.all(clients.map((c) => c.close().catch(() => {})))
   }
 }

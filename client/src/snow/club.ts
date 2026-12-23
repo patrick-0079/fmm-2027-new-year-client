@@ -4,6 +4,7 @@ import type { ActivityHost } from '../../../src/start.ts'
 import type { Monitor } from '../monitor.ts'
 import { command } from '../wire.ts'
 import type { SnowMessage, Mode, Start, Invite, Lobby, IceFrame, Result } from './protocol.ts'
+import { teamSizes, type TeamSize } from './protocol.ts'
 import type { SnowStage } from './stage.ts'
 import './club.css'
 
@@ -26,7 +27,7 @@ export const modes: Record<Mode, string> = {
 const details: Record<Mode, [string, string, string]> = {
   duel: ['1 对 1 · 随时开场', '60 秒 · 先打掉五颗心获胜', 'heart'],
   free: ['随时加入', '90 秒 · 最多 8 人，先击倒 5 人获胜', 'snowball'],
-  team: ['2 对 2', '90 秒 · 满 4 人开场，先拿 10 分获胜', 'ribbon'],
+  team: ['2v2 至 5v5', '90 秒 · 自选队伍人数，先拿 10 分获胜', 'ribbon'],
   practice: ['单人', '和糯米雪人练习瞄准与闪避', 'bear'],
 }
 export function el<E extends HTMLElement = HTMLElement>(root: ParentNode, selector: string) {
@@ -38,12 +39,20 @@ function node<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent
   parent.append(n)
   return n
 }
+function teamButton(size: TeamSize) {
+  const slots = '<i></i>'.repeat(size * 2)
+  return `<button class="ice-mode ice-format" data-team-size="${size}">
+    <span class="ice-pair">${size}<small>v</small><strong>${size}</strong></span>
+    <span class="ice-spots"><span><strong></strong><b></b></span><span aria-hidden="true">${slots}</span></span>
+    <em>›</em>
+  </button>`
+}
 const menu = `<section class="frost-lobby" aria-label="雪球大作战">
   <div class="frost-top">
     <button data-ice="back" class="ice-glass">‹　返回</button>
     <button data-ice="music" class="ice-glass" aria-label="切换声音"><i></i></button>
   </div>
-  <div class="frost-select">
+  <div class="frost-select ice-main-page">
     <div class="ice-title"><small><i></i> 霜糖雪堡 <b>✦</b> 冬日游乐场</small><h1>雪球<span>大作战</span></h1></div>
     <div class="ice-modes">${(Object.keys(modes) as Mode[])
       .map((mode) => {
@@ -52,6 +61,11 @@ const menu = `<section class="frost-lobby" aria-label="雪球大作战">
       })
       .join('')}</div>
     <p class="frost-info">每局满血开场，雪球自动补充，不消耗背包道具</p>
+  </div>
+  <div class="frost-select ice-team-page" hidden>
+    <div class="ice-title"><small><i></i> 选择每队人数 <b>✦</b> 满员开场</small><h1>红蓝<span>团战</span></h1></div>
+    <div class="ice-modes" role="group" aria-label="选择人数并加入匹配">${teamSizes.map(teamButton).join('')}</div>
+    <p class="frost-info">每种人数单独匹配　·　90 秒一局，先得 10 分获胜</p>
   </div>
   <aside class="frost-friends ice-glass">
     <div class="ice-near-heading"><strong>附近约战</strong><small>12 米以内</small></div>
@@ -82,6 +96,7 @@ export class SnowClub {
   private invitation?: Invite
   private state?: Lobby
   private cancel?: () => void
+  private choosingTeam = false
   private active = false
   private disposed = false
   private generation = 0
@@ -111,7 +126,8 @@ export class SnowClub {
     this.lobby = el(this.root, '.frost-lobby')
     this.battle = el(this.root, '.ice-battle')
     this.line = el(this.root, '.ice-text')
-    paint(el(this.lobby, '.ice-title i'), 'snowball')
+    paint(el(this.lobby, '.ice-main-page .ice-title i'), 'snowball')
+    paint(el(this.lobby, '.ice-team-page .ice-title i'), 'ribbon')
     for (const b of this.lobby.querySelectorAll<HTMLElement>('[data-mode]')) {
       const id = b.dataset.mode as Mode
       paint(el(b, 'i'), details[id][2])
@@ -204,6 +220,7 @@ export class SnowClub {
     this.cancel?.()
     this.cancel = undefined
     this.active = false
+    this.teamPage(false)
     this.root.hidden = true
     this.line.hidden = true
     this.state = undefined
@@ -212,7 +229,20 @@ export class SnowClub {
     document.body.classList.remove('at-rink')
     if (!this.disposed) el(document, '#world').focus({ preventScroll: true })
   }
+  private teamPage(show: boolean) {
+    this.choosingTeam = show
+    el(this.lobby, '.ice-main-page').hidden = show
+    el(this.lobby, '.ice-team-page').hidden = !show
+    el(this.lobby, '[data-ice=back]').textContent = show ? '‹　选择模式' : '‹　返回'
+  }
   private back() {
+    if (this.choosingTeam && !this.state?.closed) {
+      if (this.state?.queue || this.pending) this.send('cancel')
+      this.pending = 0
+      this.teamPage(false)
+      this.displayLobby()
+      return
+    }
     this.send('cancel')
     this.clearInvite()
     this.hide()
@@ -242,11 +272,18 @@ export class SnowClub {
     const op = btn.dataset.ice
     if (op === 'back') return this.back()
     if (op === 'music') return this.toggle()
-    if (this.match || (!btn.dataset.mode && !op)) return
+    if (this.match || (!btn.dataset.mode && !btn.dataset.teamSize && !op)) return
     if (op === 'cancel') {
       this.clearInvite()
       this.send('cancel')
       this.pending = 0
+      this.nextClick = 0
+      return
+    }
+    if (btn.dataset.mode === 'team') {
+      this.teamPage(true)
+      this.displayLobby()
+      el(this.lobby, '.ice-format').focus({ preventScroll: true })
       return
     }
     if (performance.now() < this.nextClick) return
@@ -261,6 +298,8 @@ export class SnowClub {
     this.pending = performance.now() + 4000
     this.preferences()
     if (op === 'invite') this.send('invite', { player: Number(btn.dataset.id) })
+    else if (btn.dataset.teamSize)
+      this.send('queue', { mode: 'team', teamSize: Number(btn.dataset.teamSize) })
     else if (btn.dataset.mode) this.send('queue', { mode: btn.dataset.mode })
     this.displayLobby()
   }
@@ -286,6 +325,8 @@ export class SnowClub {
       inv = this.invitation
     const queue = el(this.lobby, '.ice-queue')
     const joined = !!q || inv?.op === 'sent'
+    const size = state?.teamSize ?? 2
+    const waiting = (n: TeamSize) => state?.teamCounts?.[n - 2] ?? 0
     queue.hidden = !(joined || this.pending || state?.closed)
     if (!queue.hidden) {
       el(queue, 'span').textContent = state?.closed
@@ -297,7 +338,7 @@ export class SnowClub {
             Math.max(0, Math.ceil((inv.until - this.access.now()) / 1000)) +
             ' 秒'
           : q
-            ? '红蓝团战　' + state!.counts.team + ' / 4 人　等待队友…'
+            ? size + 'v' + size + ' 团战　' + waiting(size) + ' / ' + size * 2 + ' 人　等待队友…'
             : '正在入场…'
       el(queue, 'button').hidden = !joined
     }
@@ -305,15 +346,44 @@ export class SnowClub {
     for (const btn of this.lobby.querySelectorAll<HTMLButtonElement>('[data-mode]')) {
       btn.disabled = locked
       const mode = btn.dataset.mode as Mode
-      const count = mode === 'practice' ? 0 : (state?.counts[mode] ?? 0)
+      const count =
+        mode === 'practice'
+          ? 0
+          : mode === 'team'
+            ? teamSizes.reduce((sum, n) => sum + waiting(n), 0)
+            : (state?.counts[mode] ?? 0)
       el(btn, 'b').textContent = count
         ? mode === 'duel'
           ? '有人等你'
           : mode === 'team'
-            ? count + ' / 4 人'
+            ? '2v2 至 5v5 · ' + count + ' 人排队'
             : count + ' 人在场'
         : details[mode][0]
     }
+    if (this.choosingTeam)
+      for (const btn of this.lobby.querySelectorAll<HTMLButtonElement>('[data-team-size]')) {
+        const n = Number(btn.dataset.teamSize) as TeamSize
+        const count = waiting(n),
+          needed = 2 * n - count,
+          selected = !!q && n === size
+        btn.disabled = locked
+        btn.classList.toggle('is-queued', selected)
+        if (btn.dataset.count === String(count) && btn.getAttribute('aria-pressed') === String(selected))
+          continue
+        btn.dataset.count = String(count)
+        btn.setAttribute('aria-pressed', String(selected))
+        btn.setAttribute(
+          'aria-label',
+          n + ' 对 ' + n + '，' + count + ' / ' + n * 2 + ' 人，' + (selected ? '匹配中' : '加入匹配')
+        )
+        el(btn, '.ice-spots strong').textContent = selected
+          ? '匹配中'
+          : count
+            ? '还差 ' + needed + ' 人'
+            : '加入匹配'
+        el(btn, '.ice-spots b').textContent = count + ' / ' + 2 * n + ' 人'
+        btn.querySelectorAll('.ice-spots i').forEach((slot, i) => slot.classList.toggle('taken', i < count))
+      }
     const list = el(this.lobby, '.ice-near')
     const names = state?.nearby ?? []
     const update = JSON.stringify([locked, names.map((n) => [n.id, n.name, n.retry > this.access.now()])])

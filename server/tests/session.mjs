@@ -10,7 +10,7 @@ import { createServer } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 import { randomBytes } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
-import { snowChecks } from './snow.mjs'
+import { snowChecks, teamChecks } from './snow.mjs'
 import { meadowChecks } from './meadow.mjs'
 import { driver } from '../../client/tests/driver.mjs'
 import { command, move, crc32 } from '../../client/src/wire.ts'
@@ -327,6 +327,11 @@ try {
   for (let i = 1; i <= 5; i++) add('snow_' + i, '雪人' + i)
   await start()
   await snowChecks({ login, connect }, password)
+  await stop()
+  env.FMM_CAPACITY = '10'
+  for (let i = 6; i <= 10; i++) add('snow_' + i, '雪人' + i)
+  await start()
+  await teamChecks({ login, connect }, password)
   await stop()
   env.FMM_SNOW = '0'
   await start()

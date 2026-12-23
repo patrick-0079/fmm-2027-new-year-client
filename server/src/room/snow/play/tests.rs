@@ -3,7 +3,13 @@ use std::f64::consts::FRAC_PI_2;
 const T: i64 = 10_000;
 
 fn game(mode: Mode) -> Match {
-    let mut g = Match::create(7, mode, (1..=mode.capacity() as u16).collect(), T - 3000);
+    let size = match mode {
+        Mode::Practice => 1,
+        Mode::Duel => 2,
+        Mode::Team => 4,
+        Mode::Free => FREE_LIMIT as u16,
+    };
+    let mut g = Match::create(7, mode, (1..=size).collect(), T - 3000);
     for id in g.ids() {
         g.ready(id, T - 3000)
     }
@@ -37,7 +43,7 @@ fn land(g: &mut Match, from: usize, to: usize, at: i64) {
 
 #[test]
 fn map_spawns_and_cover() {
-    for i in 0..8 {
+    for i in 0..RINK.spawns.len() {
         let (mut p, _) = spawn(i);
         let q = p;
         bound(&mut p);
@@ -241,6 +247,62 @@ fn timeout_compares_health_and_practice_is_playable() {
     assert!(g.players[1].hits > 0);
 }
 #[test]
+fn clients_cannot_report_hits_health_scores_or_outcomes() {
+    use serde_json::json;
+    for cmd in [
+        json!({"op":"hit","key":7,"target":2,"damage":100}),
+        json!({"op":"frame","key":7,"red":10,"blue":0}),
+        json!({"op":"result","key":7,"winners":[1]}),
+        json!({"op":"ready","key":7,"hp":5,"shield":1500}),
+        json!({"op":"queue","mode":"team","teamSize":5,"team":1}),
+    ] {
+        let packet = wire::control(&json!({"type":"snow","cmd":cmd}));
+        assert!(wire::parse(wire::payload(&packet).unwrap()).is_none());
+    }
+    let g = game(Mode::Team);
+    let frame = g.frame(T);
+    let snapshot = wire::payload(&frame).unwrap();
+    assert!(Input::parse(snapshot).is_none());
+    assert!(wire::parse(snapshot).is_none());
+    let mut input = [0u8; 13];
+    input[0] = 0x71;
+    input[1] = 7;
+    input[5] = 1;
+    input[7] = 128;
+    assert!(Input::parse(&input[..12]).is_some());
+    input[12] = 2;
+    assert!(Input::parse(&input).is_none());
+}
+
+#[test]
+fn two_balls_in_one_tick_resolve_once_and_respect_crouching() {
+    let mut g = game(Mode::Team);
+    for (number, from) in [(1, 0), (2, 2)] {
+        let mut b = snowball(&g.players[from]);
+        b.number = number;
+        b.p = g.players[1].muzzle();
+        b.p.x -= 0.75;
+        g.balls.push(b);
+    }
+    g.tick(T + 50);
+    assert_eq!(g.players[1].hp, HP - 1);
+    assert_eq!(g.players[0].hits + g.players[2].hits, 1);
+    assert_eq!(g.impacts.len(), 2);
+    assert_eq!((g.impacts[0].kind, g.impacts[1].kind), (2, 1));
+    assert!(g.impacts.iter().all(|impact| impact.target == 2));
+    assert!(g.balls.is_empty());
+
+    let mut b = snowball(&g.players[0]);
+    b.p = g.players[1].p;
+    b.p.y = RINK.standing - 0.05;
+    b.p.x -= 0.75;
+    g.players[1].crouched = true;
+    assert_eq!(b.fly(&g.players, 0.04), None);
+    g.players[1].crouched = false;
+    assert_eq!(b.fly(&g.players, 0.01), Some(Some(1)));
+}
+
+#[test]
 fn input_requires_well_formed_bounded_angles_and_sequence() {
     let mut b = [0u8; 12];
     b[0] = 0x71;
@@ -316,4 +378,49 @@ fn quick_duel_allows_one_player_to_enter_immediately() {
     g.ready(4, T + 30000);
     assert_eq!(g.phase(T + 31000), (1, 2000));
     assert!(!g.open(Mode::Duel, T + 31000));
+}
+
+#[test]
+fn every_team_size_needs_both_sides_ready_and_spawns_without_overlaps() {
+    for size in super::super::TEAM_SIZES {
+        let n = (size * 2) as u16;
+        let mut g = Match::create(7, Mode::Team, (1..=n).collect(), T);
+        for id in 1..n {
+            g.ready(id, T);
+        }
+        g.tick(T + 1000);
+        assert_eq!(g.phase(T + 1000).0, 0);
+        assert!(!g.open(Mode::Team, T + 1000));
+        g.ready(n, T + 1000);
+        assert_eq!(g.phase(T + 1000), (1, 3000));
+        for pair in g.players.chunks_exact(2) {
+            let (red, blue) = (&pair[0], &pair[1]);
+            assert_eq!((red.team, blue.team), (1, 2));
+            assert!(red.p.x < 0. && blue.p.x > 0.);
+            assert_eq!((-red.p.x, -red.p.z), (blue.p.x, blue.p.z));
+        }
+        for (i, p) in g.players.iter().enumerate() {
+            assert!(
+                g.players[..i]
+                    .iter()
+                    .all(|other| other.p.distance2(p.p) >= (2. * RINK.radius).powi(2))
+            );
+        }
+        let frame = g.frame(T + 1000);
+        let payload = wire::payload(&frame).unwrap();
+        assert_eq!(payload[20], n as u8);
+        assert_eq!(payload.len(), 23 + n as usize * 24);
+        g.tick(T + 4000);
+        assert_eq!(g.phase(T + 4000).0, 2);
+        g.players[n as usize - 1].hp = 1;
+        g.score[0] = 9;
+        land(&mut g, 0, n as usize - 1, T + 4050);
+        assert_eq!(
+            g.result.as_ref().unwrap().winners,
+            (1..=n).step_by(2).collect::<Vec<_>>()
+        );
+        for id in 1..=n {
+            assert_eq!(g.vote(id), id == n);
+        }
+    }
 }

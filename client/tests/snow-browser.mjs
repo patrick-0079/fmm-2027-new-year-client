@@ -103,6 +103,13 @@ try {
   await p.waitForSelector('.ice-loading', { state: 'hidden' })
   const invite = p.locator('.ice-near [data-id="' + b.welcome.id + '"]')
   await invite.waitFor({ state: 'visible' })
+  await p.click('[data-mode=team]')
+  assert.deepEqual(
+    await p.locator('[data-team-size]').evaluateAll((nodes) => nodes.map((btn) => btn.dataset.teamSize)),
+    ['2', '3', '4', '5']
+  )
+  await screen(p, 'team-picker')
+  await p.click('[data-ice=back]')
   if (!FMM_SITE) {
     await q.click('#snow-open')
     await q.uncheck('.frost-lobby input')
@@ -205,34 +212,66 @@ try {
     await back(a)
     await p.click('#snow-open')
     await p.click('[data-mode=team]')
-    await p.waitForSelector('.ice-queue [data-ice=cancel]:visible')
-    await screen(p, 'queue')
-    await p.click('[data-ice=cancel]')
-    await p.waitForSelector('.ice-queue', { state: 'hidden' })
-    await p.click('[data-mode=team]')
+    await p.click('[data-team-size="5"]')
+    await p.waitForFunction(() => document.querySelector('.ice-queue span')?.textContent.includes('1 / 10'))
     await q.click('#snow-open')
     await q.click('[data-mode=team]')
-    await p.waitForFunction(() => document.querySelector('.ice-queue span')?.textContent.includes('2 / 4'))
+    await q.click('[data-team-size="3"]')
+    await q.waitForFunction(() => document.querySelector('.ice-queue span')?.textContent.includes('1 / 6'))
+    await p.waitForSelector('[data-team-size="3"][data-count="1"]')
+    assert.equal(await p.locator('.is-queued').getAttribute('data-team-size'), '5')
+    await screen(p, 'queue')
+    for (const page of [p, q]) {
+      await page.click('[data-ice=cancel]')
+      await page.waitForSelector('.ice-queue', { state: 'hidden' })
+    }
+    await q.keyboard.press('Escape')
+    await q.waitForSelector('[data-mode=team]:visible')
+    await q.click('[data-mode=team]')
+    await p.click('[data-team-size="5"]')
+    await q.click('[data-team-size="5"]')
+    await p.waitForFunction(() => document.querySelector('.ice-queue span')?.textContent.includes('2 / 10'))
     if (process.env.FMM_CROWD_PASS) {
       const d = driver(process.env.FMM_API_ORIGIN, 'http://127.0.0.1:4390')
-      for (const account of ['crowd_4', 'crowd_5']) {
-        const extra = await d.connect(await d.login(account, process.env.FMM_CROWD_PASS))
+      const previous = a.starts.length
+      for (let i = 0; i < 8; i++) {
+        if (i === 7) {
+          await p.waitForFunction(() =>
+            document.querySelector('.ice-queue span')?.textContent.includes('9 / 10')
+          )
+          assert.equal(a.starts.length, previous)
+          assert.equal(await p.locator('.is-queued .taken').count(), 9)
+          await screen(p, 'five-waiting')
+        }
+        const extra = await d.connect(await d.login('crowd_' + (i + 2), process.env.FMM_CROWD_PASS))
         extras.push(extra)
         extra.send({ type: 'snow', cmd: { op: 'options', allow: true, busy: false } })
-        extra.send({ type: 'snow', cmd: { op: 'queue', mode: 'team' } })
+        extra.send({ type: 'snow', cmd: { op: 'queue', mode: 'team', teamSize: 5 } })
       }
       for (const extra of extras) {
         const { key } = await extra.wait((v) => v.op === 'start')
         extra.send({ type: 'snow', cmd: { op: 'ready', key } })
       }
-      await eventually(() => a.frame.players.length === 4 && a.frame.phase === 1, 'four ready')
+      await eventually(() => a.frame.players.length === 10 && a.frame.phase === 1, 'ten ready')
+      assert.deepEqual(
+        a.starts.at(-1).players.map((p) => p.team),
+        [1, 2, 1, 2, 1, 2, 1, 2, 1, 2]
+      )
+      await p.waitForFunction(() => document.querySelector('.ice-center small')?.textContent.includes('5v5'))
       await screen(p, 'team')
+      await p.keyboard.down('Tab')
+      await p.waitForFunction(() => document.querySelectorAll('.ice-scores tr[data-side]').length === 10)
+      assert.equal(await p.locator('.ice-scores tr[data-side="1"]').count(), 5)
+      await screen(p, 'five-scores')
+      await p.keyboard.up('Tab')
       await back(a)
       await back(b)
       for (const extra of extras) extra.send({ type: 'snow', cmd: { op: 'quit', key: a.frame.key } })
     } else {
-      await p.click('[data-ice=back]')
-      await q.click('[data-ice=back]')
+      for (const page of [p, q]) {
+        await page.click('[data-ice=back]')
+        await page.click('[data-ice=back]')
+      }
     }
     await p.click('#snow-open')
     assert.equal(await p.isChecked('.frost-lobby input'), false)

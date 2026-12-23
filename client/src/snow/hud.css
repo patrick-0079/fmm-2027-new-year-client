@@ -422,6 +422,24 @@
 .ice-battle tr:last-child td {
   border: 0;
 }
+.ice-battle tr[data-side='1'] td:first-child {
+  box-shadow: inset 3px 0 #ff83a7;
+}
+.ice-battle tr[data-side='2'] td:first-child {
+  box-shadow: inset 3px 0 #7ddaff;
+}
+.ice-battle.large-teams .ice-scores {
+  top: 52%;
+  transform: translate(-50%, -50%);
+}
+.ice-battle.large-teams td {
+  padding: clamp(2px, calc(1.4vh - 5px), 6px) 10px;
+  font-size: clamp(12px, 2.1vh, 14px);
+}
+.ice-battle.large-teams .ice-dialog section {
+  gap: clamp(4px, 1vh, 9px);
+  padding-block: clamp(12px, 2.4vh, 26px);
+}
 .ice-battle tr.is-me {
   color: var(--gold);
 }

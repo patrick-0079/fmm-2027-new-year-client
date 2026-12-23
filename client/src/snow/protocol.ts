@@ -1,5 +1,7 @@
 import type { Dress } from '../../../src/hooks.ts'
 
+export const teamSizes = [2, 3, 4, 5] as const
+export type TeamSize = (typeof teamSizes)[number]
 export type Mode = 'practice' | 'duel' | 'free' | 'team'
 export type Participant = { id: number; name: string; team: number; dress?: Dress; art?: number[] }
 export type Lobby = {
@@ -7,7 +9,10 @@ export type Lobby = {
   op: 'lobby'
   at: number
   closed: boolean
-  queue: Mode | null
+  queue: 'team' | null
+  teamSize: TeamSize | null
+  /** Waiting players, ordered by teamSizes. Matches already in play are excluded. */
+  teamCounts: number[]
   nearby: { id: number; name: string; retry: number }[]
   counts: Record<Exclude<Mode, 'practice'>, number>
 }
@@ -78,7 +83,7 @@ export function readIce(v: DataView): IceFrame {
   const n = v.getUint8(20),
     b = v.getUint8(21),
     hits = v.getUint8(22)
-  if (!key || phase > 5 || n < 1 || n > 8 || v.byteLength !== 23 + 24 * n + 16 * b + 13 * hits)
+  if (!key || phase > 5 || n < 1 || n > 10 || v.byteLength !== 23 + 24 * n + 16 * b + 13 * hits)
     throw Error('雪场快照长度异常')
   let offset = 23
   const byte = () => v.getUint8(offset++)

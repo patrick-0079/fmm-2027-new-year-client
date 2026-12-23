@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import rink from '../../server/src/room/snow/rink.json' with { type: 'json' }
+import { teamSizes } from '../src/snow/protocol.ts'
 import { Decoder, crc32, snowInput } from '../src/wire.ts'
 import { Prediction, aim, arc, bound, height, origin, solid, step, velocity } from '../src/snow/motion.ts'
 
@@ -47,7 +48,7 @@ test('ice frame decoder validates CRC, size, participant count, phase and health
   assert.throws(() => new Decoder().read(b), /校验/)
   for (const [offset, bad] of [
     [20, 0],
-    [20, 9],
+    [20, 11],
     [21, 1],
     [22, 1],
     [17, 6],
@@ -59,6 +60,47 @@ test('ice frame decoder validates CRC, size, participant count, phase and health
     b[offset] = bad
     assert.throws(read, /异常/)
     b[offset] = saved
+  }
+})
+
+test('all four formats decode a full team snapshot and spawn on mirrored sides', () => {
+  assert.deepEqual(teamSizes, [2, 3, 4, 5])
+  assert.equal(rink.spawns.length, 2 * Math.max(...teamSizes))
+  for (const size of [...teamSizes, 6]) {
+    const n = size * 2
+    const packet = new Uint8Array(23 + 24 * n + 4)
+    const v = new DataView(packet.buffer)
+    packet[0] = 0x72
+    packet[1] = 88
+    packet[17] = 1
+    packet[20] = n
+    for (let i = 0; i < n; i++) {
+      const offset = 23 + i * 24
+      packet[offset] = i + 1
+      packet[offset + 12] = 5
+      packet[offset + 13] = 3
+      packet[offset + 14] = 8
+      if (i >= rink.spawns.length) continue
+      const [x, z] = rink.spawns[i]
+      assert.equal(x < 0, i % 2 === 0)
+      if (i % 2 === 1) {
+        near(x, -rink.spawns[i - 1][0])
+        near(z, -rink.spawns[i - 1][1])
+      }
+      v.setInt16(offset + 4, Math.round(x * 100), true)
+      v.setInt16(offset + 8, Math.round(z * 100), true)
+    }
+    v.setUint32(packet.length - 4, crc32(packet.subarray(0, -4)), true)
+    if (size === 6) {
+      assert.throws(() => new Decoder().read(packet), /异常/)
+      continue
+    }
+    const frame = new Decoder().read(packet).value
+    assert.deepEqual(
+      frame.players.map((p) => [p.x, p.z]),
+      rink.spawns.slice(0, n)
+    )
+    assert(frame.players.every((p) => p.ready && p.hp === 5 && p.ammo === 3))
   }
 })
 

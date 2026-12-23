@@ -25,11 +25,11 @@ function dot(pool: T.InstancedMesh, p: Point, size: number, c: number, rotation 
 export class Effects {
   private particles: Chip[] = []
   private rnd = randomSource(953)
-  private shot = pool(48, new T.IcosahedronGeometry(1, 1))
+  private shot = pool(60, new T.IcosahedronGeometry(1, 1))
   private specks = pool(520, new T.BoxGeometry(1, 1, 1))
   private tails = pool(350, new T.IcosahedronGeometry(1, 0))
   private guide = pool(36, new T.BoxGeometry(1, 1, 1))
-  private bands = pool(48, new T.IcosahedronGeometry(1, 1))
+  private bands = pool(60, new T.IcosahedronGeometry(1, 1))
   constructor(scene: T.Scene) {
     // A translucent coloured rim keeps white snowballs visible over snow.
     const mat = this.bands.material as T.MeshBasicMaterial

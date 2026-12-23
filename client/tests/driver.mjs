@@ -60,7 +60,7 @@ export function driver(backend, origin) {
       const packet = decode.read(data)
       const value = packet.type === 'control' ? packet.value : packet
       if (value.type === 'leave') decode.forget(value.id)
-      onmessage(value, data.length)
+      onmessage(value, data.length, data)
       deliver(value)
     })
     ws.on('error', (e) => {

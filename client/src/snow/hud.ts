@@ -5,6 +5,13 @@ import { SnowControls } from './controls.ts'
 import { clamp } from './motion.ts'
 import './hud.css'
 
+function teamFormat(start: Start) {
+  const n = start.players.length / 2
+  return n + 'v' + n
+}
+function roundName(start: Start) {
+  return start.mode === 'team' ? teamFormat(start) + ' ' + modes.team : modes[start.mode]
+}
 export type Exit = (action: 'again' | 'quit' | 'free') => void
 const buttons = `<button data-play="volume" title="切换声音（M）"><i></i></button>
 <button data-play="view" title="切换视角（V）">视角</button>
@@ -59,7 +66,6 @@ export class Hud {
   private shot: () => void
   private frame?: IceFrame
   private me?: Fighter
-  private enemy?: Fighter
   private result?: Result
   private confirm = false
   private showing = false
@@ -101,6 +107,7 @@ export class Hud {
     this.shield = get('.ice-safe')
     this.pop = get('.ice-dialog')
     this.panel = get('.ice-dialog section')
+    this.root.classList.toggle('large-teams', start.mode === 'team' && start.players.length >= 8)
     this.sheet = get('.ice-scores')
     this.hit = get('.ice-hits')
     this.mask = get('.ice-haze')
@@ -169,9 +176,13 @@ export class Hud {
     if (this.showing && this.frame) this.table(this.sheet, this.frame)
   }
   private table(node: HTMLElement, f: IceFrame) {
+    const side = (id: number) => this.start.players.find((p) => p.id === id)?.team ?? 0
+    const team = this.start.mode === 'team'
     const players = f.players
       .filter((a) => !a.gone)
-      .sort((a, b) => b.kos - a.kos || b.hits - a.hits || a.lost - b.lost)
+      .sort(
+        (a, b) => (team ? side(a.id) - side(b.id) : 0) || b.kos - a.kos || b.hits - a.hits || a.lost - b.lost
+      )
     const rows = players.map((p) => {
       const member = this.start.players.find((m) => m.id === p.id)
       const side = teamName(member?.team ?? 0)
@@ -190,6 +201,7 @@ export class Hud {
     const table = document.createElement('table')
     for (const [i, cells] of [['玩家', '击倒', '命中', '变雪人'], ...rows].entries()) {
       const row = table.insertRow()
+      if (i > 0 && team) row.dataset.side = String(side(players[i - 1].id))
       if (i > 0 && players[i - 1].id === this.access.self) row.className = 'is-me'
       for (const cell of cells) row.insertCell().textContent = cell
     }
@@ -206,7 +218,7 @@ export class Hud {
     this.keys.pause(this.confirm)
     if (!this.confirm) return
     paint(el(this.panel, '.ice-badge'), 'snowball')
-    label(el(this.panel, '.ice-sub'), '霜糖雪堡　/　' + modes[this.start.mode])
+    label(el(this.panel, '.ice-sub'), '霜糖雪堡　/　' + roundName(this.start))
     label(el(this.panel, 'h2'), '离开雪场？')
     label(
       el(this.panel, 'p'),
@@ -224,7 +236,6 @@ export class Hud {
     return !!this.result || this.confirm
   }
   update(f: IceFrame, me: Fighter) {
-    const was = this.me
     this.frame = f
     this.me = me
     const mine = this.start.players.find((p) => p.id === me.id)
@@ -232,9 +243,14 @@ export class Hud {
     label(this.own, (side ? teamName(side) + '　' : '') + (mine?.name ?? '我'))
     this.own.dataset.side = String(side)
     hearts(this.health, me.hp)
+    // Protection, damage and KO indicators must change on the same server
+    // snapshot for all players, even if one browser is rendering late.
+    const safe = me.hp > 0 && me.shield > 0
+    label(this.shield, safe ? '护盾 ' + (Math.ceil(me.shield / 100) / 10).toFixed(1) + ' 秒' : '')
     const { mode } = this.start
     if (mode === 'duel' || mode === 'practice') {
-      const enemy = (this.enemy = f.players.find((q) => q.id !== me.id && !q.gone))
+      const enemy = f.players.find((q) => q.id !== me.id && !q.gone)
+      this.rival.classList.toggle('safe', !!enemy && enemy.hp > 0 && enemy.shield > 0)
       const info = this.start.players.find((q) => q.id === enemy?.id)
       label(this.other, info?.name ?? '等待对手')
       this.other.dataset.side = String(info?.team ?? 0)
@@ -259,10 +275,10 @@ export class Hud {
         label(this.hit, ['', '护盾抵挡', '命中  −20', '变成雪人！'][event.kind])
       }
     }
-    if (was && was.hp > me.hp) {
+    const hit = f.impacts.find((q) => q.target === me.id && q.kind >= 2)
+    if (hit) {
       this.lastDamage = performance.now()
-      const hit = f.impacts.find((q) => q.target === me.id && q.kind >= 2)
-      const source = f.players.find((p) => p.id === hit?.owner)
+      const source = f.players.find((p) => p.id === hit.owner)
       const angle = source ? Math.atan2(source.x - me.x, me.z - source.z) - this.keys.yaw : 0
       this.mask.style.setProperty('--from', angle + 'rad')
       this.mask.classList.add('hurt')
@@ -310,7 +326,7 @@ export class Hud {
       el(this.panel, 'h2'),
       !draw && !win && this.me?.hp && result.reason !== 'leave' ? '惜败，再来一局？' : title
     )
-    label(el(this.panel, '.ice-sub'), modes[this.start.mode] + '　·　' + caption)
+    label(el(this.panel, '.ice-sub'), roundName(this.start) + '　·　' + caption)
     label(
       el(this.panel, 'p'),
       '命中 ' + (this.me?.hits ?? 0) + ' 次　·　用时 ' + Math.ceil(result.elapsed / 1000) + ' 秒'
@@ -323,7 +339,7 @@ export class Hud {
     this.access.host.sound.toy(win ? 'twinkle' : 'powder', 0, 0.55)
   }
 
-  draw(at: number, chosenAmmo: number, lockout: number) {
+  draw(at: number, lockout: number) {
     const f = this.frame,
       p = this.me
     if (!p || !f) return
@@ -339,16 +355,13 @@ export class Hud {
     label(
       this.sub,
       this.start.mode === 'team'
-        ? '先得 10 分'
+        ? teamFormat(this.start) + ' · 10 分制'
         : this.start.mode === 'free'
           ? f.players.filter((a) => !a.gone).length + ' 人乱斗'
           : modes[this.start.mode]
     )
     if (this.root.dataset.hit && wall - this.lastHit > 435) delete this.root.dataset.hit
     if (wall - this.lastDamage > 420) this.mask.classList.remove('hurt')
-    const invincible = p.shield > age && p.hp > 0
-    label(this.shield, invincible ? '护盾 ' + ((p.shield - age) / 1000).toFixed(1) + ' 秒' : '')
-    this.rival.classList.toggle('safe', !!this.enemy && this.enemy.hp > 0 && this.enemy.shield > age)
     const load = phase === 0 || !p.ready
     const down = p.hp === 0
     const text =
@@ -383,6 +396,7 @@ export class Hud {
       'can-aim',
       !this.blocked && !down && (phase === 2 || phase === 5 || phase === 1)
     )
+    const chosenAmmo = p.ammo
     this.root.classList.toggle('reloading', chosenAmmo <= 0 || lockout > 0)
     for (const [i, slot] of this.ammo.entries()) {
       const progress =

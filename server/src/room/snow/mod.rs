@@ -19,15 +19,33 @@ pub(super) struct Seat {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Order {
-    Options { allow: bool, busy: bool },
+    Options {
+        allow: bool,
+        busy: bool,
+    },
     Lobby,
-    Invite { player: u16 },
-    Answer { key: u32, yes: bool },
-    Queue { mode: Mode },
+    Invite {
+        player: u16,
+    },
+    Answer {
+        key: u32,
+        yes: bool,
+    },
+    Queue {
+        mode: Mode,
+        #[serde(rename = "teamSize")]
+        team_size: Option<usize>,
+    },
     Cancel,
-    Ready { key: u32 },
-    Quit { key: u32 },
-    Again { key: u32 },
+    Ready {
+        key: u32,
+    },
+    Quit {
+        key: u32,
+    },
+    Again {
+        key: u32,
+    },
 }
 struct Invitation {
     key: u32,
@@ -40,12 +58,14 @@ impl Invitation {
         self.from == id || self.to == id
     }
 }
+const TEAM_SIZES: [usize; 4] = [2, 3, 4, 5];
 pub(super) struct Arena {
     pub(super) enabled: bool,
     serial: u32,
     games: BTreeMap<u32, Match>,
     pub(super) returns: BTreeMap<u16, (u32, bool, super::Pose)>,
-    queue: Vec<(u16, Mode)>,
+    // One FIFO per format. A player can wait in at most one of them.
+    teams: [Vec<u16>; TEAM_SIZES.len()],
     invites: Vec<Invitation>,
     cooldown: BTreeMap<(u16, u16), i64>,
 }
@@ -56,7 +76,7 @@ impl Arena {
             serial: 0,
             games: BTreeMap::new(),
             returns: BTreeMap::new(),
-            queue: vec![],
+            teams: Default::default(),
             invites: vec![],
             cooldown: BTreeMap::new(),
         }

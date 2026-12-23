@@ -291,7 +291,6 @@ export class SnowStage {
           mine ? keys.yaw : other.yaw,
           dt,
           t,
-          age * 1000,
           mine && first,
           mine && !!this.outcome,
           this.outcome?.winners.includes(other.id) ?? false,
@@ -302,13 +301,12 @@ export class SnowStage {
     const shot = this.flight,
       delta = shot ? (at - shot.time) / 1000 : 0
     const forecast = shot && delta >= 0 && delta < 0.24 ? { ...shot, age: delta } : undefined
-    const ammo = Math.max(0, me.ammo - (shot ? 1 : 0))
     const guide =
-      moving && !ui.blocked && ammo
+      moving && !ui.blocked && me.ammo > (shot ? 1 : 0)
         ? { p: from, v: velocity(keys.yaw, target.pitch), team: this.team(self), age: 0 }
         : undefined
     this.effects.draw(dt, low, g.reduced, f.balls, this.team, age, forecast, guide)
-    ui.draw(at, ammo, Math.max(this.lock - at, me.cooldown - age * 1000))
+    ui.draw(at, Math.max(this.lock - at, me.cooldown - age * 1000))
     g.renderer.render(this.scene, this.camera)
   }
   dispose() {
