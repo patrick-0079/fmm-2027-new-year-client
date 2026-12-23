@@ -1,0 +1,166 @@
+import { defaults, Keymap, label, physicalKey, type Binding } from './core/bindings.ts'
+import { load, save } from './journal.ts'
+import './bindings.css'
+
+function restore(actions: Binding[]) {
+  try {
+    return new Keymap(actions, JSON.parse(load('controls', '{}')))
+  } catch {
+    return new Keymap(actions)
+  }
+}
+export let keys = restore(defaults)
+// Hosts register their own modes before starting the shared engine.
+export function addBindings(extension: Binding[]) {
+  keys = restore([...defaults, ...extension])
+}
+const listeners = new Set<() => void>()
+export function onBindings(update: () => void) {
+  listeners.add(update)
+  return () => {
+    listeners.delete(update)
+  }
+}
+export function command(e: KeyboardEvent, scope = 'play') {
+  return keys.command(physicalKey(e), scope)
+}
+export function keyName(original: string, scope = 'play') {
+  return label(keys.code(original, scope))
+}
+export function textInput(e: KeyboardEvent) {
+  const el = e.target
+  return (
+    e.isComposing ||
+    e.keyCode === 229 ||
+    (el instanceof HTMLElement &&
+      (el.isContentEditable ||
+        el instanceof HTMLTextAreaElement ||
+        el instanceof HTMLSelectElement ||
+        (el instanceof HTMLInputElement && !['checkbox', 'range', 'button', 'submit'].includes(el.type))))
+  )
+}
+const symbols: Record<string, string> = {
+  '~': 'Backquote',
+  '[': 'BracketLeft',
+  ']': 'BracketRight',
+  '+': 'Equal',
+  '−': 'Minus',
+  空格: 'Space',
+  Shift: 'ShiftLeft',
+  '↑': 'ArrowUp',
+  '↓': 'ArrowDown',
+  '←': 'ArrowLeft',
+  '→': 'ArrowRight',
+}
+// Only apply to game-authored help, never to chat, nicknames or player text.
+export function hints(text: string, scope = 'play') {
+  return text.replace(
+    /WASD|方向键|1–9|空格|(?<![A-Za-z0-9])(?:Shift|Home|[A-Z]|[~↑↓←→\[\]−+])(?![a-zA-Z0-9])/gu,
+    (token) => {
+      const key = (code: string) => keyName(code, scope)
+      if (token === '方向键') {
+        const arrows = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']
+        return arrows.some((k) => keys.code(k, scope) !== k) ? arrows.map(key).join(' ') : token
+      }
+      if (token === 'WASD') {
+        const movement = ['KeyW', 'KeyA', 'KeyS', 'KeyD'].map(key)
+        return movement.join('').length === 4 ? movement.join('') : movement.join(' ')
+      }
+      if (token === '1–9') {
+        const slots = Array.from({ length: 9 }, (_, i) => key('Digit' + (i + 1)))
+        return slots.join('') === '123456789' ? token : slots.join(' ')
+      }
+      return key(symbols[token] ?? (token.length === 1 ? 'Key' + token : token))
+    }
+  )
+}
+export function titleFor(button: HTMLElement, name: string, code: string, scope = 'play') {
+  button.dataset.actionName = name
+  button.title = name + '（' + keyName(code, scope) + '）'
+  button.setAttribute('aria-label', name)
+}
+let target: Binding | undefined
+export const isRebinding = () => !!target
+export function setupBindings() {
+  const list = document.getElementById('bindings-list')!
+  const status = document.getElementById('bindings-status')!
+  const cancel = document.getElementById('bindings-cancel')!
+  const reset = document.getElementById('bindings-reset')!
+  const section = document.getElementById('bindings')!
+  const panel = section.closest('dialog')!
+  const buttons = new Map<Binding, HTMLButtonElement>()
+  const message = (msg: string, error = false) => {
+    status.classList.toggle('invalid', error)
+    status.textContent = msg
+  }
+  function update() {
+    cancel.hidden = !target
+    for (const [b, btn] of buttons) {
+      btn.setAttribute('aria-pressed', String(target === b))
+      btn.querySelector('kbd')!.textContent = target === b ? '…' : label(keys.key(b))
+      btn.classList.toggle('changed', keys.key(b) !== b.code)
+    }
+  }
+  function stop() {
+    target = undefined
+    update()
+    message('选择操作后按下新键，可在不同场景复用同一个键。')
+  }
+  function changed(msg: string) {
+    const saved = save('controls', JSON.stringify(keys.saved()))
+    stop()
+    for (const update of listeners) update()
+    message(msg + (saved ? ' · 已保存在此浏览器' : ' · 浏览器限制存储，仅本次有效'))
+  }
+  let group = ''
+  for (const b of keys.actions) {
+    if (b.group !== group) {
+      const h = document.createElement('h3')
+      h.textContent = group = b.group
+      list.append(h)
+    }
+    const btn = document.createElement('button')
+    btn.type = 'button'
+    btn.dataset.bind = b.id
+    btn.append(b.name, document.createElement('kbd'))
+    btn.onclick = () => {
+      if (target === b) return stop()
+      target = b
+      message('为「' + b.name + '」按下新键')
+      update()
+    }
+    list.append(btn)
+    buttons.set(b, btn)
+  }
+  reset.onclick = () => {
+    keys.reset()
+    changed('已恢复默认键位')
+  }
+  cancel.onclick = stop
+  panel.addEventListener('close', stop)
+  window.addEventListener('blur', () => {
+    if (target) stop()
+  })
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (!target || !panel.open || section.hidden) return
+      e.stopImmediatePropagation()
+      if (e.code === 'Escape') {
+        stop()
+        return
+      }
+      e.preventDefault()
+      if (e.repeat || e.isComposing || e.keyCode === 229) return
+      if (e.ctrlKey || e.metaKey || e.altKey) return message('请选择单键，不支持组合键', true)
+      const code = physicalKey(e)
+      if (keys.command(code, 'bindings') === 'KeyX' && target.id !== 'close') return stop()
+      const err = keys.bind(target.id, code)
+      if (err) return message(err, true)
+      changed(target.name + '　' + label(code))
+    },
+    true
+  )
+  stop()
+  return stop
+}

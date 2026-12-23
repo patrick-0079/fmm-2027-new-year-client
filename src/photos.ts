@@ -1,3 +1,4 @@
+import { hints, onBindings, titleFor } from './bindings.ts'
 import type { Game } from './game.ts'
 import { Album, type Photo } from './album.ts'
 import { byId } from './input.ts'
@@ -24,8 +25,9 @@ export function cameraUI(game: Game, actions: Actions) {
   const zoomIn = byId<HTMLButtonElement>('zoom-in')
   const zoomOut = byId<HTMLButtonElement>('zoom-out')
   const steps = [0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.75, 2, 2.5, 3, 3.5, 4]
+  const framing = () => game.pack.hand === 'camera' && (!rig.placed || rig.viewing)
   function zoom(step: number) {
-    if (game.pack.hand !== 'camera') return
+    if (!framing()) return
     const i = Math.min(steps.length - 1, Math.max(0, steps.indexOf(game.photoZoom) + step))
     game.photoZoom = steps[i]
     zoomLevel.textContent = game.photoZoom + '×'
@@ -179,7 +181,18 @@ export function cameraUI(game: Game, actions: Actions) {
     link.click()
     link.remove()
   }
+  let stowed: typeof game.pack.hand = null
+  function switchCamera() {
+    if (game.pack.hand !== 'camera') return equip()
+    if (busy || game.takingPhoto) return
+    game.selfie = rig.viewing = false
+    if (!game.pack.hold(stowed) && !game.pack.hold(null)) game.pack.select((game.pack.selected + 1) % 9)
+    stowed = null
+    actions.sync()
+    sync()
+  }
   function equip() {
+    if (game.pack.hand !== 'camera') stowed = game.pack.hand
     if (panel.open) actions.close()
     game.pack.equip('camera')
     actions.sync()
@@ -236,14 +249,20 @@ export function cameraUI(game: Game, actions: Actions) {
     if (busy || game.takingPhoto) return actions.tip('上一张照片正在保存')
     expose()
   }
+  onBindings(() => {
+    mode = ''
+    sync()
+  })
   function sync() {
     if (mounted && !rig.placed) {
       mounted = false
       if (!panel.open) actions.tip('已自动收起远处的支架')
     }
     const active = game.pack.hand === 'camera'
+    if (!active) stowed = null
     if (finder.hidden === active) {
       finder.hidden = !active
+      titleFor(byId('equip-camera'), active ? '收起相机' : '拿起相机', 'KeyP')
       document.body.classList.toggle('photographing', active)
       byId('use').textContent = active ? '拍' : '用'
       byId('use').setAttribute('aria-label', active ? '拍照' : '使用手中道具')
@@ -260,11 +279,21 @@ export function cameraUI(game: Game, actions: Actions) {
     mountButton.setAttribute('aria-pressed', String(rig.placed))
     selfie.setAttribute('aria-pressed', String(rig.viewing || game.selfie))
     const toggle = rig.placed ? (rig.viewing ? '回人物' : '看取景') : game.selfie ? '退出自拍' : '自拍'
-    mountButton.title = (rig.placed ? '收起支架' : '架设支架') + '（U）'
-    selfie.title = toggle + '（T）'
-    for (const b of [mountButton, selfie]) b.setAttribute('aria-label', b.title)
-    const shutter = rig.viewing ? '左键 / P 拍照' : rig.placed ? 'P 支架拍照' : 'P / Q 拍照'
-    guide.textContent = shutter + '　T ' + toggle + '　U ' + (rig.placed ? '收起' : '架设') + '支架　滚轮变焦'
+    titleFor(mountButton, rig.placed ? '收起支架' : '架设支架', 'KeyU')
+    titleFor(selfie, toggle, 'KeyT', 'camera')
+    const shutter = framing() ? '左键 / Q 拍照' : 'Q 支架拍照'
+    guide.textContent = hints(
+      shutter +
+        '　T ' +
+        toggle +
+        '　U ' +
+        (rig.placed ? '收起' : '架设') +
+        '支架' +
+        (framing() ? '　滚轮变焦' : '') +
+        '　P 收起相机',
+      'camera'
+    )
+    for (const b of [zoomLevel, zoomIn, zoomOut]) b.hidden = !framing()
     zoom(0)
   }
   function finishFrame() {
@@ -328,5 +357,5 @@ export function cameraUI(game: Game, actions: Actions) {
     }
   }
   byId('continue-photo').onclick = equip
-  return { load, shoot, toggle, stand, zoom, sync, cancel, finishFrame }
+  return { load, shoot, toggle, stand, zoom, sync, cancel, finishFrame, switchCamera, framing }
 }

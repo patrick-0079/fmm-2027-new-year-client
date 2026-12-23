@@ -56,7 +56,7 @@ try {
   } else assert.equal(await page.evaluate(() => typeof window.game), 'undefined')
   await key('p')
   await visible('camera-bar')
-  for (const [id, code] of Object.entries({ tripod: 'U', shutter: 'P', selfie: 'T' })) {
+  for (const [id, code] of Object.entries({ tripod: 'U', shutter: 'Q', selfie: 'T' })) {
     const button = page.locator('#' + id)
     assert.equal(await button.getAttribute('aria-keyshortcuts'), code)
     assert.equal(await button.innerText(), '')
@@ -116,7 +116,7 @@ try {
       )
     )
     await shot('model')
-    await key('p')
+    await key('q')
     await page.waitForFunction(() => framesTaken.length === 2)
     assert.deepEqual(await page.evaluate(() => framesTaken[1]), {
       lens: true,
@@ -152,7 +152,7 @@ try {
     })
     await frame()
     assert.equal(await page.evaluate(() => framesTaken.length), 2)
-    await key('p')
+    await key('q')
     await page.waitForFunction(() => framesTaken.length === 3)
     await visible('last-shot')
     assert.deepEqual(await page.evaluate(() => framesTaken[2]), {

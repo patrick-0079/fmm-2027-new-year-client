@@ -25,6 +25,7 @@
     "test:wardrobe": "node tests/wardrobe.mjs",
     "test:keyboard": "node tests/keyboard.mjs",
     "test:controls": "node tests/controls-map.mjs",
+    "test:bindings": "node tests/bindings.mjs",
     "test:buttons": "node tests/buttons.mjs",
     "test:photo": "node tests/photo.mjs",
     "test:tripod": "node tests/tripod.mjs",

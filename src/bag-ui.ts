@@ -1,3 +1,4 @@
+import { hints, keyName, onBindings } from './bindings.ts'
 import type { Portrait } from './fitting.ts'
 import { byId } from './input.ts'
 import { paint, paintItem } from './icons.ts'
@@ -33,7 +34,14 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     b.type = 'button'
     b.className = 'slot'
     b.dataset.slot = String(i)
-    b.innerHTML = '<small>' + (i < BELT ? i + 1 : '') + '</small><i></i><b></b>'
+    b.innerHTML = '<small></small><i></i><b></b>'
+    if (i < BELT) {
+      const refresh = () => {
+        b.querySelector('small')!.textContent = keyName('Digit' + (i + 1))
+      }
+      refresh()
+      onBindings(refresh)
+    }
     parent.append(b)
     if (bar) {
       b.onclick = () => {
@@ -89,7 +97,7 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     const equipped =
       (id === g.lampStyle && g.lamp) || (id === 'flowers' && g.bouquet) || (id === 'helium' && g.balloon >= 0)
     const title = id ? pack.name(id) + (pack.amount(id) ? ' × ' + pack.amount(id) : '') : '空格'
-    b.title = (i < BELT ? i + 1 + ' · ' : '') + title + (equipped ? ' · 已穿戴' : '')
+    b.title = (i < BELT ? keyName('Digit' + (i + 1)) + ' · ' : '') + title + (equipped ? ' · 已穿戴' : '')
     b.setAttribute(
       'aria-label',
       b.parentElement === belt
@@ -110,6 +118,11 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
       }
     }
   }
+  onBindings(() => {
+    bar.forEach(paintSlot)
+    buttons.forEach(paintSlot)
+    byId('doll').setAttribute('aria-label', hints('按 A、D 或拖动旋转角色预览', 'backpack'))
+  })
   let equipped = 0
   function sync() {
     const flags =
@@ -155,7 +168,7 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     byId('item-name').textContent = id
       ? pack.name(id) + (pack.amount(id) ? ' × ' + pack.amount(id) : '')
       : '空格'
-    byId('item-info').textContent = id ? describe(id)[1] : '把物品拖到这里。按 Y 打开衣橱换装。'
+    byId('item-info').textContent = hints(id ? describe(id)[1] : '把物品拖到这里。按 Y 打开衣橱换装。')
     byId('item-info').hidden = id === 'camera'
     use.querySelector('span')!.textContent =
       id === 'camera'
@@ -278,7 +291,7 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     const id = pack.slots[i]
     const status = byId('bag-status')
     status.hidden = !id
-    status.textContent = id ? '已拿起「' + pack.name(id) + '」 · 空格放下，X 取消' : ''
+    status.textContent = id ? '已拿起「' + pack.name(id) + hints('」 · 空格放下，X 取消', 'backpack') : ''
     byId('swap-help').textContent = id ? '确认换位' : '拿起 / 放下'
     buttons.forEach((b, j) => b.classList.toggle('carried', i === j))
   }

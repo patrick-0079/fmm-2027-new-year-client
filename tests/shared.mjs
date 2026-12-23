@@ -68,7 +68,7 @@ try {
     false
   )
   await a.keyboard.press('=')
-  await a.keyboard.press('p')
+  await a.keyboard.press('q')
   await a.keyboard.press('ArrowLeft')
   await frame(a)
   assert.deepEqual(await send(), [])

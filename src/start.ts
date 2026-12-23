@@ -1,3 +1,4 @@
+import { setupBindings, hints, keyName, titleFor, onBindings } from './bindings.ts'
 import { trialHud } from './presentation/trial-hud.ts'
 import { createHooks, type Hooks } from './hooks.ts'
 import { stationItem } from './core/profile.ts'
@@ -45,6 +46,7 @@ function failed(message: string, error?: unknown) {
 export type RuntimeOptions = { ready?: (hooks: Hooks) => void }
 export async function start(options: RuntimeOptions = {}) {
   initKeycaps()
+  const resetRecording = setupBindings()
   const canvas = byId<HTMLCanvasElement>('world')
   if (!canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' })) {
     failed('需要 WebGL 2 才能进入花园。请开启浏览器硬件加速，或换用支持 WebGL 2 的电脑、平板。')
@@ -110,7 +112,7 @@ export async function start(options: RuntimeOptions = {}) {
   paintAll()
   const panel = byId<HTMLDialogElement>('panel'),
     hud = byId('hud'),
-    hints = byId('hints')
+    controlHints = byId('hints')
   const button = byId('action'),
     area = byId('area')
   const notice = byId('notice'),
@@ -172,6 +174,7 @@ export async function start(options: RuntimeOptions = {}) {
   let lastTip = -Infinity
   function tip(msg: string, duration = 2850) {
     const now = performance.now()
+    msg = hints(msg, 'camera')
     if (now - lastTip < 430 && !tipBox.hidden && tipBox.textContent === msg) return
     lastTip = now
     clearTimeout(tipTimer)
@@ -182,7 +185,7 @@ export async function start(options: RuntimeOptions = {}) {
   function say(name: string, text: string, icon: string) {
     speech.hidden = false
     speech.querySelector('strong')!.textContent = name
-    speech.querySelector('p')!.textContent = text
+    speech.querySelector('p')!.textContent = hints(text, 'camera')
     paint(speech.querySelector('i')!, icon)
     clearTimeout(speechTimer)
     speechTimer = window.setTimeout(() => (speech.hidden = true), 6350)
@@ -214,7 +217,7 @@ export async function start(options: RuntimeOptions = {}) {
   byId('dismiss').onclick = () => (speech.hidden = true)
   window.addEventListener('resize', resize)
   resize()
-  const controls = bindControls(canvas, panel, run, tip)
+  const controls = bindControls(canvas, panel, run, tip, () => game.pack.hand === 'camera')
   const fullScreen = fullscreen(tip, resize)
   let fitting: ReturnType<typeof fittingRoom> | undefined
   const portrait = () => (fitting ??= fittingRoom(game))
@@ -257,6 +260,13 @@ export async function start(options: RuntimeOptions = {}) {
           return null
         })
     : null
+  let returnToOptions = false
+  let restoreTimer = 0
+  const hudNotice = byId('restore-hud')
+  onBindings(() => {
+    hudNotice.hidden = true
+    tipBox.hidden = speech.hidden = true
+  })
   let returnFromCloset = ''
   const close = () => {
     if (!byId('wardrobe').hidden && returnFromCloset) {
@@ -265,7 +275,12 @@ export async function start(options: RuntimeOptions = {}) {
       open(page)
       return
     }
-    delete panel.dataset.tabToggle
+    if (!byId('bindings').hidden || (!byId('key-page').hidden && returnToOptions)) {
+      returnToOptions = false
+      resetRecording()
+      open('options')
+      return
+    }
     panel.close()
     game.session.note({ type: 'menu', page: null })
     canvas.focus({ preventScroll: true })
@@ -338,6 +353,7 @@ export async function start(options: RuntimeOptions = {}) {
     game.halt()
     panel.querySelectorAll('section').forEach((el) => (el.hidden = el.id !== section))
     panel.classList.toggle('settings-mode', section === 'options')
+    panel.classList.toggle('bindings-mode', section === 'bindings')
     panel.classList.toggle('guide-mode', section === 'key-page')
     panel.classList.toggle('map-mode', section === 'map-page')
     panel.classList.toggle('bag-mode', section === 'backpack')
@@ -351,6 +367,7 @@ export async function start(options: RuntimeOptions = {}) {
       'photo-page': ['本机相册', 'lens'],
       backpack: ['旅行背包', 'bag'],
       wardrobe: ['角色衣橱', 'coat'],
+      bindings: ['自定义键位', 'keys'],
       options: ['游戏设置', 'firework'],
       mailbox: ['元旦贺卡', 'letter'],
       'map-page': [game.away ? '花海' : '花园地图', 'map'],
@@ -442,12 +459,13 @@ export async function start(options: RuntimeOptions = {}) {
       case 'BracketRight':
       case 'Next':
       case 'Prev':
-        if (game.pack.hand === 'camera' && (key === 'Next' || key === 'Prev')) {
+        if (photos.framing() && (key === 'Next' || key === 'Prev')) {
           photos.zoom(key === 'Prev' ? 1 : -1)
           break
         }
         pockets.select(game.pack.selected + (key === 'Next' || key === 'BracketRight' ? 1 : -1))
         break
+      case 'KeyF':
       case 'Swing':
         if (game.swing()) audio.action('swing')
         break
@@ -457,6 +475,7 @@ export async function start(options: RuntimeOptions = {}) {
         else tip('按数字键或滚轮选中物品，按 B 整理背包')
         break
       case 'Slash':
+        returnToOptions = false
         open('key-page')
         break
       case 'Home':
@@ -469,7 +488,6 @@ export async function start(options: RuntimeOptions = {}) {
         returnFromCloset = ''
         open('wardrobe')
         break
-      case 'KeyI':
       case 'KeyB':
         open('backpack')
         break
@@ -477,7 +495,7 @@ export async function start(options: RuntimeOptions = {}) {
         void fullScreen()
         break
       case 'KeyP':
-        photos.shoot()
+        photos.switchCamera()
         break
       case 'KeyK':
         open('photo-page')
@@ -506,14 +524,13 @@ export async function start(options: RuntimeOptions = {}) {
         break
       case 'MousePrimary':
       case 'KeyE':
-        if (key === 'MousePrimary' && game.tripod.viewing && game.pack.hand === 'camera') photos.shoot()
+        if (key === 'MousePrimary' && photos.framing()) photos.shoot()
         else act(key === 'MousePrimary')
         break
       case 'KeyM':
         try {
           const enabled = audio.toggle()
-          sound.title = enabled ? '关闭声音（M）' : '开启声音（M）'
-          sound.setAttribute('aria-label', sound.title)
+          titleFor(sound, enabled ? '关闭声音' : '开启声音', 'KeyM')
           paint(sound.querySelector('i')!, enabled ? 'sound' : 'mute')
           sound.setAttribute('aria-pressed', String(enabled))
           tip(enabled ? '已开启声音' : '声音已关闭')
@@ -526,6 +543,12 @@ export async function start(options: RuntimeOptions = {}) {
         break
       case 'KeyH':
         hud.hidden = !hud.hidden
+        clearTimeout(restoreTimer)
+        hudNotice.hidden = !hud.hidden
+        if (hud.hidden) {
+          hudNotice.textContent = '按 ' + keyName('KeyH') + ' 恢复界面'
+          restoreTimer = window.setTimeout(() => (hudNotice.hidden = true), 2400)
+        }
         break
       case 'KeyX':
         if (collapseTools()) return
@@ -543,14 +566,11 @@ export async function start(options: RuntimeOptions = {}) {
         }
         if (hud.hidden) {
           hud.hidden = false
-          return
+          hudNotice.hidden = true
         }
-        if (game.swing()) audio.action('swing')
         break
       case 'KeyO':
-      case 'Tab':
         open()
-        panel.dataset.tabToggle = String(key === 'Tab')
         break
     }
   }
@@ -560,9 +580,21 @@ export async function start(options: RuntimeOptions = {}) {
       if (!panel.open) canvas.focus({ preventScroll: true })
     }
   }
-  for (const id of ['resume', 'back', 'guide-return']) byId(id).onclick = close
-  byId('guide').onclick = () => open('key-page')
+  for (const id of ['resume', 'back']) byId(id).onclick = close
+  byId('guide').onclick = () => {
+    returnToOptions = true
+    open('key-page')
+  }
+  byId('customize').onclick = () => {
+    resetRecording()
+    open('bindings')
+  }
+  byId('bindings-return').onclick = close
   byId('guide-settings').onclick = () => open()
+  byId('guide-return').onclick = () => {
+    returnToOptions = false
+    close()
+  }
   byId('bag-wardrobe').onclick = () => {
     returnFromCloset = 'backpack'
     open('wardrobe')
@@ -621,7 +653,8 @@ export async function start(options: RuntimeOptions = {}) {
       const label = site.clear
         ? (site.mount === 'wall' ? '挂在墙上' : '挂在下方') + ' · 右键 / Q'
         : '空间不足，换个挂点'
-      if (hint.textContent !== label) hint.textContent = label
+      const instruction = hints(label)
+      if (hint.textContent !== instruction) hint.textContent = instruction
       hint.classList.toggle('blocked', !site.clear)
     }
     const a = game.near(),
@@ -634,7 +667,7 @@ export async function start(options: RuntimeOptions = {}) {
       prompt = action
     }
     if (game.speed > 0) hintEnd = Math.min(hintEnd, game.time + 4.3)
-    hints.style.opacity =
+    controlHints.style.opacity =
       game.time < hintEnd && !a && speech.hidden && (f.seconds < -10 || f.seconds >= SHOW) ? '1' : '0'
     inspector?.tick(delta, a)
     raf = requestAnimationFrame(render)

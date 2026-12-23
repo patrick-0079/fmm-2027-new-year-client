@@ -18,6 +18,7 @@
       <button hidden id="reload" data-key="Enter">重新加载</button>
       <noscript>请开启 JavaScript 后重新加载。</noscript>
     </div>
+    <div id="restore-hud" class="glass" role="status" hidden></div>
     <main id="hud" hidden>
       <aside id="trail-cue" hidden><strong></strong><span></span></aside>
       <div id="crosshair" aria-hidden="true"></div>
@@ -43,7 +44,7 @@
           >
             <i data-icon="plus"></i>
           </button>
-          <button type="button" id="shutter" class="glass icon" title="拍照（P / Q）" aria-label="拍照">
+          <button type="button" id="shutter" class="glass icon" title="拍照（Q）" aria-label="拍照">
             <i data-icon="lens"></i>
           </button>
           <button
@@ -104,8 +105,8 @@
               type="button"
               id="equip-camera"
               class="glass icon"
-              title="拿起照相机（P）"
-              aria-label="拿起照相机"
+              title="拿起或收起相机（P）"
+              aria-label="拿起或收起相机"
             >
               <i data-icon="lens"></i>
             </button>
@@ -159,7 +160,7 @@
           >
             <i data-icon="more"></i>
           </button>
-          <button type="button" id="menu" class="glass icon" title="游戏设置（Tab）" aria-label="游戏设置">
+          <button type="button" id="menu" class="glass icon" title="游戏设置（O）" aria-label="游戏设置">
             <i data-icon="menu"></i>
           </button>
           <div id="tool-popover" class="glass" hidden></div>
@@ -173,7 +174,7 @@
         <span class="motion-hint"><kbd>C</kbd> 下蹲</span>
         <span><kbd>E</kbd> 互动</span>
         <span><kbd>Q</kbd> 使用</span>
-        <span><kbd>X</kbd> 挥手</span>
+        <span><kbd>F</kbd> 挥手</span>
         <span><kbd>~</kbd><i data-icon="mouse"></i> 鼠标</span>
       </div>
       <div id="joystick" hidden><div id="knob"></div></div>
@@ -248,15 +249,25 @@
         </div>
         <p class="touch-guide">左手推摇杆，右手拖动转向。选好道具，点「用」使用。</p>
         <div class="menu-actions">
+          <button id="customize"><i data-icon="keys"></i>自定义键位</button>
           <button id="guide" data-key="Slash"><i data-icon="keys"></i>按键指南</button>
           <button id="resume" class="accent" data-key="KeyX">继续散步</button>
         </div>
       </section>
+      <section id="bindings" hidden>
+        <div class="binding-tools">
+          <p id="bindings-status" role="status" aria-live="polite"></p>
+          <button type="button" id="bindings-cancel" hidden>取消录入</button>
+        </div>
+        <div id="bindings-list"></div>
+        <div class="menu-actions">
+          <button type="button" id="bindings-reset">恢复默认</button>
+          <button type="button" class="accent" id="bindings-return" data-key="KeyX">返回设置</button>
+        </div>
+      </section>
       <section id="key-page" hidden>
         <div id="key-groups"></div>
-        <p class="key-note" id="mouse-guide">
-          左键或 E 互动，右键或 Q 使用物品。~ 切换鼠标。再次按打开面板的快捷键即可返回。
-        </p>
+        <p class="key-note" id="mouse-guide">左键或 E 互动，右键或 Q 使用物品。~ 切换鼠标。X 逐层返回。</p>
         <div class="menu-actions">
           <button id="guide-settings" data-key="KeyO">游戏设置</button>
           <button id="guide-return" class="accent" data-key="Slash">继续散步</button>
@@ -266,7 +277,7 @@
         <div id="photo-empty" hidden>
           <i data-icon="lens"></i>
           <strong>留一张跨年纪念照吧</strong>
-          <p>按 P 拿起相机，再按 P 或 Q 拍照。<br />按 T 可以自拍，按 V 切换视角。</p>
+          <p>按 P 拿起或收起相机，取景时按左键或 Q 拍照。<br />按 T 可以自拍，按 V 切换视角。</p>
         </div>
         <div id="photo-sheet" hidden>
           <div id="photo-image"><img id="photo" alt="游戏照片" /></div>
@@ -426,7 +437,7 @@
           <span><kbd>方向键</kbd> 选格</span>
           <span><kbd>PgUp</kbd><kbd>PgDn</kbd> 滚动</span>
           <span><kbd>空格</kbd> <span id="swap-help">拿起 / 放下</span></span>
-          <span><kbd>Enter</kbd> 使用</span><span><kbd>B</kbd> 关闭</span>
+          <span><kbd>Enter</kbd> 使用</span><span><kbd>X</kbd> 关闭</span>
         </div>
         <p class="touch-guide">上下滑动查看物品。选中物品后，轻点空格子即可移动。</p>
         <p id="bag-status" role="status" hidden></p>
