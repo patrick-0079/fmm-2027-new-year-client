@@ -110,7 +110,7 @@ const issues = {
   seated: '先站起来再用吧',
   clearance: '这里挂不下，试试更高或更宽的平面',
   indoor: '去开阔的室外放吧',
-  airborne: '落地之后再放烟花吧',
+  airborne: '离地太高或需要挂放，请靠近地面再试',
   blocked: '前面放不下，找一块平坦的空地吧',
   overhead: '头顶有遮挡，换个地方再放吧',
 }
@@ -369,6 +369,7 @@ export class Toys {
       third: !g.first && g.distance >= (g.nearView ?? 1.463),
       crouchBlend: g.crouchBlend,
       grounded: g.grounded,
+      motion: g.velocity && { x: g.velocity.x, z: g.velocity.y },
       seated: !!g.seated,
       inside: g.indoors || (g.zone === 'town' && !!shopAt(-g.pos.x, origins.town.z - g.pos.z)),
       away: g.away,

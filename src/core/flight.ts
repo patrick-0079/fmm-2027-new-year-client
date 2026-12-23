@@ -1,6 +1,6 @@
 import { hoopCrossing, hoopDepth } from './hoops.ts'
 import { eyeHeight, type AvatarModel } from '../avatar-models.ts'
-import { cameraLimit, collider, onMap, overlaps, type Box } from '../rules.ts'
+import { cameraLimit, collider, GRAVITY, JUMP, onMap, overlaps, type Box } from '../rules.ts'
 import { isFuse, isDisplay, isRocket, isLauncher, type Supply, type Launcher } from './items.ts'
 import { ballistics, platforms, fuseLayout, reach as rocketReach, shellHeight } from './pyro.ts'
 import type { Point3 } from './seats.ts'
@@ -29,6 +29,7 @@ export type LaunchContext = {
   third: boolean
   crouchBlend: number
   grounded: boolean
+  motion?: Pick<Point3, 'x' | 'z'>
   inside: boolean
   away: boolean
   seated: boolean
@@ -135,17 +136,22 @@ export function planFlight(g: LaunchContext, id: Toy, seed: number): Flight | La
 
     return { item: id, pos, velocity: aimVelocity(g, pos, isLauncher(id) ? id : undefined), seed, yaw }
   }
-  if (!g.grounded) return 'airborne'
+  // Ground fireworks have a landing site independent of the thrower's
+  // vertical position. Limit the drop to a normal jump, never a roof or cliff.
+  const base = g.grounded ? p.y : g.terrain(p.x, p.z)
+  if (!g.grounded && (p.y - base > (JUMP * JUMP) / (2 * GRAVITY) + 0.12 || base - p.y > 0.43))
+    return 'airborne'
   const rocket = isRocket(id),
     reach = rocket ? rocketReach : 3.26
   const { span, depth, clear, row } = dimensions(id)
   // Keep low fountains and fuses beside the avatar silhouette. On a
   // narrow path fall back to a straight placement only if it also fits.
+  let overhead = false
   const place = (side: number) => {
     const x = p.x - reach * s + c * side,
       z = p.z - reach * c - s * side,
       y = g.terrain(x, z)
-    if ((!g.away && !onMap(x, z)) || Math.abs(p.y - y) > 0.43) return false
+    if ((!g.away && !onMap(x, z)) || Math.abs(base - y) > 0.43) return false
     for (let j = 1; j < 18; j++) {
       const k = j / 18
       if (
@@ -181,20 +187,34 @@ export function planFlight(g: LaunchContext, id: Toy, seed: number): Flight | La
         )
           return false
       }
+    // A roof above one shoulder may still leave the other side open.
+    if (
+      rocket &&
+      blocks.some(
+        (b) =>
+          b.solid && b.hi > y + 0.046 && b.lo < y + 0.013 + shellHeight(1) + 3.26 && overlaps(b, x, z, 0.202)
+      )
+    ) {
+      overhead = true
+      return false
+    }
     Object.assign(pos, { x, y: y + 0.013, z })
     return true
   }
-  if (!(third && !rocket && place(row ? 1.233 : 1.318)) && !place(0)) return 'blocked'
-  const { x, z } = pos,
-    y = pos.y - 0.013
-  // The entire swept cylinder is vertical, including clearance for the top of the burst.
-  if (
-    rocket &&
-    blocks.some(
-      (b) => b.solid && b.hi > y + 0.046 && b.lo < pos.y + shellHeight(1) + 3.26 && overlaps(b, x, z, 0.202)
-    )
-  )
-    return 'overhead'
+  // Prefer the shoulder opposite our direction of travel. The model is
+  // solid as soon as it lands. Don't turn a sprint into a collision with
+  // our own rocket. A stationary player's original placement is unchanged.
+  const vx = g.motion?.x ?? 0,
+    vz = g.motion?.z ?? 0
+  const forward = -vx * s - vz * c,
+    lateral = vx * c - vz * s
+  const moving = Math.hypot(vx, vz) > 0.2
+  const shoulder = row ? 1.233 : 1.318
+  const offset = moving ? Math.max(shoulder, (row ? depth : span) + shape.radius + 0.16) : shoulder
+  const side = moving && lateral > 0.08 ? -offset : offset
+  const ahead = forward > 0.2
+  const placed = ((third && !rocket) || ahead) && place(side)
+  if (!placed && !(ahead && place(-side)) && !place(0)) return overhead ? 'overhead' : 'blocked'
 
   return { item: id, pos, velocity: { x: 0, y: 0, z: 0 }, yaw, seed }
 }

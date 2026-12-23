@@ -282,7 +282,9 @@ test('fuses check clearances, placed props are solid and timed effects recycle a
     g[flag] = false
   }
   g.grounded = false
-  assert.ok(toys.launch(g, 'crackers'))
+  g.pos.y = 4
+  assert.match(toys.launch(g, 'crackers'), /离地太高/)
+  g.pos.y = 0
   g.grounded = true
   g.build.blocks.push(collider(0, 9.04, 1, 0.07, 0, 0, 2))
   assert.ok(toys.launch(g, 'fountain'))
