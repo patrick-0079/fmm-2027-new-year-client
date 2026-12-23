@@ -144,19 +144,45 @@ export function planFlight(g: LaunchContext, id: Toy, seed: number): Flight | La
   const rocket = isRocket(id),
     reach = rocket ? rocketReach : 3.26
   const { span, depth, clear, row } = dimensions(id)
-  // Keep low fountains and fuses beside the avatar silhouette. On a
-  // narrow path fall back to a straight placement only if it also fits.
+  const vx = g.motion?.x ?? 0,
+    vz = g.motion?.z ?? 0
+  const forward = -vx * s - vz * c,
+    lateral = vx * c - vz * s
+  const speed = Math.hypot(forward, lateral)
+  const moving = speed > 0.2
+  const flexible = moving || !g.grounded
+  const footprint = Math.hypot(span, depth)
+  const shoulder = row ? 1.233 : 1.318
+  const offset = moving ? Math.max(shoulder, footprint + shape.radius + 0.13) : shoulder
+  const side = moving && lateral > 0.08 ? -offset : offset
+  // A string of lanterns can cover every point at one distance. Try both
+  // sides and a slightly longer or shorter throw. Cull once for all paths
+  // and vertical clearances.
+  const adjustment = 1.15
+  const range = Math.hypot(reach + adjustment, offset) + footprint + 0.3
+  const nearby = blocks.filter((b) => b.solid && overlaps(b, p.x, p.z, range))
   let overhead = false
-  const place = (side: number) => {
-    const x = p.x - reach * s + c * side,
-      z = p.z - reach * c - s * side,
+  const place = (distance: number, side: number, turned = false) => {
+    yaw = g.yaw + (turned ? Math.PI / 2 : side && row ? 1.423 : 0)
+    const ax = Math.cos(yaw),
+      az = Math.sin(yaw)
+    // Project the rotated footprint onto the normal to the run line.
+    // Both sides of the comparison are scaled by the player's speed.
+    if (moving && distance * forward + side * lateral > 0) {
+      const extent = span * Math.abs(vz * ax + vx * az) + depth * Math.abs(vx * ax - vz * az)
+      if (Math.abs(side * forward - distance * lateral) < speed * (shape.radius + 0.08) + extent) return false
+    }
+    const x = p.x - distance * s + c * side,
+      z = p.z - distance * c - s * side,
       y = g.terrain(x, z)
     if ((!g.away && !onMap(x, z)) || Math.abs(base - y) > 0.43) return false
-    for (let j = 1; j < 18; j++) {
-      const k = j / 18
+    // Keep even the longest alternate throw from skipping thin obstacles.
+    const steps = Math.max(18, Math.ceil(Math.hypot(distance, side, p.y + shape.shoulder - y - 0.25) / 0.18))
+    for (let j = 1; j < steps; j++) {
+      const k = j / steps
       if (
         hits(
-          blocks,
+          nearby,
           p.x + (x - p.x) * k,
           p.y + shape.shoulder + (y - p.y - shape.shoulder + 0.25) * k,
           p.z + (z - p.z) * k,
@@ -165,14 +191,10 @@ export function planFlight(g: LaunchContext, id: Toy, seed: number): Flight | La
       )
         return false
     }
-    yaw = g.yaw + (side && row ? 1.423 : 0)
-    const ax = Math.cos(yaw),
-      az = Math.sin(yaw)
     const nx = Math.max(1, Math.ceil((span - 0.108) / 0.099))
     const nz = Math.max(1, Math.ceil((depth - 0.108) / 0.099))
-    const near = blocks.filter(
-      (b) =>
-        b.solid && b.hi > y + 0.046 && b.lo < y + clear && overlaps(b, x, z, Math.hypot(span, depth) + 0.2)
+    const near = nearby.filter(
+      (b) => b.hi > y + 0.046 && b.lo < y + clear && overlaps(b, x, z, footprint + 0.2)
     )
     for (let i = 0; i <= nx; i++)
       for (let j = 0; j <= nz; j++) {
@@ -190,9 +212,8 @@ export function planFlight(g: LaunchContext, id: Toy, seed: number): Flight | La
     // A roof above one shoulder may still leave the other side open.
     if (
       rocket &&
-      blocks.some(
-        (b) =>
-          b.solid && b.hi > y + 0.046 && b.lo < y + 0.013 + shellHeight(1) + 3.26 && overlaps(b, x, z, 0.202)
+      nearby.some(
+        (b) => b.hi > y + 0.046 && b.lo < y + 0.013 + shellHeight(1) + 3.26 && overlaps(b, x, z, 0.202)
       )
     ) {
       overhead = true
@@ -201,20 +222,19 @@ export function planFlight(g: LaunchContext, id: Toy, seed: number): Flight | La
     Object.assign(pos, { x, y: y + 0.013, z })
     return true
   }
-  // Prefer the shoulder opposite our direction of travel. The model is
-  // solid as soon as it lands. Don't turn a sprint into a collision with
-  // our own rocket. A stationary player's original placement is unchanged.
-  const vx = g.motion?.x ?? 0,
-    vz = g.motion?.z ?? 0
-  const forward = -vx * s - vz * c,
-    lateral = vx * c - vz * s
-  const moving = Math.hypot(vx, vz) > 0.2
-  const shoulder = row ? 1.233 : 1.318
-  const offset = moving ? Math.max(shoulder, (row ? depth : span) + shape.radius + 0.16) : shoulder
-  const side = moving && lateral > 0.08 ? -offset : offset
-  const ahead = forward > 0.2
-  const placed = ((third && !rocket) || ahead) && place(side)
-  if (!placed && !(ahead && place(-side)) && !place(0)) return overhead ? 'overhead' : 'blocked'
+  const flank = (third && !rocket) || forward > 0.2
+  const tryRange = (d: number) => {
+    if (!flank && place(d, 0)) return true
+    if ((flank || flexible) && place(d, side)) return true
+    if (flexible && place(d, -side)) return true
+    if (flank && place(d, 0)) return true
+    // A wide display can fit lengthwise between the path and the rail.
+    const turn = !row && span > depth * 2
+    const tight = Math.sign(side) * ((turn ? depth : footprint) + shape.radius + 0.12)
+    return moving && Math.abs(tight) < offset - 0.1 && (place(d, tight, turn) || place(d, -tight, turn))
+  }
+  if (!tryRange(reach) && !(flexible && (tryRange(reach + adjustment) || tryRange(reach - adjustment))))
+    return overhead ? 'overhead' : 'blocked'
 
   return { item: id, pos, velocity: { x: 0, y: 0, z: 0 }, yaw, seed }
 }

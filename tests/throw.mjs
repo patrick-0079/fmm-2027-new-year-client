@@ -83,23 +83,31 @@ try {
     }
   }
   assert.deepEqual(misses, [])
-  for (const [id, key, jump, mouse] of [
-    ['snowball', 'a', false, true],
-    ['stardust', 'd', true, false],
-    ['comet', 'w', true, false],
+  for (const [id, key, jump, mouse, first] of [
+    ['snowball', 'a', false, true, true],
+    ['snowball', 'w', false, false, false],
+    ['stardust', 'd', true, false, true],
+    ['sakura', 'w', false, false, false],
+    ['comet', 'w', true, true, true],
+    ['fountain', 'w', true, false, false],
   ]) {
-    const before = await p.evaluate((item) => {
-      game.home()
-      // Run away from the garland crossing the approach to the garden.
-      game.yaw = Math.PI
-      game.first = true
-      game.pack.equip(item)
-      return game.toys.serial
-    }, id)
+    const before = await p.evaluate(
+      ({ item, first }) => {
+        // Face the actual lantern line, where a fixed reach used to fail.
+        game.home()
+        game.yaw = 0
+        game.first = first
+        game.pack.equip(item)
+        return game.toys.serial
+      },
+      { item: id, first }
+    )
     await p.keyboard.down('Shift')
     await p.keyboard.down(key)
     try {
-      await p.waitForFunction(() => game.speed > 3, null, { timeout: 5000 })
+      await p.waitForFunction((forward) => game.speed > 3 && (!forward || game.pos.z < 10.86), key === 'w', {
+        timeout: 5000,
+      })
       if (jump) {
         await p.keyboard.press('Space')
         await p.waitForFunction(() => !game.grounded, null, { timeout: 3000 })
@@ -118,7 +126,7 @@ try {
       await p.waitForFunction(({ x, z }) => Math.hypot(game.pos.x - x, game.pos.z - z) > 0.5, fired, {
         timeout: 3000,
       })
-      console.log('Moving use', id, jump ? 'jump' : 'sprint')
+      console.log('Moving use', id, jump ? 'jump' : 'sprint', mouse ? 'right click' : 'Q', fired.z.toFixed(2))
     } finally {
       await p.keyboard.up(key)
       await p.keyboard.up('Shift')
