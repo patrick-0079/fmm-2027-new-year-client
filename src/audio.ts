@@ -127,9 +127,6 @@ export class GardenSound {
       for (const [i, n] of [659.25, 987.77, 1174.66, 1318.51].entries()) {
         s.note(n * multiplier, 2.163, 0.023, 0.447 * i, n * multiplier, (i - 1.5) * 0.34, 'fx', 0.167)
       }
-    } else if (id === 'timer' || id === 'timer-last') {
-      const pitch = id === 'timer' ? 659.255 : 987.767
-      s.note(pitch, 0.127, 0.037, 0, pitch, 0)
     } else if (id === 'tripod') {
       s.rustle(696, 0.118, 0.064, 0, -0.13)
       s.note(307, 0.098, 0.028, 0.112, 189, 0.14)

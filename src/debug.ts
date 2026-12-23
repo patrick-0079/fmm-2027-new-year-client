@@ -1,4 +1,5 @@
 import { focusNext, keycap } from './keyboard.ts'
+import { paint } from './icons.ts'
 import * as T from 'three'
 import { type Game } from './game.ts'
 import { byId } from './input.ts'
@@ -97,13 +98,17 @@ export function debug(
   document.body.append(panel)
   const opener = document.createElement('button')
   opener.id = 'debug-open'
-  opener.textContent = '调试面板'
-  keycap(opener, 'F3')
+  opener.title = '调试面板（F3）'
+  opener.setAttribute('aria-label', '调试面板')
+  const icon = document.createElement('i')
+  paint(icon, 'keys')
+  opener.append(icon)
   const help = document.createElement('p')
   help.innerHTML = '<kbd>F3</kbd><span>验收调试</span>'
   byId('key-groups').lastElementChild!.append(help)
-  opener.className = 'wide quick-extra'
-  byId('atlas').parentElement!.after(opener)
+  opener.className = 'glass icon'
+  byId('hud-tools').append(opener)
+  keycap(opener, 'F3')
   const dialog = byId<HTMLDialogElement>('panel')
   opener.onclick = () => {
     dialog.close()

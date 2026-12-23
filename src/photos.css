@@ -40,45 +40,45 @@
 #shutter {
   color: var(--gold);
 }
-#cancel-capture {
+#camera-guide {
   position: absolute;
-  top: calc(max(var(--edge), env(safe-area-inset-top)) + 114px);
-  right: max(var(--edge), env(safe-area-inset-right));
-  gap: 8px;
-  padding: 6px 13px;
-  border: 1px solid #ffdaad73;
-  border-radius: 16px;
-  font-size: 13px;
-  color: #fff7e5;
-  background: #161c40de;
+  top: calc(max(var(--edge), env(safe-area-inset-top)) + 110px);
+  left: max(var(--edge), env(safe-area-inset-left));
+  color: #fff5d8;
+  font-size: 12px;
+  border-radius: 9px;
+  line-height: 1.65;
+  max-width: min(94vw, 390px);
+  padding: 6px 12px;
 }
-#cancel-capture strong {
+#zoom-level {
+  width: 44px;
+  text-align: center;
   color: var(--gold);
-  font-size: 21px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
-#cancel-capture i {
-  width: 21px;
-  height: 21px;
+#camera-bar button {
+  width: 39px;
+  height: 36px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
 }
-.touch #cancel-capture kbd {
-  display: none;
+#camera-bar #shutter {
+  background: #9a416b;
 }
-#hud:has(#notice:not([hidden])) #cancel-capture {
-  top: auto;
-  bottom: 98px;
+#camera-bar #zoom-out i,
+#camera-bar #zoom-in i {
+  width: 17px;
+  height: 17px;
+}
+#camera-bar button:disabled {
+  opacity: 0.4;
 }
 #viewfinder[data-mounted='true'] .focus-mark {
   --corner: linear-gradient(#ffd084 0 0);
-}
-@media (max-width: 800px) {
-  #camera-bar button {
-    gap: 4px;
-    padding-inline: 5px;
-  }
-  #camera-bar i {
-    display: none;
-  }
 }
 .focus-mark {
   --corner: linear-gradient(#fff8e9db 0 0);
@@ -101,7 +101,7 @@
   filter: drop-shadow(0 1px 2px #07132eac);
 }
 #last-shot {
-  top: calc(max(var(--edge), env(safe-area-inset-top)) + 114px);
+  top: calc(max(var(--edge), env(safe-area-inset-top)) + 153px);
   width: clamp(125px, 13vw, 200px);
   padding: 6px;
   gap: 4px;
@@ -296,13 +296,17 @@
   #camera-bar {
     top: calc(var(--edge) + 48px);
   }
+  #camera-guide {
+    top: calc(var(--edge) + 98px);
+    max-width: 92vw;
+  }
   #last-shot {
-    top: calc(var(--edge) + 102px);
+    top: calc(var(--edge) + 158px);
   }
   #camera-bar button {
-    font-size: 12px;
-    min-height: 30px;
-    padding: 4px 6px;
+    width: 34px;
+    height: 32px;
+    padding: 0;
   }
 }
 @media (max-width: 660px) {

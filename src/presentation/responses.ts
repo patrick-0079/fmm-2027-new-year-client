@@ -12,12 +12,7 @@ export function response(
   const id = event.target
   const part = pieces.find((p) => p.id === id)
   if (part) {
-    if (game.ready)
-      return [
-        '月光铃',
-        '最后一件信物扣好了。按 L 或点左上角的月光铃，去花海走走吧。再摇一次，就会回到这里。',
-        'bell',
-      ]
+    if (game.ready) return ['月光铃', '月光铃已放入背包。拿在手里按 Q 或右键摇铃，就能往返花海。', 'bell']
     return [
       part.name,
       '收进了行囊。还差 ' + (pieces.length - game.pieces.size) + ' 件信物就能做出月光铃。',
@@ -129,7 +124,7 @@ export function response(
     case 'bell':
       return ['迎新钟楼', '咚——钟声穿过屋顶，越过溪水，传到了很远的地方。', 'moon']
     case 'post':
-      return ['新年邮局', '贺卡滑进了邮筒。想再读一遍时，翻开手帐就能找到它。', 'letter']
+      return ['新年邮局', '贺卡滑进了邮筒。点击上方的信封，就能再读一遍。', 'letter']
     case 'baker':
       return ['栗栗烘焙屋', '呼，蜡烛熄了。把刚刚许的愿望留给自己吧。', 'cake']
     case 'craft':

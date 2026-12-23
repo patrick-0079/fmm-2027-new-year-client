@@ -77,9 +77,9 @@ try {
     ['b', 'backpack'],
     ['o', 'options'],
     ['g', 'map-page'],
-    ['j', 'album'],
+
     ['k', 'photo-page'],
-    ['l', 'bell-page'],
+
     ['/', 'key-page'],
     ['y', 'wardrobe'],
   ]) {
@@ -87,7 +87,7 @@ try {
     await released()
     await p.waitForSelector('#' + page + ':visible')
     if (hotkey === 'b') {
-      await key('y', 'f')
+      await key('y', 'x')
       await p.waitForSelector('#backpack:visible')
       assert.equal(await p.evaluate(() => document.pointerLockElement), null)
       await key('b')
@@ -104,7 +104,7 @@ try {
   await released()
   await key('Escape')
   assert.ok(await p.isVisible('#backpack'))
-  await key('f')
+  await key('x')
   await locked()
   await unlock()
   await key('b', 'b')
@@ -151,7 +151,7 @@ try {
   await key('o')
   await p.waitForTimeout(450)
   await p.mouse.up(right)
-  await key('f')
+  await key('x')
   assert.equal(await warning().count(), 0)
   await p.mouse.down(right)
   await warning().waitFor()

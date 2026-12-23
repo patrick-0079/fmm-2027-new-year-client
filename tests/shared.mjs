@@ -67,7 +67,7 @@ try {
     await b.evaluate((s) => port.correctPose({ ...s, grounded: true, crouching: false }), stand),
     false
   )
-  await a.keyboard.press('n')
+  await a.keyboard.press('=')
   await a.keyboard.press('p')
   await a.keyboard.press('ArrowLeft')
   await frame(a)
@@ -87,7 +87,7 @@ try {
   assert.ok(await b.evaluate(() => port.apply('friend', { type: 'presence', visible: false })))
   assert.equal(await b.evaluate(() => game.tripod.otherBlocks.length), 0)
   assert.ok(await b.evaluate((p) => port.setPeer('friend', p), initial))
-  console.log('PASS 两端支架碰撞一致，定时和取景保留在本机，回填、收回与离场正确')
+  console.log('PASS 两端支架碰撞一致，变焦和取景保留在本机，回填、收回与离场正确')
 
   await a.keyboard.press('8')
   await frame(a)

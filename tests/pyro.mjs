@@ -36,13 +36,13 @@ try {
     )
     await page.waitForFunction((id) => game.pack.hand === id && game.hero.toolFirst.visible, id)
     const amount = page.locator('#belt [data-item="' + id + '"] b')
-    assert.equal(await amount.innerText(), '∞')
+    assert.equal(await amount.innerText(), '')
     await page.keyboard.press('q')
     await page.waitForFunction(
       (id) => (id === 'sparkler' ? game.spark > 0 : game.toys.active[0]?.id === id),
       id
     )
-    assert.equal(await amount.innerText(), '∞')
+    assert.equal(await amount.innerText(), '')
     if (id === 'sparkler') continue
     const times =
       id === 'doublekick'

@@ -411,8 +411,7 @@ dialog::backdrop {
   width: 34px;
   height: 34px;
 }
-.date,
-#note {
+.date {
   margin: 16px 0;
   font-size: 14px;
   line-height: 1.8;
@@ -470,42 +469,6 @@ input[type='checkbox'] {
   width: 23px;
   height: 23px;
   accent-color: var(--pink);
-}
-#collection {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-}
-.stamp {
-  display: grid;
-  text-align: center;
-  justify-items: center;
-  gap: 4px;
-  background: #10193390;
-  border-radius: 13px;
-  padding: 17px 5px 12px;
-  border: 1px solid #a8b3dc42;
-}
-.stamp i {
-  width: 42px;
-  height: 42px;
-  margin-bottom: 4px;
-}
-.stamp strong {
-  font-size: 14px;
-  color: var(--gold);
-}
-.stamp small {
-  font-size: 12px;
-  font-weight: 500;
-  color: #c6cee9;
-}
-.stamp.lock i {
-  filter: grayscale(1);
-  opacity: 0.45;
-}
-.stamp.lock strong {
-  color: #aeb6d4;
 }
 @media (hover: hover) {
   button:hover {
@@ -573,9 +536,7 @@ input[type='checkbox'] {
   dialog {
     padding: 17px;
   }
-  .stamp strong {
-    font-size: 12px;
-  }
+
   .menu-actions button {
     padding: 5px 6px;
     font-size: 13px;
@@ -588,24 +549,6 @@ input[type='checkbox'] {
   }
 }
 
-#panel.map-mode {
-  width: min(774px, 94vw, clamp(492px, 125dvh - 307px, 774px));
-}
-#map-art svg {
-  display: block;
-  width: 100%;
-  max-height: max(320px, 93dvh - 230px);
-  border-radius: 14px;
-  background: #192344;
-  border: 1px solid #a2b3f054;
-}
-#panel.map-mode {
-  padding: 16px 20px;
-}
-#map-page .date {
-  margin: 10px 0;
-  line-height: 1.55;
-}
 #time {
   color: #cbd5ff;
 }
@@ -641,36 +584,6 @@ input[type='checkbox'] {
   }
 }
 
-#bell {
-  position: absolute;
-  top: calc(max(var(--edge), env(safe-area-inset-top)) + 58px);
-  left: max(var(--edge), env(safe-area-inset-left));
-  padding: 8px 13px;
-  gap: 8px;
-  font-size: 13px;
-  line-height: 1;
-  border-radius: 12px;
-}
-#bell i {
-  width: 22px;
-  height: 22px;
-}
-#bell small {
-  color: #ffdfa2;
-  font-size: 12px;
-}
-#bell.ready {
-  border-color: #ffc4dd96;
-  color: #ffe2ae;
-}
-#bell kbd {
-  min-width: 20px;
-  padding: 2px 4px;
-  font-size: 11px;
-}
-.touch #bell kbd {
-  display: none;
-}
 #crossfade {
   position: fixed;
   inset: 0;
@@ -691,45 +604,6 @@ input[type='checkbox'] {
   pointer-events: auto;
   opacity: 1;
   transition-duration: 0.245s;
-}
-#ingredients > div {
-  padding: 15px 10px;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  border-block-start: 1px solid #bbcfff30;
-}
-#ingredients strong {
-  display: block;
-  font-size: 15px;
-  color: #ffdfa2;
-}
-#ingredients small {
-  display: block;
-  font-size: 13px;
-  font-weight: 500;
-  color: #c4d3f6;
-}
-#ingredients i {
-  width: 35px;
-  height: 35px;
-}
-#ingredients .picked {
-  margin-left: auto;
-  color: #8ee2ce;
-  font-size: 13px;
-}
-@media (max-width: 680px) {
-  #bell {
-    padding: 6px 10px;
-    top: 70px;
-  }
-}
-body.in-field #bell {
-  opacity: 0.84;
-}
-body.in-field #bell:hover {
-  opacity: 1;
 }
 body.in-field header {
   opacity: 0.77;

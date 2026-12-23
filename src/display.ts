@@ -12,14 +12,11 @@ export function fullscreen(tip: (text: string) => void, resize: () => void) {
   const full = () => !!(doc.fullscreenElement || doc.webkitFullscreenElement)
   function update() {
     const active = full()
-    for (const id of ['full', 'fullscreen']) {
-      const b = byId(id)
-      b.title = (active ? '退出全屏' : '进入全屏') + '（Z）'
-      b.setAttribute('aria-label', b.title)
-      b.setAttribute('aria-pressed', String(active))
-      paint(b.querySelector('i')!, active ? 'shrink' : 'full')
-    }
-    byId('fullscreen').querySelector('span')!.textContent = active ? '退出全屏' : '全屏模式'
+    const b = byId('full')
+    b.title = (active ? '退出全屏' : '进入全屏') + '（Z）'
+    b.setAttribute('aria-label', b.title)
+    b.setAttribute('aria-pressed', String(active))
+    paint(b.querySelector('i')!, active ? 'shrink' : 'full')
     requestAnimationFrame(resize)
   }
   document.addEventListener('fullscreenchange', update)

@@ -116,8 +116,8 @@ try {
   assert.deepEqual(await relay(a, b), [])
   assert.deepEqual(await relay(b, a), [])
   await visit(a, 'stone')
-  assert.ok(await a.evaluate(() => document.getElementById('bell').classList.contains('ready')))
-  assert.equal(await b.evaluate(() => document.getElementById('bell').classList.contains('ready')), false)
+  assert.ok(await a.evaluate(() => port.readCollection().pieces.length === 3))
+  assert.equal(await b.evaluate(() => port.readCollection().pieces.length === 3), false)
   await visit(b, 'silver')
   for (const p of [a, b]) {
     assert.deepEqual((await progress(p)).pieces, ['ribbon', 'silver', 'stone'])
@@ -168,7 +168,7 @@ try {
   await a.waitForSelector('#wardrobe:visible')
   const tide = a.locator('[data-part=set][data-choice=tide]')
   assert.ok((await tide.isVisible()) && (await tide.isDisabled()))
-  await a.keyboard.press('f')
+  await a.keyboard.press('x')
   for (const name of ['sparks', 'balloons', 'florist']) await visit(a, name)
   assert.deepEqual((await progress(a)).stamps, ['sparks', 'balloons'])
   assert.deepEqual((await progress(a)).rewards, ['helium', 'flowers'])
@@ -192,7 +192,7 @@ try {
   assert.ok(await a.evaluate(() => port.setSelf({ hand: 'moonbell' })))
   assert.ok(await a.evaluate(() => port.restoreCollection({ pieces: ['ribbon', 'ribbon'], stamps: ['fox'] })))
   assert.deepEqual(await progress(a), before)
-  assert.equal(await a.evaluate(() => document.getElementById('count').textContent), '1 / 12')
+  assert.deepEqual((await progress(a)).stamps, ['fox'])
   assert.ok(
     await a.evaluate(() => port.restoreCollection({ secrets: ['choir', 'echo'], rewards: ['clip', 'crown'] }))
   )
@@ -203,7 +203,7 @@ try {
   assert.ok(await a.locator('[data-part=set][data-choice=tide]').isEnabled())
   await a.waitForTimeout(320)
   await a.screenshot({ path: output + 'personal-collection.jpg', quality: 92 })
-  await a.keyboard.press('f')
+  await a.keyboard.press('x')
   assert.ok(await a.evaluate(() => port.setSelf({ hand: 'moonbell' })))
   await travel(a, true)
   await a.evaluate(() => {
@@ -227,7 +227,7 @@ try {
   await a.evaluate(() => {
     // Switch character inside the same task as the ring action, even with
     // reduced motion. A pending fade must not travel as the next account.
-    document.querySelector('#bell').click()
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyQ' }))
     quit()
   })
   await a.waitForTimeout(810)

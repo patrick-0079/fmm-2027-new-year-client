@@ -153,6 +153,7 @@ export class Game {
   compact = false
   hideActor = false
   takingPhoto = false
+  photoZoom = 1
   selfie = false
   get eyeMode() {
     return this.first && !this.selfie
@@ -644,6 +645,12 @@ export class Game {
     this.hero.root.position.set(p.x, y, p.z)
     if (this.pack.hand !== 'camera') this.selfie = false
     const throughLens = this.tripod.update(this)
+    const lens = throughLens ? this.tripod.lens : this.camera
+    const zoom = this.pack.hand === 'camera' && (!this.tripod.placed || throughLens) ? this.photoZoom : 1
+    if (lens.zoom !== zoom) {
+      lens.zoom = zoom
+      lens.updateProjectionMatrix()
+    }
     const posing = throughLens && !this.seated && this.speed < 0.22
     this.hero.root.rotation.y = posing
       ? Math.atan2(this.tripod.lens.position.x - p.x, this.tripod.lens.position.z - p.z)
@@ -755,7 +762,7 @@ export class Game {
       cam.aspect,
       this.balloon,
       this.spark,
-      this.selfie || (posing && this.tripod.locked && !held) ? 1 : Math.min(1, this.wave * 2),
+      this.selfie ? 1 : Math.min(1, this.wave * 2),
       this.reduced,
       this.crouchBlend,
       this.punch > 0 ? 1 - this.punch / 0.383 : 0
