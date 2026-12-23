@@ -19,7 +19,6 @@ import type { GardenSound } from '../audio.ts'
 type Hud = {
   say: (...words: Reply) => void
   tip: (text: string) => void
-  visit: (id: string) => void
   wardrobe: () => void
   refresh: () => void
   pickup: () => void
@@ -93,7 +92,6 @@ export function feedback(g: Game, audio: GardenSound, hud: Hud) {
         hud.pickup()
         break
       case 'collection':
-        if (e.category === 'stamps') hud.visit(e.id)
         if (e.category === 'rewards' && g.pack.temporary) {
           const source = { clip: 'gift', crown: 'wreath', flowers: 'florist', helium: 'balloons' }[e.id]
           if (g.play.visitOnly(source)) {

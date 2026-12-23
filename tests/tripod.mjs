@@ -56,23 +56,17 @@ try {
   } else assert.equal(await page.evaluate(() => typeof window.game), 'undefined')
   await key('p')
   await visible('camera-bar')
-  for (const [id, code] of Object.entries({ tripod: 'U', timer: 'N', shutter: 'P', selfie: 'T' })) {
+  for (const [id, code] of Object.entries({ tripod: 'U', shutter: 'P', selfie: 'T' })) {
     const button = page.locator('#' + id)
     assert.equal(await button.getAttribute('aria-keyshortcuts'), code)
-    assert.equal(await button.locator('kbd').innerText(), code)
+    assert.equal(await button.innerText(), '')
   }
   await key('u')
   await page.waitForSelector('#tripod[aria-pressed=true]')
   await shot('framing')
-  await key('n', 'p')
-  await visible('cancel-capture')
-  await key('p')
-  await hidden('cancel-capture')
-  await key('n', 'n')
-  await page.waitForFunction(() => document.querySelector('#timer span').textContent === '10 秒')
-  await key('n')
-  assert.equal(await page.locator('#timer').getAttribute('aria-pressed'), 'false')
-  await key('n')
+  assert.equal(await page.locator('#timer,#cancel-capture').count(), 0)
+  await key('n', '=', '=')
+  assert.equal(await page.innerText('#zoom-level'), '1.3×')
   await page.keyboard.down('ArrowRight')
   await page.waitForTimeout(96)
   await page.keyboard.up('ArrowRight')
@@ -84,14 +78,10 @@ try {
         game.tripod.lens.quaternion.toArray(),
         game.pos.toArray(),
       ])
-  await key('p')
-  await visible('cancel-capture')
   await page.keyboard.down('d')
-  await page.keyboard.down('ArrowLeft')
   await page.waitForTimeout(178)
-  await page.keyboard.up('ArrowLeft')
   await page.keyboard.up('d')
-  await shot('timer')
+  await shot('moving')
   if (!live) {
     const after = await page.evaluate(() => [
       game.tripod.lens.position.toArray(),
@@ -101,13 +91,14 @@ try {
     assert.deepEqual(before.slice(0, 2), after.slice(0, 2))
     assert.notDeepEqual(before[2], after[2])
   }
-  await hidden('cancel-capture')
+  await page.mouse.click(640, 360)
+  await page.evaluate(() => document.exitPointerLock?.())
   await visible('last-shot')
   await key('k')
   await visible('photo')
   assert.match(await page.innerText('#photo-count'), /1 *\/ *1/)
   await shot('album')
-  await key('f', 't')
+  await key('x', 't')
   await page.waitForSelector('#selfie[aria-pressed=false]')
   if (!live) {
     assert.deepEqual(await page.evaluate(() => framesTaken), [
@@ -126,9 +117,6 @@ try {
     )
     await shot('model')
     await key('p')
-    await visible('cancel-capture')
-    await key('4')
-    await hidden('viewfinder')
     await page.waitForFunction(() => framesTaken.length === 2)
     assert.deepEqual(await page.evaluate(() => framesTaken[1]), {
       lens: true,
@@ -136,13 +124,9 @@ try {
       hand: false,
       rig: false,
     })
-    await page.waitForFunction(() => document.querySelector('#tip').textContent.includes('已拍下照片'))
-    await key('p', 'p')
-    await visible('cancel-capture')
+    await visible('last-shot')
     await key('Home')
-    await hidden('cancel-capture')
     await page.waitForFunction(() => !game.tripod.placed)
-    await key('n', 'n', 'n')
     await page.evaluate(() => {
       game.first = true
       game.home()
@@ -159,26 +143,17 @@ try {
     await page.waitForTimeout(690)
     await page.keyboard.up('w')
     assert.ok(await page.evaluate(() => game.pos.z > game.tripod.base.position.z + 0.28))
-    await key('u', 'n', 'p')
-    await visible('cancel-capture')
+    await key('u')
     await page.evaluate(() => {
       Object.defineProperty(document, 'hidden', { configurable: true, value: true })
       document.dispatchEvent(new Event('visibilitychange'))
       delete document.hidden
       document.dispatchEvent(new Event('visibilitychange'))
     })
-    await hidden('cancel-capture')
-    await key('p')
-    await visible('cancel-capture')
-    await key('k')
-    await hidden('cancel-capture')
-    await visible('photo')
-    await key('f')
-    await page.waitForTimeout(3220)
+    await frame()
     assert.equal(await page.evaluate(() => framesTaken.length), 2)
     await key('p')
-    await visible('cancel-capture')
-    await hidden('cancel-capture')
+    await page.waitForFunction(() => framesTaken.length === 3)
     await visible('last-shot')
     assert.deepEqual(await page.evaluate(() => framesTaken[2]), {
       lens: false,
@@ -197,7 +172,7 @@ try {
     await page.waitForSelector('#tripod[aria-pressed=false]')
   }
   assert.deepEqual(errors, [])
-  console.log('PASS 支架取景、定时档位、锁定构图、取消和相册', live || 'local')
+  console.log('PASS 支架变焦、独立构图、左键拍摄、支架收回和相册', live || 'local')
 } finally {
   await browser?.close()
   await server?.close()

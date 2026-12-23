@@ -82,7 +82,7 @@ export type LocalEvent =
   | { type: 'respawn'; zone: Zone }
   | { type: 'secret'; key: Secret }
   | { type: 'collect'; piece: string; ready: boolean }
-  | { type: 'camera'; action: 'tripod' | 'pack' | 'timer' | 'cancel' | 'shutter' | 'saved' | 'error' }
+  | { type: 'camera'; action: 'tripod' | 'pack' | 'shutter' | 'saved' | 'error' }
   | { type: 'postcard'; action: 'write' | 'send' }
   | { type: 'shell' }
   | { type: 'wardrobe'; target: string }

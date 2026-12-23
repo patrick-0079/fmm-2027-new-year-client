@@ -102,7 +102,7 @@ try {
   assert.deepEqual(await page.locator('#fabric-style option').evaluateAll((os) => os.map((o) => o.value)), [
     'spring',
   ])
-  await key('f')
+  await key('x')
   await frame()
   assert.equal(await save(), original)
 

@@ -5,28 +5,30 @@ export const hudBindings: Record<string, string> = {
   bag: 'KeyB',
   'dress-up': 'KeyY',
   full: 'KeyZ',
-  bell: 'KeyL',
+  home: 'Home',
   camera: 'KeyV',
   shutter: 'KeyP',
   selfie: 'KeyT',
   tripod: 'KeyU',
-  timer: 'KeyN',
-  'cancel-capture': 'KeyP',
+  'zoom-in': 'Equal',
+  'zoom-out': 'Minus',
   'open-photos': 'KeyK',
   'last-shot': 'KeyK',
   'equip-camera': 'KeyP',
-  'open-keys': 'Slash',
+  pictures: 'KeyK',
   sound: 'KeyM',
   map: 'KeyG',
   menu: 'Tab',
-  journal: 'KeyJ',
+
   action: 'KeyE',
 }
 export const gameKeys = new Set([
   ...Object.values(hudBindings),
   'KeyI',
   'KeyO',
-  'KeyF',
+  'Slash',
+  'NumpadAdd',
+  'NumpadSubtract',
   'KeyC',
   'KeyQ',
   'KeyH',
@@ -76,6 +78,7 @@ export function keycap(button: HTMLElement, key: string) {
           ? 'Tab O'
           : key.replace(/^(Key|Digit)/, '')
   button.setAttribute('aria-keyshortcuts', aria)
+  if (button.closest('#tool-strip, #camera-bar') || button.matches('#back,#dismiss,#accept')) return
   let cap = button.querySelector('kbd')
   if (!cap) {
     cap = document.createElement('kbd')
@@ -107,13 +110,13 @@ const guide = [
     [
       ['B / I', '旅行背包'],
       ['G', '散步地图'],
-      ['L', '信物与花海往返'],
-      ['P', '拿相机、拍照或取消定时'],
+      ['月光铃', '拿在手里按 Q 往返花海'],
+      ['P', '拿起相机或拍照'],
       ['T', '自拍或切换支架取景'],
       ['U', '架设或收起三脚架'],
-      ['N', '定时关 / 3 / 5 / 10 秒'],
+      ['+ / −', '调节取景范围'],
       ['K', '本机相册'],
-      ['Home', '回花拱门或离开花海'],
+      ['Home', '回到花拱门'],
     ],
   ],
   [
@@ -121,7 +124,7 @@ const guide = [
     'keys',
     [
       ['Tab / O', '打开设置，再按返回'],
-      ['F', '返回或关闭消息'],
+      ['X', '返回或关闭界面'],
       ['V', '第一、第三人称'],
       ['M', '声音开关'],
       ['Z', '全屏开关'],
@@ -138,27 +141,25 @@ const guide = [
       ['1–9', '切换快捷格'],
       ['[  ]', '上一格、下一格'],
       ['↑ ↓ ← →', '背包选格'],
-      ['空格', '拿起或放下，F 取消'],
+      ['空格', '拿起或放下，X 取消'],
 
       ['Enter / Q', '使用物品'],
       ['1–9', '背包内放入快捷格'],
       ['Shift+Enter', '快速转移'],
       ['A D', '旋转人物预览'],
-      ['PgUp / PgDn', '背包翻页'],
+      ['PgUp / PgDn', '滚动背包'],
     ],
   ],
   [
-    '相册与手帐',
-    'book',
+    '照片与取景',
+    'gallery',
     [
       ['← →', '上一张、下一张'],
       ['S', '下载照片'],
       ['Del', '删除，再按一次确认'],
       ['P', '返回拍照'],
-      ['J', '跨年手帐'],
-      ['U', '展开或收起旅途拾遗'],
-      ['N', '重读贺卡'],
-      ['J', '从贺卡返回手帐'],
+      ['左键', '支架取景时拍照'],
+      ['滚轮', '相机取景时变焦'],
       ['PgUp / PgDn', '面板上下翻页'],
     ],
   ],
@@ -210,12 +211,15 @@ export function focusPage(section: HTMLElement) {
     options: '#quality [aria-pressed=true]',
     backpack: '.slot.picked',
     wardrobe: '#ensemble-list [tabindex="0"]',
-    album: 'summary',
+
     'photo-page': '#continue-photo',
-    'map-page': '#map-close',
-    'bell-page': '#locate',
+
     mailbox: '#wish-text',
     'key-page': '#guide-return',
+  }
+  if (section.id === 'map-page') {
+    document.getElementById('back')!.focus({ preventScroll: true })
+    return
   }
   const target = section.querySelector<HTMLElement>(selector[section.id])
   const panel = section.closest('dialog')!
@@ -252,12 +256,12 @@ function settingsArrow(code: string) {
 
 const closeKeys: Record<string, string> = {
   backpack: 'KeyB',
-  album: 'KeyJ',
+
   'key-page': 'Slash',
   'map-page': 'KeyG',
   wardrobe: 'KeyY',
   'photo-page': 'KeyK',
-  'bell-page': 'KeyL',
+
   options: 'KeyO',
 }
 type DialogControls = { close: () => void; bagKey: (code: string, e: KeyboardEvent) => boolean }
@@ -299,7 +303,7 @@ export function bindDialog(panel: HTMLDialogElement, { close, bagKey }: DialogCo
         panel.scrollBy(0, (code === 'PageDown' ? 1 : -1) * panel.clientHeight * 0.82)
         return
       }
-      if (code === 'KeyF') {
+      if (code === 'KeyX') {
         consume()
         if (!e.repeat) close()
         return

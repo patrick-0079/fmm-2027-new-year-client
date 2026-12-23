@@ -16,14 +16,15 @@ import './wardrobe.css'
 import { cameraUI } from './photos.ts'
 import { fullscreen } from './display.ts'
 import { releaseGraphics } from './world.ts'
-import { pieces, isPiece } from './bell.ts'
+import { isPiece } from './bell.ts'
 import { fetchPack } from './packs.ts'
 import { byId, bindControls } from './input.ts'
 import { GardenSound } from './audio.ts'
 import { paint, paintAll } from './icons.ts'
 import { deviceNotice, SHOW, zoneKeys, type Zone } from './rules.ts'
-import { drawMap } from './atlas.ts'
-import { journal, load, save, drawSecrets } from './journal.ts'
+import { atlas } from './atlas.ts'
+import { load, save } from './journal.ts'
+import { toolbar } from './toolbar.ts'
 import { postOffice } from './postcard.ts'
 import type { Action } from './blocks.ts'
 import './keyboard.css'
@@ -99,11 +100,9 @@ export async function start(options: RuntimeOptions = {}) {
       if (panel.open) close()
       byId('hand-label').hidden = true
       speech.hidden = tipBox.hidden = true
-      drawBook()
       displayBell()
     },
     () => {
-      drawBook()
       displayBell()
     }
   )
@@ -118,7 +117,8 @@ export async function start(options: RuntimeOptions = {}) {
     speech = byId('speech'),
     tipBox = byId('tip')
   const sound = byId<HTMLButtonElement>('sound')
-  const drawBook = journal(game)
+  const collapseTools = toolbar()
+  const map = atlas(game)
   const value = (id: string) => byId<HTMLInputElement>(id)
   const reduced = value('reduce')
   game.first = load('view') === 'first'
@@ -223,10 +223,6 @@ export async function start(options: RuntimeOptions = {}) {
   feedback(game, audio, {
     tip,
     say,
-    visit(id) {
-      const stamp = drawBook(id)
-      if (stamp) tip(stamp)
-    },
     wardrobe() {
       returnFromCloset = ''
       open('wardrobe')
@@ -242,7 +238,7 @@ export async function start(options: RuntimeOptions = {}) {
   game.wonders.onReveal = (key) => {
     const [name, , text, icon] = discoveryText(game, key)
     pockets.sync()
-    tip('手帐拾遗 · ' + name)
+    tip(name)
     say(name, text, icon)
     audio.discovery(key)
   }
@@ -297,25 +293,13 @@ export async function start(options: RuntimeOptions = {}) {
   let transitioning = false,
     trip = 0
   function displayBell() {
-    const available = game.away || game.ready
-    const description = game.away ? '摇铃返回' : game.ready ? '前往花海' : '月光铃'
-    const button = byId('bell')
-    button.title = description + '（L）'
-    button.classList.toggle('ready', available)
-    button.querySelector('span')!.textContent = description
-    byId('pieces').hidden = available
-    byId('pieces').textContent = game.pieces.size + ' / ' + pieces.length
-    byId('home').querySelector('span')!.textContent = game.away ? '摇铃返回' : '回到花拱门'
-    byId('open-bell').querySelector('span')!.textContent = description
+    byId('home').hidden = game.away
     document.body.classList.toggle('in-field', game.away)
   }
   displayBell()
   function ring(trial = false) {
     if (transitioning) return
-    if (!trial && !game.ready && !game.away) {
-      open('bell-page')
-      return
-    }
+    if (!trial && (game.pack.hand !== 'moonbell' || !game.ready)) return
     controls.clearMotion()
     photos.cancel()
     game.halt()
@@ -341,13 +325,14 @@ export async function start(options: RuntimeOptions = {}) {
           if (visit !== trip) return
           byId('crossfade').classList.remove('active')
           transitioning = false
-          if (game.away) tip('按 L 或点月光铃，回到出发的地方')
+          if (game.away) tip('再次使用手里的月光铃，可以回到出发地')
         })
       },
       game.reduced ? 0 : 277
     )
   }
   function open(section = 'options') {
+    collapseTools()
     controls.suspend()
     photos.cancel()
     game.halt()
@@ -368,27 +353,13 @@ export async function start(options: RuntimeOptions = {}) {
       wardrobe: ['角色衣橱', 'coat'],
       options: ['游戏设置', 'firework'],
       mailbox: ['元旦贺卡', 'letter'],
-      album: ['跨年手帐', 'book'],
-      'bell-page': ['月光铃', 'bell'],
-      'map-page': ['散步地图', 'map'],
+      'map-page': [game.away ? '花海' : '花园地图', 'map'],
     }
     const heading = headings[section]
     panel.querySelector('h2')!.textContent = heading[0]
     paint(byId('panel-icon'), heading[1])
-    if (section === 'bell-page') {
-      const list = byId('ingredients')
-      list.replaceChildren()
-      for (const p of pieces) {
-        const item = document.createElement('div')
-        item.innerHTML = '<i></i><div><strong>' + p.name + '</strong><small>' + p.hint + '</small></div>'
-        if (game.pieces.has(p.id)) item.innerHTML += '<span class="picked">已拾取</span>'
-        paint(item.querySelector('i')!, p.icon)
-        list.append(item)
-      }
-    }
-    if (section === 'map-page') drawMap(game)
-    if (section === 'album') drawSecrets(game)
     if (!panel.open) panel.showModal()
+    if (section === 'map-page') map.open()
     if (section === 'photo-page') void photos.load()
     focusPage(byId(section))
     game.session.note({ type: 'menu', page: section })
@@ -437,7 +408,13 @@ export async function start(options: RuntimeOptions = {}) {
       if (isTrinket(id)) return tip('按 Q 摇一摇' + game.pack.name(id))
       return tip('对准十字，按 Q 或点按右键发射')
     }
-    if (isPiece(id)) return open('bell-page')
+    if (isPiece(id)) return tip('收齐三件信物就能合成月光铃')
+    if (id === 'moonbell' && panel.open) {
+      game.pack.equip(id)
+      pockets.sync()
+      close()
+      return tip('已拿起月光铃，按 Q 或右键摇铃')
+    }
     if (panel.open) close()
     if (id === 'moonbell') return ring()
     if (id === 'sparkler') {
@@ -465,9 +442,12 @@ export async function start(options: RuntimeOptions = {}) {
       case 'BracketRight':
       case 'Next':
       case 'Prev':
+        if (game.pack.hand === 'camera' && (key === 'Next' || key === 'Prev')) {
+          photos.zoom(key === 'Prev' ? 1 : -1)
+          break
+        }
         pockets.select(game.pack.selected + (key === 'Next' || key === 'BracketRight' ? 1 : -1))
         break
-      case 'KeyX':
       case 'Swing':
         if (game.swing()) audio.action('swing')
         break
@@ -480,8 +460,7 @@ export async function start(options: RuntimeOptions = {}) {
         open('key-page')
         break
       case 'Home':
-        if (game.away) ring()
-        else {
+        if (!game.away) {
           controls.clearMotion()
           game.home()
         }
@@ -497,9 +476,6 @@ export async function start(options: RuntimeOptions = {}) {
       case 'KeyZ':
         void fullScreen()
         break
-      case 'KeyL':
-        ring()
-        break
       case 'KeyP':
         photos.shoot()
         break
@@ -509,8 +485,13 @@ export async function start(options: RuntimeOptions = {}) {
       case 'KeyU':
         photos.stand()
         break
-      case 'KeyN':
-        photos.delay()
+      case 'NumpadAdd':
+      case 'Equal':
+        photos.zoom(1)
+        break
+      case 'NumpadSubtract':
+      case 'Minus':
+        photos.zoom(-1)
         break
       case 'KeyT':
         photos.toggle()
@@ -525,26 +506,20 @@ export async function start(options: RuntimeOptions = {}) {
         break
       case 'MousePrimary':
       case 'KeyE':
-        act(key === 'MousePrimary')
+        if (key === 'MousePrimary' && game.tripod.viewing && game.pack.hand === 'camera') photos.shoot()
+        else act(key === 'MousePrimary')
         break
       case 'KeyM':
         try {
           const enabled = audio.toggle()
           sound.title = enabled ? '关闭声音（M）' : '开启声音（M）'
           sound.setAttribute('aria-label', sound.title)
-          const audioMode = byId('audio-mode')
-          audioMode.querySelector('span')!.textContent = enabled ? '关闭声音' : '开启声音'
-          for (const btn of [sound, audioMode]) {
-            paint(btn.querySelector('i')!, enabled ? 'sound' : 'mute')
-            btn.setAttribute('aria-pressed', String(enabled))
-          }
+          paint(sound.querySelector('i')!, enabled ? 'sound' : 'mute')
+          sound.setAttribute('aria-pressed', String(enabled))
           tip(enabled ? '已开启声音' : '声音已关闭')
         } catch {
           tip('当前浏览器未能启用声音')
         }
-        break
-      case 'KeyJ':
-        open('album')
         break
       case 'KeyG':
         open('map-page')
@@ -552,7 +527,8 @@ export async function start(options: RuntimeOptions = {}) {
       case 'KeyH':
         hud.hidden = !hud.hidden
         break
-      case 'KeyF':
+      case 'KeyX':
+        if (collapseTools()) return
         if (inspector?.isOpen()) {
           inspector.toggle()
           return
@@ -569,6 +545,7 @@ export async function start(options: RuntimeOptions = {}) {
           hud.hidden = false
           return
         }
+        if (game.swing()) audio.action('swing')
         break
       case 'KeyO':
       case 'Tab':
@@ -583,36 +560,12 @@ export async function start(options: RuntimeOptions = {}) {
       if (!panel.open) canvas.focus({ preventScroll: true })
     }
   }
-  for (const id of ['resume', 'back', 'explore', 'map-close', 'guide-return']) byId(id).onclick = close
-  for (const [id, command] of Object.entries({
-    'view-mode': 'KeyV',
-    'audio-mode': 'KeyM',
-    home: 'Home',
-    'open-bell': 'KeyL',
-  })) {
-    byId(id).onclick = () => {
-      close()
-      run(command)
-    }
-  }
+  for (const id of ['resume', 'back', 'guide-return']) byId(id).onclick = close
   byId('guide').onclick = () => open('key-page')
   byId('guide-settings').onclick = () => open()
-  byId('locate').onclick = () => open('map-page')
-  byId('stamps').onclick = () => open('album')
-  byId('atlas').onclick = () => open('map-page')
-  for (const [id, origin] of [
-    ['bag-wardrobe', 'backpack'],
-    ['settings-wardrobe', 'options'],
-  ]) {
-    byId(id).onclick = () => {
-      returnFromCloset = origin
-      open('wardrobe')
-    }
-  }
-  byId('open-bag').onclick = () => open('backpack')
-  byId('fullscreen').onclick = () => {
-    close()
-    void fullScreen()
+  byId('bag-wardrobe').onclick = () => {
+    returnFromCloset = 'backpack'
+    open('wardrobe')
   }
   panel.addEventListener('click', (e) => {
     if (e.target !== panel) return
@@ -636,11 +589,11 @@ export async function start(options: RuntimeOptions = {}) {
     if (transitioning) controls.clearMotion()
     const input = controls.read(dt, value('sensitivity').valueAsNumber / 10)
     const time = hooks.clock(Date.now())
-    photos.beforeFrame(now, transitioning)
     if (game.takingPhoto) inspector?.hideLines()
     const f = game.step(dt, input, time, hooks.contacts())
     if (panel.open && !byId('wardrobe').hidden) closet.check(now)
     photos.finishFrame()
+    map.tick(now)
     photos.sync()
     document.body.classList.toggle('view-first', game.eyeMode)
     if (byId('stance').hidden === game.crouching) {

@@ -24,63 +24,147 @@
       <div id="viewfinder" hidden>
         <div class="focus-mark" aria-hidden="true"></div>
         <div id="camera-bar" class="glass" role="group" aria-label="拍摄操作">
-          <button id="shutter" title="拍照（右键、Q 或 P）">
-            <i data-icon="lens"></i><span>拍照</span><kbd>P</kbd>
+          <button
+            type="button"
+            id="zoom-out"
+            class="glass icon"
+            title="扩大取景范围（-）"
+            aria-label="扩大取景范围"
+          >
+            <i data-icon="minus"></i>
           </button>
-          <button id="selfie" aria-pressed="false"><span>自拍</span><kbd>T</kbd></button>
-          <button id="tripod" aria-pressed="false" title="架设或收起三脚架（U）">
-            <i data-icon="tripod"></i><span>架设</span><kbd>U</kbd>
+          <output id="zoom-level" aria-label="变焦倍率">1×</output>
+          <button
+            type="button"
+            id="zoom-in"
+            class="glass icon"
+            title="缩小取景范围（+）"
+            aria-label="缩小取景范围"
+          >
+            <i data-icon="plus"></i>
           </button>
-          <button id="timer" aria-pressed="false" title="切换定时（N）">
-            <i data-icon="timer"></i><span>定时</span><kbd>N</kbd>
+          <button type="button" id="shutter" class="glass icon" title="拍照（P / Q）" aria-label="拍照">
+            <i data-icon="lens"></i>
           </button>
-          <button id="open-photos">相册<kbd>K</kbd></button>
+          <button
+            type="button"
+            id="selfie"
+            class="glass icon"
+            title="自拍（T）"
+            aria-label="自拍"
+            aria-pressed="false"
+          >
+            <i data-icon="rotate"></i>
+          </button>
+          <button
+            type="button"
+            id="tripod"
+            class="glass icon"
+            title="架设或收起三脚架（U）"
+            aria-label="架设或收起三脚架"
+            aria-pressed="false"
+          >
+            <i data-icon="tripod"></i>
+          </button>
+          <button
+            type="button"
+            id="open-photos"
+            class="glass icon"
+            title="本机相册（K）"
+            aria-label="本机相册"
+          >
+            <i data-icon="gallery"></i>
+          </button>
         </div>
+        <div id="camera-guide" class="glass"></div>
         <button id="last-shot" title="查看刚拍的照片" hidden><img alt="照片预览" /><span></span></button>
       </div>
-      <button id="cancel-capture" class="glass" hidden title="取消定时拍照（P）">
-        <i data-icon="timer"></i><strong aria-live="polite"></strong><span>取消</span><kbd>P</kbd>
-      </button>
-      <header>
-        <button class="glass place" id="journal" title="跨年手帐（J）" aria-label="打开跨年手帐">
-          <i data-icon="flower"></i><span id="area">初雪花园</span><small id="time"></small
-          ><span class="line"></span> <i data-icon="book"></i><small id="count">0 / 12</small>
-        </button>
-        <nav>
-          <button id="bag" class="glass icon" title="旅行背包（B）" aria-label="旅行背包">
-            <i data-icon="bag"></i><span>背包</span>
+      <header id="topbar">
+        <div class="glass place">
+          <i data-icon="flower"></i><span id="area">初雪花园</span><small id="time"></small>
+        </div>
+        <nav id="tool-strip" aria-label="快捷操作">
+          <div id="hud-tools">
+            <button type="button" id="bag" class="glass icon" title="旅行背包（B）" aria-label="旅行背包">
+              <i data-icon="bag"></i>
+            </button>
+            <button
+              type="button"
+              id="dress-up"
+              class="glass icon"
+              title="角色衣橱（Y）"
+              aria-label="角色衣橱"
+            >
+              <i data-icon="coat"></i>
+            </button>
+            <button type="button" id="map" class="glass icon" title="地图（G）" aria-label="地图">
+              <i data-icon="map"></i>
+            </button>
+            <button
+              type="button"
+              id="equip-camera"
+              class="glass icon"
+              title="拿起照相机（P）"
+              aria-label="拿起照相机"
+            >
+              <i data-icon="lens"></i>
+            </button>
+            <button
+              type="button"
+              id="pictures"
+              class="glass icon"
+              title="本机相册（K）"
+              aria-label="本机相册"
+            >
+              <i data-icon="gallery"></i>
+            </button>
+            <button type="button" id="camera" class="glass icon" title="切换视角（V）" aria-label="切换视角">
+              <i data-icon="camera"></i>
+            </button>
+            <button type="button" id="sound" class="glass icon" title="开启声音（M）" aria-label="开启声音">
+              <i data-icon="mute"></i>
+            </button>
+            <button type="button" id="full" class="glass icon" title="全屏（Z）" aria-label="全屏">
+              <i data-icon="full"></i>
+            </button>
+            <button
+              type="button"
+              id="home"
+              class="glass icon"
+              title="回到花拱门（Home）"
+              aria-label="回到花拱门"
+            >
+              <i data-icon="home"></i>
+            </button>
+            <button
+              type="button"
+              id="open-card"
+              class="glass icon"
+              title="我的贺卡"
+              aria-label="我的贺卡"
+              hidden
+            >
+              <i data-icon="letter"></i>
+            </button>
+          </div>
+          <button
+            type="button"
+            id="more-tools"
+            class="glass icon"
+            title="更多操作"
+            aria-label="更多操作"
+            hidden
+            aria-expanded="false"
+            aria-controls="tool-popover"
+          >
+            <i data-icon="more"></i>
           </button>
-          <button id="map" class="glass icon" title="散步地图（G）" aria-label="散步地图">
-            <i data-icon="map"></i>
+          <button type="button" id="menu" class="glass icon" title="游戏设置（Tab）" aria-label="游戏设置">
+            <i data-icon="menu"></i>
           </button>
-          <button id="camera" class="glass icon" title="切换视角（V）" aria-label="切换视角">
-            <i data-icon="camera"></i><span>视角</span>
-          </button>
-          <button id="sound" class="glass icon" title="开启声音（M）" aria-label="开启声音">
-            <i data-icon="mute"></i>
-          </button>
-          <button id="full" class="glass icon" title="全屏（Z）" aria-label="全屏">
-            <i data-icon="full"></i>
-          </button>
-          <button id="menu" class="glass icon" title="游戏设置（Tab）" aria-label="游戏设置">
-            <i data-icon="menu"></i><span>设置</span>
-          </button>
+          <div id="tool-popover" class="glass" hidden></div>
         </nav>
       </header>
-      <div id="hud-tools">
-        <button id="dress-up" class="glass" title="角色衣橱（Y）">
-          <i data-icon="coat"></i><span>衣橱</span>
-        </button>
-        <button id="equip-camera" class="glass" title="拿起照相机（P）">
-          <i data-icon="lens"></i><span>相机</span>
-        </button>
-        <button id="open-keys" class="glass" title="按键指南（/ 或 ?）">
-          <i data-icon="keys"></i><span>按键</span>
-        </button>
-      </div>
-      <button id="bell" class="glass" title="月光铃（L）">
-        <i data-icon="bell"></i><span>月光铃</span><small id="pieces">0 / 3</small><kbd>L</kbd>
-      </button>
       <div class="glass help" id="hints">
         <span><kbd>WASD</kbd> 移动</span>
         <span><kbd>方向键</kbd> 环顾</span>
@@ -107,14 +191,14 @@
           <strong></strong>
           <p></p>
         </div>
-        <button id="dismiss" data-key="KeyF" aria-label="关闭消息"><i data-icon="close"></i></button>
+        <button id="dismiss" data-key="KeyX" aria-label="关闭消息"><i data-icon="close"></i></button>
       </div>
       <div id="notice" role="status" class="glass" hidden>
         <div>
           <strong></strong>
           <p></p>
         </div>
-        <button id="accept" data-key="KeyF" aria-label="关闭提示"><i data-icon="close"></i></button>
+        <button id="accept" data-key="KeyX" aria-label="关闭提示"><i data-icon="close"></i></button>
       </div>
       <div id="tip" role="status" hidden></div>
     </main>
@@ -122,7 +206,7 @@
       <div class="title">
         <i id="panel-icon" data-icon="firework"></i>
         <h2 id="panel-title">芙芙的跨年夜</h2>
-        <button id="back" data-key="KeyF" aria-label="返回游戏"><i data-icon="close"></i></button>
+        <button id="back" data-key="KeyX" aria-label="返回游戏"><i data-icon="close"></i></button>
       </div>
       <section id="options">
         <p class="date">北京时间 2027 年 1 月 1 日零点，烟花会自动绽放。</p>
@@ -157,30 +241,15 @@
               ><span><kbd>空格</kbd> 开关</span>
             </div>
           </div>
-          <div class="quick">
-            <h3>快捷操作</h3>
-            <div id="shortcuts">
-              <button id="open-bag" data-key="KeyB"><i data-icon="bag"></i>旅行背包</button>
-              <button id="atlas" data-key="KeyG"><i data-icon="map"></i>散步地图</button>
-              <button id="stamps" data-key="KeyJ"><i data-icon="book"></i>跨年手帐</button>
-              <button id="pictures" data-key="KeyK"><i data-icon="lens"></i>本机相册</button>
-              <button id="view-mode" data-key="KeyV"><i data-icon="camera"></i>切换视角</button>
-              <button id="audio-mode" data-key="KeyM"><i data-icon="mute"></i><span>开启声音</span></button>
-              <button id="fullscreen" data-key="KeyZ"><i data-icon="full"></i><span>全屏模式</span></button>
-              <button id="open-bell" data-key="KeyL"><i data-icon="bell"></i><span>月光铃</span></button>
-              <button id="guide" data-key="Slash"><i data-icon="keys"></i>按键指南</button>
-              <button id="settings-wardrobe" data-key="KeyY"><i data-icon="coat"></i>角色衣橱</button>
-            </div>
-          </div>
         </div>
         <div class="key-help">
           <span><kbd>Tab</kbd> 切换焦点</span><span><kbd>Enter</kbd> 确认</span
-          ><span><kbd>F</kbd> 返回游戏</span>
+          ><span><kbd>X</kbd> 返回游戏</span>
         </div>
         <p class="touch-guide">左手推摇杆，右手拖动转向。选好道具，点「用」使用。</p>
         <div class="menu-actions">
-          <button id="home" data-key="Home"><span>回到花拱门</span></button
-          ><button id="resume" class="accent" data-key="KeyF">继续散步</button>
+          <button id="guide" data-key="Slash"><i data-icon="keys"></i>按键指南</button>
+          <button id="resume" class="accent" data-key="KeyX">继续散步</button>
         </div>
       </section>
       <section id="key-page" hidden>
@@ -335,24 +404,6 @@
           <div class="pockets">
             <div class="pocket-title">
               随身物品 <small id="capacity"></small>
-              <div id="pocket-pages" role="group" aria-label="切换背包页">
-                <button
-                  type="button"
-                  aria-keyshortcuts="PageUp"
-                  aria-label="背包第一页"
-                  title="第一页 · Page Up"
-                >
-                  Ⅰ
-                </button>
-                <button
-                  type="button"
-                  aria-keyshortcuts="PageDown"
-                  aria-label="背包第二页"
-                  title="第二页 · Page Down"
-                >
-                  Ⅱ
-                </button>
-              </div>
               <button id="bag-wardrobe" data-key="KeyY"><i data-icon="coat"></i>角色衣橱</button>
             </div>
             <div class="slots" role="group" aria-label="背包物品" id="storage"></div>
@@ -373,33 +424,12 @@
         </div>
         <div id="bag-help" class="key-help">
           <span><kbd>方向键</kbd> 选格</span>
-          <span><kbd>PgUp</kbd><kbd>PgDn</kbd> 翻页</span>
+          <span><kbd>PgUp</kbd><kbd>PgDn</kbd> 滚动</span>
           <span><kbd>空格</kbd> <span id="swap-help">拿起 / 放下</span></span>
           <span><kbd>Enter</kbd> 使用</span><span><kbd>B</kbd> 关闭</span>
         </div>
-        <p class="touch-guide">轻点 Ⅰ 或 Ⅱ 切换背包页，拖动物品交换位置。</p>
+        <p class="touch-guide">上下滑动查看物品。选中物品后，轻点空格子即可移动。</p>
         <p id="bag-status" role="status" hidden></p>
-      </section>
-      <section id="bell-page" hidden>
-        <p class="date" id="bell-intro">用三件信物做一只月光铃。收齐后摇铃，去听花海里的风。</p>
-        <div id="ingredients"></div>
-        <p class="date">靠近闪光的信物，按 E 或点互动按钮拾取。收集进度会保存在本机。</p>
-        <button id="locate" data-key="KeyG" class="accent wide">在地图上找一找</button>
-      </section>
-      <section id="album" hidden>
-        <p class="date">和花园里的朋友打个招呼，收集十二枚跨年印章。</p>
-        <div id="collection"></div>
-        <p id="note"></p>
-        <details id="discoveries">
-          <summary data-key="KeyU">
-            旅途拾遗 <span id="secret-count">0 / 7</span><small>展开查看线索</small>
-          </summary>
-          <div id="secrets"></div>
-        </details>
-        <div class="menu-actions">
-          <button id="open-card" data-key="KeyN" hidden><i data-icon="letter"></i>我的贺卡</button>
-          <button class="accent" id="explore" data-key="KeyJ">继续探索</button>
-        </div>
       </section>
       <section id="mailbox" hidden>
         <div id="stationery">
@@ -425,18 +455,26 @@
         </div>
         <p class="date" id="mail-info"></p>
         <div class="menu-actions" id="compose">
-          <button id="leave-post" data-key="KeyF">稍后再写</button>
+          <button id="leave-post" data-key="KeyX">稍后再写</button>
           <button id="seal" data-key="Control+Enter" class="accent">
             <i data-icon="letter"></i>投入邮筒
           </button>
         </div>
-        <button id="album-back" data-key="KeyJ" class="wide accent" hidden>返回手帐</button>
+        <button id="card-close" data-key="KeyX" class="wide accent" hidden>收起贺卡</button>
       </section>
       <section id="map-page" hidden>
-        <p class="date" id="map-legend">上北下南。粉色箭头代表你，金色小点标记沿途风景。</p>
-        <div id="map-art"></div>
-        <p class="date" id="route-note"></p>
-        <button class="accent wide" id="map-close" data-key="KeyG">回到散步</button>
+        <div id="map-art">
+          <canvas id="atlas-view" role="img" aria-label="俯视地图和当前位置"></canvas>
+          <span id="north" aria-label="北">N</span>
+          <div id="map-scale"></div>
+          <div id="map-tools">
+            <button id="atlas-plus" title="放大" aria-label="放大"><i data-icon="plus"></i></button>
+            <button id="atlas-minus" title="缩小" aria-label="缩小"><i data-icon="minus"></i></button>
+            <button id="atlas-center" title="定位自己" aria-label="定位自己">
+              <i data-icon="locator"></i>
+            </button>
+          </div>
+        </div>
       </section>
     </dialog>
     <script type="module" src="/src/main.ts"></script>

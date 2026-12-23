@@ -18,14 +18,20 @@ export function cameraUI(game: Game, actions: Actions) {
   const finder = byId('viewfinder')
   const selfie = byId('selfie')
   const rig = game.tripod
-  const timerButton = byId('timer')
   const mountButton = byId('tripod')
-  const countdown = byId('cancel-capture')
-  const delays = [0, 3, 5, 10]
-  let delayIndex = 0,
-    deadline = 0,
-    seconds = 0,
-    revision = 0
+  const guide = byId('camera-guide')
+  const zoomLevel = byId('zoom-level')
+  const zoomIn = byId<HTMLButtonElement>('zoom-in')
+  const zoomOut = byId<HTMLButtonElement>('zoom-out')
+  const steps = [0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.75, 2, 2.5, 3, 3.5, 4]
+  function zoom(step: number) {
+    if (game.pack.hand !== 'camera') return
+    const i = Math.min(steps.length - 1, Math.max(0, steps.indexOf(game.photoZoom) + step))
+    game.photoZoom = steps[i]
+    zoomLevel.textContent = game.photoZoom + '×'
+    zoomIn.disabled = i === steps.length - 1
+    zoomOut.disabled = i === 0
+  }
   let mounted = false,
     mode = ''
   const print = byId<HTMLImageElement>('photo')
@@ -180,7 +186,7 @@ export function cameraUI(game: Game, actions: Actions) {
     game.spark = 0
     canvas.focus({ preventScroll: true })
     rig.viewing = rig.placed
-    actions.tip(rig.placed ? '已切回三脚架取景，按 T 自由走动' : 'P 或 Q 拍照，U 架设支架，N 选定时')
+    if (rig.placed) actions.tip('已切回三脚架取景，按 T 自由走动')
   }
   function stand() {
     if (game.takingPhoto) return
@@ -203,33 +209,14 @@ export function cameraUI(game: Game, actions: Actions) {
       rig.group ? '合照机位已架好，可沿地上的金星站位，T 切回人物' : '方向键调构图，WASD 走入画面，T 切回人物'
     )
   }
-  function delay() {
-    if (game.pack.hand !== 'camera') equip()
-    cancel()
-    delayIndex = (delayIndex + 1) % delays.length
-    const delay = delays[delayIndex]
-    timerButton.setAttribute('aria-pressed', String(!!delay))
-    timerButton.querySelector('span')!.textContent = delay ? delay + ' 秒' : '定时'
-    actions.tip(delay ? '按 P 开始 ' + delay + ' 秒定时拍照' : '已关闭定时拍照')
-  }
   function cancel() {
-    if (!deadline) return
-    game.session.note({ type: 'camera', action: 'cancel' })
-    deadline = seconds = 0
-    rig.locked = false
-    countdown.hidden = true
+    game.takingPhoto = false
   }
   function toggle() {
     if (game.pack.hand !== 'camera') return
     if (rig.placed) {
       rig.viewing = !rig.viewing
-      actions.tip(
-        rig.viewing
-          ? rig.locked
-            ? '已锁定构图'
-            : '支架取景，方向键调整构图'
-          : '自由走动中，拍照仍使用支架机位'
-      )
+      actions.tip(rig.viewing ? '支架取景，方向键调整构图' : '自由走动中，拍照仍使用支架机位')
       return
     }
     game.selfie = !game.selfie
@@ -245,46 +232,9 @@ export function cameraUI(game: Game, actions: Actions) {
     game.takingPhoto = true
   }
   function shoot() {
-    if (deadline) {
-      cancel()
-      return actions.tip('已取消定时拍照')
-    }
     if (game.pack.hand !== 'camera' || panel.open) return equip()
     if (busy || game.takingPhoto) return actions.tip('上一张照片正在保存')
-    if (!delays[delayIndex]) return expose()
-    clearPreview()
-    if (delays[delayIndex]) game.session.note({ type: 'camera', action: 'timer' })
-    deadline = performance.now() + delays[delayIndex] * 1000
-    revision = rig.revision
-    rig.locked = rig.placed
-    countdown.hidden = false
-  }
-  // Only expose a frame in the same world, after a real-time delay. No
-  // deferred callback is allowed to take a picture after a tab is hidden.
-  function beforeFrame(now: number, transitioning: boolean) {
-    if (!deadline) return
-    if (
-      transitioning ||
-      panel.open ||
-      rig.revision !== revision ||
-      (!rig.placed && game.pack.hand !== 'camera')
-    ) {
-      cancel()
-      return actions.tip('已取消定时拍照')
-    }
-    const left = Math.min(delays[delayIndex], Math.ceil((deadline - now) / 1000))
-    if (left <= 0) {
-      deadline = seconds = 0
-      countdown.hidden = true
-      expose()
-      if (!game.takingPhoto) rig.locked = false
-      return
-    }
-    if (left !== seconds) {
-      seconds = left
-      countdown.querySelector('strong')!.textContent = left + ' 秒'
-      if (left <= 3) actions.sound(left === 1 ? 'timer-last' : 'timer')
-    }
+    expose()
   }
   function sync() {
     if (mounted && !rig.placed) {
@@ -297,32 +247,29 @@ export function cameraUI(game: Game, actions: Actions) {
       document.body.classList.toggle('photographing', active)
       byId('use').textContent = active ? '拍' : '用'
       byId('use').setAttribute('aria-label', active ? '拍照' : '使用手中道具')
-      if (!active) clearPreview()
+      if (!active) {
+        mode = ''
+        clearPreview()
+      }
     }
-    const nextMode =
-      (rig.placed ? (rig.viewing ? 'fixed' : 'free') : game.selfie ? 'self' : 'hand') +
-      (deadline ? 'timer' : '')
-    if (active && mode !== nextMode) {
-      mode = nextMode
-      finder.dataset.mounted = String(rig.placed)
-      finder.querySelector<HTMLElement>('.focus-mark')!.hidden = rig.placed && !rig.viewing
-      mountButton.setAttribute('aria-pressed', String(rig.placed))
-      mountButton.querySelector('span')!.textContent = rig.placed ? '收起' : '架设'
-      byId('shutter').querySelector('span')!.textContent = deadline ? '取消' : rig.placed ? '支架拍' : '拍照'
-      selfie.setAttribute('aria-pressed', String(rig.viewing || game.selfie))
-      selfie.querySelector('span')!.textContent = rig.placed
-        ? rig.viewing
-          ? '回人物'
-          : '看取景'
-        : game.selfie
-          ? '退出自拍'
-          : '自拍'
-    }
+    const nextMode = rig.placed ? (rig.viewing ? 'fixed' : 'free') : game.selfie ? 'self' : 'hand'
+    if (!active || mode === nextMode) return
+    mode = nextMode
+    finder.dataset.mounted = String(rig.placed)
+    finder.querySelector<HTMLElement>('.focus-mark')!.hidden = rig.placed && !rig.viewing
+    mountButton.setAttribute('aria-pressed', String(rig.placed))
+    selfie.setAttribute('aria-pressed', String(rig.viewing || game.selfie))
+    const toggle = rig.placed ? (rig.viewing ? '回人物' : '看取景') : game.selfie ? '退出自拍' : '自拍'
+    mountButton.title = (rig.placed ? '收起支架' : '架设支架') + '（U）'
+    selfie.title = toggle + '（T）'
+    for (const b of [mountButton, selfie]) b.setAttribute('aria-label', b.title)
+    const shutter = rig.viewing ? '左键 / P 拍照' : rig.placed ? 'P 支架拍照' : 'P / Q 拍照'
+    guide.textContent = shutter + '　T ' + toggle + '　U ' + (rig.placed ? '收起' : '架设') + '支架　滚轮变焦'
+    zoom(0)
   }
   function finishFrame() {
     if (!game.takingPhoto) return
     game.takingPhoto = false
-    rig.locked = false
     if (game.selfie && !game.hero.root.visible) return actions.tip('离墙稍远一点，再试试自拍吧')
     const frame = {
       id: new Date().toISOString() + '-' + Math.random().toString(36).slice(2),
@@ -381,6 +328,5 @@ export function cameraUI(game: Game, actions: Actions) {
     }
   }
   byId('continue-photo').onclick = equip
-  byId('pictures').onclick = actions.open
-  return { load, shoot, toggle, stand, delay, sync, cancel, beforeFrame, finishFrame }
+  return { load, shoot, toggle, stand, zoom, sync, cancel, finishFrame }
 }

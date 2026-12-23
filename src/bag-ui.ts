@@ -7,7 +7,6 @@ import { isStrand } from './core/hanging.ts'
 import {
   BELT,
   SLOT_COUNT,
-  PAGE_SIZE,
   describe,
   isLantern,
   isTrinket,
@@ -28,19 +27,7 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     last = -1,
     timer = 0
   const buttons: HTMLButtonElement[] = []
-  let page = 0
-  const tabs = Array.from(byId('pocket-pages').querySelectorAll('button'))
-  const start = () => BELT + page * PAGE_SIZE
-  const shown = (i: number) => i < BELT || (i >= start() && i < start() + PAGE_SIZE)
-  function changePage(n: number) {
-    if (drag) return
-    const offset = index < BELT ? index : index - start()
-    page = n
-    point(start() + offset)
-  }
-  tabs.forEach((tab, n) => {
-    tab.onclick = () => changePage(n)
-  })
+  const storage = byId('storage')
   function make(parent: HTMLElement, i: number, bar = false) {
     const b = document.createElement('button')
     b.type = 'button'
@@ -87,6 +74,7 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
       }
       b.onpointerdown = (e) => {
         if (e.button !== 0 || !pack.slots[i] || drag || heldSlot >= 0) return
+        if (e.pointerType === 'touch' && i >= BELT) return
         suppressClick = false
         drag = { pointer: e.pointerId, x: e.clientX, y: e.clientY, source: i }
         b.setPointerCapture(e.pointerId)
@@ -100,7 +88,7 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     const id = pack.slots[i]
     const equipped =
       (id === g.lampStyle && g.lamp) || (id === 'flowers' && g.bouquet) || (id === 'helium' && g.balloon >= 0)
-    const title = id ? pack.name(id) + ' × ' + pack.amount(id) : '空格'
+    const title = id ? pack.name(id) + (pack.amount(id) ? ' × ' + pack.amount(id) : '') : '空格'
     b.title = (i < BELT ? i + 1 + ' · ' : '') + title + (equipped ? ' · 已穿戴' : '')
     b.setAttribute(
       'aria-label',
@@ -154,21 +142,21 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     timer = window.setTimeout(() => (el.hidden = true), 1320)
   }
   function inspect() {
-    if (index >= BELT) page = Math.floor((index - BELT) / PAGE_SIZE)
-    tabs.forEach((tab, n) => tab.setAttribute('aria-pressed', String(n === page)))
     const id = pack.slots[index]
     const mark = byId('inspect').querySelector('i')!
     byId('capacity').textContent = pack.slots.slice(BELT).filter(Boolean).length + ' / ' + (SLOT_COUNT - BELT)
     buttons.forEach((b, i) => {
-      b.hidden = !shown(i)
       b.classList.toggle('picked', index === i)
       b.tabIndex = i === index ? 0 : -1
       b.setAttribute('aria-current', String(i === index))
     })
     if (id) paintItem(mark, id)
     else paint(mark, 'bag')
-    byId('item-name').textContent = id ? pack.name(id) + ' × ' + pack.amount(id) : '空格'
+    byId('item-name').textContent = id
+      ? pack.name(id) + (pack.amount(id) ? ' × ' + pack.amount(id) : '')
+      : '空格'
     byId('item-info').textContent = id ? describe(id)[1] : '把物品拖到这里。按 Y 打开衣橱换装。'
+    byId('item-info').hidden = id === 'camera'
     use.querySelector('span')!.textContent =
       id === 'camera'
         ? '拿起相机'
@@ -185,9 +173,7 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
                 ? '收起'
                 : '抱起'
               : id === 'moonbell'
-                ? g.away
-                  ? '返回'
-                  : '摇铃'
+                ? '拿在手上'
                 : id === 'shell'
                   ? '听潮'
                   : '使用'
@@ -201,7 +187,7 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
   }
   function open() {
     hold(-1)
-    page = 0
+    storage.scrollTop = 0
     hoverWins = false
     index = pack.selected
     buttons.forEach(paintSlot)
@@ -224,8 +210,8 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
   function quick() {
     if (!pack.slots[index]) return
     if (index < BELT) {
-      const target = pack.slots.indexOf(null, start())
-      transfer(index, target >= 0 ? target : pack.slots.indexOf(null, BELT))
+      transfer(index, pack.slots.indexOf(null, BELT))
+      if (index >= BELT) buttons[index].scrollIntoView({ block: 'nearest' })
     } else {
       const free = pack.slots.slice(0, BELT).indexOf(null)
       transfer(index, free < 0 ? pack.selected : free)
@@ -292,7 +278,7 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     const id = pack.slots[i]
     const status = byId('bag-status')
     status.hidden = !id
-    status.textContent = id ? '已拿起「' + pack.name(id) + '」 · 空格放下，F 取消' : ''
+    status.textContent = id ? '已拿起「' + pack.name(id) + '」 · 空格放下，X 取消' : ''
     byId('swap-help').textContent = id ? '确认换位' : '拿起 / 放下'
     buttons.forEach((b, j) => b.classList.toggle('carried', i === j))
   }
@@ -304,11 +290,14 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
   }
   function keydown(code: string, e: KeyboardEvent) {
     if (code === 'PageUp' || code === 'PageDown') {
-      if (!e.repeat) changePage(code === 'PageUp' ? 0 : 1)
+      const row = buttons[BELT * 2].offsetTop - buttons[BELT].offsetTop
+      const step = Math.max(1, Math.floor(storage.clientHeight / Math.max(1, row))) * BELT
+      const next = (index < BELT ? BELT + index : index) + (code === 'PageDown' ? step : -step)
+      point(Math.max(BELT + (index % BELT), Math.min(SLOT_COUNT - BELT + (index % BELT), next)))
       return true
     }
     const slotEvent = e.target === document.body || buttons.includes(e.target as HTMLButtonElement)
-    if (heldSlot >= 0 && code === 'KeyF') {
+    if (heldSlot >= 0 && code === 'KeyX') {
       const original = heldSlot
       hold(-1)
       point(original)
@@ -320,18 +309,14 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     }
     if (slotEvent) {
       const col = index % BELT
-      // Each page has its own storage rows but shares the last (belt) row.
-      const vertical = (step: number) => {
-        const i = index < BELT ? PAGE_SIZE + index : index - start()
-        const k = (i + step * BELT + PAGE_SIZE + BELT) % (PAGE_SIZE + BELT)
-        return k >= PAGE_SIZE ? k - PAGE_SIZE : start() + k
-      }
+      // Storage is one list, followed by the fixed quick-access row.
+      const vertical = (step: number) => (index + step * BELT + SLOT_COUNT) % SLOT_COUNT
       const movement: Record<string, number> = {
         ArrowLeft: index - col + ((col + BELT - 1) % BELT),
         ArrowRight: index - col + ((col + 1) % BELT),
         ArrowDown: vertical(1),
         ArrowUp: vertical(-1),
-        Home: start(),
+        Home: BELT,
         End: BELT - 1,
       }
       if (Object.hasOwn(movement, code)) {

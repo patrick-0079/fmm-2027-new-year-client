@@ -87,7 +87,6 @@ export class Tripod {
   yaw = 0
   revision = 0
   viewing = false
-  locked = false
   get placed() {
     return !!this.blocks.length
   }
@@ -156,7 +155,7 @@ export class Tripod {
     if (dirty) this.refreshBlocks()
   }
   clear() {
-    this.viewing = this.locked = this.base.visible = false
+    this.viewing = this.base.visible = false
     this.blocks.length = 0
     this.revision++
   }
@@ -216,10 +215,8 @@ export class Tripod {
     return g.eyeMode ? '前方放不下支架，找一块平地吧' : '背后空间不足，转个方向或切到第一人称再架设'
   }
   aim(x: number, y: number) {
-    if (!this.locked) {
-      this.yaw -= x
-      this.pitch = clamp(this.pitch - y, -1.16, 1.28)
-    }
+    this.yaw -= x
+    this.pitch = clamp(this.pitch - y, -1.16, 1.28)
     this.head.rotation.set(this.pitch, this.yaw - this.base.rotation.y, 0, 'YXZ')
     this.lens.rotation.set(this.pitch, this.yaw, 0, 'YXZ')
     this.lens.position.copy(this.base.position)
