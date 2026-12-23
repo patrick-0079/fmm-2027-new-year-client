@@ -99,7 +99,7 @@ export function activityText(s: SceneRead, event: SceneEvent): Reply | undefined
       return [
         '团圆合照',
         on
-          ? '两侧的星灯亮了。站到广场的金星上，第三人称按 U 架起相机，站好后按 P 拍照。再按 E 熄灯。'
+          ? '两侧的星灯亮了。站到广场的金星上，第三人称按 U 架起相机，站好后按 Q 拍照。再按 E 熄灯。'
           : '收起了合照灯饰，按 E 可以重新点亮。',
         'firework',
       ]

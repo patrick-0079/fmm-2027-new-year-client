@@ -1,3 +1,4 @@
+import { titleFor } from './bindings.ts'
 import { byId } from './input.ts'
 import { paint } from './icons.ts'
 
@@ -13,7 +14,7 @@ export function fullscreen(tip: (text: string) => void, resize: () => void) {
   function update() {
     const active = full()
     const b = byId('full')
-    b.title = (active ? '退出全屏' : '进入全屏') + '（Z）'
+    titleFor(b, active ? '退出全屏' : '进入全屏', 'KeyZ')
     b.setAttribute('aria-label', b.title)
     b.setAttribute('aria-pressed', String(active))
     paint(b.querySelector('i')!, active ? 'shrink' : 'full')

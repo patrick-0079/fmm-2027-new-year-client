@@ -398,7 +398,7 @@ try {
   await tablet.setViewportSize({ width: 1024, height: 768 })
   assert.ok(!(await tablet.isVisible('#notice')))
   assert.ok(await tablet.isHidden('#menu kbd'))
-  await tablet.keyboard.press('Tab')
+  await tablet.keyboard.press('o')
   await tablet.waitForSelector('#options:visible')
   await tablet.keyboard.press('x')
   await tablet.waitForSelector('body:not(.touch)', { state: 'attached' })
@@ -438,7 +438,7 @@ try {
   })
   if (canRestore) {
     for (const field of [true, false]) {
-      await compact.keyboard.press('Tab')
+      await compact.keyboard.press('o')
       await compact.waitForSelector('#options:visible')
       await compact.evaluate(() => restoreTest.loseContext())
       await compact.waitForSelector('#boot:visible')

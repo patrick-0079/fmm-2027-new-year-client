@@ -134,7 +134,7 @@ try {
   await key('v')
   await p.waitForFunction(() => game.distance > 5)
   await snap('third')
-  await key('p')
+  await key('q')
   await p.waitForSelector('#last-shot:visible')
   await p.reload()
   await ready()

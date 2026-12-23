@@ -48,7 +48,7 @@ try {
     bag: 'B',
     'dress-up': 'Y',
     camera: 'V',
-    menu: 'Tab',
+    menu: 'O',
     sound: 'M',
     full: 'Z',
     map: 'G',
@@ -112,13 +112,13 @@ try {
   await keys('x', 'v')
   await closed()
   assert.equal(await p.evaluate(() => game.first), false)
-  await keys('o', 'o', 'Tab')
+  await keys('o', 'o', 'o')
   await shown('options')
   await key('x')
   await closed()
   await key('m')
   assert.equal(await p.getAttribute('#sound', 'aria-pressed'), 'true')
-  await keys('Tab', 'x', 'm')
+  await keys('o', 'x', 'm')
   assert.equal(await p.getAttribute('#sound', 'aria-pressed'), 'false')
   await key('h')
   assert.ok(await p.isHidden('#hud'))
@@ -126,7 +126,7 @@ try {
   await shown('hud')
   await key('z')
   await wait(() => !!document.fullscreenElement)
-  await keys('Tab', 'x', 'z')
+  await keys('o', 'x', 'z')
   await wait(() => !document.fullscreenElement)
   console.log('PASS HUD 快捷键、设置焦点、方向键与读数、按键指南、视角、声音、全屏')
 
@@ -139,11 +139,14 @@ try {
   await pressUntil('w', () => game.pos.z < 10.8)
   await pressUntil('Space', () => game.vy > 0)
   await wait(() => game.grounded)
-  await pressUntil('Control', () => game.crouching)
+  await p.keyboard.down('Control')
+  await p.waitForTimeout(120)
+  assert.equal(await p.evaluate(() => game.crouching), false)
+  await p.keyboard.up('Control')
   await wait(() => !game.crouching)
   await key('c')
   await wait(() => game.crouching)
-  await keys('c', 'x')
+  await keys('c', 'f')
   await wait(() => game.punch > 0)
   await keys('7', 'q')
   assert.equal(await p.evaluate(() => game.lamp), true)
@@ -201,8 +204,12 @@ try {
   await key('Shift+Tab')
   await slot(15)
   await key('i')
+  await shown('backpack')
+  await key('b')
   await closed()
-  await keys('Tab', 'x', 'i')
+  await keys('i', 'j', 'l', 'n')
+  await closed()
+  await key('b')
   await shown('backpack')
   await key('b')
   await closed()
@@ -214,7 +221,7 @@ try {
   console.log('PASS 背包转向、换装、拿取、取消、交换、快速转移和地图')
   await keys('p', 't')
   await wait(() => game.selfie && game.hero.root.visible)
-  await key('p')
+  await key('q')
   await shown('last-shot')
   const first = await p.getAttribute('#last-shot img', 'src')
   await key('t')
@@ -327,7 +334,7 @@ try {
     })
     assert.deepEqual(collisions, [], 'overlap at ' + width + 'x' + height)
     for (const [k, id] of [
-      ['Tab', 'options'],
+      ['o', 'options'],
       ['/', 'key-page'],
       ['b', 'backpack'],
       ['y', 'wardrobe'],

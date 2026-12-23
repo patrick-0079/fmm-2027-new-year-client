@@ -62,7 +62,7 @@ try {
         () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())))
       )
       assert.equal(await page.evaluate(() => game.yaw), heading)
-      await page.keyboard.press('Tab')
+      await page.keyboard.press('o')
       await page.waitForSelector('#quality [aria-pressed=true]:focus')
       await page.keyboard.press('ArrowDown')
       await page.waitForSelector('#sensitivity:focus')
