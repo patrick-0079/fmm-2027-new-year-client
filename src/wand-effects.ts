@@ -103,7 +103,7 @@ export function handArt(g: Game, q: PyroProp, id: Wand) {
   const pitch = Math.atan2(v.y, Math.hypot(v.x, v.z))
   const scale = clamp(q.distance * 0.14, 0.153, 0.656)
   const density =
-    (g.reduced ? 0.343 : g.lightMode ? 0.668 : 1) * Math.min(1, 6 / (g.toys?.active.length || 1))
+    (g.reduced ? 0.343 : g.lightEffects ? 0.668 : 1) * Math.min(1, 6 / (g.toys?.active.length || 1))
   const b = new Sparks(g.details.dot.bind(g.details), p.x, p.y, p.z, q.yaw, pitch, scale, density, g.reduced)
   if (id === 'skywriter') return writeStar(g, q, b)
   const rnd = seeded(q.seed)

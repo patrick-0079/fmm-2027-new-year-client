@@ -1,3 +1,4 @@
+import { EffectLoad } from './core/effect-load.ts'
 import { StarTrail, Stargazing } from './core/trials.ts'
 import { Play } from './play.ts'
 import { Session } from './core/session.ts'
@@ -119,6 +120,13 @@ export class Game {
     return this.pos.z + (this.away ? this.field!.oz : 0)
   }
   private returnPoint = { x: 0, y: 0, z: 11.09, yaw: 0, pitch: -0.106, heading: Math.PI }
+  private effectLoad = new EffectLoad()
+  get effectLevel() {
+    return this.quality === 'auto' && !this.takingPhoto ? this.effectLoad.level : 0
+  }
+  get lightEffects() {
+    return this.lightMode || this.effectLevel === 2
+  }
   get lightMode() {
     return this.quality === 'low' || (this.compact && this.quality === 'auto')
   }
@@ -397,6 +405,7 @@ export class Game {
     this.u.uQuality.value = this.quality === 'low' ? 0 : 1
   }
   adapt(delta: number) {
+    this.effectLoad.sample(this.time < 1.3 || this.takingPhoto ? 0 : delta, this.quality === 'auto')
     if (this.quality !== 'auto' || delta > 0.24 || delta <= 0 || this.time < 1.3) return
     this.elapsed += delta
     if (delta > 0.043) this.longFrames++
@@ -405,7 +414,7 @@ export class Game {
         old = this.ratio
       // Steady 30 Hz is common in battery saver and remote displays.
       if (fps < 27 || this.longFrames > 13) this.ratio = Math.max(0.63, this.ratio - 0.127)
-      else if (fps > 54 || (fps > 29 && this.longFrames < 2 && this.ratio < 0.98))
+      else if (!this.effectLevel && (fps > 54 || (fps > 29 && this.longFrames < 2 && this.ratio < 0.98)))
         this.ratio = Math.min(1.25, this.ratio + 0.065)
       if (Math.abs(old - this.ratio) > 0.01) this.resize()
       this.elapsed = this.samples = this.longFrames = 0
@@ -788,7 +797,8 @@ export class Game {
       frame.seconds,
       this.renderer.domElement.height,
       this.quality === 'low',
-      this.reduced
+      this.reduced,
+      this.effectLevel
     )
     if (this.away) {
       this.u.uSun.value

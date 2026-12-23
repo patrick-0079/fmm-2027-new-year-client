@@ -344,7 +344,7 @@ export function bloom(
     z,
     age,
     budget,
-    g.lightMode,
+    g.lightEffects,
     g.reduced,
     0.536 * (1 + 1.05 * far)
   )

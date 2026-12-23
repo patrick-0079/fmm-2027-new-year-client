@@ -362,7 +362,7 @@ export function perform(
     if (t - time < 0.237) cue = name
   }
   if (cue) play(cue)
-  const density = (g.reduced ? 0.26 : g.lightMode ? 0.62 : 1) * Math.min(1, 6 / load)
+  const density = (g.reduced ? 0.26 : g.lightEffects ? 0.62 : 1) * Math.min(1, 6 / load)
   const { x, y, z } = q.pos
   const b = new Sparks(
     g.details.dot.bind(g.details),
