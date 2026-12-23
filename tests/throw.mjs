@@ -83,6 +83,47 @@ try {
     }
   }
   assert.deepEqual(misses, [])
+  for (const [id, key, jump, mouse] of [
+    ['snowball', 'a', false, true],
+    ['stardust', 'd', true, false],
+    ['comet', 'w', true, false],
+  ]) {
+    const before = await p.evaluate((item) => {
+      game.home()
+      // Run away from the garland crossing the approach to the garden.
+      game.yaw = Math.PI
+      game.first = true
+      game.pack.equip(item)
+      return game.toys.serial
+    }, id)
+    await p.keyboard.down('Shift')
+    await p.keyboard.down(key)
+    try {
+      await p.waitForFunction(() => game.speed > 3, null, { timeout: 5000 })
+      if (jump) {
+        await p.keyboard.press('Space')
+        await p.waitForFunction(() => !game.grounded, null, { timeout: 3000 })
+      }
+      if (mouse) await p.mouse.click(620, 340, { button: 'right' })
+      else await p.keyboard.press('q')
+      const fired = await p.evaluate(() => ({
+        count: game.toys.serial,
+        speed: game.speed,
+        x: game.pos.x,
+        z: game.pos.z,
+        tip: document.getElementById('tip')?.textContent,
+      }))
+      assert.equal(fired.count, before + 1, id + ' ' + JSON.stringify(fired))
+      assert.ok(fired.speed > 2, id)
+      await p.waitForFunction(({ x, z }) => Math.hypot(game.pos.x - x, game.pos.z - z) > 0.5, fired, {
+        timeout: 3000,
+      })
+      console.log('Moving use', id, jump ? 'jump' : 'sprint')
+    } finally {
+      await p.keyboard.up(key)
+      await p.keyboard.up('Shift')
+    }
+  }
   assert.deepEqual(errors, [])
 } finally {
   await browser?.close()
