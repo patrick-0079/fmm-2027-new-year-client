@@ -53,13 +53,20 @@ pub static GAME: LazyLock<Catalog> = LazyLock::new(|| {
     let catalog: Catalog =
         serde_json::from_str(include_str!("../catalog.json")).expect("game catalog");
     assert_eq!(catalog.badge_count, BADGES);
-    assert!(catalog.supplies.len() <= 256);
+    assert!(catalog.supplies.len() <= 255);
+    assert_eq!(
+        catalog.surfaces,
+        crate::art::PARTS.map(str::to_owned).into()
+    );
+    assert_eq!(catalog.pixels, 256);
     catalog
 });
 
-#[derive(Serialize, Deserialize, Clone)]
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Dress {
+    #[serde(skip)]
+    pub art: crate::art::Art,
     pub badge: u16,
     pub form: Value,
     pub look: Value,
@@ -81,10 +88,18 @@ impl Dress {
             }
         }
         Self {
+            art: Default::default(),
             badge,
             form: GAME.forms[model].clone(),
             look,
         }
+    }
+    pub fn base_only(&self) -> bool {
+        self.look["designs"].as_object().is_some_and(|designs| {
+            designs
+                .values()
+                .all(|f| f["pixels"].as_object().is_some_and(|p| p.is_empty()))
+        })
     }
     pub fn suits(&self, initial: &str) -> Vec<String> {
         if self.badge == FUFU {

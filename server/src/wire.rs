@@ -1,12 +1,16 @@
-//! WSS subprotocol fmm-v2. All application frames end in CRC32/IEEE, LE.
+//! WSS subprotocol fmm-v3. All application frames end in CRC32/IEEE, LE.
 //! Pose samples have their own fixed layout. Controls are bounded MessagePack.
-use crate::{catalog::GAME, game::Flight};
+use crate::{
+    art::{Art, Versions},
+    catalog::GAME,
+    game::Flight,
+};
 use axum::body::Bytes;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{f64::consts::PI, io::Cursor};
 pub const MAX_INPUT: usize = 24 * 1024;
-pub const PROTOCOL: &str = "fmm-v2";
+pub const PROTOCOL: &str = "fmm-v3";
 
 fn seal(mut data: Vec<u8>) -> Bytes {
     data.extend_from_slice(&crc32fast::hash(&data).to_le_bytes());
@@ -22,7 +26,26 @@ pub fn payload(data: &[u8]) -> Option<&[u8]> {
 }
 
 pub fn control(value: &Value) -> Bytes {
-    let mut frame = vec![0x60];
+    welcome(value, &Art::default())
+}
+
+pub fn picture(id: u16, art: &Art, versions: &Versions) -> Bytes {
+    let mut data = vec![0x63];
+    data.extend_from_slice(&id.to_le_bytes());
+    for version in versions {
+        data.extend_from_slice(&version.to_le_bytes());
+    }
+    art.append(&mut data, versions);
+    seal(data)
+}
+
+pub fn welcome(value: &Value, art: &Art) -> Bytes {
+    let mut frame = Vec::new();
+    if !art.empty() {
+        frame.push(0x62);
+        art.append(&mut frame, &[1; 5]);
+    }
+    frame.push(0x60);
     rmp_serde::encode::write_named(&mut frame, value).expect("serialize server control");
     seal(frame)
 }
@@ -34,11 +57,14 @@ pub fn volley(at: i64, shots: &[(u16, Flight)]) -> Bytes {
     data.push(0x55);
     data.extend_from_slice(&at.to_le_bytes());
     for (id, f) in shots {
-        let index = GAME
-            .supplies
-            .iter()
-            .position(|item| item == &f.item)
-            .expect("paid supply");
+        let index = if f.item == "snowball" {
+            255
+        } else {
+            GAME.supplies
+                .iter()
+                .position(|item| item == &f.item)
+                .expect("paid supply")
+        };
         data.extend_from_slice(&id.to_le_bytes());
         data.push(index as u8);
         data.push(match f.mount.as_deref() {
@@ -68,6 +94,9 @@ pub enum Request {
     Ping {
         ts: u32,
     },
+    Art {
+        wants: Vec<(u16, Versions)>,
+    },
     Go {
         seq: u32,
         command: Value,
@@ -83,6 +112,17 @@ pub enum Request {
     },
 }
 
+// A compound frame is exactly one pose followed by one ordinary go
+// command. Parse both before committing the pose. No recursive envelopes.
+type BundledPose = Option<(Pose, bool)>;
+pub fn unbundle(input: &[u8]) -> Option<(BundledPose, &[u8])> {
+    let Some(rest) = input.strip_prefix(&[0x61]) else {
+        return Some((None, input));
+    };
+    let meadow = rest.first()? & 4 != 0;
+    let (pose, command) = rest.split_at_checked(if meadow { 23 } else { 13 })?;
+    Some((Some((Pose::read(pose)?, meadow)), command))
+}
 pub fn parse(body: &[u8]) -> Option<Request> {
     let input = body.strip_prefix(&[0x60])?;
     if !matches!(input.first(), Some(0x80..=0x8f | 0xde | 0xdf)) {

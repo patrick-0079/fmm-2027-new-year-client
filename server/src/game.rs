@@ -8,6 +8,24 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 const FIRE_MS: i64 = 2000;
+const DRESS_MS: i64 = 5000;
+fn dress_deadline(last: i64) -> i64 {
+    if last == 0 {
+        0
+    } else {
+        last.saturating_add(DRESS_MS)
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn dress_deadline_is_per_success() {
+    let last = 17_000;
+    assert_eq!(dress_deadline(0), 0);
+    assert!(last + 4999 < dress_deadline(last));
+    assert_eq!(last + 5000, dress_deadline(last));
+    assert_eq!(dress_deadline(i64::MAX), i64::MAX);
+}
 pub type Decision<T> = Result<T, &'static str>;
 const DENIED: &str = "无法执行这个动作";
 const SAVE: &str = "存档失败，请稍后重试";
@@ -122,6 +140,7 @@ impl Carry {
 pub struct Avatar {
     pub id: u16,
     pub data: Character,
+    pub versions: crate::art::Versions,
     pub meadow: bool,
     pub seat: Option<String>,
     pub pose: Option<Pose>,
@@ -131,7 +150,6 @@ pub struct Avatar {
     pub stand: Option<Stand>,
     snow: i64,
     shot: i64,
-    changed: i64,
 }
 pub struct Applied {
     pub event: Value,
@@ -142,6 +160,7 @@ impl Avatar {
         Self {
             id,
             data,
+            versions: [0; 5],
             meadow: false,
             seat: None,
             pose: None,
@@ -157,8 +176,10 @@ impl Avatar {
             stand: None,
             snow: 0,
             shot: 0,
-            changed: 0,
         }
+    }
+    pub fn dress_ready(&self) -> i64 {
+        dress_deadline(self.data.last_dress)
     }
     pub fn has_bell(&self) -> bool {
         self.data
@@ -167,7 +188,7 @@ impl Avatar {
             .is_some_and(|held| GAME.collectibles["pieces"].is_subset(held))
     }
     pub fn public(&self) -> Value {
-        let mut state = json!({"id":self.id,"name":self.data.name,"dress":self.data.dress,
+        let mut state = json!({"id":self.id,"name":self.data.name,"dress":self.data.dress,"art":self.versions,
             "visible":true,"seat":self.seat,"hand":self.hand,"carry":self.carry,"tripod":self.stand});
         if let Some(pose) = self.pose {
             state["pose"] = json!(pose)
@@ -298,7 +319,14 @@ impl Avatar {
                 }
             }
             Dress { dress } => {
-                if at - self.changed < 500
+                if at < self.dress_ready() {
+                    return Err("每 5 秒只能换装一次");
+                }
+                if *dress == self.data.dress {
+                    return Err("已穿戴这套装扮");
+                }
+                if !dress.base_only()
+                    || !dress.art.matches(dress)
                     || !dress.valid(
                         self.data.dress.badge,
                         &self.data.initial,
@@ -307,9 +335,9 @@ impl Avatar {
                 {
                     return Err("暂不能穿戴这套服饰");
                 }
-                db.dress(self.id, dress).map_err(|_| SAVE)?;
+                db.dress(self.id, dress, at).map_err(|_| SAVE)?;
                 self.data.dress = dress.clone();
-                self.changed = at;
+                self.data.last_dress = at;
             }
             Launch { flight: f } => {
                 let moving = f.item == "snowball" || GAME.launchers.contains(&f.item);

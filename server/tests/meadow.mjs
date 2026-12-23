@@ -17,21 +17,34 @@ export async function meadowChecks({ login, connect }, password) {
   for (const id of ['ribbon', 'silver', 'stone']) {
     for (const user of [a, b]) assert(!(await user.request({ type: 'find', category: 'pieces', id })).error)
   }
+  const custom = structuredClone(b.welcome.profile.dress)
+  custom.look.designs.top = { base: 0, thread: 4, pattern: 'check', pixels: { 0: 0, 255: 0xffffff } }
+  assert(!(await b.go({ type: 'dress', dress: custom })).error)
+  const report = await a.wait((m) => m.type === 'event' && m.event.type === 'dress')
+  const fetchArt = () => a.send({ type: 'art', wants: [[b.welcome.id, report.art]] })
   a.pose(origin, true)
   const first = await a.wait((m) => m.type === 'zone')
   assert(first.meadow)
   assert.equal(first.peers.length, 0)
   await b.wait((m) => m.type === 'leave' && m.id === a.welcome.id)
   log.length = 0
+  fetchArt()
   const wave = () => b.go({ type: 'gesture', kind: 'wave' })
   await wave()
   b.pose(loc(61), true)
   assert((await b.wait((m) => m.type === 'zone')).meadow)
   await delay(260)
   assert(!log.some((m) => m.type === 'join' || m.type === 'event' || m.type === 'positions'))
+  assert(!log.some((m) => m.type === 'picture'), 'hidden actors must not return textures')
   b.pose(loc(60), true)
   const near = await a.wait((m) => m.type === 'join' && m.peer.id === b.welcome.id && m.peer.pose)
   assert.equal(near.peer.pose.x, origin.x + 60)
+  assert.deepEqual(near.peer.art, report.art)
+  a.send({ type: 'art', wants: [[b.welcome.id, report.art.map((v) => v + 1)]] })
+  await delay(60)
+  assert(!log.some((m) => m.type === 'picture'), 'stale versions cannot fetch other artwork')
+  fetchArt()
+  assert.equal((await a.wait((m) => m.type === 'picture')).blocks[0].length, 9)
   await b.wait((m) => m.type === 'join' && m.peer.id === a.welcome.id && m.peer.pose)
   const watch = async (x) =>
     a.wait(
@@ -50,10 +63,12 @@ export async function meadowChecks({ login, connect }, password) {
   b.pose(loc(75.01), true)
   await a.wait((m) => m.type === 'leave' && m.id === b.welcome.id)
   log.length = 0
+  fetchArt()
   b.pose(loc(69), true)
   await wave()
   await delay(260)
   assert(!log.some((m) => ['join', 'event', 'positions'].includes(m.type)))
+  assert(!log.some((m) => m.type === 'picture'), 'leaving the AOI invalidates art requests')
   const fire = (d) =>
     b.go({
       type: 'launch',

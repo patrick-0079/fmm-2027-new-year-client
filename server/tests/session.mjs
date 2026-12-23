@@ -12,7 +12,8 @@ import { randomBytes } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { meadowChecks } from './meadow.mjs'
 import { driver } from '../../client/tests/driver.mjs'
-import { command } from '../../client/src/wire.ts'
+import { command, move, crc32 } from '../../client/src/wire.ts'
+import { PictureCache } from '../../client/src/art.ts'
 const bin = resolve(process.argv[2] || 'target/release/fmm-game')
 const temp = mkdtempSync(join(tmpdir(), 'fmm-session-'))
 const listener = createServer().listen(0, '127.0.0.1')
@@ -79,10 +80,14 @@ async function rejected(key, from) {
 try {
   add('test_host')
   add('test_guest', '来客')
+  // Simulate an already provisioned v3 database from the prior service.
+  const legacy = new DatabaseSync(env.FMM_DB)
+  legacy.exec('ALTER TABLE players DROP COLUMN last_dress; ALTER TABLE players DROP COLUMN art')
+  legacy.close()
   await start()
   const probe = await call('/api/login', { method: 'HEAD' })
   assert.equal(probe.status, 204)
-  assert.equal(probe.headers.get('x-fmm-protocol'), 'fmm-v2')
+  assert.equal(probe.headers.get('x-fmm-protocol'), 'fmm-v3')
   assert.equal(await probe.text(), '')
   add('test_extra', '阿星')
   assert.throws(() => add('test_extra', '重名'))
@@ -203,7 +208,34 @@ try {
   const dress = structuredClone(c.welcome.profile.dress)
   dress.form.stature = 104
   dress.look.designs.top = { pattern: 'wave', base: 0xabc123, thread: 0xff22ee, pixels: { 0: 3, 255: 9934 } }
-  assert(!(await c.go({ type: 'dress', dress })).error)
+  const cache = new PictureCache()
+  const broken = new DatabaseSync(env.FMM_DB)
+  broken.exec(
+    "CREATE TRIGGER fail_dress AFTER UPDATE OF dress ON players BEGIN SELECT RAISE(ROLLBACK,'test'); END"
+  )
+  const failed = await c.go({ type: 'dress', dress })
+  assert.match(failed.error, /存档失败/)
+  assert.equal(failed.dressReady, 0)
+  broken.exec('DROP TRIGGER fail_dress')
+  broken.close()
+  const success = await c.go({ type: 'dress', dress })
+  assert(!success.error)
+  assert.equal(success.dressReady, success.at + 5000)
+  assert.deepEqual(success.event.dress.look.designs.top.pixels, {})
+  const published = await b.wait((m) => m.type === 'event' && m.event.type === 'dress')
+  assert.deepEqual(published.event, success.event)
+  assert.equal(published.art.filter(Boolean).length, 1)
+  const base = cache.observe(published.id, published.event.dress, published.art, 0)
+  assert.deepEqual(base.look.designs.top.pixels, {})
+  b.send({ type: 'art', wants: cache.requests(1) })
+  const image = await b.wait((m) => m.type === 'picture')
+  assert.deepEqual(cache.receive(image), dress)
+  const blocked = await c.go({ type: 'dress', dress: c.welcome.profile.dress })
+  assert.match(blocked.error, /5 秒/)
+  assert.equal(blocked.dressReady, success.dressReady)
+  const bDress = structuredClone(b.welcome.profile.dress)
+  bDress.form.stature = 103
+  assert(!(await b.go({ type: 'dress', dress: bDress })).error)
   const seat = Object.entries(JSON.parse(readFileSync(new URL('../catalog.json', import.meta.url))).seats)[0]
   const [seatKey, p] = seat
   b.pose({ ...pose, ...p })
@@ -231,6 +263,23 @@ try {
   const again = await connect(await login('test_guest', password))
   assert.deepEqual(again.welcome.profile.collection.pieces, ['silver'])
   assert.deepEqual(again.welcome.profile.dress, dress)
+  assert.equal(again.welcome.dressReady, success.dressReady)
+  if (Date.now() < success.dressReady - 150)
+    assert.match((await again.go({ type: 'dress', dress: c.welcome.profile.dress })).error, /5 秒/)
+  await delay(Math.max(0, success.dressReady - Date.now() + 10))
+  const unchanged = await again.go({ type: 'dress', dress })
+  assert.match(unchanged.error, /已穿戴/)
+  assert.equal(unchanged.dressReady, success.dressReady)
+  const clear = structuredClone(dress)
+  clear.look.designs.top.pixels = {}
+  const removed = await again.go({ type: 'dress', dress: clear })
+  assert(!removed.error)
+  const erased = await b.wait((m) => m.type === 'pattern' && m.id === again.welcome.id)
+  assert.equal(erased.event, undefined)
+  assert.deepEqual(erased.art, [0, 0, 0, 0, 0])
+  console.log(
+    'OK migrated archive, transactional dress, client-only pixels, revision deletion, cooldown and retry'
+  )
   const reset = password + 'NEW'
   run(['account', 'reset', 'test_guest', '--password-stdin'], reset)
   assert.equal(await again.closed, 4001)
@@ -238,10 +287,19 @@ try {
   const latest = await login('test_guest', reset)
   const active = await connect(latest)
   assert.equal(active.welcome.name, '冬青')
+  const together = command({ type: 'go', seq: 1, command: flight('snowball') }, move(pose))
+  active.ws.send(together)
+  assert.equal((await active.wait((m) => m.type === 'result' && m.seq === 1)).event.flight.item, 'snowball')
   const damaged = command({ type: 'ping', ts: 12 })
   damaged[1] ^= 1
   active.ws.send(damaged)
   assert.equal(await active.closed, 4009)
+  const malformed = await connect(latest)
+  const bad = command({ type: 'go', seq: 1, command: { type: 'dress', dress } })
+  bad[3] = 91
+  new DataView(bad.buffer).setUint32(bad.length - 4, crc32(bad.subarray(0, -4)), true)
+  malformed.ws.send(bad)
+  assert.equal(await malformed.closed, 4009)
   const text = await connect(latest)
   text.ws.send('{"type":"ping"}')
   assert.equal(await text.closed, 4009)
@@ -257,6 +315,8 @@ try {
   const restored = await connect(await login('test_guest', reset))
   assert.equal(restored.welcome.profile.stock.willow, 3)
   assert.equal(restored.welcome.first, false)
+  assert.equal(restored.welcome.dressReady, removed.dressReady)
+  assert.deepEqual(restored.welcome.profile.dress, clear)
   await restored.close()
   await meadowChecks({ login, connect }, password)
   console.log('OK live disable, enable, reset, logout, CRC corruption, invalid text, backup/restore')

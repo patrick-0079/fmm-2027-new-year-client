@@ -81,6 +81,12 @@ export class Wardrobe {
     return this.grants?.canPart(key, value) ?? true
   }
   propose?: (next: WardrobeState) => boolean
+  wearProblem?: () => string
+  warning(next: WardrobeState) {
+    if (!this.wearProblem || (sameForm(this.current.form, next.form) && sameAppearance(this.look, next.look)))
+      return ''
+    return this.wearProblem()
+  }
   revision = 0
   private current: WardrobeState
   private profile
@@ -168,6 +174,7 @@ export class Wardrobe {
       return false
     const resize = !sameForm(this.current.form, next.form)
     if (!confirmed && this.propose && (resize || !sameAppearance(this.look, next.look))) {
+      if (this.wearProblem?.()) return false
       // Favorites are private. Never send them with a request to change clothes.
       const saved = { ...this.current, favorites: next.favorites.slice(0, savedSlots) }
       if (!sameState(this.current, saved)) {

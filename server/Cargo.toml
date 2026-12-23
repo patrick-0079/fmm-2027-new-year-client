@@ -11,6 +11,7 @@ axum = { version = "0.8", default-features = false, features = ["http1", "json",
 axum-server = { version = "0.8", features = ["tls-rustls"] }
 base64 = "0.22"
 crc32fast = "1.5"
+futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 opaque-ke = { version = "4.0.1", features = ["argon2"] }
 rand = "0.8.5"

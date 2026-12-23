@@ -1,4 +1,5 @@
 mod admin;
+mod art;
 mod auth;
 mod catalog;
 mod db;
@@ -84,6 +85,15 @@ async fn serve(path: &Path) -> Result<()> {
             clock.room().tick(now());
         }
     });
+    let pictures = app.clone();
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(Duration::from_millis(8));
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            tick.tick().await;
+            pictures.room().deliver_art(now());
+        }
+    });
     let stop = Handle::new();
     let handle = stop.clone();
     let mut term = signal(SignalKind::terminate())?;
@@ -96,7 +106,7 @@ async fn serve(path: &Path) -> Result<()> {
         .routes()
         .into_make_service_with_connect_info::<SocketAddr>();
     eprintln!(
-        "fmm-v2 game API, capacity={capacity}, TLS={}",
+        "fmm-v3 game API, capacity={capacity}, TLS={}",
         tls.is_some()
     );
     macro_rules! run {

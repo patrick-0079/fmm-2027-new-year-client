@@ -124,6 +124,12 @@ export function playerHooks(g: Game, bus: HooksBus, onProfileChange?: () => void
     handle,
     setSelf,
     useProfile,
+    guardDress(fn: () => string) {
+      g.wardrobe.wearProblem = fn
+      return () => {
+        if (g.wardrobe.wearProblem === fn) g.wardrobe.wearProblem = undefined
+      }
+    },
     readCollection: () => g.pack.readCollection(g.pieces),
     restoreCollection: (value: Partial<Collection>) => {
       if (!g.pack.temporary || !g.pack.restoreCollection(value, g.pieces)) return false

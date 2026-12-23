@@ -1,3 +1,4 @@
+import type { PictureCache } from './art.ts'
 import type { Hooks } from '../../src/hooks.ts'
 
 const size = (n: number) => (n >= 1024 ? (n / 1024).toFixed(1) + ' KiB' : Math.round(n) + ' B')
@@ -8,6 +9,7 @@ const percentile = (list: number[], p: number) =>
 // A display-only observer. Never retain payloads, account identifiers, URLs,
 // passwords or authorization tokens. There is no command channel or debug flag.
 export class Monitor {
+  pictures?: PictureCache
   status = '单机模式'
   online = 0
   nearby = 0
@@ -53,6 +55,8 @@ export class Monitor {
       '位置帧',
       '最近收包',
       '待发数据',
+      '图案等待',
+      '图案缓存命中率',
       '重连 / 校验失败',
       '上次断开',
       '画面帧率',
@@ -167,6 +171,15 @@ export class Monitor {
     )
     put('最近收包', this.lastRx ? latency(now - this.lastRx) + ' 前' : '—')
     put('待发数据', size(this.buffered))
+    const art = this.pictures
+    put(
+      '图案等待',
+      art ? art.pending + ' 个' + (art.pending ? ' · 最长 ' + latency(art.oldest(now)) : '') : '—'
+    )
+    put(
+      '图案缓存命中率',
+      art && art.hits + art.misses ? Math.round((100 * art.hits) / (art.hits + art.misses)) + '%' : '—'
+    )
     put('重连 / 校验失败', this.reconnects + ' / ' + this.corrupt)
     put('上次断开', this.code ? String(this.code) : '—')
     put('画面帧率', r.fps ? Math.round(r.fps) + ' FPS' : '—')

@@ -1,9 +1,13 @@
 mod meadow;
+mod pictures;
+use crate::art::Art;
+use std::{sync::Arc, time::Instant};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 pub(crate) const FIRE_RANGE2: f64 = 150.0 * 150.0;
 use crate::{
     admin,
     db::{Accounts, Database},
-    game::{Applied, Avatar, Command, Decision, Flight, World},
+    game::{Applied, Avatar, Command, Decision, World},
     session::{Access, Budget, Fault},
     wire::{self, Pose, Request, Snapshot, control},
 };
@@ -18,10 +22,15 @@ pub const FULL: u16 = 4003;
 pub const REPLACED: u16 = 4004;
 pub const SLOW: u16 = 4008;
 pub const INVALID: u16 = 4009;
+pub struct Queued {
+    pub data: Bytes,
+    pub since: Instant,
+    _bytes: OwnedSemaphorePermit,
+}
 pub struct Connection {
     pub id: u16,
     pub generation: u64,
-    pub frames: mpsc::Receiver<Bytes>,
+    pub frames: mpsc::Receiver<Queued>,
     pub end: oneshot::Receiver<u16>,
 }
 struct Member {
@@ -32,7 +41,10 @@ struct Member {
     token: String,
     last_seq: u32,
     last_seen: i64,
-    tx: mpsc::Sender<Bytes>,
+    tx: mpsc::Sender<Queued>,
+    outbound: Arc<Semaphore>,
+    pictures: pictures::Requests,
+    requests: Budget,
     close: oneshot::Sender<u16>,
     all: Budget,
     controls: Budget,
@@ -41,24 +53,39 @@ struct Member {
 }
 impl Member {
     fn send(&self, data: &Bytes) -> bool {
-        self.tx.try_send(data.clone()).is_ok()
+        let Ok(bytes) = self
+            .outbound
+            .clone()
+            .try_acquire_many_owned(data.len() as u32)
+        else {
+            return false;
+        };
+        self.tx
+            .try_send(Queued {
+                data: data.clone(),
+                since: Instant::now(),
+                _bytes: bytes,
+            })
+            .is_ok()
     }
 }
 
-struct Launch {
+struct Save {
     id: u16,
     generation: u64,
     seq: u32,
-    flight: Flight,
+    command: Command,
 }
-type Staged = Decision<(Avatar, Applied, Flight)>;
+type Staged = Decision<(Avatar, Applied)>;
 pub struct Hub {
-    launches: Vec<Launch>,
+    saves: Vec<Save>,
     pub db: Database,
     pub auth: Access,
     capacity: usize,
     members: BTreeMap<u16, Member>,
     serial: u64,
+    revision: u32,
+    delivery: pictures::Delivery,
     world: World,
     field: World,
     seed: u32,
@@ -74,11 +101,13 @@ impl Hub {
         let db_version = db.sql.query_row("PRAGMA data_version", [], |r| r.get(0))?;
         Ok(Self {
             db,
-            launches: Vec::new(),
+            saves: Vec::new(),
             auth,
             capacity,
             members: BTreeMap::new(),
             serial: 0,
+            revision: 0,
+            delivery: Default::default(),
             world: World::default(),
             field: World::default(),
             seed: std::env::var("FMM_MEADOW_SEED").map_or(Ok(2027), |n| n.parse())?,
@@ -141,8 +170,16 @@ impl Hub {
         self.remove(id, REPLACED);
         self.serial += 1;
         let generation = self.serial;
-        let avatar = Avatar::new(id, data);
-        let (tx, frames) = mpsc::channel(64.max(self.capacity + 16));
+        let mut avatar = Avatar::new(id, data);
+        self.revision = self.revision.checked_add(1).ok_or(SLOW)?;
+        avatar.versions = avatar
+            .data
+            .dress
+            .art
+            .versions(&Art::default(), [0; 5], self.revision);
+        // A full room may repaint, switch items and throw together, even on
+        // fast connections. Keep the independent byte and age limits in force.
+        let (tx, frames) = mpsc::channel(64.max(3 * self.capacity + 16));
         let (close, end) = oneshot::channel();
         let others: Vec<_> = self
             .members
@@ -150,33 +187,37 @@ impl Hub {
             .filter(|m| !m.avatar.meadow)
             .map(|m| m.avatar.public())
             .collect();
-        let welcome = control(
+        let welcome = wire::welcome(
             &json!({"type":"welcome","id":id,"at":at,"name":avatar.data.name,
             "profile":avatar.data.profile(),"first":avatar.data.first,"peers":others,
             "scenes":self.world.scenes.snapshot(),"hanging":self.world.hanging(None),
             "online":self.members.len()+1,"meadowSeed":self.seed,
-            "fireReady":avatar.data.last_fire+2000}),
+            "fireReady":avatar.data.last_fire+2000,"dressReady":avatar.dress_ready()}),
+            &avatar.data.dress.art,
         );
-        tx.try_send(welcome).map_err(|_| SLOW)?;
         let join = control(&json!({"type":"join","peer":avatar.public(),"at":at}));
-        self.members.insert(
-            id,
-            Member {
-                avatar,
-                near: BTreeMap::new(),
-                crossings: Budget::default(),
-                generation,
-                token,
-                last_seq: 0,
-                tx,
-                close,
-                last_seen: at,
-                all: Budget::default(),
-                controls: Budget::default(),
-                bytes: Budget::default(),
-                rename: Budget::default(),
-            },
-        );
+        let member = Member {
+            avatar,
+            near: BTreeMap::new(),
+            crossings: Budget::default(),
+            generation,
+            token,
+            last_seq: 0,
+            tx,
+            outbound: Arc::new(Semaphore::new(512 * 1024)),
+            pictures: Default::default(),
+            requests: Default::default(),
+            close,
+            last_seen: at,
+            all: Budget::default(),
+            controls: Budget::default(),
+            bytes: Budget::default(),
+            rename: Budget::default(),
+        };
+        if !member.send(&welcome) {
+            return Err(SLOW);
+        }
+        self.members.insert(id, member);
         self.broadcast(Some(id), join);
         self.full = true;
         Ok(Connection {
@@ -250,11 +291,38 @@ impl Hub {
             self.place(id, pose, input[0] & 4 != 0, at)?;
             return Ok(false);
         }
-        if !m.controls.allow(at, 1000, 32) || (data.len() > 1024 && !m.bytes.allow(at, 1000, 4)) {
+        if data.len() > 1024 && !m.bytes.allow(at, 1000, 4) {
             return Err(SLOW);
         }
-        let request = wire::parse(input).ok_or(INVALID)?;
+        let (pose, input) = wire::unbundle(input).ok_or(INVALID)?;
+        let (art, input) = if let Some(rest) = input.strip_prefix(&[0x62]) {
+            let (art, body) = Art::read(rest, Some(&m.avatar.data.dress.art)).ok_or(INVALID)?;
+            (Some(art), body)
+        } else {
+            (None, input)
+        };
+        let mut request = wire::parse(input).ok_or(INVALID)?;
+        if let Request::Art { wants } = request {
+            if pose.is_some() || art.is_some() {
+                return Err(INVALID);
+            }
+            if !m.requests.allow(at, 1000, 16) {
+                return Ok(false);
+            }
+            self.request_art(id, wants, at)?;
+            return Ok(false);
+        }
+        if !m.controls.allow(at, 1000, 32) {
+            return Err(SLOW);
+        }
+        let dressing = matches!(&request,Request::Go{command,..} if command["type"]=="dress");
+        if art.is_some() != dressing || (pose.is_some() && !matches!(&request, Request::Go { .. }))
+        {
+            return Err(INVALID);
+        }
+        let generation = m.generation;
         let seq = match &request {
+            Request::Art { .. } => unreachable!(),
             Request::Ping { ts } => {
                 let pong = control(&json!({"type":"pong","ts":ts,"at":at}));
                 return m.send(&pong).then_some(false).ok_or(SLOW);
@@ -266,32 +334,45 @@ impl Hub {
         if seq <= m.last_seq {
             return Err(INVALID);
         }
-        m.last_seq = seq;
+        // Decode exactly once and reject an invalid compound command before it can move the player.
         let mut result = json!({"type":"result","seq":seq,"at":at});
-        if let Request::Go { ref command, .. } = request
-            && command["type"] == "launch"
-            && command["flight"]["item"] != "snowball"
-        {
-            if self.launches.len() >= 100 {
-                return Err(SLOW);
-            }
-            let Request::Go { command, .. } = request else {
-                unreachable!()
-            };
-            let Ok(Command::Launch { flight }) = serde_json::from_value(command) else {
+        let mut parsed = if let Request::Go { command, .. } = &mut request {
+            let Ok(mut cmd) = serde_json::from_value::<Command>(command.take()) else {
+                m.last_seq = seq;
                 return self
                     .reply(id, result, Err("无效的游戏操作"))
                     .map(|()| false);
             };
-            self.launches.push(Launch {
+            if let Command::Dress { dress } = &mut cmd {
+                dress.art = art.ok_or(INVALID)?
+            }
+            Some(cmd)
+        } else {
+            None
+        };
+        m.last_seq = seq;
+        if let Some((position, meadow)) = pose {
+            self.check(id, generation, at)?;
+            self.place(id, position, meadow, at)?;
+            if !self.members.contains_key(&id) {
+                return Err(SLOW);
+            }
+        }
+        if dressing
+            || matches!(&parsed, Some(Command::Launch { flight }) if flight.item != "snowball")
+        {
+            if self.saves.len() >= self.capacity {
+                return Err(SLOW);
+            }
+            self.saves.push(Save {
                 id,
-                generation: m.generation,
+                generation,
                 seq,
-                flight,
+                command: parsed.take().ok_or(INVALID)?,
             });
             return Ok(true);
         }
-        let response = self.decide(id, request, at, &mut result);
+        let response = self.decide(id, request, parsed, at, &mut result);
         self.reply(id, result, response).map(|()| false)
     }
     fn reply(
@@ -311,84 +392,117 @@ impl Hub {
             .then_some(())
             .ok_or(SLOW)
     }
-    // Stage private copies only for the few launches that need a durable write.
-    // No effects, timers, new props or inventory changes escape a failed commit.
-    fn stage_launches(&self, shots: &[Launch], at: i64) -> Result<(World, World, Vec<Staged>)> {
+    // Each connection can enqueue at most one action before waiting for a flush.
+    // Stage durable actions against private copies. A failed commit must expose
+    // neither cooldowns and inventory nor new outfits, props and effects.
+    fn stage_saves(&self, saves: &mut [Save], at: i64) -> Result<(World, World, Vec<Staged>)> {
         let mut world = self.world.clone();
         let mut field = self.field.clone();
+        let mut staged = Vec::with_capacity(saves.len());
+        let mut revision = self.revision;
         let tx = self.db.sql.unchecked_transaction()?;
-        let mut staged = Vec::with_capacity(shots.len());
-        for shot in shots {
-            let mut avatar = self.members[&shot.id].avatar.clone();
-            let mut cmd = Command::Launch {
-                flight: shot.flight.clone(),
-            };
+        for save in saves {
+            let mut avatar = self.members[&save.id].avatar.clone();
             let destination = if avatar.meadow {
                 &mut field
             } else {
                 &mut world
             };
-            let action = avatar.act(destination, &self.db, &mut cmd, at);
-            // A disk or I/O failure may have rolled back the entire transaction.
-            // Never let later writes in this batch fall through to autocommit.
-            anyhow::ensure!(!tx.is_autocommit(), "launch transaction aborted");
-            let Command::Launch { flight } = cmd else {
-                unreachable!()
-            };
-            staged.push(action.map(|applied| (avatar, applied, flight)));
+            let action = avatar.act(destination, &self.db, &mut save.command, at);
+            // An I/O error may have rolled back the entire transaction. Never
+            // let subsequent writes fall through to autocommit.
+            anyhow::ensure!(!tx.is_autocommit(), "save transaction aborted");
+            if action.is_ok() && matches!(save.command, Command::Dress { .. }) {
+                revision = revision
+                    .checked_add(1)
+                    .ok_or_else(|| anyhow::anyhow!("texture versions exhausted"))?;
+                let old = &self.members[&save.id].avatar;
+                avatar.versions =
+                    avatar
+                        .data
+                        .dress
+                        .art
+                        .versions(&old.data.dress.art, old.versions, revision);
+            }
+            staged.push(action.map(|applied| (avatar, applied)));
         }
         tx.commit()?;
         Ok((world, field, staged))
     }
-    pub fn flush_launches(&mut self, at: i64) {
-        if self.launches.is_empty() {
+    pub fn flush_saves(&mut self, at: i64) {
+        if self.saves.is_empty() {
             return;
         }
-        let mut shots = std::mem::take(&mut self.launches);
-        shots.retain(|q| {
+        let mut saves = std::mem::take(&mut self.saves);
+        saves.retain(|q| {
             self.members.get(&q.id).is_some_and(|m| {
                 m.generation == q.generation && self.auth.active(&m.token, at) == Some(q.id)
             })
         });
-        if shots.is_empty() {
+        if saves.is_empty() {
             return;
         }
-        let results = match self.stage_launches(&shots, at) {
+        let results = match self.stage_saves(&mut saves, at) {
             Ok((world, field, staged)) => {
                 self.field = field;
                 self.world = world;
                 staged
             }
             Err(_) => {
-                eprintln!("firework saves rolled back");
-                shots.iter().map(|_| Err("存档失败，请稍后重试")).collect()
+                eprintln!("game saves rolled back");
+                saves.iter().map(|_| Err("存档失败，请稍后重试")).collect()
             }
         };
-        // One public frame per simultaneous volley. Receipts and inventory
-        // updates are strictly unicast. Clients ignore their own public shot.
-        let mut fired = Vec::with_capacity(shots.len());
+        // Install every committed avatar before public broadcasts, which can
+        // evict slow readers. Receipts and inventory go only to the owner.
+        let mut fired = Vec::new();
         let mut distant = Vec::new();
+        let mut outfits = Vec::new();
         let mut slow = Vec::new();
-        for (shot, outcome) in shots.into_iter().zip(results) {
-            let id = shot.id;
-            let Some(m) = self.members.get_mut(&id) else {
-                continue;
-            };
-            let mut result = json!({"type":"result","seq":shot.seq,"at":at});
+        for (save, outcome) in saves.into_iter().zip(results) {
+            let id = save.id;
+            let m = self.members.get_mut(&id).unwrap();
+            let mut result = json!({"type":"result","seq":save.seq,"at":at});
+            let dressing = matches!(save.command, Command::Dress { .. });
             match outcome {
-                Ok((avatar, applied, flight)) => {
+                Ok((avatar, applied)) => {
+                    let old = &m.avatar.data.dress;
+                    let new = &avatar.data.dress;
+                    let paint_only = dressing
+                        && old.badge == new.badge
+                        && old.form == new.form
+                        && old.look == new.look;
                     m.avatar = avatar;
-                    if m.avatar.meadow {
-                        distant.push((id, flight))
-                    } else {
-                        fired.push((id, flight))
+                    result["event"] = applied.event;
+                    match save.command {
+                        Command::Dress { .. } => {
+                            self.revision += 1;
+                            // Viewers already have the same model, dyes and layout. A
+                            // revision vector also handles clearing all five paintings.
+                            let update = if paint_only {
+                                json!({"type":"pattern","id":id,"at":at,"art":m.avatar.versions})
+                            } else {
+                                json!({"type":"event","id":id,"at":at,"event":result["event"],"art":m.avatar.versions})
+                            };
+                            outfits.push((id, control(&update)));
+                        }
+                        Command::Launch { flight } => {
+                            if m.avatar.meadow {
+                                distant.push((id, flight))
+                            } else {
+                                fired.push((id, flight))
+                            }
+                        }
+                        _ => unreachable!(),
                     }
                     if let Some(spent) = applied.spent {
                         result["spent"] = json!(spent);
                     }
-                    result["event"] = applied.event;
                 }
                 Err(error) => result["error"] = json!(error),
+            }
+            if dressing {
+                result["dressReady"] = json!(m.avatar.dress_ready());
             }
             if !m.send(&control(&result)) {
                 slow.push(id)
@@ -399,6 +513,11 @@ impl Hub {
             self.broadcast(except, wire::volley(at, &fired));
         }
         self.fire_to_viewers(at, &distant);
+        for (actor, frame) in outfits {
+            if self.members.contains_key(&actor) {
+                self.broadcast(Some(actor), frame);
+            }
+        }
         for id in slow {
             self.remove(id, SLOW)
         }
@@ -415,14 +534,14 @@ impl Hub {
         &mut self,
         id: u16,
         request: Request,
+        parsed: Option<Command>,
         at: i64,
         result: &mut Value,
     ) -> Decision<Option<Bytes>> {
         match request {
-            Request::Ping { .. } => unreachable!(),
-            Request::Go { command, .. } => {
-                let mut cmd =
-                    serde_json::from_value::<Command>(command).map_err(|_| "无效的游戏操作")?;
+            Request::Ping { .. } | Request::Art { .. } => unreachable!(),
+            Request::Go { .. } => {
+                let mut cmd = parsed.ok_or("无效的游戏操作")?;
                 if let Command::Sit { key } = &cmd
                     && self
                         .members
@@ -438,6 +557,11 @@ impl Hub {
                     &mut self.world
                 };
                 let applied = member.avatar.act(destination, &self.db, &mut cmd, at)?;
+                if let Command::Launch { flight } = cmd {
+                    debug_assert_eq!(flight.item, "snowball");
+                    result["event"] = applied.event;
+                    return Ok(Some(wire::volley(at, &[(id, flight)])));
+                }
                 Ok(Some(Self::effect(id, at, applied, result)))
             }
             Request::Rename { name, .. } => {

@@ -1,6 +1,7 @@
+import type { Picture } from './art.ts'
 import type { ActorUpdate, Profile, Mark, RoomEvent, Supply } from '../../src/hooks.ts'
 import type { LandZone } from '../../src/rules.ts'
-export type Other = ActorUpdate & { id: number; name: string }
+export type Other = ActorUpdate & { id: number; name: string; art: number[] }
 export type Publication = { event: RoomEvent; at: number }
 export type Welcome = {
   type: 'welcome'
@@ -13,6 +14,7 @@ export type Welcome = {
   scenes: Record<LandZone, Mark[]>
   hanging: (Publication & { actor: number })[]
   fireReady: number
+  dressReady: number
   meadowSeed: number
   online: number
 }
@@ -29,18 +31,21 @@ export type Reply = {
   seq: number
   at: number
   event?: RoomEvent
+  dressReady?: number
   error?: string
   name?: string
   spent?: [Supply, number]
 }
 export type ServerMessage =
+  | Picture
   | Welcome
   | ZoneChange
   | { type: 'count'; online: number }
   | Reply
   | { type: 'join'; peer: Other; at: number }
   | { type: 'leave'; id: number }
+  | { type: 'pattern'; id: number; at: number; art: number[] }
   | { type: 'renamed'; id: number; name: string }
-  | ({ type: 'event'; id: number } & Publication)
+  | ({ type: 'event'; id: number; art?: number[] } & Publication)
   | { type: 'volley'; at: number; shots: [number, Extract<RoomEvent, { type: 'launch' }>][] }
   | { type: 'pong'; at: number; ts: number }

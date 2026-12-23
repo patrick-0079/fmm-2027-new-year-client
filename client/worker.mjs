@@ -25,7 +25,7 @@ const scripts = (
   )
 ).join('')
 assert(
-  scripts.includes(api) && scripts.includes('fmm-v2') && !scripts.includes('验收调试'),
+  scripts.includes(api) && scripts.includes('fmm-v3') && !scripts.includes('验收调试'),
   '请使用同一环境重新构建联机版'
 )
 execFileSync(process.execPath, ['scripts/verify-packs.mjs', '--site=' + dir], { stdio: 'inherit' })

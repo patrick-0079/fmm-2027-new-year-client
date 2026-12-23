@@ -312,6 +312,7 @@ function multiplayer() {
   form.onsubmit = async (e) => {
     e.preventDefault()
     if (submit.disabled) return
+    if (submit.type === 'button') return location.reload()
     clear()
     if (editing) {
       const value = nickname.value.trim()
@@ -378,6 +379,15 @@ function multiplayer() {
   open(false)
   void probe(probing.signal).then((ok) => {
     if (probing.signal.aborted || !atDoor || session) return
+    if (ok === 'outdated') {
+      stats.status = '版本不一致'
+      el('#room-state').textContent = '请刷新页面'
+      fail('联机版本已更新，请刷新页面或选择进入单机版。')
+      submit.textContent = '刷新页面'
+      submit.type = 'button'
+      submit.onclick = () => location.reload()
+      return
+    }
     if (!ok) {
       solo('联机暂时不可用，已进入单机版')
       return

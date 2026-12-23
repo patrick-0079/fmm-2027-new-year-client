@@ -29,6 +29,18 @@ try {
       const r = await c.request({ type: 'find', category: 'pieces', id })
       assert(!r.error)
     }
+    const dress = structuredClone(c.welcome.profile.dress)
+    for (const key of ['top', 'bottom', 'shoes', 'head', 'back'])
+      dress.look.designs[key] = {
+        pattern: 'check',
+        base: 0xf1d4c4,
+        thread: 0xff8fa3,
+        pixels: Object.fromEntries(
+          Array.from({ length: 256 }, (_, k) => [k, (0x85b6e8 + 73 * i + k * 73) & 0xffffff])
+        ),
+      }
+    if (!Object.keys(c.welcome.profile.dress.look.designs).length)
+      assert(!(await c.go({ type: 'dress', dress })).error)
     const row = Math.floor((i - 1) / 7)
     const x = arrival.x + (((i - 1) % 7) - 3) * (1.35 + row * 0.49)
     const z = arrival.z - [4.5, 7.5, 11, 15, 22, 33, 48][row]
@@ -54,6 +66,7 @@ try {
   page = await browser.newPage({ viewport: { width: 1360, height: 830 } })
   const errors = watch(page),
     seen = new Set(),
+    pictures = new Set(),
     effects = new Set()
   let streams = 0,
     frames = 0
@@ -68,6 +81,10 @@ try {
       }
       if (f.type === 'control') {
         const m = f.value
+        if (m.type === 'picture') {
+          assert(m.blocks.every((b) => b.length === 769))
+          pictures.add(m.id)
+        }
         if (m.type === 'event' && m.event.type === 'launch') effects.add(m.id)
         if (m.type === 'volley') for (const [id] of m.shots) effects.add(id)
       }
@@ -86,6 +103,17 @@ try {
   await page.waitForTimeout(1450)
   await page.screenshot({ path: join(output, 'room-crowd.png') })
   assert.equal(seen.size, 49)
+  assert.equal(pictures.size, 49)
+  await page.evaluate(() => {
+    window.framesMs = []
+    let previous = performance.now()
+    function sample(t) {
+      if (t > previous) window.framesMs.push(t - previous)
+      previous = t
+      if (window.framesMs.length < 2000) requestAnimationFrame(sample)
+    }
+    requestAnimationFrame(sample)
+  })
   const labels = await page
     .locator('.guest-tag:visible')
     .evaluateAll((ls) => ls.map((l) => l.getBoundingClientRect().toJSON()))
@@ -150,7 +178,18 @@ try {
   assert.equal(streams, 1)
   assert(frames > 12)
   assert.deepEqual(errors, [])
-  console.log({ labels: labels.length, seen: seen.size, effects: effects.size, frames, steps, streams })
+  const frameTimes = await page.evaluate(() => window.framesMs.slice().sort((x, y) => x - y))
+  console.log({
+    labels: labels.length,
+    seen: seen.size,
+    pictures: pictures.size,
+    effects: effects.size,
+    frames,
+    steps,
+    streams,
+    frameP50: frameTimes[Math.floor(frameTimes.length * 0.5)],
+    frameP95: frameTimes[Math.floor(frameTimes.length * 0.95)],
+  })
   await page.keyboard.press('F3')
   await page.keyboard.down('ArrowDown')
   await page.waitForTimeout(430)

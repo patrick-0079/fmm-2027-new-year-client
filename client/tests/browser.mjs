@@ -41,7 +41,15 @@ async function create(width, height) {
     traffic.streams++
     ws.on('framesent', ({ payload: p }) => {
       assert.notEqual(typeof p, 'string')
-      if (p[0] === 0x60) traffic.out.push(decode(p.subarray(1, -4)))
+      let offset = p[0] === 0x61 ? 1 + (p[1] & 4 ? 23 : 13) : 0
+      if (p[offset] === 0x62) {
+        offset++
+        for (let i = 0; i < 5; i++) {
+          const n = p.readUInt16LE(offset)
+          offset += 2 + (n === 65535 ? 0 : n)
+        }
+      }
+      if (p[offset] === 0x60) traffic.out.push(decode(p.subarray(offset + 1, -4)))
     })
     ws.on('framereceived', ({ payload: p }) => {
       assert.notEqual(typeof p, 'string')
@@ -189,6 +197,63 @@ try {
         await p.waitForTimeout(300)
         await p.keyboard.up('ArrowLeft')
         await capture(p, 'together')
+        // Only exercise writes with the disposable local fixtures.
+        await p.keyboard.press('y')
+        await p.click('#wardrobe [data-page=studio]')
+        const grid = p.locator('#fabric-grid')
+        await grid.click({ position: { x: 33, y: 33 } })
+        const cursor = b.traffic.in.length
+        await p.click('#save-look')
+        await wait(
+          () => b.traffic.in.slice(cursor).some((m) => m.type === 'picture'),
+          'visible outfit pixels'
+        )
+        const update = b.traffic.in.slice(cursor).find((m) => m.type === 'event' && m.event.type === 'dress')
+        assert(update.art.some(Boolean))
+        const requestCount = () => a.traffic.out.filter((q) => q.command?.type === 'dress').length
+        assert.equal(requestCount(), 1)
+        await p.keyboard.press('y')
+        await p.click('#wardrobe [data-page=studio]')
+        const pattern = (await p.inputValue('#fabric-pattern')) === 'wave' ? 'heart' : 'wave'
+        await p.selectOption('#fabric-pattern', pattern)
+        await p.waitForSelector('#save-look:disabled')
+        assert.match(await p.innerText('#fitting-feedback'), /秒/)
+        await p.keyboard.press('Enter')
+        assert.equal(requestCount(), 1)
+        await p.waitForSelector('#save-look:enabled')
+        assert.equal(await p.inputValue('#fabric-pattern'), pattern)
+        assert.equal(requestCount(), 1)
+        const after = b.traffic.in.length
+        await p.click('#save-look')
+        await wait(
+          () => b.traffic.in.slice(after).some((m) => m.type === 'event' && m.event.type === 'dress'),
+          'outfit change'
+        )
+        const revised = b.traffic.in.slice(after).find((m) => m.type === 'event' && m.event.type === 'dress')
+        assert.deepEqual(revised.art, update.art)
+        await p.waitForTimeout(230)
+        assert(!b.traffic.in.slice(after).some((m) => m.type === 'picture'))
+        await b.page.keyboard.press('F3')
+        await b.page.waitForFunction(() =>
+          document.querySelector('#network-monitor').textContent.includes('50%')
+        )
+        await b.page.keyboard.press('F3')
+        console.log('OK custom pixels, 5 second cooldown preserves draft and reuses the unchanged texture')
+        await p.bringToFront()
+        await p.keyboard.press('y')
+        await p.click('#wardrobe [data-page=studio]')
+        await grid.click({ position: { x: 68, y: 68 } })
+        await p.waitForSelector('#save-look:enabled')
+        const painting = b.traffic.in.length
+        await p.click('#save-look')
+        await wait(() => b.traffic.in.slice(painting).some((m) => m.type === 'picture'), 'changed painting')
+        const delta = b.traffic.in.slice(painting)
+        const changed = delta.find((m) => m.type === 'pattern')
+        assert(changed && !changed.event)
+        assert(!delta.some((m) => m.type === 'event' && m.event.type === 'dress'))
+        assert.equal(changed.art.filter((v, i) => v !== revised.art[i]).length, 1)
+        assert.equal(delta.find((m) => m.type === 'picture').blocks.filter((b) => b.length).length, 1)
+        console.log('OK paint-only delta sends one changed surface')
         if (
           a.traffic.in[0].profile.collection.pieces?.length === 3 &&
           b.traffic.in[0].profile.collection.pieces?.length === 3
@@ -224,6 +289,11 @@ try {
           await capture(p, 'meadow')
           await p.keyboard.press('F3')
           await p.keyboard.press('x')
+          // The arrival faces the camp table. Back away to clear ground.
+          await p.keyboard.down('s')
+          await p.waitForTimeout(1500)
+          await p.keyboard.up('s')
+          await p.waitForTimeout(280)
           const cursor = b.traffic.in.length
           await p.keyboard.press('2')
           await p.keyboard.press('q')
@@ -303,6 +373,27 @@ try {
     await p.click('#room-cancel')
     assert.equal(await p.evaluate(() => document.getElementById('hud').inert), false)
     console.log('OK offline fallback')
+
+    await p.unroute('**/api/login')
+    await p.route('**/api/login', (r) =>
+      r.fulfill({
+        status: 204,
+        headers: {
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Expose-Headers': 'x-fmm-protocol',
+          'X-FMM-Protocol': 'outdated',
+        },
+      })
+    )
+    const logins = a.traffic.auth
+    await p.reload({ waitUntil: 'domcontentloaded' })
+    await p.waitForSelector('#room-submit[type=button]')
+    assert.match(await p.innerText('#room-error'), /刷新页面/)
+    assert.equal(await p.innerText('#room-submit'), '刷新页面')
+    await p.click('#room-cancel')
+    await p.waitForSelector('#enter-room:visible')
+    assert.equal(a.traffic.auth, logins)
+    console.log('OK version mismatch offers reload or solo without login')
 
     // Simulate an old HTML page asking for a chunk removed by a deploy.
     await p.unroute('**/api/login')

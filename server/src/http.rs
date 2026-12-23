@@ -19,6 +19,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
+use futures_util::SinkExt;
 use serde_json::json;
 use std::{
     net::SocketAddr,
@@ -239,11 +240,32 @@ async fn upgrade(
     Ok(ws
         .protocols([PROTOCOL])
         .read_buffer_size(8192)
-        .write_buffer_size(0)
+        .write_buffer_size(16 * 1024)
         .max_write_buffer_size(2 * 1024 * 1024)
         .max_message_size(wire::MAX_INPUT)
         .max_frame_size(wire::MAX_INPUT)
         .on_upgrade(move |socket| play(app, socket, session)))
+}
+
+async fn send_ready(
+    socket: &mut WebSocket,
+    frames: &mut tokio::sync::mpsc::Receiver<crate::room::Queued>,
+    mut frame: crate::room::Queued,
+) -> Result<()> {
+    // Drain only frames already ready. Never wait for a batch to fill.
+    let mut size = 0;
+    for n in 1..=24 {
+        ensure!(frame.since.elapsed() < Duration::from_secs(3));
+        size += frame.data.len();
+        socket.feed(Message::Binary(frame.data)).await?;
+        if n == 24 || size >= 16 * 1024 {
+            break;
+        }
+        let Ok(next) = frames.try_recv() else { break };
+        frame = next;
+    }
+    socket.flush().await?;
+    Ok(())
 }
 
 async fn play(app: App, mut socket: WebSocket, token: String) {
@@ -253,35 +275,49 @@ async fn play(app: App, mut socket: WebSocket, token: String) {
         Ok(mut link) => {
             let id = link.id;
             let code = loop {
-                tokio::select! {
+                // A revoke drops the output sender and signals the reason in
+                // one critical section. Prioritize the reason even if both
+                // channels wake at once. Reads and writes stay fair.
+                let ready = tokio::select! {
                     biased;
                     code=&mut link.end=>break code.unwrap_or(1011),
-                    out=link.frames.recv()=>{
-                        let Some(data)=out else{break 1001};
-                        if !matches!(timeout(Duration::from_secs(3),socket.send(Message::Binary(data))).await,Ok(Ok(()))){break 4008}
-                    }
-                    incoming=socket.recv()=>{
-                        let Some(Ok(message))=incoming else{break 1001};
-                        let at=now();
-                        let waiting={
-                            let mut hub=app.room();
-                            if let Err(code)=hub.check(id,link.generation,at){break code}
-                            match message{
-                                Message::Binary(data)=>match hub.binary(id,&data,at){
-                                    Ok(wait)=>wait, Err(code)=>break code,
-                                },
-                                Message::Ping(_)|Message::Pong(_)=>false,
-                                Message::Close(_)=>break 1000,
-                                Message::Text(_)=>break INVALID,
-                            }
-                        };
-                        if waiting {
-                            // One outstanding launch per socket. No lock or transaction
-                            // across an await. Other players can join the same commit.
-                            tokio::time::sleep(Duration::from_millis(1)).await;
-                            app.room().flush_launches(now());
+                    ready=async {tokio::select!{
+                        out=link.frames.recv()=>Ok(out),
+                        incoming=socket.recv()=>Err(incoming),
+                    }}=>ready,
+                };
+                let message = match ready {
+                    Ok(Some(frame)) => {
+                        let write = send_ready(&mut socket, &mut link.frames, frame);
+                        if !matches!(timeout(Duration::from_secs(3), write).await, Ok(Ok(()))) {
+                            break 4008;
                         }
+                        continue;
                     }
+                    Err(Some(Ok(message))) => message,
+                    _ => break 1001,
+                };
+                let at = now();
+                let waiting = {
+                    let mut hub = app.room();
+                    if let Err(code) = hub.check(id, link.generation, at) {
+                        break code;
+                    }
+                    match message {
+                        Message::Binary(data) => match hub.binary(id, &data, at) {
+                            Ok(wait) => wait,
+                            Err(code) => break code,
+                        },
+                        Message::Ping(_) | Message::Pong(_) => false,
+                        Message::Close(_) => break 1000,
+                        Message::Text(_) => break INVALID,
+                    }
+                };
+                if waiting {
+                    // One pending save per socket. No lock or transaction
+                    // across an await. Other players can join the same commit.
+                    tokio::time::sleep(Duration::from_millis(1)).await;
+                    app.room().flush_saves(now());
                 }
             };
             app.room().leave(id, link.generation);

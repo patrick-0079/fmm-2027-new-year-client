@@ -297,9 +297,9 @@ export function wardrobeUI(
   // A burning firework can finish or the player may land while fitting a body.
   // Refresh the warning without rebuilding thumbnails or redrawing the doll.
   function check(now: number) {
-    if (now < nextCheck || sameForm(state.form, closet.state.form)) return
+    if (now < nextCheck || (!closet.wearProblem && sameForm(state.form, closet.state.form))) return
     nextCheck = now + 250
-    const reason = game.modelProblem(state.form, body)
+    const reason = game.modelProblem(state.form, body) || closet.warning(state)
     if (reason === blocked) return
     blocked = reason
     warn(reason)
@@ -310,7 +310,6 @@ export function wardrobeUI(
     if (checked !== form) {
       checked = form
       body = bodyFor(form)
-      blocked = game.modelProblem(form, body)
       byId('model-name').textContent = body.name
       byId('measurements').innerHTML = [
         ['站高', body.height],
@@ -327,6 +326,7 @@ export function wardrobeUI(
     if (active === 'styles') styles.refresh()
     if (active === 'extras') extras.refresh()
     if (active === 'studio') studio.refresh()
+    blocked = game.modelProblem(form, body) || closet.warning(state)
     warn(blocked)
     save.disabled = !!blocked
     byId('restore-look').toggleAttribute('disabled', !dirty())
@@ -378,7 +378,7 @@ export function wardrobeUI(
   function commit() {
     if (game.play.inputBlocked) return
     const changed = dirty()
-    const message = game.tryDress(state)
+    const message = closet.warning(state) || game.tryDress(state)
     if (message) {
       warn(message)
       return

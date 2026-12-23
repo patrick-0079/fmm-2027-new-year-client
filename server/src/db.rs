@@ -61,6 +61,7 @@ pub struct Character {
     pub stock: Stock,
     pub collected: Collection,
     pub last_fire: i64,
+    pub last_dress: i64,
 }
 impl Character {
     pub fn profile(&self) -> Value {
@@ -112,6 +113,15 @@ impl Database {
             tx.execute(
                 "INSERT INTO auth_state VALUES(1,?,?)",
                 params![auth::fresh_setup(), host],
+            )?;
+        } else if !tx
+            .prepare("SELECT 1 FROM pragma_table_info('players') WHERE name='last_dress'")?
+            .exists([])?
+        {
+            // Additive v3 migration. Keep older saves and offline backups usable.
+            tx.execute_batch(
+                "ALTER TABLE players ADD COLUMN last_dress INTEGER NOT NULL DEFAULT 0;
+                 ALTER TABLE players ADD COLUMN art BLOB NOT NULL DEFAULT X'';",
             )?;
         }
         let (setup, host): (String, String) = tx.query_row(
@@ -217,7 +227,7 @@ impl Database {
             .query_row(params![self.host, id], |r| Ok((r.get(0)?, r.get(1)?)))?;
         let row = tx
             .prepare_cached(
-                "SELECT nickname,badge,initial_suit,dress,stock,last_fire FROM players WHERE id=?",
+                "SELECT nickname,badge,initial_suit,dress,stock,last_fire,last_dress,art FROM players WHERE id=?",
             )?
             .query_row([id], |r| {
                 Ok((
@@ -227,18 +237,22 @@ impl Database {
                     r.get::<_, String>(3)?,
                     r.get::<_, String>(4)?,
                     r.get::<_, i64>(5)?,
+                    r.get::<_, i64>(6)?,
+                    r.get::<_, Vec<u8>>(7)?,
                 ))
             })
             .optional()?;
         let first = row.is_none();
         let grant = catalog::gift(host);
-        let (name, badge, initial, dress, stock, last_fire) = if let Some((
+        let (name, badge, initial, dress, stock, last_fire, last_dress) = if let Some((
             name,
             badge,
             initial,
             raw,
             saved,
             last_fire,
+            last_dress,
+            raw_art,
         )) = row
         {
             let stock: Stock = serde_json::from_str(&saved)?;
@@ -253,9 +267,18 @@ impl Database {
                 name,
                 badge,
                 initial,
-                serde_json::from_str::<Dress>(&raw)?,
+                {
+                    let mut dress = serde_json::from_str::<Dress>(&raw)?;
+                    dress.art = crate::art::Art::from_db(&raw_art).context("图案存档损坏")?;
+                    ensure!(
+                        dress.art.matches(&dress) && (dress.art.empty() || dress.base_only()),
+                        "图案部位错误"
+                    );
+                    dress
+                },
                 stock,
                 last_fire,
+                last_dress,
             )
         } else {
             let badge = if host { FUFU } else { slot(&tx)? };
@@ -267,7 +290,7 @@ impl Database {
             let dress = Dress::new(badge, &initial);
             tx.execute("INSERT INTO players(id,nickname,badge,initial_suit,dress,stock) VALUES(?,?,?,?,?,?)",
                 params![id,default,badge,initial,serde_json::to_string(&dress)?,serde_json::to_string(&grant)?])?;
-            (default, badge, initial, dress, grant, 0)
+            (default, badge, initial, dress, grant, 0, 0)
         };
         ensure!(
             host == (badge == FUFU) && GAME.suits.contains(&initial),
@@ -298,6 +321,7 @@ impl Database {
             stock,
             collected,
             last_fire,
+            last_dress,
         })
     }
     pub fn find(&self, id: u16, category: &str, item: &str) -> Result<()> {
@@ -306,11 +330,16 @@ impl Database {
             .execute(params![id, category, item])?;
         Ok(())
     }
-    pub fn dress(&self, id: u16, dress: &Dress) -> Result<()> {
+    pub fn dress(&self, id: u16, dress: &Dress, at: i64) -> Result<()> {
         ensure!(
             self.sql
-                .prepare_cached("UPDATE players SET dress=? WHERE id=?")?
-                .execute(params![serde_json::to_string(dress)?, id])?
+                .prepare_cached("UPDATE players SET dress=?,last_dress=?,art=? WHERE id=?")?
+                .execute(params![
+                    serde_json::to_string(dress)?,
+                    at,
+                    dress.art.stored(),
+                    id
+                ])?
                 == 1
         );
         Ok(())

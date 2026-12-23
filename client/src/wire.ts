@@ -1,6 +1,7 @@
 import { encode, decode } from '@msgpack/msgpack'
 import { boxes } from '../../src/core/items.ts'
-import type { Pose } from '../../src/hooks.ts'
+import { separate, restoreOwn, readBlocks } from './art.ts'
+import type { Dress, Pose } from '../../src/hooks.ts'
 
 // CRC32/IEEE covers the frame tag and payload. Authentication is performed
 // separately by the server on every message. Multi-byte fields are LE.
@@ -19,12 +20,32 @@ function seal(data: Uint8Array) {
   view(data).setUint32(data.length - 4, crc32(data.subarray(0, -4)), true)
   return data
 }
-export function command(value: object) {
+export function command(value: object, pose?: Uint8Array, previous?: Dress) {
+  const q = value as { type?: string; command?: { type: string; dress: Dress } }
+  let art: Uint8Array | undefined
+  if (q.type === 'go' && q.command?.type === 'dress') {
+    const split = separate(q.command.dress, previous)
+    art = split.bytes
+    value = { ...q, command: { ...q.command, dress: split.dress } }
+  }
   const body = encode(value, { ignoreUndefined: true, maxDepth: 14 })
-  if (body.length > 24 * 1024 - 5) throw Error('消息太长')
-  const data = new Uint8Array(body.length + 5)
-  data[0] = 0x60
-  data.set(body, 1)
+  const length = body.length + 5 + (art ? art.length + 1 : 0) + (pose ? pose.length - 3 : 0)
+  if (length > 24 * 1024) throw Error('消息太长')
+  const data = new Uint8Array(length)
+  let p = 0
+  if (pose) {
+    if (q.type !== 'go' || (pose.length !== 17 && pose.length !== 27)) throw Error('无效位置合包')
+    data[p++] = 0x61
+    data.set(pose.subarray(0, -4), p)
+    p += pose.length - 4
+  }
+  if (art) {
+    data[p++] = 0x62
+    data.set(art, p)
+    p += art.length
+  }
+  data[p++] = 0x60
+  data.set(body, p)
   return seal(data)
 }
 function int24(data: Uint8Array, offset: number, value: number) {
@@ -65,8 +86,25 @@ export class Decoder<T> {
     const body = data.subarray(0, -4),
       v = view(body)
     if (crc32(body) !== view(data).getUint32(body.length, true)) throw Error('消息校验失败')
-    if (body[0] === 0x60) {
-      const value = decode(body.subarray(1), {
+    if (body[0] === 0x63) {
+      const id = v.getUint16(1, true)
+      const versions = Array.from({ length: 5 }, (_, i) => v.getUint32(3 + 4 * i, true))
+      const { blocks, offset } = readBlocks(body, 23)
+      if (
+        !id ||
+        id > 768 ||
+        offset !== body.length ||
+        !versions.some(Boolean) ||
+        versions.some((ver, i) => !!ver !== !!blocks[i].length)
+      )
+        throw Error('图案版本错误')
+      return { type: 'control', value: { type: 'picture', id, versions, blocks } as T }
+    }
+    if (body[0] === 0x60 || body[0] === 0x62) {
+      const own = body[0] === 0x62 ? readBlocks(body, 1) : undefined
+      const offset = own?.offset ?? 0
+      if (body[offset] !== 0x60) throw Error('缺少服饰信息')
+      const value = decode(body.subarray(offset + 1), {
         maxStrLength: 4096,
         maxMapLength: 512,
         maxArrayLength: 1024,
@@ -74,6 +112,11 @@ export class Decoder<T> {
         maxExtLength: 0,
       })
       if (!value || typeof value !== 'object' || !('type' in value)) throw Error('无效游戏消息')
+      if (own) {
+        if (value.type !== 'welcome') throw Error('无效个人图案')
+        const { profile } = value as unknown as { profile: { dress: Dress } }
+        profile.dress = restoreOwn(profile.dress, own.blocks)
+      }
       if (value.type === 'zone' || value.type === 'welcome') this.baseline.clear()
       return { type: 'control', value: value as T }
     }
@@ -86,9 +129,17 @@ export class Decoder<T> {
         shots = []
       for (let i = 9; i < body.length; i += 64) {
         const id = v.getUint16(i, true),
-          item = boxes[body[i + 2]],
+          item = body[i + 2] === 255 ? 'snowball' : boxes[body[i + 2]],
           mount = body[i + 3]
-        if (!id || id > 768 || seen.has(id) || !item || item === 'sparkler' || mount > 2)
+        if (
+          !id ||
+          id > 768 ||
+          seen.has(id) ||
+          !item ||
+          item === 'sparkler' ||
+          mount > 2 ||
+          (item === 'snowball' && mount !== 0)
+        )
           throw Error('烟花帧错误')
         seen.add(id)
         const point = (n: number) => ({

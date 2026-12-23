@@ -2,6 +2,8 @@ import type { Hooks, Pose, Finish, Unregister, GameCommand, Find, RoomEvent } fr
 import { landZones } from '../../src/rules.ts'
 import { ServerClock } from './clock.ts'
 import { contacts, makeSpace } from './contacts.ts'
+import { PictureCache } from './art.ts'
+import type { Dress } from '../../src/hooks.ts'
 import { Cooldown } from './cooldown.ts'
 import { isFirework } from '../../src/core/events.ts'
 import { command, move, Decoder } from './wire.ts'
@@ -33,6 +35,11 @@ export class Room {
   private self = 0
   private name = ''
   private gate = new Cooldown(0)
+  private outfit = new Cooldown(0)
+  private committed?: Dress
+  private readonly pictures = new PictureCache()
+  private nextPictureRequest = 0
+  private hand?: Extract<GameCommand, { type: 'held' }>
   private pose?: Pose
   private meadow = false
   private switching = 0
@@ -79,10 +86,10 @@ export class Room {
     this.stats.send(data.byteLength, s.bufferedAmount)
     return true
   }
-  private request(value: object, done: (reply: Reply) => void) {
+  private request(value: object, done: (reply: Reply) => void, position?: Uint8Array) {
     if (!this.mounted || this.pending.size >= 96) return false
     const seq = ++this.seq
-    if (!this.send(command({ ...value, seq }))) return false
+    if (!this.send(command({ ...value, seq }, position, this.committed))) return false
     this.pending.set(seq, { since: performance.now(), done })
     return true
   }
@@ -103,12 +110,28 @@ export class Room {
       else this.api.notify('收集进度尚未保存')
     })
   }
+  private flushHand = () => {
+    const hand = this.hand
+    this.hand = undefined
+    if (hand && this.mounted) this.publish(hand)
+  }
   private change = (m: GameCommand) => {
+    // Only collapse replaceable selections within this synchronous turn.
+    // An action or zone transition always flushes the held item first.
+    if (m.type === 'held') {
+      if (!this.hand) queueMicrotask(this.flushHand)
+      this.hand = m
+      return
+    }
+    this.flushHand()
     if (m.type === 'presence') {
       this.flushPose()
       return
     }
     if (m.type === 'dress') return // useProfile publishes the authoritative appearance
+    this.publish(m)
+  }
+  private publish(m: GameCommand) {
     if (
       !this.request({ type: 'go', command: m }, (r) => {
         if (r.error) this.api.notify(r.error)
@@ -117,27 +140,42 @@ export class Room {
       this.socket.close(4010)
   }
   private action = (m: Action, finish: Finish<'action'>) => {
+    this.flushHand()
+    const dressing = m.type === 'dress'
+    if (dressing && !this.outfit.begin(this.time())) return false
     const pyro = isFirework(m)
     if (pyro && !this.gate.begin(this.time())) {
       this.api.notify('每 2 秒只能燃放一次烟花')
       return false
     }
-    if (this.pose) this.flushPose()
-    const sent = this.request({ type: 'go', command: transform(m, this.api.meadowOrigin(), 1) }, (r) => {
-      if (pyro) this.gate.finish(r.error ? undefined : r.at)
-      if (r.error || !r.event) {
-        finish.cancel()
-        this.api.notify(r.error || '操作未确认')
-        return
-      }
-      if (r.spent) this.api.setStock({ ...this.api.readStock(), [r.spent[0]]: r.spent[1] })
-      const accepted = finish.accept(
-        transform(r.event, this.api.meadowOrigin(), -1) as Parameters<Finish<'action'>['accept']>[0],
-        r.at
-      )
-      if (!accepted && m.type === 'sit') this.change({ type: 'rise' })
-    })
+    const position = this.pose ? this.takePose() : undefined
+    const sent = this.request(
+      { type: 'go', command: transform(m, this.api.meadowOrigin(), 1) },
+      (r) => {
+        if (pyro) this.gate.finish(r.error ? undefined : r.at)
+        if (dressing) this.outfit.sync(r.dressReady)
+        if (r.error || !r.event) {
+          finish.cancel()
+          this.api.notify(r.error || '操作未确认')
+          return
+        }
+        if (r.spent) this.api.setStock({ ...this.api.readStock(), [r.spent[0]]: r.spent[1] })
+        if (dressing && r.event.type === 'dress') {
+          // The receipt acknowledges precisely our own submitted bytes.
+          this.committed = m.dress
+          if (!finish.accept(undefined, r.at)) this.socket.close(4010)
+          return
+        }
+        const accepted = finish.accept(
+          transform(r.event, this.api.meadowOrigin(), -1) as Parameters<Finish<'action'>['accept']>[0],
+          r.at
+        )
+        if (!accepted && m.type === 'sit') this.change({ type: 'rise' })
+      },
+      position
+    )
     if (!sent) {
+      if (dressing) this.outfit.sync()
       if (pyro) this.gate.finish()
       this.api.notify('连接中断，操作已取消')
       return false
@@ -150,7 +188,8 @@ export class Room {
   }
   private add(other: Other, at: number) {
     if (other.id === this.self || this.labels.has(other.id)) return
-    const { id, name, ...actor } = other
+    const { id, name, art, ...actor } = other
+    if (actor.dress) actor.dress = this.pictures.observe(id, actor.dress, art, performance.now())
     if (actor.pose) actor.pose = shift(actor.pose, this.api.meadowOrigin(), -1)
     if (!this.api.setPeer(id, actor, at)) throw Error('无法同步人物')
     const tag = document.createElement('span')
@@ -202,6 +241,11 @@ export class Room {
     }
   }
   private flushPose() {
+    const data = this.takePose()
+    if (data) this.send(data)
+  }
+  private takePose() {
+    this.pose = undefined
     const pose = this.api.readPose()
     if (pose) {
       const origin = this.api.meadowOrigin()
@@ -211,11 +255,10 @@ export class Room {
         this.clearPeers()
         this.roster()
       }
-      this.send(move(shift(pose, origin, 1), !!origin))
       this.sentAt = performance.now()
       this.nextPose = this.sentAt + 48
+      return move(shift(pose, origin, 1), !!origin)
     }
-    this.pose = undefined
   }
   private pulse = () => {
     const now = performance.now()
@@ -228,9 +271,24 @@ export class Room {
       this.pingAt = now
       this.send(command({ type: 'ping', ts: ++this.pingId }))
     }
+    // A stream of staggered changes can wake every pulse. Keep these bulk
+    // fetches under the 16/s allowance without delaying any game input.
+    if (
+      !this.switching &&
+      this.pictures.pending &&
+      now >= this.nextPictureRequest &&
+      this.socket.bufferedAmount < 32768
+    ) {
+      const wants = this.pictures.requests(now)
+      if (wants.length) {
+        this.nextPictureRequest = now + 70
+        this.send(command({ type: 'art', wants }))
+      }
+    }
     this.stats.buffered = this.socket.bufferedAmount
   }
   private clearPeers() {
+    this.pictures.clear()
     this.api.clearPeers()
     for (const tag of this.labels.values()) tag.remove()
     this.labels.clear()
@@ -269,6 +327,10 @@ export class Room {
     this.name = m.name
     this.self = m.id
     this.gate = new Cooldown(m.fireReady)
+    this.outfit = new Cooldown(m.dressReady)
+    // A pre-upgrade JSON design has no stored binary baseline.
+    if (m.dressReady > 0) this.committed = m.profile.dress
+    this.stats.pictures = this.pictures
     this.clock.welcome(m.at, this.opened, performance.now())
     const scenes = landZones.map((zone) => ({ zone, marks: a.readScene(zone) }))
     this.off.push(() => {
@@ -290,6 +352,7 @@ export class Room {
         this.pose = p
       }),
       a.on('change', this.change),
+      a.guardDress(() => this.outfit.dressNotice(this.time())),
       a.handle('action', this.action),
       a.on('collection', this.save)
     )
@@ -387,6 +450,7 @@ export class Room {
       case 'leave':
         this.labels.get(m.id)?.remove()
         this.labels.delete(m.id)
+        this.pictures.leave(m.id)
         this.decoder.forget(m.id)
         this.api.remove(m.id)
         this.roster()
@@ -401,8 +465,22 @@ export class Room {
           this.effect(id, event, m.at)
         }
         break
+      case 'pattern': {
+        const dress = this.pictures.repaint(m.id, m.art, received)
+        if (dress) this.effect(m.id, { type: 'dress', dress }, m.at)
+        break
+      }
+      case 'picture': {
+        if (!this.labels.has(m.id)) break
+        const dress = this.pictures.receive(m)
+        if (dress) this.api.apply(m.id, { type: 'dress', dress }, this.time())
+        break
+      }
       case 'event':
-        this.effect(m.id, m.event, m.at)
+        if (m.event.type === 'dress' && this.labels.has(m.id)) {
+          const dress = this.pictures.observe(m.id, m.event.dress, m.art ?? [], received)
+          this.effect(m.id, { type: 'dress', dress }, m.at)
+        } else this.effect(m.id, m.event, m.at)
         break
     }
   }
@@ -417,6 +495,9 @@ export class Room {
     while (this.off.length) this.off.pop()!()
     this.stats.online = this.stats.buffered = this.stats.nearby = 0
     this.stats.meadow = false
+    this.stats.pictures = undefined
+    this.committed = undefined
+    this.hand = undefined
     for (const tag of this.labels.values()) tag.remove()
     this.labels.clear()
   }

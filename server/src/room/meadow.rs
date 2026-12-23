@@ -30,6 +30,7 @@ impl Hub {
             return Err(INVALID);
         }
         m.near.clear();
+        m.pictures.clear();
         m.avatar.meadow = meadow;
         m.avatar.seat = None;
         m.avatar.stand = None;
@@ -72,6 +73,7 @@ impl Hub {
             } else {
                 !m.avatar.meadow
             };
+            m.pictures.forget(id);
             if was_visible && !m.send(&frame) {
                 slow.push(peer)
             }
@@ -110,6 +112,7 @@ impl Hub {
                     if known {
                         let m = self.members.get_mut(&id).unwrap();
                         m.near.remove(&peer);
+                        m.pictures.forget(peer);
                         if !m.send(&control(&json!({"type":"leave","id":peer}))) {
                             slow.push(id);
                             break;

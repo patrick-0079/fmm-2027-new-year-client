@@ -14,7 +14,9 @@ export async function probe(signal: AbortSignal) {
         redirect: 'error',
         signal: AbortSignal.any([signal, AbortSignal.timeout(i ? 2600 : 1900)]),
       })
-      if (response.status === 204 && response.headers.get('x-fmm-protocol') === 'fmm-v2') return true
+      if (response.status === 204 && response.headers.has('x-fmm-protocol')) {
+        return response.headers.get('x-fmm-protocol') === 'fmm-v3' ? true : 'outdated'
+      }
     } catch {
       /* Network failure or decommissioned service. */
     }
@@ -79,7 +81,7 @@ export class Session {
     if (!this.token) throw new ApiError(401, '请重新登录')
     const { ticket } = await this.request('ticket', {}, this.token)
     if (!this.token || !/^[a-f0-9]{64}$/.test(ticket)) throw new ApiError(401, '入场凭证失效')
-    const socket = new WebSocket(backend.replace(/^http/, 'ws') + '/ws', ['fmm-v2', 'ticket.' + ticket])
+    const socket = new WebSocket(backend.replace(/^http/, 'ws') + '/ws', ['fmm-v3', 'ticket.' + ticket])
     socket.binaryType = 'arraybuffer'
     return socket
   }
