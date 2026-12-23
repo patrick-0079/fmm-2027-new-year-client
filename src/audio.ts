@@ -387,6 +387,9 @@ export class GardenSound {
     }
     return true
   }
+  interlude(g: Game) {
+    if (this.synth) this.playScore(this.synth, g)
+  }
   frame(g: Game, seconds: number, dt: number) {
     const s = this.synth
     if (!s || s.ctx.state !== 'running') return

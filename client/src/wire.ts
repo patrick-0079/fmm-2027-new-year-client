@@ -1,3 +1,4 @@
+import { readIce } from './snow/protocol.ts'
 import { encode, decode } from '@msgpack/msgpack'
 import { boxes } from '../../src/core/items.ts'
 import { separate, restoreOwn, readBlocks } from './art.ts'
@@ -71,6 +72,18 @@ export function move(pose: Pose, meadow = false) {
   int24(data, meadow ? 20 : 10, yaw * 100000)
   return seal(data)
 }
+// Movement and one-shot edges only. Coordinates, hits and health are server-owned.
+export function snowInput(key: number, seq: number, flags: number, yaw: number, pitch: number) {
+  const packet = new Uint8Array(16),
+    v = view(packet)
+  packet[0] = 0x71
+  v.setUint32(1, key, true)
+  v.setUint16(5, seq, true)
+  packet[7] = flags
+  v.setInt16(8, Math.round(Math.atan2(Math.sin(yaw), Math.cos(yaw)) * 10000), true)
+  v.setInt16(10, Math.round(Math.max(-1.24, Math.min(1.24, pitch)) * 10000), true)
+  return seal(packet)
+}
 type State = [number, number, number, number]
 export type Position = { id: number; pose: Pose }
 export type Frame<T> =
@@ -86,6 +99,7 @@ export class Decoder<T> {
     const body = data.subarray(0, -4),
       v = view(body)
     if (crc32(body) !== view(data).getUint32(body.length, true)) throw Error('消息校验失败')
+    if (body[0] === 0x72) return { type: 'control', value: readIce(v) as T }
     if (body[0] === 0x63) {
       const id = v.getUint16(1, true)
       const versions = Array.from({ length: 5 }, (_, i) => v.getUint32(3 + 4 * i, true))

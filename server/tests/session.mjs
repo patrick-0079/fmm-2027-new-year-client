@@ -10,6 +10,7 @@ import { createServer } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 import { randomBytes } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
+import { snowChecks } from './snow.mjs'
 import { meadowChecks } from './meadow.mjs'
 import { driver } from '../../client/tests/driver.mjs'
 import { command, move, crc32 } from '../../client/src/wire.ts'
@@ -319,6 +320,23 @@ try {
   assert.deepEqual(restored.welcome.profile.dress, clear)
   await restored.close()
   await meadowChecks({ login, connect }, password)
+  await stop()
+  env.FMM_DB = join(temp, 'snow.sqlite')
+  env.FMM_CAPACITY = '5'
+  env.FMM_SNOW = '1'
+  for (let i = 1; i <= 5; i++) add('snow_' + i, '雪人' + i)
+  await start()
+  await snowChecks({ login, connect }, password)
+  await stop()
+  env.FMM_SNOW = '0'
+  await start()
+  const normal = await connect(await login('snow_1', password))
+  assert.equal(normal.welcome.snow, false)
+  normal.send({ type: 'snow', cmd: { op: 'options', allow: true, busy: false } })
+  normal.send({ type: 'snow', cmd: { op: 'queue', mode: 'practice' } })
+  assert(!(await normal.go({ type: 'gesture', kind: 'wave' })).error)
+  await normal.close()
+  console.log('OK snow disabled, authenticated garden still playable')
   console.log('OK live disable, enable, reset, logout, CRC corruption, invalid text, backup/restore')
 } finally {
   await stop()

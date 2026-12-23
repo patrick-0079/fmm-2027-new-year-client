@@ -33,6 +33,8 @@ fi
 [[ "$FMM_PUBLIC_IP" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]
 [[ "$FMM_CLIENT_ORIGINS" =~ ^https://[A-Za-z0-9.:-]+(,https://[A-Za-z0-9.:-]+)*$ ]]
 limit=${FMM_CAPACITY:-50}
+snow=${FMM_SNOW:-1}
+[[ "$snow" =~ ^[01]$ ]]
 [[ "$limit" =~ ^([1-9][0-9]?|100)$ ]]
 openssl x509 -noout -in "$cert/fullchain.pem" -checkip "$FMM_PUBLIC_IP" | grep -qF 'does match certificate'
 openssl x509 -noout -in "$cert/fullchain.pem" -checkend 600
@@ -84,6 +86,7 @@ trap rollback ERR
   echo PORT=15790
   echo FMM_BIND=0.0.0.0
   echo "FMM_CAPACITY=$limit"
+  echo "FMM_SNOW=$snow"
   echo "FMM_CLIENT_ORIGINS=$FMM_CLIENT_ORIGINS"
   echo FMM_CERT=/etc/fmm/tls/fullchain.pem
   echo FMM_KEY=/etc/fmm/tls/key.pem

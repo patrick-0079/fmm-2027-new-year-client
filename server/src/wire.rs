@@ -12,7 +12,7 @@ use std::{f64::consts::PI, io::Cursor};
 pub const MAX_INPUT: usize = 24 * 1024;
 pub const PROTOCOL: &str = "fmm-v3";
 
-fn seal(mut data: Vec<u8>) -> Bytes {
+pub(crate) fn seal(mut data: Vec<u8>) -> Bytes {
     data.extend_from_slice(&crc32fast::hash(&data).to_le_bytes());
     data.into()
 }
@@ -91,6 +91,9 @@ pub fn volley(at: i64, shots: &[(u16, Flight)]) -> Bytes {
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Request {
+    Snow {
+        cmd: crate::room::snow::Order,
+    },
     Ping {
         ts: u32,
     },

@@ -19,6 +19,9 @@ fn interested(known: bool, d2: f64) -> bool {
 impl Hub {
     pub(super) fn place(&mut self, id: u16, pose: Pose, meadow: bool, at: i64) -> Result<(), u16> {
         let m = self.members.get_mut(&id).ok_or(INVALID)?;
+        if m.snow.key.is_some() {
+            return Ok(());
+        }
         if meadow == m.avatar.meadow {
             m.avatar.pose = Some(pose);
             return Ok(());
@@ -37,18 +40,27 @@ impl Hub {
         m.avatar.pose = Some(pose);
         m.avatar.sent = None;
         self.withdraw(id, !meadow);
+        self.arrive(id, at, false)
+    }
+    pub(super) fn arrive(&mut self, id: u16, at: i64, from_snow: bool) -> Result<(), u16> {
+        let avatar = &self.members.get(&id).ok_or(SLOW)?.avatar;
+        let meadow = avatar.meadow;
         let frame = if meadow {
-            control(&json!({"type":"zone","meadow":true,"at":at,"peers":[],
-                "hanging":self.field.hanging(Some(pose.pos))}))
+            control(
+                &json!({"type":"zone","meadow":true,"fromSnow":from_snow,"at":at,"peers":[],
+                "hanging":self.field.hanging(avatar.pose.map(|p|p.pos))}),
+            )
         } else {
             let others: Vec<_> = self
                 .members
                 .iter()
-                .filter(|(other, m)| **other != id && !m.avatar.meadow)
+                .filter(|(other, m)| **other != id && m.snow.key.is_none() && !m.avatar.meadow)
                 .map(|(_, m)| m.avatar.public())
                 .collect();
-            control(&json!({"type":"zone","meadow":false,"at":at,"peers":others,
-                "hanging":self.world.hanging(None),"scenes":self.world.scenes.snapshot()}))
+            control(
+                &json!({"type":"zone","meadow":false,"fromSnow":from_snow,"at":at,"peers":others,
+                "hanging":self.world.hanging(None),"scenes":self.world.scenes.snapshot()}),
+            )
         };
         let member = self.members.get(&id).ok_or(SLOW)?;
         if !member.send(&frame) {
@@ -65,7 +77,7 @@ impl Hub {
         let frame = control(&json!({"type":"leave","id":id}));
         let mut slow = vec![];
         for (&peer, m) in &mut self.members {
-            if peer == id {
+            if peer == id || m.snow.key.is_some() {
                 continue;
             }
             let was_visible = if meadow {
@@ -89,7 +101,7 @@ impl Hub {
             .members
             .iter()
             .filter_map(|(&id, m)| {
-                if !m.avatar.meadow {
+                if m.snow.key.is_some() || !m.avatar.meadow {
                     return None;
                 }
                 let pose = m.avatar.pose?;
@@ -150,7 +162,7 @@ impl Hub {
         let mut packets: BTreeMap<u128, Bytes> = BTreeMap::new();
         let mut slow = Vec::new();
         for (&id, m) in &self.members {
-            if !m.avatar.meadow {
+            if m.snow.key.is_some() || !m.avatar.meadow {
                 continue;
             }
             let Some(pose) = m.avatar.pose else { continue };

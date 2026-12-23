@@ -85,6 +85,15 @@ async fn serve(path: &Path) -> Result<()> {
             clock.room().tick(now());
         }
     });
+    let arena = app.clone();
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(Duration::from_millis(50));
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            tick.tick().await;
+            arena.room().snow_tick(now());
+        }
+    });
     let pictures = app.clone();
     tokio::spawn(async move {
         let mut tick = tokio::time::interval(Duration::from_millis(8));

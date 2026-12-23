@@ -70,6 +70,9 @@ impl Member {
             && self.outbound.available_permits() >= 128 * 1024
     }
     fn sees(&self, other: &Self) -> bool {
+        if self.snow.key.is_some() || other.snow.key.is_some() {
+            return self.avatar.id != other.avatar.id && self.snow.key == other.snow.key;
+        }
         self.avatar.id != other.avatar.id
             && self.avatar.meadow == other.avatar.meadow
             && (!self.avatar.meadow || self.near.contains_key(&other.avatar.id))

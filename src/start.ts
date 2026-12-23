@@ -1,3 +1,4 @@
+import { parcels } from './core/trials.ts'
 import { trialHud } from './presentation/trial-hud.ts'
 import { createHooks, type Hooks } from './hooks.ts'
 import { stationItem } from './core/profile.ts'
@@ -41,7 +42,18 @@ function failed(message: string, error?: unknown) {
   if (error) console.error(error)
 }
 
-export type RuntimeOptions = { ready?: (hooks: Hooks) => void; exposeHooks?: boolean }
+// Optional activities share this one WebGL context and audio mixer. These
+// capabilities are passed privately to the embedding, never through window.
+export type ActivityHost = {
+  graphics: Pick<Game, 'renderer' | 'u' | 'lightEffects' | 'effectLevel' | 'reduced'>
+  sound: Pick<GardenSound, 'enabled' | 'toy' | 'action'>
+  toggleSound: () => void
+  sensitivity: () => number
+  busy: () => boolean
+  present: (draw: (dt: number) => void) => () => void
+  clearEffects: () => void
+}
+export type RuntimeOptions = { ready?: (hooks: Hooks, host: ActivityHost) => void; exposeHooks?: boolean }
 export async function start(options: RuntimeOptions = {}) {
   initKeycaps()
   const canvas = byId<HTMLCanvasElement>('world')
@@ -457,6 +469,22 @@ export async function start(options: RuntimeOptions = {}) {
     if (id === 'shell') game.animateSwing()
     pockets.sync()
   }
+  function toggleSound() {
+    try {
+      const enabled = audio.toggle()
+      sound.title = enabled ? '关闭声音（M）' : '开启声音（M）'
+      sound.setAttribute('aria-label', sound.title)
+      const audioMode = byId('audio-mode')
+      audioMode.querySelector('span')!.textContent = enabled ? '关闭声音' : '开启声音'
+      for (const btn of [sound, audioMode]) {
+        paint(btn.querySelector('i')!, enabled ? 'sound' : 'mute')
+        btn.setAttribute('aria-pressed', String(enabled))
+      }
+      tip(enabled ? '已开启声音' : '声音已关闭')
+    } catch {
+      tip('当前浏览器未能启用声音')
+    }
+  }
   function run(key: string) {
     if (transitioning || game.play.inputBlocked) return
     if (/^Digit[1-9]$/.test(key)) return pockets.select(Number(key.slice(-1)) - 1)
@@ -528,20 +556,7 @@ export async function start(options: RuntimeOptions = {}) {
         act(key === 'MousePrimary')
         break
       case 'KeyM':
-        try {
-          const enabled = audio.toggle()
-          sound.title = enabled ? '关闭声音（M）' : '开启声音（M）'
-          sound.setAttribute('aria-label', sound.title)
-          const audioMode = byId('audio-mode')
-          audioMode.querySelector('span')!.textContent = enabled ? '关闭声音' : '开启声音'
-          for (const btn of [sound, audioMode]) {
-            paint(btn.querySelector('i')!, enabled ? 'sound' : 'mute')
-            btn.setAttribute('aria-pressed', String(enabled))
-          }
-          tip(enabled ? '已开启声音' : '声音已关闭')
-        } catch {
-          tip('当前浏览器未能启用声音')
-        }
+        toggleSound()
         break
       case 'KeyJ':
         open('album')
@@ -625,6 +640,7 @@ export async function start(options: RuntimeOptions = {}) {
     lastTime = '',
     prompt = ''
   const updateTrial = trialHud(game, byId('trail-cue'))
+  let activity: ((dt: number) => void) | undefined
   let raf = 0
   function render(now: number) {
     raf = 0
@@ -633,6 +649,12 @@ export async function start(options: RuntimeOptions = {}) {
       dt = Math.min(0.086, delta)
     last = now
     game.adapt(delta)
+    if (activity) {
+      activity(dt)
+      audio.interlude(game)
+      raf = requestAnimationFrame(render)
+      return
+    }
     if (transitioning) controls.clearMotion()
     const input = controls.read(dt, value('sensitivity').valueAsNumber / 10)
     const time = hooks.clock(Date.now())
@@ -726,7 +748,38 @@ export async function start(options: RuntimeOptions = {}) {
   })
   if (__GAME_DEBUG__ && import.meta.env.DEV) Object.assign(window, { game, audio })
   try {
-    options.ready?.(hooks.api)
+    options.ready?.(hooks.api, {
+      graphics: game,
+      sound: audio,
+      toggleSound,
+      sensitivity: () => value('sensitivity').valueAsNumber / 10,
+      busy: () =>
+        !!(
+          transitioning ||
+          locked ||
+          game.play.inputBlocked ||
+          panel.open ||
+          game.seated ||
+          game.takingPhoto ||
+          game.selfie ||
+          game.tripod.viewing ||
+          !byId('cancel-capture').hidden ||
+          (game.trail.current > 0 && game.trail.current < parcels.length) ||
+          game.focus.held > 0
+        ),
+      clearEffects: () => game.toys.clear(),
+      present(draw) {
+        game.halt()
+        activity = draw
+        return () => {
+          if (activity === draw) {
+            activity = undefined
+            last = performance.now()
+            game.resize()
+          }
+        }
+      },
+    })
   } catch (error) {
     console.error('[game ready]', error)
   }

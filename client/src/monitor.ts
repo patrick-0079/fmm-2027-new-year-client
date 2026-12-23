@@ -14,6 +14,7 @@ export class Monitor {
   online = 0
   nearby = 0
   meadow = false
+  snow?: number
   reconnects = 0
   corrupt = 0
   buffered = 0
@@ -111,7 +112,10 @@ export class Monitor {
     }, 250)
   }
   attach(api: Hooks) {
-    api.on('frame', () => this.frameCount++)
+    api.on('frame', () => this.frame())
+  }
+  frame() {
+    this.frameCount++
   }
   reset() {
     this.lastRx = this.lastPose = this.buffered = 0
@@ -157,7 +161,12 @@ export class Monitor {
     put('在线人数', this.online ? String(this.online) + ' 人' : '—')
     put(
       '地图 / 同步人数',
-      this.online ? (this.meadow ? '花海' : '主地图') + ' · ' + this.nearby + ' 人' : '—'
+      this.online
+        ? (this.snow !== undefined ? '霜糖雪堡' : this.meadow ? '花海' : '主地图') +
+            ' · ' +
+            (this.snow ?? this.nearby) +
+            ' 人'
+        : '—'
     )
     put('往返延迟', latency(p.at(-1)))
     put('P95 / 抖动', latency(percentile(p, 0.95)) + ' / ' + latency(jitter))

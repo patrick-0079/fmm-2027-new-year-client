@@ -17,9 +17,13 @@ export type Welcome = {
   dressReady: number
   meadowSeed: number
   online: number
+  snow?: boolean
+  inSnow?: boolean
+  returnTo?: { pose: import('../../src/hooks.ts').Pose; meadow: boolean } | null
 }
 export type ZoneChange = {
   type: 'zone'
+  fromSnow?: boolean
   meadow: boolean
   at: number
   peers: Other[]
@@ -37,6 +41,7 @@ export type Reply = {
   spent?: [Supply, number]
 }
 export type ServerMessage =
+  | import('./snow/protocol.ts').SnowMessage
   | Picture
   | Welcome
   | ZoneChange

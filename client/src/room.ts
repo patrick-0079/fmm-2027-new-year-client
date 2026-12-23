@@ -10,10 +10,13 @@ import { command, move, Decoder } from './wire.ts'
 import type { Other, Reply, ServerMessage, Welcome, ZoneChange } from './types.ts'
 import type { Monitor } from './monitor.ts'
 
+import { SnowClub } from './snow/club.ts'
+import type { ActivityHost } from '../../src/start.ts'
 import { shift, transform } from './space.ts'
 
 export type Resume = { pose: Pose; meadow: boolean }
 export type View = {
+  invites: { allow: boolean }
   roster: (name: string, online: number) => void
   renamed: (error?: string) => void
 }
@@ -22,6 +25,9 @@ type Action = Parameters<Parameters<Hooks['handle']>[1]>[0]
 
 export class Room {
   private readonly api: Hooks
+  private readonly host: ActivityHost
+  private club?: SnowClub
+  private snow = false
   private readonly socket: WebSocket
   private readonly stats: Monitor
   private readonly view: View
@@ -59,8 +65,16 @@ export class Room {
   private mounted = false
   private handshaking = true
   private opened = performance.now()
-  constructor(api: Hooks, socket: WebSocket, stats: Monitor, view: View, finds: Map<string, Find>) {
+  constructor(
+    api: Hooks,
+    host: ActivityHost,
+    socket: WebSocket,
+    stats: Monitor,
+    view: View,
+    finds: Map<string, Find>
+  ) {
     this.api = api
+    this.host = host
     this.socket = socket
     this.stats = stats
     this.view = view
@@ -87,7 +101,7 @@ export class Room {
     return true
   }
   private request(value: object, done: (reply: Reply) => void, position?: Uint8Array) {
-    if (!this.mounted || this.pending.size >= 96) return false
+    if (this.snow || !this.mounted || this.pending.size >= 96) return false
     const seq = ++this.seq
     if (!this.send(command({ ...value, seq }, position, this.committed))) return false
     this.pending.set(seq, { since: performance.now(), done })
@@ -113,9 +127,10 @@ export class Room {
   private flushHand = () => {
     const hand = this.hand
     this.hand = undefined
-    if (hand && this.mounted) this.publish(hand)
+    if (hand && this.mounted && !this.snow) this.publish(hand)
   }
   private change = (m: GameCommand) => {
+    if (this.snow) return
     // Only collapse replaceable selections within this synchronous turn.
     // An action or zone transition always flushes the held item first.
     if (m.type === 'held') {
@@ -266,7 +281,8 @@ export class Room {
       this.socket.close(4010)
       return
     }
-    if ((this.pose && now >= this.nextPose) || now - this.sentAt > 2000) this.flushPose()
+    this.club?.pulse(now)
+    if (!this.snow && ((this.pose && now >= this.nextPose) || now - this.sentAt > 2000)) this.flushPose()
     if (now - this.pingAt >= 2000) {
       this.pingAt = now
       this.send(command({ type: 'ping', ts: ++this.pingId }))
@@ -342,8 +358,12 @@ export class Room {
     this.off.push(a.shareMeadow(m.meadowSeed))
     this.off.push(a.useProfile(m.profile))
     this.off.push(() => this.clearPeers())
+    this.snow = !!m.inSnow
+    resume ??= m.returnTo ?? undefined
+    if (this.snow) this.meadow = !!m.returnTo?.meadow
     if (resume && !resume.meadow) a.correctPose(resume.pose)
-    if (!(resume?.meadow || (!resume && fromField)) || !a.resumeMeadow(resume?.pose)) this.scene(m)
+    const field = (resume?.meadow || (!resume && fromField)) && a.resumeMeadow(resume?.pose)
+    if (!field && !this.snow) this.scene(m)
     this.mounted = true
     this.off.push(
       contacts(a, m.id),
@@ -356,8 +376,21 @@ export class Room {
       a.handle('action', this.action),
       a.on('collection', this.save)
     )
-    this.flushPose()
-    this.change({ type: 'held', item: a.readSelf().hand })
+    if (m.snow)
+      this.club = new SnowClub({
+        invites: this.view.invites,
+        api: a,
+        host: this.host,
+        self: m.id,
+        stats: this.stats,
+        now: this.time,
+        send: (v) => this.send(v),
+        blocked: () => !!(this.switching || this.pending.size || document.querySelector('dialog[open]')),
+      })
+    if (!this.snow) {
+      this.flushPose()
+      this.change({ type: 'held', item: a.readSelf().hand })
+    }
     for (const find of this.finds.values()) {
       a.restoreCollection({ [find.category]: [find.id] })
       this.save(find)
@@ -416,6 +449,47 @@ export class Room {
     }
   }
   private apply(m: ServerMessage, received: number) {
+    if (m.type === 'snow') {
+      if (!this.club) return
+      if (m.op === 'start') {
+        this.snow = true
+        this.hand = this.pose = undefined
+        this.switching = 0
+        this.clearPeers()
+        this.host.clearEffects()
+        this.roster()
+      }
+      if (m.op === 'frame') {
+        this.clock.snapshot(m.at, received)
+        this.stats.pose(true)
+        for (const p of m.players) if (p.gone || p.offline) this.pictures.leave(p.id)
+        this.stats.snow = m.players.filter(
+          (p) => p.id !== this.self && !p.gone && !p.offline && p.id !== 0
+        ).length
+      }
+      if (m.op === 'start' || m.op === 'roster') {
+        for (const p of m.players) {
+          if (p.id === this.self) p.dress = this.api.readSelf().dress
+          else if (p.dress && p.art) p.dress = this.pictures.observe(p.id, p.dress, p.art, received)
+        }
+      }
+      this.club.accept(m)
+      return
+    }
+    if (m.type === 'zone' && m.fromSnow) {
+      this.snow = false
+      this.stats.snow = undefined
+      this.club?.home()
+      this.clearPeers()
+      this.meadow = m.meadow
+      this.switching = 0
+      if (m.meadow === !!this.api.meadowOrigin()) this.scene(m)
+      this.flushPose()
+      this.change({ type: 'held', item: this.api.readSelf().hand })
+      for (const find of this.finds.values()) this.save(find)
+      this.roster()
+      return
+    }
     if (this.switching && !['zone', 'result', 'pong', 'count'].includes(m.type)) return
     switch (m.type) {
       case 'zone':
@@ -471,6 +545,11 @@ export class Room {
         break
       }
       case 'picture': {
+        if (this.snow) {
+          const dress = this.pictures.receive(m)
+          if (dress) this.club?.repaint(m.id, dress)
+          break
+        }
         if (!this.labels.has(m.id)) break
         const dress = this.pictures.receive(m)
         if (dress) this.api.apply(m.id, { type: 'dress', dress }, this.time())
@@ -489,6 +568,10 @@ export class Room {
     socket.onopen = socket.onmessage = socket.onclose = null
     if (socket.readyState < WebSocket.CLOSING) socket.close()
     clearInterval(this.timer)
+    this.club?.dispose()
+    this.club = undefined
+    this.snow = false
+    this.stats.snow = undefined
     this.pending.clear()
     if (this.mounted) this.api.cancelPending()
     this.mounted = false

@@ -1,0 +1,403 @@
+import { paint } from '../../../src/icons.ts'
+import { el, modes, type Access } from './club.ts'
+import type { Fighter, IceFrame, Result, Start } from './protocol.ts'
+import { SnowControls } from './controls.ts'
+import { clamp } from './motion.ts'
+import './hud.css'
+
+export type Exit = (action: 'again' | 'quit' | 'free') => void
+const buttons = `<button data-play="volume" title="切换声音（M）"><i></i></button>
+<button data-play="view" title="切换视角（V）">视角</button>
+<button data-play="score" title="战绩（Tab）">战绩</button>
+<button data-play="exit" title="离场（Esc）">离场</button>`
+const template = `<div class="ice-haze"></div><div class="ice-tags"></div>
+<div class="ice-strip" role="group" aria-label="对局状态">
+ <div class="ice-left ice-glass"><div class="ice-own"></div><div class="ice-hearts"></div><span class="ice-safe"></span></div>
+ <div class="ice-center ice-glass"><strong></strong><small></small></div>
+ <div class="ice-right ice-glass"><div class="ice-other"></div><div class="ice-hearts"></div></div>
+</div>
+<div class="ice-actions ice-glass">${buttons}</div>
+<div class="ice-state" role="status" hidden><strong></strong><span></span></div>
+<div class="ice-aim"><div class="ice-cross"></div><div class="ice-confirm"></div><div class="ice-hits"></div>
+<div class="ice-ammo"><i></i><i></i><i></i></div><div class="ice-rest"></div></div>
+<div class="ice-guide"><b>WASD</b> 移动　<b>Shift</b> 快跑　<b>空格</b> 跳跃　<b>C</b> 潜行　拖动瞄准　<b>Q / 点击</b> 投掷　<b>~</b> 锁定鼠标</div>
+<div class="ice-stick"><i></i></div>
+<div class="ice-touch-actions"><button data-play="sneak">蹲</button><button data-play="jump">跳</button><button data-play="shot"><i></i>投掷</button></div>
+<div class="ice-scores ice-glass" hidden></div>
+<div class="ice-dialog" hidden><section class="ice-glass" role="dialog" aria-modal="true" aria-labelledby="ice-head">
+ <i class="ice-badge"></i><small class="ice-sub"></small><h2 id="ice-head"></h2>
+ <p></p><div class="ice-summary"></div>
+ <div class="ice-choices"><button data-play="leave">返回原地图</button><button class="ice-gold" data-play="again">再来一局</button></div>
+ <small class="ice-auto"></small></section></div>`
+function label(node: Element, value: string) {
+  if (node.textContent !== value) node.textContent = value
+}
+const clock = (t: number) => {
+  const s = Math.max(0, Math.ceil(t / 1000))
+  return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0')
+}
+function hearts(row: HTMLElement, n: number) {
+  if (row.dataset.hp === String(n)) return
+  row.dataset.hp = String(n)
+  if (!row.children.length)
+    for (let i = 0; i < 5; i++) {
+      const heart = document.createElement('i')
+      paint(heart, 'heart')
+      row.append(heart)
+    }
+  row.setAttribute('aria-label', n * 20 + ' / 100 HP')
+  for (const [i, v] of Array.from(row.children).entries()) v.classList.toggle('empty', i >= n)
+}
+const teamName = (v: number) => (v === 1 ? '红队' : v === 2 ? '蓝队' : '')
+export class Hud {
+  readonly root: HTMLElement
+  readonly keys: SnowControls
+  readonly tags: HTMLElement
+  private access: Access
+  private exit: Exit
+  private start: Start
+  private shot: () => void
+  private frame?: IceFrame
+  private me?: Fighter
+  private enemy?: Fighter
+  private result?: Result
+  private confirm = false
+  private showing = false
+  private state: HTMLElement
+  private own: HTMLElement
+  private health: HTMLElement
+  private other: HTMLElement
+  private rival: HTMLElement
+  private timer: HTMLElement
+  private sub: HTMLElement
+  private shield: HTMLElement
+  private ammo: HTMLElement[]
+  private rest: HTMLElement
+  private pop: HTMLElement
+  private panel: HTMLElement
+  private sheet: HTMLElement
+  private hit: HTMLElement
+  private mask: HTMLElement
+  private lastHit = 0
+  private lastDamage = 0
+  private lastScore = ''
+  constructor(root: HTMLElement, access: Access, start: Start, exit: Exit, shot: () => void) {
+    this.start = start
+    this.root = root
+    this.access = access
+    this.exit = exit
+    this.shot = shot
+    root.innerHTML = template
+    root.className = 'ice-battle' + (document.body.classList.contains('touch') ? ' ice-touch' : '')
+    const get = (s: string) => el(root, s)
+    this.tags = get('.ice-tags')
+    this.state = get('.ice-state')
+    this.own = get('.ice-own')
+    this.health = get('.ice-left .ice-hearts')
+    this.other = get('.ice-other')
+    this.rival = get('.ice-right .ice-hearts')
+    this.timer = get('.ice-center strong')
+    this.sub = get('.ice-center small')
+    this.shield = get('.ice-safe')
+    this.pop = get('.ice-dialog')
+    this.panel = get('.ice-dialog section')
+    this.sheet = get('.ice-scores')
+    this.hit = get('.ice-hits')
+    this.mask = get('.ice-haze')
+    this.rest = get('.ice-rest')
+    this.ammo = Array.from(root.querySelectorAll('.ice-ammo i'))
+    paint(get('[data-play=shot] i'), 'snowball')
+    this.music()
+    this.keys = new SnowControls(root, {
+      quit: () => this.toggleQuit(),
+      stats: (show) => this.scoreboard(show),
+      volume: () => this.volume(),
+      shot,
+      sensitivity: access.host.sensitivity,
+    })
+    root.onclick = (e) => {
+      const op = (e.target as Element).closest<HTMLButtonElement>('button')?.dataset.play
+      if (!op) return
+      switch (op) {
+        case 'volume':
+          this.volume()
+          break
+        case 'view':
+          this.keys.first = !this.keys.first
+          break
+        case 'score':
+          this.scoreboard(!this.showing)
+          break
+        case 'exit':
+          this.toggleQuit()
+          break
+        case 'jump':
+          this.keys.jump()
+          break
+        case 'shot':
+          this.shot()
+          break
+        case 'sneak':
+          this.keys.crouch()
+          break
+        case 'again':
+          if (!this.result) this.toggleQuit()
+          else {
+            el<HTMLButtonElement>(this.panel, '[data-play=again]').disabled = true
+            this.exit(this.start.mode === 'free' ? 'free' : 'again')
+          }
+          break
+        case 'leave':
+          this.exit('quit')
+          break
+      }
+    }
+  }
+  private music() {
+    const btn = el(this.root, '[data-play=volume]'),
+      on = this.access.host.sound.enabled
+    paint(el(btn, 'i'), on ? 'sound' : 'mute')
+    btn.setAttribute('aria-pressed', String(on))
+  }
+  private volume() {
+    this.access.host.toggleSound()
+    this.music()
+  }
+  private scoreboard(show: boolean) {
+    this.showing = show && !this.confirm && !this.result
+    this.sheet.hidden = !this.showing
+    if (this.showing && this.frame) this.table(this.sheet, this.frame)
+  }
+  private table(node: HTMLElement, f: IceFrame) {
+    const players = f.players
+      .filter((a) => !a.gone)
+      .sort((a, b) => b.kos - a.kos || b.hits - a.hits || a.lost - b.lost)
+    const rows = players.map((p) => {
+      const member = this.start.players.find((m) => m.id === p.id)
+      const side = teamName(member?.team ?? 0)
+      const name = (p.id === this.access.self ? '你 · ' : '') + (member?.name ?? '…')
+      return [
+        (side ? side + '　' : '') + name + (p.offline ? ' · 断线' : ''),
+        String(p.kos),
+        String(p.hits),
+        String(p.lost),
+      ]
+    })
+    const text = JSON.stringify(rows)
+    if (this.lastScore === text && node.childElementCount) return
+    this.lastScore = text
+    node.replaceChildren()
+    const table = document.createElement('table')
+    for (const [i, cells] of [['玩家', '击倒', '命中', '变雪人'], ...rows].entries()) {
+      const row = table.insertRow()
+      if (i > 0 && players[i - 1].id === this.access.self) row.className = 'is-me'
+      for (const cell of cells) row.insertCell().textContent = cell
+    }
+    node.append(table)
+  }
+  private toggleQuit() {
+    if (this.result) {
+      this.exit('quit')
+      return
+    }
+    this.confirm = !this.confirm
+    this.scoreboard(false)
+    this.pop.hidden = !this.confirm
+    this.keys.pause(this.confirm)
+    if (!this.confirm) return
+    paint(el(this.panel, '.ice-badge'), 'snowball')
+    label(el(this.panel, '.ice-sub'), '霜糖雪堡　/　' + modes[this.start.mode])
+    label(el(this.panel, 'h2'), '离开雪场？')
+    label(
+      el(this.panel, 'p'),
+      this.frame?.phase === 5
+        ? '将停止等待对手，返回原来的位置。'
+        : this.start.mode === 'free'
+          ? '你会离开本轮乱斗，其他玩家继续比赛。'
+          : this.start.mode === 'team'
+            ? '离场后队友将少一人。比赛仍在继续。'
+            : '现在离开将视为认输。比赛仍在继续。'
+    )
+    label(el(this.panel, '[data-play=again]'), '继续游戏')
+  }
+  get blocked() {
+    return !!this.result || this.confirm
+  }
+  update(f: IceFrame, me: Fighter) {
+    const was = this.me
+    this.frame = f
+    this.me = me
+    const mine = this.start.players.find((p) => p.id === me.id)
+    const side = mine?.team ?? 0
+    label(this.own, (side ? teamName(side) + '　' : '') + (mine?.name ?? '我'))
+    this.own.dataset.side = String(side)
+    hearts(this.health, me.hp)
+    const { mode } = this.start
+    if (mode === 'duel' || mode === 'practice') {
+      const enemy = (this.enemy = f.players.find((q) => q.id !== me.id && !q.gone))
+      const info = this.start.players.find((q) => q.id === enemy?.id)
+      label(this.other, info?.name ?? '等待对手')
+      this.other.dataset.side = String(info?.team ?? 0)
+      this.rival.hidden = false
+      hearts(this.rival, enemy?.hp ?? 0)
+    } else {
+      this.rival.hidden = false
+      if (mode === 'team') {
+        label(this.other, '红队　／　蓝队')
+        label(this.rival, f.red + '　:　' + f.blue)
+      } else {
+        label(this.other, '本轮击倒')
+        label(this.rival, me.kos + ' / 5')
+      }
+    }
+    if (this.showing) this.table(this.sheet, f)
+    if (this.result) this.refreshVote(f)
+    for (const event of f.impacts) {
+      if (event.owner === me.id && event.kind > 0) {
+        this.lastHit = performance.now()
+        this.root.dataset.hit = String(event.kind)
+        label(this.hit, ['', '护盾抵挡', '命中  −20', '变成雪人！'][event.kind])
+      }
+    }
+    if (was && was.hp > me.hp) {
+      this.lastDamage = performance.now()
+      const hit = f.impacts.find((q) => q.target === me.id && q.kind >= 2)
+      const source = f.players.find((p) => p.id === hit?.owner)
+      const angle = source ? Math.atan2(source.x - me.x, me.z - source.z) - this.keys.yaw : 0
+      this.mask.style.setProperty('--from', angle + 'rad')
+      this.mask.classList.add('hurt')
+    }
+  }
+  private refreshVote(f: IceFrame) {
+    const btn = el<HTMLButtonElement>(this.panel, '[data-play=again]')
+    if (this.start.mode === 'free') {
+      label(btn, '再进乱斗')
+      return
+    }
+    const players = f.players.filter((a) => a.id !== 0)
+    const votes = players.filter((a) => a.vote)
+    if (players.some((a) => a.gone) || this.result?.reason === 'load') {
+      label(btn, '对局已结束')
+      btn.disabled = true
+    } else if (votes.length) {
+      if (this.me?.vote) btn.disabled = true
+      label(btn, (this.me?.vote ? '等待回应' : '再来一局') + ' ' + votes.length + '/' + players.length)
+    }
+  }
+  end(result: Result) {
+    this.result = result
+    this.root.classList.add('ended')
+    this.keys.pause(true)
+    this.confirm = false
+    this.scoreboard(false)
+    this.pop.hidden = false
+    const draw = !result.winners.length,
+      win = result.winners.includes(this.access.self)
+    const abandoned = result.reason === 'load' || (result.reason === 'leave' && draw)
+    const title = abandoned ? '本局取消' : draw ? '平分秋色' : win ? '雪球大胜！' : '变成雪人啦'
+    const caption =
+      result.reason === 'leave'
+        ? '对方已离场'
+        : result.reason === 'load'
+          ? '有人未能加载雪场'
+          : result.reason === 'time'
+            ? '时间到'
+            : win
+              ? '雪花桂冠属于你'
+              : '下局再战'
+    paint(el(this.panel, '.ice-badge'), win ? 'wreath' : draw ? 'snowball' : 'bear')
+    label(
+      el(this.panel, 'h2'),
+      !draw && !win && this.me?.hp && result.reason !== 'leave' ? '惜败，再来一局？' : title
+    )
+    label(el(this.panel, '.ice-sub'), modes[this.start.mode] + '　·　' + caption)
+    label(
+      el(this.panel, 'p'),
+      '命中 ' + (this.me?.hits ?? 0) + ' 次　·　用时 ' + Math.ceil(result.elapsed / 1000) + ' 秒'
+    )
+    label(el(this.panel, '[data-play=again]'), '再来一局')
+    if (this.frame) {
+      this.table(el(this.panel, '.ice-summary'), this.frame)
+      this.refreshVote(this.frame)
+    }
+    this.access.host.sound.toy(win ? 'twinkle' : 'powder', 0, 0.55)
+  }
+
+  draw(at: number, chosenAmmo: number, lockout: number) {
+    const f = this.frame,
+      p = this.me
+    if (!p || !f) return
+    const wall = performance.now(),
+      age = f.phase === 3 || f.phase === 4 ? 0 : clamp(at - f.at, 0, 500)
+    const left = Math.max(0, f.left - Math.max(0, at - f.at))
+    const phase = f.phase
+    label(
+      this.timer,
+      phase === 5 ? '热身' : phase === 2 ? clock(left) : phase === 4 ? '终场' : phase === 3 ? '暂停' : '准备'
+    )
+    this.timer.classList.toggle('urgent', phase === 2 && left <= 10000)
+    label(
+      this.sub,
+      this.start.mode === 'team'
+        ? '先得 10 分'
+        : this.start.mode === 'free'
+          ? f.players.filter((a) => !a.gone).length + ' 人乱斗'
+          : modes[this.start.mode]
+    )
+    if (this.root.dataset.hit && wall - this.lastHit > 435) delete this.root.dataset.hit
+    if (wall - this.lastDamage > 420) this.mask.classList.remove('hurt')
+    const invincible = p.shield > age && p.hp > 0
+    label(this.shield, invincible ? '护盾 ' + ((p.shield - age) / 1000).toFixed(1) + ' 秒' : '')
+    this.rival.classList.toggle('safe', !!this.enemy && this.enemy.hp > 0 && this.enemy.shield > age)
+    const load = phase === 0 || !p.ready
+    const down = p.hp === 0
+    const text =
+      phase === 3
+        ? '等待重连'
+        : load
+          ? '准备入场'
+          : phase === 5
+            ? '自由热身'
+            : phase === 1
+              ? String(Math.max(1, Math.ceil(left / 1000)))
+              : phase === 2 && down
+                ? '变成雪人啦'
+                : ''
+    this.state.hidden = !text || this.blocked
+    if (!this.state.hidden) {
+      const line =
+        phase === 3
+          ? Math.ceil(left / 1000) + ' 秒后继续'
+          : load
+            ? '正在连接其他玩家'
+            : phase === 5
+              ? '等待下一位玩家加入 · 可以练习投掷'
+              : phase === 1
+                ? '可以移动，倒计时结束后投掷'
+                : Math.max(1, Math.ceil((p.respawn - age) / 1000)) + ' 秒后重新上场'
+      label(el(this.state, 'strong'), text)
+      label(el(this.state, 'span'), line)
+      this.state.classList.toggle('warm', phase === 5)
+    }
+    this.root.classList.toggle(
+      'can-aim',
+      !this.blocked && !down && (phase === 2 || phase === 5 || phase === 1)
+    )
+    this.root.classList.toggle('reloading', chosenAmmo <= 0 || lockout > 0)
+    for (const [i, slot] of this.ammo.entries()) {
+      const progress =
+        i < chosenAmmo ? 1 : i === chosenAmmo && p.refill ? clamp(1 - (p.refill - age) / 1500, 0, 0.99) : 0
+      slot.style.setProperty('--fill', Math.round(progress * 100) + '%')
+    }
+    label(
+      this.rest,
+      chosenAmmo === 0 ? '补充中　' + (Math.max(0, p.refill - age) / 1000).toFixed(1) + ' s' : ''
+    )
+    if (this.result) label(el(this.panel, '.ice-auto'), Math.ceil(left / 1000) + ' 秒后自动返回')
+  }
+  dispose() {
+    this.keys.dispose()
+    this.root.onclick = null
+    this.root.replaceChildren()
+  }
+}

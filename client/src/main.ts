@@ -8,10 +8,12 @@ import './style.css'
 
 function multiplayer() {
   let api: Hooks
+  let host: import('../../src/start.ts').ActivityHost
   let starting: Promise<Hooks> | undefined
   let atDoor = true
   const probing = new AbortController()
   const stats = new Monitor()
+  const invites = { allow: true }
   document.body.classList.add('at-door')
   const scene = document.createElement('div')
   scene.id = 'lobby-scene'
@@ -24,7 +26,8 @@ function multiplayer() {
           .then(({ boot }) =>
             boot({
               exposeHooks: false,
-              ready(hooks) {
+              ready(hooks, activityHost) {
+                host = activityHost
                 api = hooks
                 stats.attach(api)
                 if (dialog.open) unblock ??= api.suspendInput()
@@ -149,6 +152,7 @@ function multiplayer() {
     stats.online = 0
     stats.reset()
     finds.clear()
+    invites.allow = true
     retry = 0
     restore = undefined
     if (keepForm) {
@@ -237,9 +241,11 @@ function multiplayer() {
       }
       const active = new Room(
         api,
+        host,
         socket,
         stats,
         {
+          invites,
           roster(name, n) {
             title.textContent = name
             button.title = name + '，点击修改昵称'

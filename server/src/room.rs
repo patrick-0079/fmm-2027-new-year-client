@@ -1,5 +1,6 @@
 mod meadow;
 mod pictures;
+pub(crate) mod snow;
 use crate::art::Art;
 use std::{sync::Arc, time::Instant};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
@@ -34,6 +35,7 @@ pub struct Connection {
     pub end: oneshot::Receiver<u16>,
 }
 struct Member {
+    snow: snow::Seat,
     avatar: Avatar,
     near: BTreeMap<u16, wire::State>,
     crossings: Budget,
@@ -78,6 +80,7 @@ struct Save {
 }
 type Staged = Decision<(Avatar, Applied)>;
 pub struct Hub {
+    snow: snow::Arena,
     saves: Vec<Save>,
     pub db: Database,
     pub auth: Access,
@@ -102,6 +105,7 @@ impl Hub {
         Ok(Self {
             db,
             saves: Vec::new(),
+            snow: snow::Arena::new(),
             auth,
             capacity,
             members: BTreeMap::new(),
@@ -149,7 +153,9 @@ impl Hub {
     }
     pub fn available(&self, token: &str, at: i64) -> Result<u16, Fault> {
         let id = self.auth.active(token, at).ok_or(Fault::Unauthorized)?;
-        if self.members.len() >= self.capacity && !self.members.contains_key(&id) {
+        if !self.members.contains_key(&id)
+            && self.members.len() + self.reserved_for_snow(id, at) >= self.capacity
+        {
             return Err(Fault::Busy);
         }
         Ok(id)
@@ -168,9 +174,19 @@ impl Hub {
             1011u16
         })?;
         self.remove(id, REPLACED);
+        let key = self.resume_snow(id, at);
         self.serial += 1;
         let generation = self.serial;
         let mut avatar = Avatar::new(id, data);
+        let mut return_to = None;
+        if let Some((k, field, pose)) = self.snow.returns.get(&id).copied()
+            && key == Some(k)
+            && (!field || avatar.has_bell())
+        {
+            avatar.pose = Some(pose);
+            avatar.meadow = field;
+            return_to = Some(json!({"pose":pose,"meadow":field}));
+        }
         self.revision = self.revision.checked_add(1).ok_or(SLOW)?;
         avatar.versions = avatar
             .data
@@ -184,19 +200,23 @@ impl Hub {
         let others: Vec<_> = self
             .members
             .values()
-            .filter(|m| !m.avatar.meadow)
+            .filter(|m| key.is_none() && m.snow.key.is_none() && !m.avatar.meadow)
             .map(|m| m.avatar.public())
             .collect();
         let welcome = wire::welcome(
             &json!({"type":"welcome","id":id,"at":at,"name":avatar.data.name,
             "profile":avatar.data.profile(),"first":avatar.data.first,"peers":others,
             "scenes":self.world.scenes.snapshot(),"hanging":self.world.hanging(None),
-            "online":self.members.len()+1,"meadowSeed":self.seed,
+            "online":self.members.len()+1,"meadowSeed":self.seed,"snow":self.snow.enabled,"inSnow":key.is_some(),"returnTo":return_to,
             "fireReady":avatar.data.last_fire+2000,"dressReady":avatar.dress_ready()}),
             &avatar.data.dress.art,
         );
         let join = control(&json!({"type":"join","peer":avatar.public(),"at":at}));
         let member = Member {
+            snow: snow::Seat {
+                key,
+                ..Default::default()
+            },
             avatar,
             near: BTreeMap::new(),
             crossings: Budget::default(),
@@ -218,7 +238,11 @@ impl Hub {
             return Err(SLOW);
         }
         self.members.insert(id, member);
-        self.broadcast(Some(id), join);
+        if let Some(k) = key {
+            self.snow_start(k, Some(id));
+        } else {
+            self.broadcast(Some(id), join);
+        }
         self.full = true;
         Ok(Connection {
             id,
@@ -239,7 +263,7 @@ impl Hub {
             } else {
                 !m.avatar.meadow
             };
-            if sees && Some(id) != except && !m.send(&frame) {
+            if m.snow.key.is_none() && sees && Some(id) != except && !m.send(&frame) {
                 slow.push(id)
             }
         }
@@ -250,7 +274,10 @@ impl Hub {
     fn remove(&mut self, id: u16, code: u16) {
         if let Some(m) = self.members.remove(&id) {
             let _ = m.close.send(code);
-            self.withdraw(id, m.avatar.meadow);
+            self.snow_leave(id, m.snow.key, code);
+            if m.snow.key.is_none() {
+                self.withdraw(id, m.avatar.meadow);
+            }
             if self.members.is_empty() {
                 self.world = World::default();
                 self.field = World::default();
@@ -286,6 +313,10 @@ impl Hub {
     pub fn binary(&mut self, id: u16, data: &[u8], at: i64) -> Result<bool, u16> {
         let input = wire::payload(data).ok_or(INVALID)?;
         let m = self.members.get_mut(&id).ok_or(REVOKED)?;
+        if input[0] == 0x71 {
+            self.snow_input(id, input, at)?;
+            return Ok(false);
+        }
         if input[0] & 0xf8 == 0x40 {
             let pose = Pose::read(input).ok_or(INVALID)?;
             self.place(id, pose, input[0] & 4 != 0, at)?;
@@ -315,6 +346,13 @@ impl Hub {
         if !m.controls.allow(at, 1000, 32) {
             return Err(SLOW);
         }
+        if let Request::Snow { cmd } = request {
+            if pose.is_some() || art.is_some() {
+                return Err(INVALID);
+            }
+            self.snow_order(id, cmd, at)?;
+            return Ok(false);
+        }
         let dressing = matches!(&request,Request::Go{command,..} if command["type"]=="dress");
         if art.is_some() != dressing || (pose.is_some() && !matches!(&request, Request::Go { .. }))
         {
@@ -322,7 +360,7 @@ impl Hub {
         }
         let generation = m.generation;
         let seq = match &request {
-            Request::Art { .. } => unreachable!(),
+            Request::Art { .. } | Request::Snow { .. } => unreachable!(),
             Request::Ping { ts } => {
                 let pong = control(&json!({"type":"pong","ts":ts,"at":at}));
                 return m.send(&pong).then_some(false).ok_or(SLOW);
@@ -336,6 +374,10 @@ impl Hub {
         }
         // Decode exactly once and reject an invalid compound command before it can move the player.
         let mut result = json!({"type":"result","seq":seq,"at":at});
+        if m.snow.key.is_some() {
+            m.last_seq = seq;
+            return self.reply(id, result, Err("请先离开雪场")).map(|()| false);
+        }
         let mut parsed = if let Request::Go { command, .. } = &mut request {
             let Ok(mut cmd) = serde_json::from_value::<Command>(command.take()) else {
                 m.last_seq = seq;
@@ -539,7 +581,7 @@ impl Hub {
         result: &mut Value,
     ) -> Decision<Option<Bytes>> {
         match request {
-            Request::Ping { .. } | Request::Art { .. } => unreachable!(),
+            Request::Ping { .. } | Request::Art { .. } | Request::Snow { .. } => unreachable!(),
             Request::Go { .. } => {
                 let mut cmd = parsed.ok_or("无效的游戏操作")?;
                 if let Command::Sit { key } = &cmd
@@ -642,7 +684,8 @@ impl Hub {
         self.meadow_tick(at, full);
         let mut snapshot = Snapshot::new(at, full, self.members.len());
         for (&id, m) in &mut self.members {
-            if !m.avatar.meadow
+            if m.snow.key.is_none()
+                && !m.avatar.meadow
                 && let Some(p) = m.avatar.pose
             {
                 let state = p.quantize(id);
