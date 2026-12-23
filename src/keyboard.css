@@ -337,7 +337,7 @@ body.photographing #hud #tip {
     padding: 9px 12px;
   }
   #key-groups p {
-    min-height: clamp(20px, 3.05dvh, 25px);
+    min-height: clamp(19px, 2.87dvh, 25px);
   }
   #key-groups h3 {
     font-size: 14px;
@@ -593,5 +593,65 @@ body.photographing #hud #last-shot {
 @media (max-width: 460px) {
   body.photographing #hud #last-shot {
     top: calc(var(--edge) + 189px);
+  }
+}
+
+#panel.emote-mode {
+  width: min(94vw, 620px);
+  padding: 20px;
+}
+#emote-page {
+  margin-top: 18px;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+}
+#emote-page button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  position: relative;
+  min-height: 116px;
+  border: 1px solid #acbaff50;
+  background: linear-gradient(#3a4879, #293661);
+  border-radius: 14px;
+  font-size: 14px;
+  color: #fff6db;
+}
+#emote-page button:is(:hover, :focus-visible) {
+  background: linear-gradient(#714d79, #3d416b);
+  border-color: #ffcc96;
+}
+#emote-page button i {
+  width: 35px;
+  height: 35px;
+  transition: transform 0.16s;
+}
+#emote-page button:hover i {
+  transform: translateY(-3px);
+}
+#panel #emote-page kbd {
+  position: absolute;
+  right: 5px;
+  top: 5px;
+  padding: 2px;
+  font-size: 11px;
+  min-width: 16px;
+}
+@media (max-width: 460px) {
+  #panel.emote-mode {
+    padding: 13px;
+  }
+  #emote-page {
+    gap: 7px;
+    grid-template-columns: repeat(2, 1fr);
+  }
+  #emote-page button {
+    min-height: 70px;
+    flex-direction: row;
+    font-size: 12px;
+    padding: 6px 2px 0;
   }
 }

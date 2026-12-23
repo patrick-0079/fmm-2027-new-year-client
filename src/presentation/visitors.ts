@@ -1,3 +1,4 @@
+import type { Clip } from '../core/emotes.ts'
 import { SparklerTrail } from '../sparkler.ts'
 import * as T from 'three'
 import { player } from '../actors.ts'
@@ -15,6 +16,7 @@ class Visitor {
   dress?: Dress
   shape = standardBody
   rig?: Rig
+  clip?: Clip
   wave = -Infinity
   trail?: SparklerTrail
   strike = -Infinity
@@ -43,6 +45,7 @@ export class Visitors {
     for (const guest of this.active.values()) {
       guest.track.shift(offset)
       guest.wave += offset
+      if (guest.clip) guest.clip.at += offset
       guest.strike += offset
     }
   }
@@ -62,6 +65,15 @@ export class Visitors {
     const guest = this.active.get(actor)
     if (!guest) return
     const now = Math.min(this.g.session.time, at)
+    if (e.type === 'gesture' && e.kind !== 'swing') guest.clip = { kind: e.kind, at: now }
+    else if (
+      e.type === 'gesture' ||
+      e.type === 'launch' ||
+      e.type === 'sit' ||
+      e.type === 'use' ||
+      e.type === 'tend'
+    )
+      guest.clip = undefined
     if (e.type === 'interact' || (e.type === 'gesture' && e.kind === 'wave')) guest.wave = now
     if (
       e.type === 'launch' ||
@@ -181,11 +193,14 @@ export class Visitors {
       Math.max(0, Math.min(1, (q.wave + 838 - time) / 500)),
       g.reduced,
       seat ? 0 : point.crouch,
-      strike >= 0 && strike < 1 ? strike : 0
+      strike >= 0 && strike < 1 ? strike : 0,
+      seat || undefined,
+      q.clip,
+      time
     )
     if (spark && q.distance < 27 * 27) g.details.guestSpark(rig.wand, left, (q.trail ??= new SparklerTrail()))
     rig.wreath.visible = look.crown
     rig.starClip.visible = look.pin === 'clip'
-    rig.flowers.visible = bouquet && !spark && !hand
+    rig.flowers.visible = !rig.posed && bouquet && !spark && !hand
   }
 }

@@ -1,3 +1,4 @@
+import { tentOffset } from './camp.ts'
 import * as T from 'three'
 import type { Uniforms } from './lighting.ts'
 
@@ -133,10 +134,12 @@ export function fieldMaterial(u: Uniforms) {
           }
           vec2 camp=p.xz-uCamp.xz;
           if(max(abs(camp.x),abs(camp.y))<7.){
-            vec2 tent=abs(mat2(.848,.529,-.529,.848)*(camp+vec2(1.995,2.924)));
+            vec2 tent=abs(mat2(.848,.529,-.529,.848)*(camp-vec2(${tentOffset.x},${tentOffset.z})));
             vec2 bench=abs(mat2(-.298,-.955,.955,-.298)*(camp-vec2(2.388,.461)));
-            float shadow=smoothstep(.0,.75,length(max(vec2(0.),tent-vec2(1.891,2.166))));
+            float shadow=smoothstep(.0,.75,length(max(vec2(0.),tent-vec2(2.98,2.41))));
             shadow*=smoothstep(.0,.58,length(max(vec2(0.),bench-vec2(1.05,.224))));
+            vec2 lounge=abs(mat2(.945,.326,-.326,.945)*(camp+vec2(3.793,-1.28)));
+            shadow*=smoothstep(.0,.488,length(max(vec2(0.),lounge-vec2(1.5,1.28))));
             shadow*=smoothstep(.793,1.467,length(camp));
             c*=.573+.427*shadow;
           }

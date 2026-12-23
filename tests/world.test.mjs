@@ -85,7 +85,8 @@ test('camera sweeps and circular player contacts honor rotated obstacles', () =>
 test('walk surfaces include rug, bridge boards, snow and stone', () => {
   assert.equal(surface(-0.8, HOUSE_Z - 4), 'rug')
   assert.equal(surface(18.4, -8.4, false), 'wood')
-  assert.equal(surface(-7, 4, false), 'snow')
+  assert.equal(surface(-7, 4, false), 'stone')
+  assert.equal(surface(-7, 2.7, false), 'snow')
   assert.equal(surface(0, 2, false), 'stone')
   assert.equal(surface(0, 18), 'stone')
   assert.equal(surface(16.81, 78.038), 'wood')

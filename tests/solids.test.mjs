@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import { Build, LEAF, SOFT } from '../src/blocks.ts'
 import { Motion } from '../src/district.ts'
-import { camp } from '../src/camp.ts'
+import { camp, tentOffset } from '../src/camp.ts'
 import { construct } from '../src/world.ts'
 import { shopData, SHOP } from '../src/surfaces.ts'
 import {
@@ -113,12 +113,12 @@ test('the cottage has a solid third floor below the vaulted ceiling, stepped dor
   assert.ok(ceiling(1.76, HOUSE_Z - 6.476, FLOOR + THIRD, garden, 0.02) > 15.96)
   const fixed = new Build()
   fixed.skipGeometry = true
-  camp(new Motion(fixed, new T.Scene()), fixed.root.at(1.995, 0, 2.924))
+  camp(new Motion(fixed, new T.Scene()), fixed.root.at(-tentOffset.x, 0, -tentOffset.z))
   const tent = fixed.blocks
   assert.ok(ceiling(0, 0, 0.11, tent, 0.015) > 2.76)
-  assert.ok(ceiling(...at(0, 0, 0.558, 1.2, 0), 0.11, tent, 0.015) < 1.13)
+  assert.ok(ceiling(...at(0, 0, 0.558, 2.29, 0), 0.28, tent, 0.015) < 1.13)
   assert.ok(landing(tent, 0, 0) > 3)
-  const [x, z] = at(0, 0, 0.558, 1.165, 0)
+  const [x, z] = at(0, 0, 0.558, 2.155, 0)
   assert.ok(landing(tent, x, z) < 1.98)
   assert.ok(landing(tent, x, z) > 0.9)
 })

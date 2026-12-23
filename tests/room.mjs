@@ -211,7 +211,7 @@ try {
   }
   await a.evaluate(() => {
     game.camera.position.set(-3.912, 1.61, 7.623)
-    game.camera.lookAt(-6.489, 1, 5.933)
+    game.camera.lookAt(-7.645, 1, 7.483)
     game.yaw = game.camera.rotation.y
     game.play.launch('snowball')
   })

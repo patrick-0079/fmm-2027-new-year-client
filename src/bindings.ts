@@ -47,6 +47,7 @@ const symbols: Record<string, string> = {
   '−': 'Minus',
   空格: 'Space',
   Shift: 'ShiftLeft',
+  Ctrl: 'ControlLeft',
   '↑': 'ArrowUp',
   '↓': 'ArrowDown',
   '←': 'ArrowLeft',
@@ -55,7 +56,7 @@ const symbols: Record<string, string> = {
 // Only apply to game-authored help, never to chat, nicknames or player text.
 export function hints(text: string, scope = 'play') {
   return text.replace(
-    /WASD|方向键|1–9|空格|(?<![A-Za-z0-9])(?:Shift|Home|[A-Z]|[~↑↓←→\[\]−+])(?![a-zA-Z0-9])/gu,
+    /WASD|方向键|1–9|空格|(?<![A-Za-z0-9])(?:Shift|Ctrl|Home|[A-Z]|[~↑↓←→\[\]−+])(?![a-zA-Z0-9])/gu,
     (token) => {
       const key = (code: string) => keyName(code, scope)
       if (token === '方向键') {
@@ -76,7 +77,9 @@ export function hints(text: string, scope = 'play') {
 }
 export function titleFor(button: HTMLElement, name: string, code: string, scope = 'play') {
   button.dataset.actionName = name
-  button.title = name + '（' + keyName(code, scope) + '）'
+  const shortcut = keyName(code, scope)
+  button.dataset.shortcut = shortcut
+  button.title = name + '（' + shortcut + '）'
   button.setAttribute('aria-label', name)
 }
 let target: Binding | undefined
@@ -152,7 +155,8 @@ export function setupBindings() {
       }
       e.preventDefault()
       if (e.repeat || e.isComposing || e.keyCode === 229) return
-      if (e.ctrlKey || e.metaKey || e.altKey) return message('请选择单键，不支持组合键', true)
+      if ((e.ctrlKey && !(target.code === 'ControlLeft' && e.key === 'Control')) || e.metaKey || e.altKey)
+        return message('请选择单键，不支持组合键', true)
       const code = physicalKey(e)
       if (keys.command(code, 'bindings') === 'KeyX' && target.id !== 'close') return stop()
       const err = keys.bind(target.id, code)

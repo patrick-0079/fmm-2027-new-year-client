@@ -8,7 +8,7 @@ type Marker = [string, Zone, number, number, number?, number?, number?]
 export const marks: Marker[] = [
   ['花拱门', 'garden', 0, 11.09],
   ['爱心广场', 'garden', 0, 1],
-  ['大屏观赏位', 'garden', 8.97, 3.784, -0.23, 0.157],
+  ['大屏观赏位', 'garden', 8.97, 4.82, -0.23, 0.157],
   ['飞雪穿环', 'garden', rangeSpot.x, rangeSpot.z, Math.PI / 2, 0.162],
   ['气球摊', 'garden', -8.632, 1.593, 0.45],
   ['团圆合照广场', 'garden', 0, -5.64, 0, 0.304],
@@ -54,7 +54,7 @@ export const marks: Marker[] = [
         Math.atan2(b.starY - 1.53, sightDistance),
       ] as Marker
   ),
-  ['五色风铃', 'courage', 13.38, 1.193, Math.PI, -0.08],
+  ['五色风铃', 'courage', 13.119, 5.463, -Math.PI / 2, -0.08],
   ['溪上莲灯', 'courage', 0.658, -4.987, -1.694, -0.21],
   ['溪边水车', 'courage', 11.213, -8.878, 1.177, 0.111],
   ['勇气之花', 'courage', 1.025, -9.736],

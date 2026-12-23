@@ -133,7 +133,7 @@ function footprints(boxes: Brick[], zone: LandZone) {
   if (cottage) {
     draw(-1.204, 0.075, HOUSE_Z - 4.493, 0.577, 0.453, 0.06, 0.487)
     draw(-7.832, 0.185, 1.674, 0.64, 0.4, 0, 0.61)
-    draw(12.478, 0.185, -7.823, 0.64, 0.4, 0, 0.61)
+    draw(12.172, 0.185, -10.576, 0.64, 0.4, 0, 0.61)
   }
   return pixels
 }

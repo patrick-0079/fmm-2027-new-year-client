@@ -22,11 +22,14 @@ export const hudBindings: Record<string, string> = {
   sound: 'KeyM',
   map: 'KeyG',
   menu: 'KeyO',
+  'show-emotes': 'Period',
 
   action: 'KeyE',
 }
 export const gameKeys = new Set([
   ...Object.values(hudBindings),
+  'Comma',
+  'Semicolon',
   'KeyF',
   'Slash',
   'NumpadAdd',
@@ -69,9 +72,9 @@ const guide = [
       ['↑ ↓ ← →', '环顾四周'],
       ['Shift', '按住快跑'],
       ['空格', '跳跃'],
-      ['C', '切换潜行'],
+      ['C / Ctrl', '切换 / 按住潜行'],
       ['左键 / E', '互动、拾取或起身'],
-      ['F', '挥手'],
+      ['F / .', '挥手 / 表情动作'],
       ['右键 / Q', '使用或放置手中物品'],
       ['~', '锁定或释放鼠标'],
     ],
@@ -177,7 +180,9 @@ export function initKeycaps() {
             ? label(keys.code('Slash'))
             : key === 'Del'
               ? label(keys.code('Delete', scope))
-              : hints(key, scope)
+              : key === 'F / .'
+                ? label(keys.code('KeyF')) + ' / ' + label(keys.code('Period'))
+                : hints(key, scope)
         text.textContent = hints(desc, scope)
       })
     }
@@ -200,6 +205,8 @@ export function initKeycaps() {
     })
   }
   function refresh() {
+    keycap(document.getElementById('more-tools')!, 'Comma')
+    keycap(document.getElementById('open-card')!, 'Semicolon')
     for (const [id, code] of Object.entries(hudBindings)) keycap(document.getElementById(id)!, code)
     for (const el of document.querySelectorAll<HTMLElement>('[data-key]')) keycap(el, el.dataset.key!)
     for (const update of updates) update()
@@ -220,6 +227,7 @@ export function focusNext(root: HTMLElement, backward: boolean) {
 
 export function focusPage(section: HTMLElement) {
   const selector: Record<string, string> = {
+    'emote-page': 'button',
     options: '#quality [aria-pressed=true]',
     bindings: '[data-bind]',
     backpack: '.slot.picked',
@@ -249,7 +257,9 @@ export function focusPage(section: HTMLElement) {
 
 function settingsArrow(code: string) {
   const focus = document.activeElement as HTMLElement
-  const quality = [...document.querySelectorAll<HTMLButtonElement>('#quality button')]
+  const quality = [
+    ...(focus.closest('.tuning [role=group]')?.querySelectorAll<HTMLButtonElement>('button') ?? []),
+  ]
   const q = quality.indexOf(focus as HTMLButtonElement)
   const dir = code === 'ArrowUp' || code === 'ArrowLeft' ? -1 : 1
   if (q !== -1 && (code === 'ArrowLeft' || code === 'ArrowRight')) {
@@ -259,7 +269,7 @@ function settingsArrow(code: string) {
     return true
   }
   const items = [...document.querySelectorAll<HTMLElement>('.tuning button[aria-pressed=true],.tuning input')]
-  const i = q === -1 ? items.indexOf(focus) : 0
+  const i = items.indexOf(focus)
   if (i !== -1 && (code === 'ArrowUp' || code === 'ArrowDown')) {
     items[(i + dir + items.length) % items.length].focus()
     return true
@@ -275,6 +285,7 @@ const closeKeys: Record<string, string> = {
   wardrobe: 'KeyY',
   'photo-page': 'KeyK',
 
+  'emote-page': 'Period',
   options: 'KeyO',
 }
 type DialogControls = { close: () => void; bagKey: (code: string, e: KeyboardEvent) => boolean }
@@ -319,6 +330,15 @@ export function bindDialog(panel: HTMLDialogElement, { close, bagKey }: DialogCo
         consume()
         if (!e.repeat) close()
         return
+      }
+      if (section.id === 'emote-page' && code.startsWith('Arrow')) {
+        const entries = [...section.querySelectorAll('button')]
+        const columns = getComputedStyle(section).gridTemplateColumns.split(' ').length
+        const shift =
+          code === 'ArrowUp' ? -columns : code === 'ArrowDown' ? columns : code === 'ArrowLeft' ? -1 : 1
+        const k = Math.max(0, entries.indexOf(document.activeElement as HTMLButtonElement))
+        entries[(k + shift + entries.length) % entries.length].focus()
+        return consume()
       }
       if (section.id === 'options' && code.startsWith('Arrow') && settingsArrow(code)) return consume()
       if (code === 'Enter' || code === 'Space') {

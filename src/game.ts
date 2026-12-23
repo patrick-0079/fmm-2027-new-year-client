@@ -1,3 +1,4 @@
+import type { Clip } from './core/emotes.ts'
 import { EffectLoad } from './core/effect-load.ts'
 import { StarTrail, Stargazing } from './core/trials.ts'
 import { Play } from './play.ts'
@@ -5,7 +6,7 @@ import { Session } from './core/session.ts'
 import { districtIndex } from './core/catalog.ts'
 import { movePlayer, shouldStand, type PrepareMovement, type Controls } from './core/movement.ts'
 export { neutral, type Controls } from './core/movement.ts'
-import { nearestAction, seatHeading } from './core/seats.ts'
+import { nearestAction, seatHeading, resting } from './core/seats.ts'
 import { maxTextureSize } from './probes.ts'
 import * as T from 'three'
 import { Build, type Action, detailAt, type Chunk } from './blocks.ts'
@@ -117,11 +118,16 @@ export class Game {
   }
   private returnPoint = { x: 0, y: 0, z: 11.09, yaw: 0, pitch: -0.106, heading: Math.PI }
   private effectLoad = new EffectLoad()
+  fps = 0
+  particles = 'auto'
   get effectLevel() {
-    return this.quality === 'auto' && !this.takingPhoto ? this.effectLoad.level : 0
+    if (this.particles === 'low') return 2
+    if (this.particles === 'medium') return 1
+    if (this.particles === 'high' || this.takingPhoto) return 0
+    return this.effectLoad.level
   }
   get lightEffects() {
-    return this.lightMode || this.effectLevel === 2
+    return (this.particles === 'auto' && this.lightMode) || this.effectLevel === 2
   }
   get lightMode() {
     return this.quality === 'low' || (this.compact && this.quality === 'auto')
@@ -175,7 +181,7 @@ export class Game {
     // A smaller footprint may lose its footing at the very edge of a ledge.
     if (this.grounded && support(x, z, y, this.terrain(x, z), blocks, 0.002, shape.radius) < y - 0.02)
       return '脚下没有足够的支撑，请离开边缘再试'
-    if (this.seated) {
+    if (this.seated && !resting(this.seated.id)) {
       const base = this.seated.y - seatOffset(shape)
       const cap = ceiling(this.pos.x, this.pos.z, base + shape.shoulder, blocks, shape.radius)
       if (base + shape.height > cap + 0.0001) return '座位上方空间不足，请先起身'
@@ -201,10 +207,10 @@ export class Game {
   lampStyle: Lantern = 'lantern'
   punch = 0
   swing() {
-    if (this.punch > 0.201) return false
     return this.session.dispatch({ type: 'gesture', kind: 'swing' }, this.away)
   }
   animateSwing() {
+    this.emote = undefined
     this.punch = 0.383
     if (!this.seated) this.heading = this.yaw + Math.PI
     return true
@@ -278,6 +284,7 @@ export class Game {
   time = 0
   pet = 0
   spark = 0
+  emote?: Clip
   wave = 0
   balloon = -1
   reduced = false
@@ -402,7 +409,7 @@ export class Game {
     this.u.uQuality.value = this.quality === 'low' ? 0 : 1
   }
   adapt(delta: number) {
-    this.effectLoad.sample(this.time < 1.3 || this.takingPhoto ? 0 : delta, this.quality === 'auto')
+    this.effectLoad.sample(this.time < 1.3 || this.takingPhoto ? 0 : delta, this.particles === 'auto')
     if (this.quality !== 'auto' || delta > 0.24 || delta <= 0 || this.time < 1.3) return
     this.elapsed += delta
     if (delta > 0.043) this.longFrames++
@@ -411,7 +418,7 @@ export class Game {
         old = this.ratio
       // Steady 30 Hz is common in battery saver and remote displays.
       if (fps < 27 || this.longFrames > 13) this.ratio = Math.max(0.63, this.ratio - 0.127)
-      else if (!this.effectLevel && (fps > 54 || (fps > 29 && this.longFrames < 2 && this.ratio < 0.98)))
+      else if (!this.effectLoad.level && (fps > 54 || (fps > 29 && this.longFrames < 2 && this.ratio < 0.98)))
         this.ratio = Math.min(1.25, this.ratio + 0.065)
       if (Math.abs(old - this.ratio) > 0.01) this.resize()
       this.elapsed = this.samples = this.longFrames = 0
@@ -434,6 +441,7 @@ export class Game {
   }
   sit(action: Action) {
     this.standAt.copy(this.pos)
+    this.emote = undefined
     this.seated = action
     this.pos.set(action.x, action.y - seatOffset(this.body), action.z)
     this.vy = this.speed = 0
@@ -441,6 +449,10 @@ export class Game {
     this.crouching = false
     this.velocity.set(0, 0)
     this.heading = seatHeading(action)
+    if (resting(action.id)) {
+      this.yaw = action.angle
+      this.pitch = this.eyeMode ? 0.183 : action.id === 'benchTent' ? -0.33 : -0.65
+    }
     if (action.id.startsWith('seat')) {
       this.yaw = action.angle
       this.pitch = this.first
@@ -498,6 +510,7 @@ export class Game {
   }
   teleport(x: number, z: number, yaw = 0, pitch = -0.106, level?: number) {
     this.stand()
+    this.emote = undefined
     this.play?.resetTrials()
     this.details?.clear()
     this.toys?.clear()
@@ -692,13 +705,24 @@ export class Game {
     // When seated the hip is inside the seat collider. Only surfaces above
     // the shoulders can cap the eye, never the slats or the backrest.
     const cap = ceiling(p.x, p.z, this.seated ? p.y + shape.shoulder + 0.016 : p.y, b, shape.radius) - 0.16
-    const eye = Math.min(cap, y + eyeHeight(shape, this.crouchBlend))
+    const eye = Math.min(
+      cap,
+      resting(this.seated?.id) ? this.seated!.y + 0.62 : y + eyeHeight(shape, this.crouchBlend)
+    )
     // Lift the boom as the player looks up. Keep hats and shoulders below
     // the centre of the sky, still subject to overhead beams and railings.
     const lift = 1.326 * smooth(0.016, 0.529, this.pitch) + 0.376 * smooth(0.5, 1.07, this.pitch)
     const pivot = Math.min(
       cap,
-      eye + (this.selfie ? -0.24 : this.first ? 0 : (room ? 0.363 : 0.504) + lift) * scale
+      eye +
+        (resting(this.seated?.id)
+          ? -0.22
+          : this.selfie
+            ? -0.24
+            : this.first
+              ? 0
+              : (room ? 0.363 : 0.504) + lift) *
+          scale
     )
     let reach = 0
     if (!this.eyeMode) {
@@ -761,11 +785,14 @@ export class Game {
       this.selfie ? 1 : Math.min(1, this.wave * 2),
       this.reduced,
       this.crouchBlend,
-      this.punch > 0 ? 1 - this.punch / 0.383 : 0
+      this.punch > 0 ? 1 - this.punch / 0.383 : 0,
+      this.seated ?? undefined,
+      this.emote,
+      this.session.time
     )
     this.hero.wreath.visible = this.wreath
     this.hero.starClip.visible = this.wardrobe.look.pin === 'clip'
-    this.hero.flowers.visible = this.bouquet && this.spark <= 0 && !held
+    this.hero.flowers.visible = !this.hero.posed && this.bouquet && this.spark <= 0 && !held
     if (this.hideActor || (this.takingPhoto && eyeView)) {
       this.hero.root.visible = false
       this.hero.hand.visible = false

@@ -4,9 +4,9 @@ import { launch, watch } from './browser-support.mjs'
 import { TOWER, origins } from '../src/rules.ts'
 
 const poses = {
-  snow1: [-3.912, 0, 7.623, -6.489, 1, 5.933],
+  snow1: [-3.912, 0, 7.623, -7.645, 1, 7.483],
   snow2: [2.691, 0, -2.478, 5.434, 1, -4.726],
-  snow3: [46.26, 0, 8.734, 48.171, 0.84, 4.894],
+  snow3: [46.26, 0, 8.734, 48.843, 0.84, 5.416],
   apple: [60.644, 0, -1.585, 60.644, 1.374, -5.047],
   bell: [0, TOWER.deck, origins.town.z - TOWER.z - 3.8, 0, 11.12, origins.town.z - TOWER.z],
 }

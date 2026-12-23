@@ -36,6 +36,51 @@
   padding: 0;
   gap: 0;
 }
+#tool-strip button {
+  position: relative;
+}
+#tool-strip button[data-shortcut] i {
+  transform: translate(-1px, -2px);
+}
+#tool-strip button[data-shortcut]::after {
+  position: absolute;
+  content: attr(data-shortcut);
+  bottom: 0;
+  right: 0;
+  z-index: 1;
+  min-width: 14px;
+  padding: 1px 3px 2px;
+  border-radius: 5px 2px 9px 2px;
+  color: #ffdf9f;
+  font:
+    700 11px/1 'Segoe UI',
+    system-ui,
+    sans-serif;
+  background: #0c132fe6;
+  box-shadow: 0 0 0 1px #bac9ff30;
+  pointer-events: none;
+  text-align: center;
+}
+#tool-tip {
+  position: fixed;
+  z-index: 20;
+  padding: 6px 11px;
+  background: #0f1937f7;
+  color: #fff4d8;
+  border: 1px solid #f9dfad89;
+  border-radius: 9px;
+  font:
+    600 13px/1.45 system-ui,
+    sans-serif;
+  box-shadow: 0 5px 14px #070d253d;
+  pointer-events: none;
+  max-width: calc(100vw - 12px);
+}
+@media (max-width: 950px), (max-height: 600px) {
+  #tool-strip button[data-shortcut]::after {
+    font-size: 10px;
+  }
+}
 #tool-strip button i {
   width: 25px;
   height: 25px;

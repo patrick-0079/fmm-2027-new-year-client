@@ -123,7 +123,6 @@ export class Toys {
   private spare = new Map<string, ReturnType<typeof model>[]>()
   private material: T.ShaderMaterial
   private scene: T.Scene
-  private last = -100
   private ox = 0
   private oz = 0
   private serial = 0
@@ -223,7 +222,6 @@ export class Toys {
   clear() {
     for (const q of this.active) this.recycle(q)
     this.active.length = this.blocks.length = 0
-    this.last = -100
     this.site = undefined
     this.siteItem = undefined
     this.revision++
@@ -382,8 +380,6 @@ export class Toys {
     }
   }
   plan(g: Game, id: Toy): Flight | string {
-    if (this.active.filter((q) => !q.remote).length >= 7) return '等这一轮火花落下再试试'
-    if (g.time - this.last < 0.274) return '休息一下，再来一发'
     const flight = planFlight(this.context(g, id), id, 96048 + this.attempts++ * 191)
     return typeof flight === 'string' ? issues[flight] : flight
   }
@@ -393,10 +389,22 @@ export class Toys {
   }
   replay(g: Game, flight: Flight, remote = true, shooter: string | number | null = null, elapsed = 0) {
     if (remote && this.active.filter((q) => q.remote).length >= 14) return '场上烟花太多了'
-    if (!remote && this.active.filter((q) => !q.remote).length >= 7) return '等这一轮火花落下再试试'
     const { item: id, seed, yaw } = flight
     const moving = id === 'snowball' || isLauncher(id)
     if (!Number.isFinite(elapsed) || (!flight.mount && elapsed > (moving ? 4 : 12))) return '道具效果已结束'
+    if (!remote) {
+      // Bound live geometry, never input frequency. Retire the oldest visual
+      // effect first. A row of placed ornaments must not prevent a snowball.
+      const category = (q: PyroProp) => !q.remote && (q.id === 'snowball' || isLauncher(q.id)) === moving
+      const limit = moving ? 10 : 7
+      const local = this.active.filter(category)
+      if (local.length >= limit) {
+        const old = local.find((q) => !q.solid) ?? local.find((q) => !q.waiting) ?? local[0]
+        this.detach(old)
+        this.recycle(old)
+        this.active.splice(this.active.indexOf(old), 1)
+      }
+    }
     const pos = new T.Vector3().copy(flight.pos),
       vel = new T.Vector3().copy(flight.velocity)
     const { solid, frame } = flightBounds(flight)
@@ -443,7 +451,6 @@ export class Toys {
     }
     this.active.push(q)
     this.scene.add(mesh)
-    if (!remote) this.last = g.time
     this.cue(g, q, flight.mount ? 'knock' : id === 'snowball' ? 'throw' : isLauncher(id) ? 'shoot' : 'fuse')
     return ''
   }
@@ -882,7 +889,7 @@ export class Toys {
       py,
       z,
       t - liftTime,
-      particleBudget(g.reduced, g.lightMode, g.effectLevel) / this.active.length
+      particleBudget(g.reduced, g.lightEffects, g.effectLevel) / this.active.length
     )
   }
   update(g: Game, dt: number) {
@@ -949,7 +956,7 @@ export class Toys {
     this.guide(g)
     if (!this.active.length) return
     this.force = 0
-    const share = Math.floor(particleBudget(g.reduced, g.lightMode, g.effectLevel) / this.active.length)
+    const share = Math.floor(particleBudget(g.reduced, g.lightEffects, g.effectLevel) / this.active.length)
     for (let i = this.active.length - 1; i >= 0; i--) {
       const q = this.active[i]
       g.details.budget?.(share)

@@ -214,7 +214,7 @@ export function hill(m: Motion) {
       blossoms(p.at(x, 0, z + 0.987, R), 1.064, 1.042)
     }
   }
-  bench(p.at(4.729, 0, 3.126, -1.441), 'hill')
+  bench(p.at(5.727, 0, 2.477, -1.441), 'hill')
   route(m, p.at(9.75, 0, 7.698, -2.501), 'garden')
   route(m, p.at(-1.264, 0, 14.399, 1.067), 'town')
 }

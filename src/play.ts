@@ -222,6 +222,9 @@ export class Play {
     if (!zone || scope === 'unknown') return false
     return s.dispatch({ type: 'interact', zone, target: a.id })
   }
+  perform(kind: import('./core/emotes.ts').Emote) {
+    return !this.g.seated && this.g.session.dispatch({ type: 'gesture', kind }, this.g.away)
+  }
   use(item: VisibleItem) {
     if (!this.g.away && this.g.pack.quantity(item) === 0) return false
     return this.g.session.dispatch({ type: 'use', item }, this.g.away)
@@ -316,8 +319,11 @@ export class Play {
         g.leaveSeat()
         break
       case 'gesture':
-        if (e.kind === 'wave') g.wave = 0.838
-        else g.animateSwing()
+        if (e.kind === 'swing') g.animateSwing()
+        else {
+          if (e.kind === 'wave') g.wave = 0.838
+          if (!g.seated) g.emote = { kind: e.kind, at }
+        }
         break
       case 'use':
         g.animateSwing()

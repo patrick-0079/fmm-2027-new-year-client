@@ -1,7 +1,7 @@
 import { type Part, SOFT, LEAF, LIGHT, NEON, BEAM, cream, gold, snow, star } from './blocks.ts'
 import { starWhale, FLIPPER } from './whale.ts'
 import { flower } from './props.ts'
-import { hearth } from './camp.ts'
+import { hearth, tentOffset } from './camp.ts'
 import { seeded, clamp, smooth } from './rules.ts'
 import { type Brick, tint } from './lighting.ts'
 
@@ -231,7 +231,8 @@ export function grow(cx: number, cz: number, seed: number): ChunkData {
       const frost = clamp(0.48 + (grove - 0.5) * 1.412 + (plants() - 0.5) * 0.29, 0, 1)
       const clearing = Math.min(
         Math.hypot(x + 0.5 - hearth.x, z + 0.5 - hearth.z) - 3.173,
-        Math.hypot(x - 1.77, z - 7.01) - 3.08
+        Math.hypot(x + 0.5 - (hearth.x + tentOffset.x), z + 0.5 - (hearth.z + tentOffset.z)) - 4.04,
+        Math.hypot(x + 0.5 - (hearth.x - 3.7), z + 0.5 - (hearth.z + 1.7)) - 2.26
       )
       const cover =
         smooth(0, 2.456, clearing) *

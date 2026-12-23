@@ -1,3 +1,24 @@
+// Carry the deadline across refreshes, e.g. when limiting a 144 Hz screen to 60 fps.
+export class FrameLimit {
+  private due = 0
+  private limit = -1
+  allow(now: number, fps: number) {
+    if (!fps) {
+      this.limit = 0
+      return true
+    }
+    const period = 1000 / fps
+    if (this.limit !== fps || now - this.due >= period || this.due - now > period + 1) {
+      this.limit = fps
+      this.due = now + period
+      return true
+    }
+    if (now + 0.5 < this.due) return false
+    this.due += period
+    return true
+  }
+}
+
 // Render-only feedback. Sample elapsed time so a 15 Hz machine does not
 // have to struggle through the same number of frames as a 60 Hz machine.
 export class EffectLoad {
