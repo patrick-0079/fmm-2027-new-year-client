@@ -193,11 +193,32 @@ try {
     game.step(0, neutral(), Date.now())
     max = game.details.count
     const cap = game.toys.launch(game, 'sakura')
+    // Keep the same seven shells, poses, seeds and time. Feed only frame
+    // cost samples to the automatic quality controller.
+    game.quality = 'auto'
+    const measure = (fps, frames) => {
+      for (let n = 0; n < frames; n++) game.adapt(1 / fps)
+      game.step(0, neutral(), Date.now())
+      return [game.effectLevel, game.details.count, game.toys.active.length]
+    }
+    const pressure = [measure(20, 36), measure(20, 36), measure(60, 720)]
     game.toys.clear()
-    return { max, cap }
+    return { max, cap, pressure }
   })
   assert.ok(maximum.max < 6144 && maximum.max > 700, maximum.max)
   assert.match(maximum.cap, /等/)
+  assert.deepEqual(
+    maximum.pressure.map(([level, , live]) => [level, live]),
+    [
+      [1, 7],
+      [2, 7],
+      [0, 7],
+    ]
+  )
+  const [first, second, recovered] = maximum.pressure.map(([, n]) => n)
+  assert.ok(second > 0 && second < first && first < maximum.max)
+  assert.equal(recovered, maximum.max)
+  console.log('自动粒子数量', maximum.max, first, second, recovered)
   assert.deepEqual(errors, [])
   console.log('PASS', boxes.length, '种烟花道具、逐帧形态和七组同场粒子上限', maximum.max)
 } finally {
