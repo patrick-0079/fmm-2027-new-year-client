@@ -101,6 +101,9 @@
             <button type="button" id="map" class="glass icon" title="地图（G）" aria-label="地图">
               <i data-icon="map"></i>
             </button>
+            <button type="button" id="show-emotes" class="glass icon" title="表情动作" aria-label="表情动作">
+              <i data-icon="heart"></i>
+            </button>
             <button
               type="button"
               id="equip-camera"
@@ -171,7 +174,7 @@
         <span><kbd>方向键</kbd> 环顾</span>
         <span class="motion-hint"><kbd>Shift</kbd> 快跑</span>
         <span class="motion-hint"><kbd>空格</kbd> 跳跃</span>
-        <span class="motion-hint"><kbd>C</kbd> 下蹲</span>
+        <span class="motion-hint"><kbd>C / Ctrl</kbd> 潜行</span>
         <span><kbd>E</kbd> 互动</span>
         <span><kbd>Q</kbd> 使用</span>
         <span><kbd>F</kbd> 挥手</span>
@@ -216,9 +219,24 @@
             <h3>画面、声音与操作</h3>
             <div class="setting">
               <span>画质</span>
-              <div id="quality" role="group" aria-label="画质">
+              <div id="quality" class="tune-group" role="group" aria-label="画质">
                 <button data-value="auto">自动</button><button data-value="low">流畅</button
                 ><button data-value="high">精细</button>
+              </div>
+            </div>
+            <div class="setting">
+              <span>帧率上限</span>
+              <div id="fps" class="tune-group" role="group" aria-label="帧率上限">
+                <button data-value="0">不限</button><button data-value="30">30</button>
+                <button data-value="60">60</button><button data-value="90">90</button>
+                <button data-value="120">120</button>
+              </div>
+            </div>
+            <div class="setting">
+              <span>粒子效果</span>
+              <div id="particles" class="tune-group" role="group" aria-label="粒子效果">
+                <button data-value="auto">自动</button><button data-value="low">精简</button>
+                <button data-value="medium">适中</button><button data-value="high">丰富</button>
               </div>
             </div>
             <label class="setting"
@@ -254,6 +272,7 @@
           <button id="resume" class="accent" data-key="KeyX">继续散步</button>
         </div>
       </section>
+      <section id="emote-page" hidden></section>
       <section id="bindings" hidden>
         <div class="binding-tools">
           <p id="bindings-status" role="status" aria-live="polite"></p>
@@ -475,7 +494,7 @@
       </section>
       <section id="map-page" hidden>
         <div id="map-art">
-          <canvas id="atlas-view" role="img" aria-label="俯视地图和当前位置"></canvas>
+          <canvas id="atlas-view" role="img" aria-label="分区地图和当前位置"></canvas>
           <span id="north" aria-label="北">N</span>
           <div id="map-scale"></div>
           <div id="map-tools">

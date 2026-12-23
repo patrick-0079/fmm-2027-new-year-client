@@ -396,7 +396,7 @@ dialog::backdrop {
 .title,
 .setting,
 .menu-actions,
-#quality {
+.tune-group {
   display: flex;
   align-items: center;
 }
@@ -445,18 +445,30 @@ button.accent {
   font-size: 14px;
   margin: 17px 0;
 }
-#quality {
+.tune-group {
   background: #0c1431;
   border-radius: 9px;
   padding: 3px;
 }
-#quality button {
-  padding: 7px 15px;
+.tune-group button {
+  padding: 7px clamp(6px, 2vw, 13px);
+  white-space: nowrap;
   font-size: 14px;
   color: #c2ccef;
   border-radius: 7px;
 }
-#quality [aria-pressed='true'] {
+@media (max-width: 420px) {
+  .tuning .setting {
+    font-size: 13px;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .tune-group button {
+    font-size: 12px;
+    padding: 7px 6px;
+  }
+}
+.tune-group [aria-pressed='true'] {
   color: #fff8df;
   background: #48598a;
 }

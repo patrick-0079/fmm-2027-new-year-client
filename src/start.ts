@@ -1,11 +1,13 @@
 import { parcels } from './core/trials.ts'
+import { emotes, type Emote } from './core/emotes.ts'
+import { FrameLimit } from './core/effect-load.ts'
 import { setupBindings, hints, keyName, titleFor, onBindings } from './bindings.ts'
 import { trialHud } from './presentation/trial-hud.ts'
 import { createHooks, type Hooks } from './hooks.ts'
 import { stationItem } from './core/profile.ts'
 import { stampFor } from './core/scene-events.ts'
 import { feedback } from './presentation/feedback.ts'
-import { bindDialog, focusPage, hudBindings, initKeycaps } from './keyboard.ts'
+import { bindDialog, focusPage, hudBindings, initKeycaps, keycap } from './keyboard.ts'
 import { discoveryText } from './wonders.ts'
 import { Game } from './game.ts'
 import './backpack.css'
@@ -62,7 +64,6 @@ export type RuntimeOptions = {
   startPaused?: boolean
 }
 export async function start(options: RuntimeOptions = {}) {
-  initKeycaps()
   const resetRecording = setupBindings()
   const canvas = byId<HTMLCanvasElement>('world')
   if (!canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' })) {
@@ -126,6 +127,7 @@ export async function start(options: RuntimeOptions = {}) {
     }
   )
   game.beforeRender = hooks.update
+  initKeycaps()
   paintAll()
   const panel = byId<HTMLDialogElement>('panel'),
     hud = byId('hud'),
@@ -141,8 +143,6 @@ export async function start(options: RuntimeOptions = {}) {
   const value = (id: string) => byId<HTMLInputElement>(id)
   const reduced = value('reduce')
   game.first = load('view') === 'first'
-  const qualitySetting = load('quality', 'auto')
-  game.quality = ['high', 'low', 'auto'].includes(qualitySetting) ? qualitySetting : 'auto'
   game.reduced = reduced.checked =
     load('motion', String(matchMedia('(prefers-reduced-motion: reduce)').matches)) === 'true'
   reduced.onchange = () => {
@@ -167,21 +167,26 @@ export async function start(options: RuntimeOptions = {}) {
     audio.levels(value('music').valueAsNumber, value('sfx').valueAsNumber)
   }
   updateLevels()
-  function quality() {
-    byId('quality')
-      .querySelectorAll('button')
-      .forEach((b) => {
-        b.setAttribute('aria-pressed', String(game.quality === b.dataset.value))
-        b.tabIndex = game.quality === b.dataset.value ? 0 : -1
-        b.onclick = () => {
-          game.quality = b.dataset.value!
-          save('quality', game.quality)
-          game.resize()
-          quality()
-        }
-      })
+  for (const key of ['quality', 'fps', 'particles'] as const) {
+    const buttons = [...byId(key).querySelectorAll<HTMLButtonElement>('button')]
+    const initial = load(key, '')
+    function apply(b: HTMLButtonElement) {
+      const next = b.dataset.value!
+      if (key === 'fps') game.fps = Number(next)
+      else game[key] = next
+      for (const item of buttons) {
+        item.setAttribute('aria-pressed', String(item === b))
+        item.tabIndex = item === b ? 0 : -1
+      }
+    }
+    apply(buttons.find((b) => b.dataset.value === initial) ?? buttons[0])
+    for (const b of buttons)
+      b.onclick = () => {
+        apply(b)
+        save(key, b.dataset.value!)
+        if (key === 'quality') game.resize()
+      }
   }
-  quality()
   let tipTimer = 0,
     speechTimer = 0,
     hintEnd = 18
@@ -371,6 +376,7 @@ export async function start(options: RuntimeOptions = {}) {
     panel.querySelectorAll('section').forEach((el) => (el.hidden = el.id !== section))
     panel.classList.toggle('settings-mode', section === 'options')
     panel.classList.toggle('bindings-mode', section === 'bindings')
+    panel.classList.toggle('emote-mode', section === 'emote-page')
     panel.classList.toggle('guide-mode', section === 'key-page')
     panel.classList.toggle('map-mode', section === 'map-page')
     panel.classList.toggle('bag-mode', section === 'backpack')
@@ -380,6 +386,7 @@ export async function start(options: RuntimeOptions = {}) {
     panel.classList.toggle('photo-mode', section === 'photo-page')
     if (section === 'backpack') pockets.open()
     const headings: Record<string, [string, string]> = {
+      'emote-page': ['表情动作', 'heart'],
       'key-page': ['按键指南', 'keys'],
       'photo-page': ['本机相册', 'lens'],
       backpack: ['旅行背包', 'bag'],
@@ -493,7 +500,19 @@ export async function start(options: RuntimeOptions = {}) {
         }
         pockets.select(game.pack.selected + (key === 'Next' || key === 'BracketRight' ? 1 : -1))
         break
+      case 'Comma':
+        if (!byId('more-tools').hidden) byId('more-tools').click()
+        break
+      case 'Semicolon':
+        if (!byId('open-card').hidden) byId('open-card').click()
+        break
+      case 'Period':
+        if (game.seated) return tip('先起身再做动作吧')
+        open('emote-page')
+        break
       case 'KeyF':
+        if (game.play.perform('wave')) audio.action('swing')
+        break
       case 'Swing':
         if (game.swing()) audio.action('swing')
         break
@@ -594,6 +613,27 @@ export async function start(options: RuntimeOptions = {}) {
         break
     }
   }
+  for (const [index, kind] of (Object.keys(emotes) as Emote[]).entries()) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.dataset.emote = kind
+    const n = String((index + 1) % 10)
+    button.dataset.key = 'Digit' + n
+    button.setAttribute('aria-label', emotes[kind][0])
+    const icon = document.createElement('i')
+    paint(icon, kind)
+    button.append(icon, emotes[kind][0])
+    button.onclick = () => {
+      close()
+      if (game.seated) return tip('先起身再做动作吧')
+      if (game.play.perform(kind)) {
+        audio.action('swing')
+        if (game.first && !game.tripod.viewing) tip('按 V 切到第三人称看完整动作', 1800)
+      }
+    }
+    byId('emote-page').append(button)
+    keycap(button, button.dataset.key)
+  }
   for (const [id, code] of Object.entries(hudBindings)) {
     byId(id).onclick = () => {
       run(code)
@@ -631,11 +671,16 @@ export async function start(options: RuntimeOptions = {}) {
     prompt = ''
   const updateTrial = trialHud(game, byId('trail-cue'))
   let activity: ((dt: number) => void) | undefined
+  const frameLimit = new FrameLimit()
   let raf = 0
   let paused = !!options.startPaused
   function render(now: number) {
     raf = 0
     if (document.hidden || locked || paused) return
+    if (!frameLimit.allow(now, game.fps)) {
+      raf = requestAnimationFrame(render)
+      return
+    }
     const delta = Math.max(0, (now - last) / 1000),
       dt = Math.min(0.086, delta)
     last = now

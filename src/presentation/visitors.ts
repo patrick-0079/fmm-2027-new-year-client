@@ -1,4 +1,6 @@
 import { DistantVisitors } from './distant.ts'
+import type { Clip } from '../core/emotes.ts'
+import {resting} from '../core/seats.ts'
 import { SparklerTrail } from '../sparkler.ts'
 import * as T from 'three'
 import { player } from '../actors.ts'
@@ -16,6 +18,7 @@ class Visitor {
   dress?: Dress
   shape = standardBody
   rig?: Rig
+  clip?: Clip
   wave = -Infinity
   trail?: SparklerTrail
   strike = -Infinity
@@ -61,6 +64,7 @@ export class Visitors {
     for (const guest of this.active.values()) {
       guest.track.shift(offset)
       guest.wave += offset
+      if (guest.clip) guest.clip.at += offset
       guest.strike += offset
     }
   }
@@ -81,6 +85,15 @@ export class Visitors {
     const guest = this.active.get(actor)
     if (!guest) return
     const now = Math.min(this.g.session.time, at)
+    if (e.type === 'gesture' && e.kind !== 'swing') guest.clip = { kind: e.kind, at: now }
+    else if (
+      e.type === 'gesture' ||
+      e.type === 'launch' ||
+      e.type === 'sit' ||
+      e.type === 'use' ||
+      e.type === 'tend'
+    )
+      guest.clip = undefined
     if (e.type === 'interact' || (e.type === 'gesture' && e.kind === 'wave')) guest.wave = now
     if (
       e.type === 'launch' ||
@@ -117,6 +130,9 @@ export class Visitors {
   body(actor: number) {
     const q = this.active.get(actor)
     if (!q?.shown || this.g.privateMeadow) return
+    const key=this.g.session.roster.get(actor)?.seat
+    const seat=key&&this.g.play.seat(key)
+    if(seat && resting(seat.id)) return {x:seat.x,y:seat.y,z:seat.z,height:.63*q.shape.width,radius:q.shape.radius}
     const { x, y, z } = q.rig?.root.position ?? q.track.point
     const { height, crouch, radius } = q.shape
     return { x, y, z, height: height + (crouch - height) * q.track.point.crouch, radius }
@@ -125,7 +141,10 @@ export class Visitors {
     const q = this.active.get(actor)
     if (!q?.shown || this.g.privateMeadow || q.distance > 32 * 32) return
     const v = this.projected.copy(q.rig?.root.position ?? q.track.point)
-    v.y += q.shape.height + 0.28 - q.track.point.crouch * (q.shape.height - q.shape.crouch)
+    const key=this.g.session.roster.get(actor)?.seat
+    const seat=key&&this.g.play.seat(key)
+    if(seat && resting(seat.id))v.set(seat.x,seat.y+.947*q.shape.width,seat.z)
+    else v.y += q.shape.height + 0.28 - q.track.point.crouch * (q.shape.height - q.shape.crouch)
     v.applyMatrix4(this.viewProjection)
     if (Math.abs(v.z) > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) return
     return { x: (1 + v.x) * 0.5, y: (1 - v.y) * 0.5, distance: q.distance }
@@ -218,7 +237,7 @@ export class Visitors {
       root.rotation.y = point.yaw + Math.PI
     }
     q.lag += dt
-    if (q.distance > 12 * 12 && q.drawn && q.lag < 1 / (g.lightMode ? 15 : 24)) return
+    if (!rig.posed && !seat && q.distance > 12 * 12 && q.drawn && q.lag < 1 / (g.lightMode ? 15 : 24)) return
     dt = q.lag
     q.lag = 0
     q.drawn = true
@@ -243,11 +262,14 @@ export class Visitors {
       Math.max(0, Math.min(1, (q.wave + 838 - time) / 500)),
       g.reduced,
       seat ? 0 : point.crouch,
-      strike >= 0 && strike < 1 ? strike : 0
+      strike >= 0 && strike < 1 ? strike : 0,
+      seat || undefined,
+      q.clip,
+      time
     )
     if (spark && q.distance < 27 * 27) g.details.guestSpark(rig.wand, left, (q.trail ??= new SparklerTrail()))
     rig.wreath.visible = look.crown
     rig.starClip.visible = look.pin === 'clip'
-    rig.flowers.visible = bouquet && !spark && !hand
+    rig.flowers.visible = !rig.posed && bouquet && !spark && !hand
   }
 }

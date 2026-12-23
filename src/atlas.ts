@@ -1,114 +1,12 @@
-import * as T from 'three'
+import { chart, type Tile } from './chart.ts'
+import { pieces } from './bell.ts'
+import { buds } from './core/trials.ts'
+import { globalPoint } from './rules.ts'
+import { shopData } from './surfaces.ts'
 import type { Game } from './game.ts'
 import { byId } from './input.ts'
 import { hearth } from './camp.ts'
 import './atlas.css'
-
-type Tile = { image: HTMLCanvasElement; x: number; z: number; span: number; id: string }
-
-// Draw the actual instanced blocks from above, without the perspective camera's
-// fog, character cutaways, LOD or night filter. Reuse geometry, never the
-// game's live scene transforms or render target.
-function photograph(game: Game, id: string): Tile {
-  const field = game.away
-  const x = field ? game.pos.x : 5,
-    z = field ? game.pos.z : 24,
-    span = field ? 64 : 132
-  const side = field ? 1024 : 1536
-  const render = game.renderer
-  const top = new T.OrthographicCamera(-span / 2, span / 2, span / 2, -span / 2, 0.1, 260)
-  top.position.set(x, 160, z)
-  top.up.set(0, 0, -1)
-  top.lookAt(x, 0, z)
-  const target = new T.WebGLRenderTarget(side, side, { depthBuffer: true })
-  const model = new T.Scene()
-  const blocks = new T.ShaderMaterial({
-    defines: field ? {} : { GARDEN: 1 },
-    vertexShader: `
-      attribute vec4 offset, extent, paint;
-      varying vec4 v;
-      void main() {
-        mat3 rot=mat3(offset.w,0.,-extent.w,0.,1.,0.,extent.w,0.,offset.w);
-        vec4 p=modelMatrix*vec4(rot*(position*extent.xyz)+offset.xyz,1.);
-        vec3 tint=paint.rgb;
-        #ifdef GARDEN
-        if (p.y < -.08 && ((abs(p.x-18.2)<2.305 && abs(p.z+10.)<28.5) || (abs(p.x-52.)<2.525 && abs(p.z+2.5)<22.))) tint=vec3(.27,.68,.86);
-        #endif
-        v=vec4(tint,clamp((p.y+6.)/32.,.01,1.));
-        gl_Position=projectionMatrix*viewMatrix*p;
-      }`,
-    fragmentShader: `
-      varying vec4 v;
-      void main(){ gl_FragColor=v; }`,
-  })
-  const counts = new Map<T.InstancedBufferGeometry, number>()
-  const source = field ? [game.field!.scene] : Array.from(game.districts.values(), (d) => d.scene)
-  const savedTarget = render.getRenderTarget(),
-    color = render.getClearColor(new T.Color()),
-    alpha = render.getClearAlpha()
-  const pixels = new Uint8Array(side * side * 4)
-  try {
-    for (const world of source) {
-      world.updateWorldMatrix(true, true)
-      world.traverse((m) => {
-        if (!(m instanceof T.Mesh)) return
-        const g = m.geometry
-        if (
-          !(g instanceof T.InstancedBufferGeometry) ||
-          !g.attributes.paint ||
-          !g.attributes.extent ||
-          !g.attributes.offset
-        )
-          return
-        if (!counts.has(g)) counts.set(g, g.instanceCount)
-        g.instanceCount = g.attributes.offset.count
-        const mesh = new T.Mesh(g, blocks)
-        mesh.matrixAutoUpdate = false
-        mesh.matrix.copy(m.matrixWorld)
-        model.add(mesh)
-      })
-    }
-    render.setRenderTarget(target)
-    render.setClearColor(0, 0)
-    render.clear()
-    render.render(model, top)
-    render.readRenderTargetPixels(target, 0, 0, side, side, pixels)
-  } finally {
-    for (const [g, count] of counts) g.instanceCount = count
-    render.setRenderTarget(savedTarget)
-    render.setClearColor(color, alpha)
-    target.dispose()
-    blocks.dispose()
-  }
-  const image = document.createElement('canvas')
-  image.width = image.height = side
-  const ctx = image.getContext('2d')!
-  const data = ctx.createImageData(side, side)
-  // Height in alpha lets the map show roof edges and tree shadows even at
-  // noon. Flip the WebGL rows at the same time, so north is negative Z.
-  const stride = side * 4
-  for (let row = 0; row < side; row++) {
-    let dst = (side - 1 - row) * stride
-    for (let col = 0, src = row * stride; col < side; col++, src += 4, dst += 4) {
-      const h = pixels[src + 3]
-      if (!h) continue
-      const ray = src + 3 + stride - 4
-      const neighbor = row < side - 1 && col > 0 ? pixels[ray] : h
-      let shade = neighbor > h + 2 ? 0.68 : neighbor < h - 2 ? 1.08 : 1
-      if (row < side - 13 && col >= 12) {
-        if (pixels[ray + 3 * (stride - 4)] > h + 5) shade *= 0.84
-        else if (pixels[ray + 11 * (stride - 4)] > h + 19) shade *= 0.91
-      }
-      const lift = Math.min(12, Math.max(0, h - 48) * 0.14)
-      data.data[dst] = pixels[src] * shade + lift
-      data.data[dst + 1] = pixels[src + 1] * shade + lift
-      data.data[dst + 2] = pixels[src + 2] * (0.55 + 0.45 * shade) + 7
-      data.data[dst + 3] = 255
-    }
-  }
-  ctx.putImageData(data, 0, 0)
-  return { image, x, z, span, id }
-}
 
 export function atlas(game: Game) {
   const canvas = byId<HTMLCanvasElement>('atlas-view'),
@@ -170,9 +68,14 @@ export function atlas(game: Game) {
   function tick(now: number) {
     if (now < next || !panel.open || page.hidden || !canvas.clientWidth) return
     next = now + 100
-    const key = game.away ? 'm' + game.seed + ':' + game.field!.revision : 'g' + game.districts.size
+    const key = game.away ? 'm' + game.seed + ':' + game.field!.revision : 'g'
     if (!tile || tile.id !== key) {
-      tile = photograph(game, key)
+      tile = chart(
+        key,
+        game.away
+          ? { x: game.pos.x, z: game.pos.z, ox: game.field!.ox, oz: game.field!.oz, seed: game.seed }
+          : undefined
+      )
       centerX = tile.x
       centerZ = tile.z
       zoom = 1
@@ -214,9 +117,42 @@ export function atlas(game: Game) {
     if (game.away) label('花海营地', hearth.x - game.field!.ox, hearth.z - game.field!.oz - 5)
     else {
       label('初雪花园', 0, -21)
-      label('勇气花园', 47, -15)
+      label('勇气花园', 46, -20)
       label('月铃坡', -35, -20)
       label('迎新小镇', 0, 40)
+      if (u >= 8) {
+        for (const piece of pieces) {
+          if (game.pieces.has(piece.id)) continue
+          const p = globalPoint(piece.zone, piece.x, piece.z)
+          c.save()
+          c.translate(px(p.x), py(p.z))
+          c.rotate(Math.PI / 4)
+          c.fillStyle = '#164257'
+          c.fillRect(-5, -5, 10, 10)
+          c.fillStyle = '#85fff4'
+          c.fillRect(-3.4, -3.4, 6.8, 6.8)
+          c.restore()
+        }
+        for (const bud of buds) {
+          const pos = globalPoint('courage', bud.x, bud.z)
+          c.beginPath()
+          c.arc(px(pos.x), py(pos.z), 5, 0, Math.PI * 2)
+          c.fillStyle = '#' + bud.color.toString(16).padStart(6, '0')
+          c.fill()
+          c.strokeStyle = '#142346'
+          c.lineWidth = 1.81
+          c.stroke()
+        }
+        for (const [x, z, , , name] of shopData) {
+          const pos = globalPoint('town', x, z)
+          label(name, pos.x, pos.z + 5)
+        }
+        label('跨年钟', 11.58, 1.4)
+        label('月牙亭', -35, -5)
+        label('石桥', 52, 5)
+        label('木桥', 18.4, -13)
+        label('五色风铃', 62, 10)
+      }
     }
     for (const [id, p] of game.session.roster) {
       if (id === game.session.actor || !p.pose) continue

@@ -2,7 +2,7 @@
 // coordinates it needs. No JS runtime or frontend assets are deployed to it.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { Build } from '../../src/blocks.ts'
-import { campBench, hearth } from '../../src/camp.ts'
+import { campFurniture, hearth } from '../../src/camp.ts'
 import { slotsFor } from '../../src/core/seats.ts'
 import { layout } from '../../scripts/catalog.mjs'
 import * as w from '../../src/wardrobe.ts'
@@ -27,7 +27,7 @@ const parts = {
 }
 const field = new Build()
 field.skipGeometry = true
-campBench(field.root.at(hearth.x, 0, hearth.z))
+campFurniture(field.root.at(hearth.x, 0, hearth.z))
 const catalog = {
   meadowSeats: table(field.actions.flatMap(slotsFor), (s) => [s.key, spot(s)]),
   ...shared,

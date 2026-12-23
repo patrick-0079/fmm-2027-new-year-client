@@ -55,7 +55,7 @@ try {
       seated: null,
     }
     for (const [x, z] of [
-      [-5, 6],
+      [-7, 2.7],
       [0, 8],
       [0, HOUSE_Z - 2],
       [0, HOUSE_Z - 5],

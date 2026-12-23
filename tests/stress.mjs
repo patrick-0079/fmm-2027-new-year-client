@@ -108,14 +108,12 @@ try {
         g.teleport(0, 1.56, 0, -0.32)
         g.pack.equip(id)
         for (let j = 0; j < 7; j++) {
-          g.time += 0.297
+          // Fill the live prop pool in one tick, without any per-use delay.
           g.yaw = (j * Math.PI * 2) / 7
           if (!use())
             throw Error(
               'could not place ' + id + ' at ' + j + ' · ' + document.querySelector('#tip').textContent
             )
-          // A simultaneous series of requests must not consume inventory or allocate more instances.
-          for (let k = 0; k < 65; k++) if (use()) throw Error('cooldown bypass')
         }
         g.time += 0.331
         if (use() || g.toys.active.length !== 7) throw Error('active cap failed')

@@ -9,6 +9,47 @@ export function toolbar() {
   const pop = byId('tool-popover')
   const more = byId('more-tools')
   const menu = byId('menu')
+  // Delegate events so dynamically registered and overflow actions behave identically.
+  const tip = document.createElement('div')
+  tip.id = 'tool-tip'
+  tip.setAttribute('role', 'tooltip')
+  tip.hidden = true
+  byId('hud').append(tip)
+  let active: HTMLButtonElement | undefined
+  function dismiss() {
+    if (active && !active.title) active.title = tip.textContent ?? ''
+    active = undefined
+    tip.hidden = true
+  }
+  function explain(e: Event) {
+    if (e instanceof PointerEvent && e.pointerType === 'touch') return
+    const btn = e.target instanceof Element ? e.target.closest('button') : null
+    if (!btn || btn === active) return
+    dismiss()
+    const name = btn.title || btn.getAttribute('aria-label')
+    if (!name) return
+    active = btn
+    const r = btn.getBoundingClientRect()
+    btn.title = ''
+    tip.textContent = name
+    tip.hidden = false
+    tip.style.left =
+      Math.max(6, Math.min(innerWidth - tip.offsetWidth - 6, r.left + (r.width - tip.offsetWidth) / 2)) + 'px'
+    tip.style.top = r.bottom + 8 + 'px'
+  }
+  strip.addEventListener('pointerover', explain)
+  strip.addEventListener('focusin', (e) => {
+    if ((e.target as Element).matches(':focus-visible')) explain(e)
+  })
+  strip.addEventListener('pointerout', (e) => {
+    if (!active || (e.relatedTarget instanceof Node && active.contains(e.relatedTarget))) return
+    dismiss()
+  })
+  strip.addEventListener('focusout', dismiss)
+  strip.addEventListener('click', dismiss, true)
+  window.addEventListener('keydown', dismiss, true)
+  window.addEventListener('blur', dismiss)
+  window.addEventListener('resize', dismiss)
   const priority = ['bag', 'dress-up', 'map']
   function collapse() {
     if (pop.hidden) return false

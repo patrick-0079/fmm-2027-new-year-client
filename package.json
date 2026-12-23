@@ -23,6 +23,7 @@
     "test:browser": "node tests/browser.mjs",
     "test:adventure": "node tests/adventure.mjs",
     "test:wardrobe": "node tests/wardrobe.mjs",
+    "test:winter": "node tests/winter.mjs",
     "test:keyboard": "node tests/keyboard.mjs",
     "test:controls": "node tests/controls-map.mjs",
     "test:bindings": "node tests/bindings.mjs",

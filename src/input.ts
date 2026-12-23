@@ -133,6 +133,7 @@ export function bindControls(
     'KeyD',
     'ShiftLeft',
     'ShiftRight',
+    'ControlLeft',
     'ArrowLeft',
     'ArrowRight',
     'ArrowUp',
@@ -150,8 +151,10 @@ export function bindControls(
       !byId('boot').hidden
     )
       return
-    if (e.ctrlKey || panel.open || textInput(e)) return
+    if (panel.open || textInput(e)) return
     const code = command(e, camera() ? 'camera' : 'play')
+    // Only combine a held crouch key with motion. Leave Ctrl shortcuts in forms alone.
+    if (e.ctrlKey && code !== 'ControlLeft' && (!held.has('ControlLeft') || !motions.includes(code))) return
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return
     if (code === 'Space' && e.target instanceof HTMLButtonElement) return
     if (motions.includes(code)) {
@@ -364,7 +367,7 @@ export function bindControls(
       const input = {
         forward: clamp(k('KeyW') - k('KeyS') - axis.y, -1, 1),
         right: clamp(k('KeyD') - k('KeyA') + axis.x, -1, 1),
-        crouch: sneak,
+        crouch: sneak || held.has('ControlLeft'),
         lookX: dx * sensitivity * 0.00283 + (k('ArrowRight') - k('ArrowLeft')) * 1.971 * dt,
         lookY: dy * sensitivity * 0.00252 + (k('ArrowDown') - k('ArrowUp')) * 1.59 * dt,
         sprint: held.has('ShiftLeft') || held.has('ShiftRight') || Math.hypot(axis.x, axis.y) > 0.958,

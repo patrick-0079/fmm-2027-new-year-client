@@ -125,6 +125,8 @@ function paving(p: Part) {
       z = p.rnd() * 48 - 34
     if (
       inPlaza(x, z) ||
+      (Math.abs(z - 5) < 1.46 && x < 0) ||
+      (Math.abs(z - BRIDGE) < 1.46 && x > 0) ||
       Math.abs(x) < 2.51 ||
       Math.hypot(x, z - 1) < 5.84 ||
       (z < HOUSE_Z + 4.2 && Math.abs(x) < 7.8)
@@ -165,7 +167,7 @@ function paving(p: Part) {
   for (const i of [-1, 1]) fir(p.at(i * 4.87, -0.2, -42.841), 4.6)
   for (let side of [-1, 1]) {
     for (let j = 0; j < 12; j++) {
-      if (j === 6 || j === 7) continue
+      if (j === 6 || j === 7 || (side < 0 && j <= 3)) continue
       const a = 0.455 + j * 0.196
       const x = side * 5.57 * Math.sin(a),
         z = 1 + 5.57 * Math.cos(a)

@@ -143,7 +143,7 @@ function stoneBridge(m: Motion, p: Part) {
       q.box(0, -0.026, 0, 0.53, 0.152, 1.028, 0x99ae54, LEAF)
     }
     for (let i = -17; i < 17; i++) {
-      if (i >= -1 && i <= 2) continue
+      if (i >= -2 && i <= 1) continue
       const q = p.at(side * 2.622, 0, i + 0.466)
       q.box(0, -0.148, 0, 0.88, 0.371, 1.014, 0x698646, LEAF)
       for (let k = 0; k < 3; k++) {
@@ -159,8 +159,9 @@ function stoneBridge(m: Motion, p: Part) {
     // The stones mark the water boundary. Their rim must exceed a walkable
     // step, but still let a low-angle picture or a shot cross the stream.
     for (const [z, length] of [
-      [-9, 16.734],
-      [10, 14.763],
+      // Leave the whole opening between the rails clear on both banks.
+      [-9.75, 16.5],
+      [9.25, 15.5],
     ])
       p.block(side * 2.38, z, 0.52, length, 0.24, -0.45, false)
   }
@@ -407,16 +408,16 @@ export function courage(m: Motion) {
   orchard(m, p.at(14.644, 0, -5.047))
   nursery(m, p.at(-4.521, 0, 8.592))
   traveler(m, p.at(-2.387, 0, 10.115, 0.917), 'gardener', '园丁爷爷', 0xe6b751, true)
-  bench(p.at(13.422, 0, 8.427, 2.438), 'orchard')
-  bench(p.at(-13.53, 0, 5.47, 0.968), 'ancient')
+  bench(p.at(15.098, 0, 8.763, 2.438), 'orchard')
+  bench(p.at(-12.952, 0, 5.094, 0.968), 'ancient')
   for (const [x, z] of [
     [-13, -10],
     [-17.094, 1.521],
     [-3, 12],
-    [2.32, 7],
-    [1.884, -7.49],
-    [10, 3.154],
-    [11.396, -6.832],
+    [2.996, 8.347],
+    [2.774, -7.133],
+    [9.843, 5.683],
+    [10.114, -6.59],
     [15, 9.756],
     [14, -14],
     [-2.323, -10.555],
@@ -431,7 +432,7 @@ export function courage(m: Motion) {
     [12.18, 15.386],
     [18, -10],
     [9.987, -14.864],
-    [18, 6],
+    [19.183, 7.909],
     [-8, -13],
   ]) {
     deciduous(p.at(x, 0, z), 4 + p.rnd() * 2, p.rnd() > 0.42 ? 0x689446 : 0xf395ac)

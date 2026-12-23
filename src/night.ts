@@ -1,3 +1,4 @@
+import { tentOffset } from './camp.ts'
 import { paradeChains } from './parade.ts'
 import { midnight } from './midnight.ts'
 import { type Burst, bursts, gold, lilac } from './core/new-year.ts'
@@ -143,9 +144,9 @@ function weather(scene: T.Scene, u: Uniforms) {
           ink=vec4(.8,.838,1.,-smoothstep(.45,3.,-v.z)*(.44+.32*sin(position.x*4.)));
           if(uMeadow>.5){
             ink.a*=.631;
-            vec2 q=p.xz-uCamp.xz+vec2(1.995,2.924);
+            vec2 q=p.xz-uCamp.xz-vec2(${tentOffset.x},${tentOffset.z});
             q=mat2(.848,.529,-.529,.848)*q;
-            if(abs(q.y)<2.14&&p.y<3.042-abs(q.x)*1.36)ink.a=0.;
+            if(abs(q.y)<2.411&&p.y<4.168-abs(q.x)*1.337)ink.a=0.;
           }
           if(uMeadow<.5&&p.z>20.&&abs(p.x)>4.&&p.y<10.95){
             for(int i=0;i<${shopData.length};i++){

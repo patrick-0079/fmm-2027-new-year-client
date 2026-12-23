@@ -112,13 +112,13 @@ export function route(m: Motion, p: Part, id: Zone) {
 export function routes(m: Motion, zone: Zone) {
   const p = m.b.root
   if (zone === 'garden') {
-    snowman(m, p.at(-6.489, 0, 5.933, 0.861), 'snow1', 0.874)
+    snowman(m, p.at(-7.645, 0, 7.483, 1.86), 'snow1', 0.874)
     snowman(m, p.at(5.434, 0, -4.726, -0.724), 'snow2')
     route(m, p.at(3.84, 0, 13.831, Math.PI - 0.22), 'town')
     route(m, p.at(14.071, 0, -10.342, -0.344), 'courage')
     route(m, p.at(-14.865, 0, 3.031, 0.626), 'hill')
   }
-  if (zone === 'courage') snowman(m, p.at(2.171, 0, 4.894, -0.784), 'snow3', 0.78)
+  if (zone === 'courage') snowman(m, p.at(2.843, 0, 5.416, -0.784), 'snow3', 0.78)
   if (zone === 'town') route(m, p.at(3.21, 0, TOWN.front - 0.94, 0.134), 'garden')
 
   if (zone === 'courage') route(m, p.at(-18.351, 0, -6.042, 2.409), 'garden')

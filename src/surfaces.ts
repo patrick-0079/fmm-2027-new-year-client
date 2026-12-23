@@ -1,5 +1,5 @@
 import { BRIDGE, TOWER, TOWN, HOUSE_Z, inPlaza, ground, local, origins, zoneAt } from './rules.ts'
-import { hearth } from './camp.ts'
+import { hearth, tentOffset } from './camp.ts'
 
 // The same path tests place the paving and select footfalls and snow prints.
 // Shop positions are local to town, whose +z points north on the main map.
@@ -45,15 +45,16 @@ export function couragePath(x: number, z: number) {
   return (
     (r > 5.331 && r < 7.325) ||
     (x < -10 && x > -18.9 && Math.abs(z + 8.858 - (x + 12) * 0.613) < 1.12) ||
-    (x < -11 && x > -16.4 && Math.abs(z + 7.8) < 1.17) ||
+    (x < 1.72 && x > -17 && Math.abs(z - BRIDGE) < 1.35) ||
     (z > -9 && z < 11.9 && Math.abs(x + 15 + 0.616 * Math.sin(z * 0.457)) < 1.174) ||
     (x < -6 && x > -15 && Math.abs(z - 6.768) < 1.133) ||
     (x + 8) ** 2 + (z - 5.712) ** 2 < 6.748 ||
     (x > 10.4 && x < 16.9 && Math.abs(z - 11.675) < 1.355) ||
     (x > 8.346 && x < 14 && Math.abs(z + 9.167) < 1.174) ||
-    Math.abs(x - 1 + 0.79 * Math.sin(z * 0.452)) < 1.48 ||
+    Math.abs(x - 0.75 + 0.27 * Math.sin(z * 0.452)) < 1.45 ||
     (x > 1 && Math.abs(z - 1) < 1.348) ||
-    Math.abs(x - 13 + Math.sin(z * 0.523)) < 1.319 ||
+    Math.abs(x - 12.11 + 0.29 * Math.sin(z * 0.523)) < 1.38 ||
+    (x > 11 && x < 16.95 && Math.abs(z - 5.435) < 1.412) ||
     (z < -8 && Math.abs(x - 1) < 3.149)
   )
 }
@@ -67,12 +68,12 @@ export function hillPath(x: number, z: number) {
   )
 }
 const center = (a: number) => Math.floor(a / 0.6) * 0.6 + 0.3
-const tentFloor = { x: hearth.x - 1.995, z: hearth.z - 2.924, angle: 0.558 }
+const tentFloor = { x: hearth.x + tentOffset.x, z: hearth.z + tentOffset.z, angle: tentOffset.angle }
 export function surface(x: number, z: number, away = false) {
   if (away) {
     if (Math.abs(x - tentFloor.x) < 4 && Math.abs(z - tentFloor.z) < 4) {
       const pt = local(x, z, tentFloor)
-      if (Math.abs(pt.x) < 1.72 && Math.abs(pt.z) < 2.01) return 'rug'
+      if (Math.abs(pt.x) < 2.738 && Math.abs(pt.z) < 2.343) return 'rug'
     }
     return 'snow'
   }
@@ -106,8 +107,13 @@ export function surface(x: number, z: number, away = false) {
     (x >= 20.6 && x < 22.15 && Math.abs(z - 1) < 6.46)
   )
     return 'wood'
+  if (
+    (((x > 7.91 && x < 15.31) || x > 21.5) && Math.abs(z - BRIDGE) < 1.35) ||
+    (x >= -17 && x < 0 && Math.abs(z - 5) < 1.35)
+  )
+    return 'stone'
   if (x > 23.5 && Math.abs(z - BRIDGE) < 2.1) return 'stone'
-  if (x > 5 && x < 16 && z > -8.71 && z < 3.4 && ground(x, z) > 0) return 'wood'
+  if (x > 5 && x < 16 && ground(x, z) > 0) return 'wood'
   if (inPlaza(x, z) || Math.abs(x) < 2.21 || Math.hypot(x, z - 1) < 5.54) return 'stone'
   return 'snow'
 }

@@ -30,6 +30,7 @@ export const defaults: Binding[] = [
     ['run', '按住快跑', 'ShiftLeft'],
     ['jump', '跳跃', 'Space'],
     ['crouch', '切换潜行', 'KeyC'],
+    ['holdCrouch', '按住潜行', 'ControlLeft'],
     ['pointer', '锁定或释放鼠标', 'Backquote'],
     ['view', '切换视角', 'KeyV'],
     ['up', '抬头', 'ArrowUp'],
@@ -40,6 +41,9 @@ export const defaults: Binding[] = [
   ...group('互动与界面', play, [
     ['interact', '互动或拾取', 'KeyE'],
     ['wave', '挥手', 'KeyF'],
+    ['moreTools', '更多操作', 'Comma'],
+    ['card', '查看已写的贺卡', 'Semicolon'],
+    ['emotes', '表情动作', 'Period', 'emote-page'],
     ['use', '使用道具或快门', 'KeyQ', 'backpack'],
     ['bag', '背包', 'KeyB', 'backpack'],
     ['closet', '衣橱', 'KeyY', 'backpack', 'wardrobe'],
@@ -107,6 +111,7 @@ const names: Record<string, string> = {
   ArrowLeft: '←',
   ArrowRight: '→',
   ShiftLeft: 'Shift',
+  ControlLeft: 'Ctrl',
   Space: '空格',
   Backquote: '~',
   Slash: '/',
@@ -127,22 +132,25 @@ const names: Record<string, string> = {
 }
 export const label = (code: string) => names[code] ?? code.replace(/^(Key|Digit)/, '')
 export const aria = (code: string) =>
-  code === 'ShiftLeft'
-    ? 'Shift'
-    : code === 'Space' || code.startsWith('Arrow') || code === 'Delete'
-      ? code
-      : code === 'Equal'
-        ? '='
-        : code === 'Minus'
-          ? '-'
-          : code === 'Backquote'
-            ? '`'
-            : label(code)
+  code === 'ControlLeft'
+    ? 'Control'
+    : code === 'ShiftLeft'
+      ? 'Shift'
+      : code === 'Space' || code.startsWith('Arrow') || code === 'Delete'
+        ? code
+        : code === 'Equal'
+          ? '='
+          : code === 'Minus'
+            ? '-'
+            : code === 'Backquote'
+              ? '`'
+              : label(code)
 export function physicalKey(e: { code: string; key: string }) {
   if (e.key === '~' || e.key === '～' || e.key === '`') return 'Backquote'
   if (e.code === 'NumpadEnter') return 'Enter'
   if (e.code === 'NumpadAdd') return 'Equal'
   if (e.code === 'NumpadSubtract') return 'Minus'
+  if (e.code === 'ControlRight' || e.key === 'Control') return 'ControlLeft'
   if (e.code === 'ShiftRight') return 'ShiftLeft'
   if (/^Numpad[0-9]$/.test(e.code) && /^[0-9]$/.test(e.key)) return 'Digit' + e.key
   if (e.key === '?' || e.key === '？' || e.key === '/') return 'Slash'
@@ -182,6 +190,7 @@ function supported(b: Binding, code: string) {
     /^(Arrow.+|Space|Home|End)$/.test(code)
   )
     return false
+  if ((all || b.contexts.includes('emote-page')) && /^(Digit[0-9]|Arrow.+)$/.test(code)) return false
   if (b.contexts.includes('backpack') && (code === 'Home' || code === 'End')) return false
   if (code === 'Space' && b.contexts.some((c) => !['play', 'camera', 'backpack', 'fight'].includes(c)))
     return false

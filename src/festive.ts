@@ -1,3 +1,4 @@
+import { festoon } from './props.ts'
 import {
   type Part,
   WOOD,
@@ -85,6 +86,22 @@ export function lanternLine(p: Part, length: number, n: number, s = 0.83, sag = 
   }
 }
 
+// The warm lights and their pools on the road bake with each district.
+export function lampWalkway(p: Part, stars = false) {
+  for (const side of [-1, 1]) {
+    const q = p.at(0, 0, side * 1.84)
+    q.solid(0, 2.095, 0, 0.159, 4.19, 0.159, walnut, WOOD)
+    q.box(0, 0.22, 0, 0.354, 0.44, 0.354, 0x985052, WOOD)
+    q.box(0, 0.432, 0, 0.381, 0.077, 0.381, gold)
+    q.box(0, 4.163, 0, 0.32, 0.134, 0.32, gold)
+    q.cube(0, 4.372, 0, 0.269, cream, LIGHT)
+    q.glow(0, 4.37, 0, 1.26, 0.39, 0xffc36e, true)
+    q.light(0, 1.74, 0, 4.186, 1.23)
+  }
+  const line = p.at(0, 4.144, -1.84, -R)
+  if (stars) festoon(line, 3.68, 7, 0.342)
+  else lanternLine(line, 3.68, 3, 0.619, 0.318)
+}
 // A square knot, long tails, beads and a small snow cap on the supporting post.
 export function luckyKnot(p: Part, s = 1) {
   for (let i = 0; i < 3; i++) {

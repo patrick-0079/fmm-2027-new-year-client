@@ -192,7 +192,6 @@ try {
     for (const q of game.toys.active) q.age = 2.5
     game.step(0, neutral(), Date.now())
     max = game.details.count
-    const cap = game.toys.launch(game, 'sakura')
     // Keep the same seven shells, poses, seeds and time. Feed only frame
     // cost samples to the automatic quality controller.
     game.quality = 'auto'
@@ -202,11 +201,15 @@ try {
       return [game.effectLevel, game.details.count, game.toys.active.length]
     }
     const pressure = [measure(20, 36), measure(20, 36), measure(60, 720)]
+    // The eighth launch replaces the oldest effect without a time gate.
+    const cap = game.toys.launch(game, 'sakura')
+    const after = game.toys.active.map((q) => q.id)
     game.toys.clear()
-    return { max, cap, pressure }
+    return { max, cap, pressure, after }
   })
   assert.ok(maximum.max < 6144 && maximum.max > 700, maximum.max)
-  assert.match(maximum.cap, /等/)
+  assert.equal(maximum.cap, '')
+  assert.deepEqual(maximum.after, ['comet', 'willow', 'frost', 'peony', 'willow', 'peony', 'sakura'])
   assert.deepEqual(
     maximum.pressure.map(([level, , live]) => [level, live]),
     [
