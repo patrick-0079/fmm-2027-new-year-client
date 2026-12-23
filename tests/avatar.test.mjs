@@ -378,7 +378,7 @@ test('all body extremes keep fitted clothes, a grounded sole and usable camera a
       }
     }
   }
-  assert.equal(tried, 576)
+  assert.equal(tried, modelIds.length * 16 * suits.length)
   const textile = torso.material.uniforms.uTextile.value
   const image = textile.image.data
   const look = ensemble('citrus')

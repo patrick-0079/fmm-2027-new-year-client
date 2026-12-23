@@ -1,4 +1,5 @@
-import { onlineGuide, onlineKeys } from './online.ts'
+import { command, isRebinding, onBindings, textInput } from '../../src/bindings.ts'
+import { onlineGuide, onlineKeys, onlineTitle } from './online.ts'
 import { paint } from '../../src/icons.ts'
 import type { Find, Hooks } from '../../src/hooks.ts'
 import { Session, ApiError } from './api.ts'
@@ -51,8 +52,32 @@ function multiplayer() {
   button.className = 'glass icon'
   button.dataset.priority = '4'
   button.type = 'button'
-  button.title = '修改昵称'
-  button.setAttribute('aria-label', '修改昵称')
+  const renameLabel = () => onlineTitle(button, '修改昵称', 'Backslash')
+  renameLabel()
+  onBindings(renameLabel)
+  window.addEventListener(
+    'keydown',
+    (event) => {
+      if (
+        !room?.ready ||
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.metaKey ||
+        isRebinding() ||
+        textInput(event) ||
+        document.querySelector('dialog[open]') ||
+        host.busy() ||
+        command(event, 'play') !== 'Backslash'
+      )
+        return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      if (!event.repeat) button.click()
+    },
+    true
+  )
   button.innerHTML = '<i aria-hidden="true"></i>'
   paint(button.querySelector('i')!, 'fox')
   const identity = document.createElement('div')
@@ -131,7 +156,7 @@ function multiplayer() {
     if (reconnect.open) reconnect.close()
     button.removeAttribute('data-online')
     leave.hidden = count.hidden = true
-    button.title = title.textContent = count.textContent = ''
+    title.textContent = count.textContent = ''
     stats.online = 0
     stats.reset()
     finds.clear()
@@ -204,7 +229,7 @@ function multiplayer() {
           invites,
           roster(name, n) {
             title.textContent = name
-            button.title = name + '，点击修改昵称'
+            renameLabel()
             button.dataset.online = 'true'
             count.textContent = n + ' 人在线'
             count.hidden = leave.hidden = false

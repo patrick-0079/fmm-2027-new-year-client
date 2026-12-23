@@ -27,7 +27,7 @@ const env = {
   ...process.env,
   FMM_DB: join(temp, 'game.sqlite'),
   FMM_BACKUPS: join(temp, 'backups'),
-  FMM_HOST_ACCOUNT: 'test_host',
+  FMM_LOG_DIR: join(temp,'logs'),
   FMM_BIND: '127.0.0.1',
   FMM_CLIENT_ORIGINS: origin,
   FMM_CAPACITY: '2',
@@ -79,12 +79,18 @@ async function rejected(key, from) {
   return result
 }
 try {
-  add('test_host')
+  add('test_host','来宾甲')
   add('test_guest', '来客')
   // Simulate an already provisioned v3 database from the prior service.
   const legacy = new DatabaseSync(env.FMM_DB)
-  legacy.exec('ALTER TABLE players DROP COLUMN last_dress; ALTER TABLE players DROP COLUMN art')
+  legacy.exec(`ALTER TABLE players DROP COLUMN last_dress; ALTER TABLE players DROP COLUMN art;
+    DROP TABLE account_perks; ALTER TABLE players DROP COLUMN wardrobe; ALTER TABLE players DROP COLUMN last_large;
+    ALTER TABLE auth_state ADD COLUMN host_account TEXT NOT NULL DEFAULT 'test_host'; PRAGMA user_version=3`)
   legacy.close()
+  assert.match(run(['check']), /账号 2，角色 0/)
+  const untouched = new DatabaseSync(env.FMM_DB, { readOnly: true })
+  assert.equal(untouched.prepare('PRAGMA user_version').get().user_version, 3)
+  untouched.close()
   await start()
   const probe = await call('/api/login', { method: 'HEAD' })
   assert.equal(probe.status, 204)
@@ -92,7 +98,12 @@ try {
   assert.equal(await probe.text(), '')
   add('test_extra', '阿星')
   assert.throws(() => add('test_extra', '重名'))
-  assert.throws(() => add('test_bad', '芙芙'))
+  add('test_free_name', '芙芙')
+  assert.throws(()=>run(['account','grant','test_guest','not_a_perk']))
+  assert.throws(()=>run(['account','grant','missing','cow']))
+  for(const item of ['cow','starlight'])run(['account','grant','test_host',item])
+  assert.match(run(['account','perks','test_host']), /cow.*starlight/)
+  assert.equal(run(['account','perks','test_guest']).trim(),'无')
   assert.equal((await call('/api/login', { from: 'https://untrusted.invalid', body: {} })).status, 403)
   for (const path of [
     '/',
@@ -139,9 +150,21 @@ try {
   })
   assert.equal(a.welcome.profile.stock, undefined)
   assert.equal(b.welcome.profile.stock, undefined)
-  assert.equal(b.welcome.profile.dress.badge, 101)
-  assert.notEqual(a.welcome.profile.dress.badge, 101)
-  assert.equal(b.welcome.profile.dress.look.pin, 'heart')
+  assert.notEqual(a.welcome.profile.dress.badge,b.welcome.profile.dress.badge)
+  assert.equal(a.welcome.starlight,false)
+  assert.equal(b.welcome.starlight,true)
+  assert.equal(b.welcome.peers[0].starlight,false)
+  const joinedPeer=await a.wait(q=>q.type==='join' && q.peer.id===b.welcome.id)
+  assert.equal(joinedPeer.peer.starlight,true)
+  assert.equal(joinedPeer.peer.account,undefined)
+  assert(!a.welcome.profile.suits.includes('cow'))
+  assert(b.welcome.profile.suits.includes('cow'))
+  for(const cli of [a,b]){
+    const {suits,unlocks}=cli.welcome.profile
+    assert.equal(suits.length,new Set(suits).size)
+    assert(suits.length<=8 && suits.filter(k=>!['tide','berry','cow'].includes(k)).length>=5)
+    assert.deepEqual(unlocks,[])
+  }
   assert.equal(b.welcome.peers[0].profile, undefined)
   assert.equal(b.welcome.peers[0].stock, undefined)
   assert.equal(b.welcome.peers[0].collection, undefined)
@@ -165,7 +188,16 @@ try {
   assert((await a.go({ type: 'dress', dress: b.welcome.profile.dress })).error)
   assert((await a.go({ type: 'gesture', kind: 'wave', actor: 99 })).error)
   assert((await a.go({ type: 'launch', flight: { ...flight('sakura').flight, item: 'invalid' } })).error)
+  const denied=structuredClone(a.welcome.profile.dress)
+  denied.look.top='cow'
+  assert.match((await a.go({type:'dress',dress:denied})).error,/不能穿戴/)
+  for(const kind of ['wave','spin','soar','heart','cheer','bow','laugh','kowtow','punch','shy']){
+    assert(!(await a.go({type:'gesture',kind})).error,kind)
+    await b.wait(q=>q.event?.type==='gesture' && q.event.kind===kind)
+  }
   const db = new DatabaseSync(env.FMM_DB)
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version,4)
+  assert(!db.prepare("PRAGMA table_info('auth_state')").all().some(c=>c.name==='host_account'))
   db.exec(
     "CREATE TRIGGER fail_write AFTER UPDATE OF last_fire ON players BEGIN SELECT RAISE(ROLLBACK,'test'); END"
   )
@@ -186,16 +218,24 @@ try {
   const effect = await b.wait((q) => q.type === 'event' && q.event.type === 'launch')
   assert.equal(effect.id, a.welcome.id)
   assert.equal(effect.spent, undefined)
-  assert((await a.go(flight('willow'))).error.includes('2'))
-  assert((await a.go({ type: 'use', item: 'sparkler' })).error.includes('2'))
+  assert((await a.go(flight('willow'))).error.includes('普通烟花'))
+  assert((await a.go({ type: 'use', item: 'sparkler' })).error.includes('普通烟花'))
   assert(!(await b.go(flight('willow'))).error)
-  assert(!(await a.go(flight('snowball'))).error)
+  const big=await a.go(flight('bluewhale'))
+  assert(!big.error)
+  assert.match((await a.go(flight('medusa'))).error,/大型烟花每 2 秒/)
+  const snow=await a.go(flight('snowball'))
+  assert(!snow.error)
+  assert.match((await a.go(flight('snowball'))).error,/雪球/)
   assert(!(await a.go({ type: 'use', item: 'palace' })).error)
   await a.close()
   const c = await connect(token)
   c.pose(pose)
-  assert((await c.go(flight('sakura'))).error.includes('2'))
+  assert((await c.go(flight('sakura'))).error.includes('普通烟花'))
   assert.equal(c.welcome.profile.stock, undefined)
+  assert.deepEqual(c.welcome.profile.suits,a.welcome.profile.suits)
+  assert.deepEqual(c.welcome.fireReady,[paid.at+1000,big.at+2000,snow.at+240])
+  assert.match((await c.go(flight('airmail'))).error,/大型烟花每 2 秒/)
   assert(!(await c.request({ type: 'find', category: 'pieces', id: 'silver' })).error)
   assert(!(await c.request({ type: 'find', category: 'pieces', id: 'silver' })).error)
   assert((await c.request({ type: 'find', category: 'pieces', id: 'invented' })).error)
@@ -233,6 +273,8 @@ try {
   assert.equal(blocked.dressReady, success.dressReady)
   const bDress = structuredClone(b.welcome.profile.dress)
   bDress.form.stature = 103
+  bDress.look.head='cow'
+  bDress.look.designs.top=structuredClone(dress.look.designs.top)
   assert(!(await b.go({ type: 'dress', dress: bDress })).error)
   const seat = Object.entries(JSON.parse(readFileSync(new URL('../catalog.json', import.meta.url))).seats)[0]
   const [seatKey, p] = seat
@@ -304,11 +346,29 @@ try {
   const logged = await connect(latest)
   await post('logout', {}, latest)
   assert.equal(await logged.closed, 4001)
-  await b.close()
+  run(['account','grant','test_host','cow'])
+  b.send({type:'ping',ts:400})
+  await b.wait(m=>m.type==='pong' && m.ts===400)
+  run(['account','revoke','test_host','cow'])
+  assert.equal(await b.closed,4001)
+  const revoked=await connect(await login('test_host',password))
+  assert(revoked.welcome.starlight)
+  assert(!revoked.welcome.profile.suits.includes('cow'))
+  assert.notEqual(revoked.welcome.profile.dress.look.head,'cow')
+  assert.deepEqual(revoked.welcome.profile.dress.look.designs.top,bDress.look.designs.top)
+  run(['account','revoke','test_host','starlight'])
+  assert.equal(await revoked.closed,4001)
+  console.log('OK grant before creation, independent perks, revoke, custom art preserved')
   const backup = run(['backup']).trim()
   assert(existsSync(backup))
   await stop()
+  assert.match(run(['check']), /存档完整性检查通过/)
+  const corruptArchive = new DatabaseSync(env.FMM_DB)
+  corruptArchive.exec("UPDATE players SET wardrobe='[1]'")
+  corruptArchive.close()
+  assert.throws(() => run(['check']), /角色存档检查失败/)
   env.FMM_DB = backup
+  assert.match(run(['check']), /存档完整性检查通过/)
   await start()
   const restored = await connect(await login('test_guest', reset))
   assert.equal(restored.welcome.profile.stock, undefined)
@@ -338,6 +398,14 @@ try {
   normal.send({ type: 'snow', cmd: { op: 'create', mode: 'practice', rounds: 1 } })
   assert(!(await normal.go({ type: 'gesture', kind: 'wave' })).error)
   await normal.close()
+  await stop()
+  const log=readFileSync(join(env.FMM_LOG_DIR,'game','events.jsonl'),'utf8')
+  const rows=log.trim().split('\n').map(line=>JSON.parse(line))
+  for(const name of ['login.failed','login.ok','ws.open','ws.close','storage.failed','fire.rejected','account.change','pvp.create','pvp.close','service.stopped'])
+    assert(rows.some(row=>row.event===name),name)
+  for(const secret of [password,token,key,'test_guest','test_host','来客','冬青','127.0.0.1','registration','proof','challenge'])
+    assert(!log.includes(secret),'private material logged')
+  console.log('OK private structured logs, failures, PvP and access audit')
   console.log('OK snow disabled, authenticated garden still playable')
   console.log('OK live disable, enable, reset, logout, CRC corruption, invalid text, backup/restore')
 } finally {

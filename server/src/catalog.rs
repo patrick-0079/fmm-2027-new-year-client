@@ -5,7 +5,6 @@ use std::collections::{BTreeMap as Map, BTreeSet as Set};
 use std::sync::LazyLock;
 
 pub type Collection = Map<String, Set<String>>;
-pub const FUFU: u16 = 101;
 pub const BADGES: u16 = 768;
 
 #[derive(Deserialize)]
@@ -28,6 +27,8 @@ pub struct Catalog {
     pub seats: Map<String, Spot>,
     pub meadow_seats: Map<String, Spot>,
     pub hands: Set<String>,
+    pub emotes: Set<String>,
+    pub large_fireworks: Set<String>,
     pub lanterns: Set<String>,
     pub trinkets: Set<String>,
     pub tendables: Set<String>,
@@ -78,13 +79,10 @@ fn rgb(c: &Value) -> bool {
 impl Dress {
     pub fn new(badge: u16, suit: &str) -> Self {
         let mut look = GAME.outfits[suit].clone();
-        let mut model = "fufu";
-        if badge != FUFU {
-            let mut rng = rand::thread_rng();
-            model = ["mugi", "lumi", "fufu"].choose(&mut rng).unwrap();
-            for part in ["hair", "style", "eyes", "face"] {
-                look[part] = json!(GAME.parts[part].choose(&mut rng).unwrap());
-            }
+        let mut rng = rand::thread_rng();
+        let model = *["mugi", "lumi", "fufu"].choose(&mut rng).unwrap();
+        for part in ["hair", "style", "eyes", "face"] {
+            look[part] = json!(GAME.parts[part].choose(&mut rng).unwrap());
         }
         Self {
             art: Default::default(),
@@ -100,18 +98,61 @@ impl Dress {
                 .all(|f| f["pixels"].as_object().is_some_and(|p| p.is_empty()))
         })
     }
-    pub fn suits(&self, initial: &str) -> Vec<String> {
-        if self.badge == FUFU {
-            GAME.suits.clone()
-        } else {
-            vec![initial.to_owned(), "tide".to_owned()]
+    // Keep the initial outfit and old mixed pieces. Five complete sets provide
+    // a minimum of five back accessories even when one outfit is backless.
+    pub fn wardrobe(&self, initial: &str) -> Vec<String> {
+        let mut owned = vec![initial.to_owned()];
+        let mut pool = GAME.suits.clone();
+        pool.shuffle(&mut rand::thread_rng());
+        for key in crate::art::PARTS
+            .iter()
+            .filter_map(|p| self.look[*p].as_str())
+            .chain(pool.iter().map(String::as_str))
+        {
+            if matches!(key, "tide" | "cow" | "none")
+                || !GAME.outfits.contains_key(key)
+                || owned.iter().any(|k| k == key)
+            {
+                continue;
+            }
+            if owned.iter().filter(|k| *k != "berry").count() >= 5
+                && !crate::art::PARTS.iter().any(|p| self.look[*p] == key)
+            {
+                break;
+            }
+            owned.push(key.to_owned());
         }
+        owned
+    }
+    // An expired grant only affects its own parts. Preserve unrelated custom art.
+    pub fn reconcile(&mut self, initial: &str, suits: &[String], collected: &Collection) -> bool {
+        let has = |group: &str, item: &str| collected.get(group).is_some_and(|s| s.contains(item));
+        let mut changed = false;
+        for (i, part) in crate::art::PARTS.iter().enumerate() {
+            if (self.look[*part] == "cow" && !suits.iter().any(|s| s == "cow"))
+                || (self.look[*part] == "tide" && !has("secrets", "choir"))
+            {
+                self.look[*part] = GAME.outfits[initial][*part].clone();
+                if let Some(designs) = self.look["designs"].as_object_mut() {
+                    designs.remove(*part);
+                }
+                self.art.0[i] = Default::default();
+                changed = true;
+            }
+        }
+        if self.look["pin"] == "clip" && !has("rewards", "clip") {
+            self.look["pin"] = json!("none");
+            changed = true
+        }
+        if self.look["crown"] == true && !has("rewards", "crown") {
+            self.look["crown"] = json!(false);
+            changed = true
+        }
+        changed
     }
     // Reject unknown fields, non-canonical pixels, locked parts and forged badges.
-    pub fn valid(&self, badge: u16, initial: &str, collected: &Collection) -> bool {
-        let host = badge == FUFU;
-        let has =
-            |kind: &str, id: &str| host || collected.get(kind).is_some_and(|c| c.contains(id));
+    pub fn valid(&self, badge: u16, suits: &[String], collected: &Collection) -> bool {
+        let has = |kind: &str, id: &str| collected.get(kind).is_some_and(|c| c.contains(id));
         let Some(form) = self.form.as_object() else {
             return false;
         };
@@ -144,10 +185,10 @@ impl Dress {
                 return false;
             }
             if GAME.surfaces.contains(k)
-                && !host
                 && id != "none"
-                && id != initial
-                && !(id == "tide" && has("secrets", "choir"))
+                && (!suits.iter().any(|s| s == id)
+                    || (id == "tide" && !has("secrets", "choir"))
+                    || (k == "back" && id == "berry"))
             {
                 return false;
             }
@@ -180,7 +221,7 @@ pub fn guest_suit() -> String {
     let pool: Vec<_> = GAME
         .suits
         .iter()
-        .filter(|s| s.as_str() != "tide" && s.as_str() != "berry")
+        .filter(|s| !matches!(s.as_str(), "tide" | "cow"))
         .collect();
     pool[random.gen_range(0..pool.len())].clone()
 }

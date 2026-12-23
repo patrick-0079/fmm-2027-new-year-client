@@ -6,8 +6,7 @@ import { ServerClock } from './clock.ts'
 import { contacts, makeSpace } from './contacts.ts'
 import { PictureCache } from './art.ts'
 import type { Dress } from '../../src/hooks.ts'
-import { Cooldown } from './cooldown.ts'
-import { isFirework } from '../../src/core/events.ts'
+import { Cooldown, itemGates, limits, bucket } from './cooldown.ts'
 import { command, move, Decoder } from './wire.ts'
 import type { Other, Reply, ServerMessage, Welcome, ZoneChange } from './types.ts'
 import type { Monitor } from './monitor.ts'
@@ -43,7 +42,7 @@ export class Room {
   private seq = 0
   private self = 0
   private name = ''
-  private gate = new Cooldown(0)
+  private gates = itemGates()
   private outfit = new Cooldown(0)
   private committed?: Dress
   private readonly pictures = new PictureCache()
@@ -161,16 +160,17 @@ export class Room {
     this.flushHand()
     const dressing = m.type === 'dress'
     if (dressing && !this.outfit.begin(this.time())) return false
-    const pyro = isFirework(m)
-    if (pyro && !this.gate.begin(this.time())) {
-      this.api.notify('每 2 秒只能燃放一次烟花')
+    const index = bucket(m)
+    const gate = index === undefined ? undefined : this.gates[index]
+    if (index !== undefined && gate && !gate.begin(this.time())) {
+      if (index !== 2) this.api.notify(limits[index])
       return false
     }
     const position = this.pose ? this.takePose() : undefined
     const sent = this.request(
       { type: 'go', command: transform(m, this.api.meadowOrigin(), 1) },
       (r) => {
-        if (pyro) this.gate.finish(r.error ? undefined : r.at)
+        gate?.finish(r.error ? undefined : r.at)
         if (dressing) this.outfit.sync(r.dressReady)
         if (r.error || !r.event) {
           finish.cancel()
@@ -193,7 +193,7 @@ export class Room {
     )
     if (!sent) {
       if (dressing) this.outfit.sync()
-      if (pyro) this.gate.finish()
+      gate?.finish()
       this.api.notify('连接中断，操作已取消')
       return false
     }
@@ -205,10 +205,11 @@ export class Room {
   }
   private add(other: Other, at: number) {
     if (other.id === this.self || this.labels.has(other.id)) return
-    const { id, name, art, ...actor } = other
+    const { id, name, art, starlight, ...actor } = other
     if (actor.dress) actor.dress = this.pictures.observe(id, actor.dress, art, performance.now())
     if (actor.pose) actor.pose = shift(actor.pose, this.api.meadowOrigin(), -1)
     if (!this.api.setPeer(id, actor, at)) throw Error('无法同步人物')
+    this.api.starlight(id, starlight)
     const tag = document.createElement('span')
     tag.className = 'guest-tag'
     tag.hidden = true
@@ -320,7 +321,7 @@ export class Room {
     const a = this.api
     this.name = m.name
     this.self = m.id
-    this.gate = new Cooldown(m.fireReady)
+    this.gates = itemGates(m.fireReady)
     this.outfit = new Cooldown(m.dressReady)
     // A pre-upgrade JSON design has no stored binary baseline.
     if (m.dressReady > 0) this.committed = m.profile.dress
@@ -335,6 +336,8 @@ export class Room {
     this.stats.online = m.online
     this.off.push(a.shareMeadow(m.meadowSeed))
     this.off.push(a.useProfile(m.profile))
+    a.starlight(null, m.starlight)
+    this.off.push(() => a.starlight(null, false))
     this.off.push(() => this.clearPeers())
     this.snow = !!m.inSnow
     resume ??= m.returnTo ?? undefined

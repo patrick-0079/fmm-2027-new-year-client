@@ -67,7 +67,7 @@ function hearts(row: HTMLElement, n: number, max: number) {
   row.setAttribute('aria-label', n * 20 + ' / ' + max * 20 + ' HP')
   for (const [i, v] of Array.from(row.children).entries()) v.classList.toggle('empty', i >= n)
 }
-const teamName = (v: number) => (v === 1 ? '红队' : v === 2 ? '蓝队' : '')
+const teamName = (v: number) => (v === 1 ? '◆ 红队' : v === 2 ? '● 蓝队' : '')
 export class Hud {
   readonly root: HTMLElement
   readonly keys: SnowControls
@@ -121,6 +121,8 @@ export class Hud {
     this.pop = get('.ice-dialog')
     this.panel = get('.ice-dialog section')
     this.root.classList.toggle('large-teams', start.teamSize >= 4)
+    this.root.classList.toggle('squads', start.mode === 'team')
+    if (start.mode === 'team') this.other.innerHTML = '<b data-side="1"></b><b data-side="2"></b>'
     this.sheet = get('.ice-scores')
     this.hit = get('.ice-hits')
     this.mask = get('.ice-haze')
@@ -139,7 +141,8 @@ export class Hud {
       ['WASD', '移动'],
       ['Shift', '快跑'],
       ['空格', '跳跃'],
-      ['C', '潜行'],
+      ['C', '切换潜行'],
+      ['Ctrl', '按住潜行'],
       ['Q / 点击', '投掷'],
       ['~', '鼠标锁定'],
       ['Tab', '战绩'],
@@ -320,7 +323,8 @@ export class Hud {
       if (mode === 'team') {
         const count = (n: number) =>
           f.players.filter((p) => !p.gone && this.start.players.find((m) => m.id === p.id)?.team === n).length
-        label(this.other, '红队 ' + count(1) + '　蓝队 ' + count(2))
+        label(this.other.children[0] as HTMLElement, teamName(1) + ' ' + count(1))
+        label(this.other.children[1] as HTMLElement, teamName(2) + ' ' + count(2))
         label(this.rival, f.red + '　:　' + f.blue)
       } else {
         label(this.other, '本轮击倒')

@@ -20,6 +20,7 @@ export function onlineKeys() {
       [
         ['players', '按住查看在线玩家', 'Tab'],
         ['arena', '打开雪球对战', 'KeyR'],
+        ['rename', '修改昵称', 'Backslash'],
         ['network', '只读网络面板', 'F3', 'lobby', 'fight'],
       ]
     ),
@@ -35,6 +36,7 @@ export function onlineKeys() {
         ['snowRight', '向右', 'KeyD'],
         ['snowSprint', '按住快跑', 'ShiftLeft'],
         ['snowCrouch', '切换潜行', 'KeyC'],
+        ['snowHoldCrouch', '按住潜行', 'ControlLeft'],
         ['snowJump', '跳跃', 'Space'],
         ['snowView', '切换视角', 'KeyV'],
         ['snowLock', '释放或锁定鼠标', 'Backquote'],
@@ -65,6 +67,7 @@ export function onlineGuide() {
   const rows = [
     ['Tab', '按住查看全服玩家'],
     ['KeyR', '打开雪球对战'],
+    ['Backslash', '修改昵称'],
     ['F3', '只读网络面板'],
     ['Tab', '对战中按住查看战绩', 'fight'],
     ['KeyQ', '投掷雪球，也可点鼠标', 'fight'],
@@ -88,6 +91,7 @@ export function onlineGuide() {
       ['Shift', '按住快跑'],
       ['空格', '跳跃'],
       ['C', '切换潜行'],
+      ['Ctrl', '按住潜行'],
       ['↑ ↓ ← →', '瞄准'],
       ['V', '切换视角'],
       ['~', '锁定或释放鼠标'],

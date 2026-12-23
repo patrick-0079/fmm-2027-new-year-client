@@ -1,6 +1,7 @@
 // A batched voxel scene. Its playable dimensions and hard cover come
 // directly from the Rust collision map, including all silhouettes and gaps.
 import * as T from 'three'
+import { mosaic, terraces } from './landmarks.ts'
 import { skyline, themes } from './skyline.ts'
 import { rink } from './layout.ts'
 export { rink }
@@ -11,7 +12,7 @@ const snow = 0xf7fbff,
   night = 0x454671,
   gold = 0xffb657,
   light = 0xffeb9d
-export const teams = [0xdac3ff, pink[1], blue[1]]
+export const teams = [0xdac3ff, 0xff314a, 0x078cff]
 export function randomSource(seed = 2027) {
   return () => {
     seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
@@ -330,14 +331,15 @@ export function castle(scene: T.Scene, id = 0) {
     for (let i = -X; i < X; i++) q(i + 0.5, 0.003, side * (Z - 1.1), 0.85, 0.008, 0.107, 0xb8cfe8)
     pixel(heart, 0.137, (x, z) => q(side * (X - 4.3) + z * side, 0.009, x, 0.138, 0.012, 0.138, p[3]))
   }
-  pixel(flake, 0.334, (x, z) => q(x, 0.012, z, 0.335, 0.014, 0.335, 0xf9ffff))
+  mosaic(id, q, 0, 0.013, 0, 0.318)
+  terraces(id, q, cast)
   for (const s of [-1, 1]) for (const t of [-1, 1]) q(s * 1.71, 0.01, t * 1.71, 0.285, 0.014, 0.285, snow)
   // Each blocking prop fits the exact AABB used by the simulation. Frost
   // caps are included in its height. Neither decals nor flags add cover.
   for (const [i, [x, z, w, d, h]] of rink.blocks.entries()) {
     const pal = x < 0 ? pink : blue
     cast(x, z, w, d)
-    const gift = id === 4 ? i % 4 < 2 : id === 3 ? false : [4, 5, 10, 11, 26, 27].includes(i)
+    const gift = id === 4 ? i % 4 < 2 : id === 0 && [4, 5, 10, 11, 26, 27].includes(i)
     if (gift) {
       q(x, h * 0.49, z, w - 0.05, h * 0.98, d - 0.05, pal[0])
       q(x, h * 0.41, z, w - 0.025, 0.084, d - 0.025, pal[1])

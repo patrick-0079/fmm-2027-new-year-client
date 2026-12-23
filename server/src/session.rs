@@ -146,6 +146,7 @@ impl Access {
                         until: at + 12 * 3_600_000,
                     },
                 );
+                crate::diagnostics::event("info", "login.ok", json!({"player":id.id}));
                 Ok(json!({"token":token}))
             }
         }

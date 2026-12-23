@@ -10,11 +10,28 @@ export function wrap(turn: number) {
   return Math.atan2(Math.sin(turn), Math.cos(turn))
 }
 export const height = (p: { crouched: boolean }) => (p.crouched ? rink.crouching : rink.standing)
-export function bound(p: Point) {
+// Same support tests, step allowance and downward sweep as Rust Fighter::advance.
+export function floorAt(p: Point, limit = p.y + 0.001) {
+  let top = 0
+  for (const [x, z, w, d, h] of rink.platforms) {
+    if (
+      h <= limit &&
+      h > top &&
+      Math.abs(p.x - x) < w / 2 + rink.radius - 1e-6 &&
+      Math.abs(p.z - z) < d / 2 + rink.radius - 1e-6
+    )
+      top = h
+  }
+  return top
+}
+export function bound(p: Point, clearance = p.y + 0.001) {
   const { radius: r, halfWidth: x, halfDepth: z, blocks } = rink
   p.x = clamp(p.x, r - x, x - r)
   p.z = clamp(p.z, r - z, z - r)
-  for (const [bx, bz, w, d] of blocks) {
+  for (let i = 0; i < blocks.length + rink.platforms.length; i++) {
+    const raised = i >= blocks.length
+    const [bx, bz, w, d, h] = raised ? rink.platforms[i - blocks.length] : blocks[i]
+    if (raised && h <= clearance) continue
     const dx = p.x - bx,
       dz = p.z - bz
     const u = w / 2 + r - Math.abs(dx),
@@ -36,14 +53,20 @@ export function step(p: Physical, input: Move, dt: number, others: readonly Figh
   const k = (speed * dt) / Math.max(1, Math.hypot(x, z)),
     s = Math.sin(yaw),
     c = Math.cos(yaw)
+  const old = p.y
+  const grounded = p.vy <= 0 && old <= floorAt(p) + 0.001
   p.x += (x * c + z * s) * k
   p.z += (x * s - z * c) * k
-  if (f & 64 && p.y <= 0 && !p.crouched) p.vy = rink.jump
-  p.y = Math.max(0, p.y + p.vy * dt - 0.5 * rink.gravity * dt * dt)
-  p.vy = p.y > 0 ? p.vy - rink.gravity * dt : 0
-  bound(p)
+  const jump = !!(f & 64) && grounded && !p.crouched
+  if (jump) p.vy = rink.jump
+  const y = old + p.vy * dt - 0.5 * rink.gravity * dt * dt
+  const clearance = (grounded && !jump ? old + 0.34 : Math.max(y, old)) + 0.001
+  bound(p, clearance)
+  const ground = floorAt(p, clearance)
+  p.y = Math.max(y, ground)
+  p.vy = y <= ground ? 0 : p.vy - rink.gravity * dt
   for (const a of others) {
-    if (!a.hp || !a.ready || a.gone || a.offline) continue
+    if (!a.hp || !a.ready || a.gone || a.offline || p.y >= a.y + height(a) || a.y >= p.y + height(p)) continue
     const dx = p.x - a.x,
       dz = p.z - a.z,
       d = Math.hypot(dx, dz)
@@ -98,6 +121,10 @@ export class Prediction {
     e.z *= k
     const p = this.base
     const shown = { ...p, x: p.x + e.x, y: Math.max(0, p.y + e.y), z: p.z + e.z }
+    // Smooth corrections without letting a server-confirmed step clip
+    // through the deck, or pushing the camera back down every riser.
+    const support = floorAt(shown, p.y + 0.001)
+    shown.y = Math.max(shown.y, support)
     bound(shown)
     this.point = shown
     return shown
@@ -106,9 +133,10 @@ export class Prediction {
 
 export function solid(p: Point, r: number) {
   if (p.y <= r || Math.abs(p.x) >= rink.halfWidth - r || Math.abs(p.z) >= rink.halfDepth - r) return true
-  return rink.blocks.some(
-    ([x, z, w, d, h]) => p.y <= h + r && Math.abs(p.x - x) <= w / 2 + r && Math.abs(p.z - z) <= d / 2 + r
-  )
+  for (const group of [rink.blocks, rink.platforms])
+    for (const [x, z, w, d, h] of group)
+      if (p.y <= h + r && Math.abs(p.x - x) <= w / 2 + r && Math.abs(p.z - z) <= d / 2 + r) return true
+  return false
 }
 export function origin(p: Point & { crouched: boolean }): Point {
   return { x: p.x, y: p.y + height(p) - 0.46, z: p.z }

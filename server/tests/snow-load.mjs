@@ -25,7 +25,6 @@ const env = {
   PORT: String(port),
   FMM_DB: join(tmp, 'game.sqlite'),
   FMM_CLIENT_ORIGINS: origin,
-  FMM_HOST_ACCOUNT: 'snow_host',
   FMM_CAPACITY: '80',
   FMM_BIND: '127.0.0.1',
   FMM_SNOW: '1',

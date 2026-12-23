@@ -4,13 +4,31 @@ import { player } from '../../../src/actors.ts'
 import { bodyFor } from '../../../src/avatar-models.ts'
 import type { Dress } from '../../../src/hooks.ts'
 import type { ActivityHost } from '../../../src/start.ts'
-import { height, solid, wrap, type Physical, clamp } from './motion.ts'
-import { snowman, crown, disposeObject, teams, rink } from './rink.ts'
+import { floorAt, height, solid, wrap, type Physical, clamp } from './motion.ts'
+import { Blocks, snowman, crown, disposeObject, teams, rink } from './rink.ts'
 import type { Fighter, Participant } from './protocol.ts'
 
 const projected = new T.Vector3(),
   ray = new T.Vector3()
+// Visible from both sides, including while carrying and throwing. Attach to
+// the rig instead of overwriting the player's clothes or custom textures.
+function armband(side: number) {
+  const b = new Blocks()
+  b.box(0, -0.167, 0, 0.187, 0.215, 0.21, teams[side], 1.15)
+  for (const k of [-1, 1]) b.box(0, -0.167 + k * 0.103, 0, 0.191, 0.025, 0.215, 0xffffff)
+  for (const k of [-1, 1]) {
+    if (side === 1) {
+      for (let i = -1; i <= 1; i++)
+        b.box(i * 0.038, -0.167, k * 0.109, 0.038, 0.117 - 0.076 * Math.abs(i), 0.011, 0xffffff)
+    } else {
+      b.box(0, -0.167, k * 0.109, 0.111, 0.072, 0.011, 0xffffff)
+      b.box(0, -0.167, k * 0.108, 0.072, 0.111, 0.011, 0xffffff)
+    }
+  }
+  return b.build()
+}
 export class Model {
+  private bands: T.InstancedMesh[] = []
   private hero?: ReturnType<typeof player>
   private base = new T.Group()
   private doll: T.InstancedMesh
@@ -32,6 +50,7 @@ export class Model {
   private last?: Fighter
   private initialized = false
   private crouch = 0
+  private ground = new T.Group()
   private speed = 0
   private strike = 0
   private self: boolean
@@ -42,7 +61,8 @@ export class Model {
     camera: T.PerspectiveCamera,
     labels: HTMLElement,
     p: Participant,
-    self: boolean
+    self: boolean,
+    teamMatch: boolean
   ) {
     this.self = self
     if (p.id !== 0) {
@@ -60,6 +80,13 @@ export class Model {
         uShift: { value: new T.Vector2() },
       })
       this.hero.carry('snowball')
+      if (teamMatch && p.team) {
+        for (const arm of [this.hero.leftArm, this.hero.rightArm]) {
+          const band = armband(p.team)
+          this.bands.push(band)
+          arm.add(band)
+        }
+      }
       if (p.dress) this.wear(p.dress)
     }
     if (!self) {
@@ -71,7 +98,9 @@ export class Model {
     }
     this.doll = snowman(teams[p.team])
     this.ring = new T.Mesh(
-      new T.RingGeometry(0.423, 0.483, 32),
+      teamMatch
+        ? new T.RingGeometry(0.47, 0.617, p.team === 1 ? 4 : 32)
+        : new T.RingGeometry(0.423, 0.483, 32),
       new T.MeshBasicMaterial({ color: teams[p.team], transparent: true, opacity: 0.97, depthWrite: false })
     )
     this.ring.rotation.x = -Math.PI / 2
@@ -82,7 +111,8 @@ export class Model {
     )
     shadow.position.y = 0.032
     shadow.rotation.x = -Math.PI / 2
-    this.base.add(shadow, this.ring, this.shield, this.doll, this.crown)
+    this.ground.add(shadow, this.ring)
+    this.base.add(this.ground, this.shield, this.doll, this.crown)
     this.base.visible = false
     scene.add(this.base)
   }
@@ -147,7 +177,10 @@ export class Model {
         : Math.PI - this.yaw
     this.base.visible = !first
     this.base.position.set(pos.x, 0, pos.z)
-    this.doll.position.y = alive ? pos.y : 0
+    const floor = floorAt(where)
+    this.ground.position.y = floor
+    if (where.y >= floor - 0.01) pos.y = Math.max(pos.y, floor)
+    this.doll.position.y = alive ? pos.y : floor
     this.doll.rotation.y = turn
     this.doll.visible = !alive || !this.hero
     this.shield.visible = p.shield > 0 && alive
@@ -169,7 +202,7 @@ export class Model {
         dt,
         t,
         this.speed,
-        pos.y > 0.028,
+        pos.y > floor + 0.028,
         false,
         first,
         camera.aspect,
@@ -217,6 +250,7 @@ export class Model {
     } else labels.add(this.tag, projected.x * 0.5 + 0.5, 0.5 - projected.y * 0.5, ray.lengthSq())
   }
   dispose() {
+    for (const band of this.bands) disposeObject(band)
     this.hero?.dispose()
     this.tag?.remove()
     disposeObject(this.base)

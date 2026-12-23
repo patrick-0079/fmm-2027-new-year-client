@@ -89,6 +89,14 @@ export const outfits = {
     hem: 0x447673,
     detail: '橘子贝雷帽、柚黄毛衣和一只绣着绿叶的小挎包。',
   },
+  cow: {
+    name: '牧场奶糖',
+    fabric: 0xfff8ec,
+    trim: 0x332d40,
+    lining: 0xffaabe,
+    hem: 0xfff5e4,
+    detail: '一对蜂蜜色小牛角、斑点围裙和系着粉结的卷尾巴。',
+  },
   tide: {
     name: '潮汐来信',
     fabric: 0x52c6d1,
@@ -235,6 +243,7 @@ export const garmentNames: Record<Suit, Record<WearPart, string>> = {
   plum: { head: '白梅花簪', top: '绣梅短袄', bottom: '梅雪褶裙', shoes: '梅花绣鞋', back: '红绸蝴蝶结' },
   sailor: { head: '星港水手帽', top: '海军衫', bottom: '海风短裙', shoes: '水手鞋', back: '漂流瓶' },
   citrus: { head: '橘子贝雷帽', top: '柚子卫衣', bottom: '青柚长裤', shoes: '汽水球鞋', back: '柚子挎包' },
+  cow: { head: '奶糖小牛帽', top: '斑点奶绒衫', bottom: '牛奶围裙', shoes: '小牛蹄靴', back: '蝴蝶结牛尾' },
   tide: { head: '水母帽', top: '珍珠衫', bottom: '潮汐裙', shoes: '海盐鞋', back: '潮汐披风' },
 }
 export type Hairstyle = keyof typeof hairstyles
@@ -274,6 +283,7 @@ const styling: Record<Suit, [Hairstyle, Dye, Expression]> = {
   plum: ['braid', 'ink', 'shy'],
   sailor: ['bob', 'honey', 'smile'],
   citrus: ['twins', 'blossom', 'surprise'],
+  cow: ['twins', 'blossom', 'smile'],
   tide: ['layers', 'snow', 'natural'],
 }
 const finishing: Record<Suit, [Pin, Collar, Charm, Socks]> = {
@@ -288,6 +298,7 @@ const finishing: Record<Suit, [Pin, Collar, Charm, Socks]> = {
   plum: ['pearl', 'none', 'knot', 'blush'],
   sailor: ['none', 'sailor', 'letter', 'ink'],
   citrus: ['leaf', 'none', 'fox', 'mint'],
+  cow: ['none', 'bell', 'none', 'cream'],
   tide: ['snow', 'pearl', 'moon', 'frost'],
 }
 const waistbands: Record<Suit, Belt> = {
@@ -302,6 +313,7 @@ const waistbands: Record<Suit, Belt> = {
   plum: 'sash',
   sailor: 'none',
   citrus: 'plait',
+  cow: 'none',
   tide: 'satin',
 }
 export function ensemble(suit: Suit, previous?: Appearance, keepHair = false): Appearance {

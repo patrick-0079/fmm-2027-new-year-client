@@ -107,7 +107,7 @@ export async function meadowChecks({ login, connect }, password) {
   const yard = { ...origin, x: 1, y: 0, z: 2 }
   b.pose(yard)
   assert(!(await b.wait((m) => m.type === 'zone')).meadow)
-  assert((await b.go({ type: 'use', item: 'sparkler' })).error.includes('2'))
+  assert((await b.go({ type: 'use', item: 'sparkler' })).error.includes('普通烟花'))
   await a.wait((m) => m.type === 'leave' && m.id === b.welcome.id)
   a.pose(yard)
   const back = await a.wait((m) => m.type === 'zone')

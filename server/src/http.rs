@@ -93,12 +93,21 @@ fn token(headers: &HeaderMap) -> Result<&str, Fault> {
         .ok_or(Fault::Unauthorized)
 }
 async fn guard(State(app): State<App>, req: Request, next: Next) -> Response {
+    let endpoint = match req.uri().path() {
+        "/api/login" => "login",
+        "/api/logout" => "logout",
+        "/api/me" => "me",
+        "/api/ticket" => "ticket",
+        "/ws" => "ws",
+        _ => "other",
+    };
     let Some(origin) = req
         .headers()
         .get(ORIGIN)
         .cloned()
         .filter(|v| app.origins.iter().any(|s| s.as_bytes() == v.as_bytes()))
     else {
+        crate::diagnostics::limited("http.origin", || json!({"endpoint":endpoint}));
         return Fault::Forbidden.into_response();
     };
     let path = req.uri().path();
@@ -139,6 +148,16 @@ async fn guard(State(app): State<App>, req: Request, next: Next) -> Response {
             Err(_) => StatusCode::REQUEST_TIMEOUT.into_response(),
         }
     };
+    if response.status().as_u16() >= 400 {
+        let status = response.status().as_u16();
+        let name = match (endpoint, status) {
+            (_, 429) => "http.rate_limit",
+            ("login", _) => "login.failed",
+            ("ws", _) => "ws.rejected",
+            _ => "http.rejected",
+        };
+        crate::diagnostics::limited(name, || json!({"endpoint":endpoint,"status":status}))
+    }
     let h = response.headers_mut();
     h.insert(ACCESS_CONTROL_ALLOW_ORIGIN, origin);
     h.insert(VARY, HeaderValue::from_static("Origin"));
@@ -204,7 +223,8 @@ async fn ticket(State(app): State<App>, headers: HeaderMap) -> Result<Response, 
 async fn logout(State(app): State<App>, headers: HeaderMap) -> Result<Response, Fault> {
     let session = token(&headers)?;
     let mut hub = app.room();
-    hub.auth.active(session, now()).ok_or(Fault::Unauthorized)?;
+    let id = hub.auth.active(session, now()).ok_or(Fault::Unauthorized)?;
+    crate::diagnostics::event("info", "auth.logout", json!({"player":id}));
     hub.auth.logout(session);
     hub.revoke(now());
     Ok(Json(json!({"ok":true})).into_response())
@@ -269,11 +289,23 @@ async fn send_ready(
 }
 
 async fn play(app: App, mut socket: WebSocket, token: String) {
+    let since = std::time::Instant::now();
     let result = app.room().join(token, now());
     let code = match result {
-        Err(code) => code,
+        Err(code) => {
+            crate::diagnostics::limited("ws.denied", || json!({"code":code}));
+            code
+        }
         Ok(mut link) => {
             let id = link.id;
+            crate::diagnostics::event(
+                "info",
+                "ws.open",
+                json!({"conn":link.generation,"player":id}),
+            );
+            let mut frames = 0u64;
+            let mut bytes = 0u64;
+            let mut rtt = 0u16;
             // Browsers answer transport pings without JS or a client-supplied
             // latency. Only accept the current socket's outstanding nonce.
             let mut probe = None;
@@ -324,15 +356,20 @@ async fn play(app: App, mut socket: WebSocket, token: String) {
                         break code;
                     }
                     match message {
-                        Message::Binary(data) => match hub.binary(id, &data, at) {
-                            Ok(wait) => wait,
-                            Err(code) => break code,
-                        },
+                        Message::Binary(data) => {
+                            frames += 1;
+                            bytes += data.len() as u64;
+                            match hub.binary(id, &data, at) {
+                                Ok(wait) => wait,
+                                Err(code) => break code,
+                            }
+                        }
                         Message::Pong(value) => {
                             if let Some((nonce, sent)) = probe
                                 && value.as_ref() == nonce
                             {
-                                hub.latency(id, sent.elapsed().as_millis().clamp(1, 9999) as u16);
+                                rtt = sent.elapsed().as_millis().clamp(1, 9999) as u16;
+                                hub.latency(id, rtt);
                                 probe = None;
                             }
                             false
@@ -349,6 +386,15 @@ async fn play(app: App, mut socket: WebSocket, token: String) {
                     app.room().flush_saves(now());
                 }
             };
+            crate::diagnostics::event(
+                if matches!(code, 1000 | 4001 | 4004) {
+                    "info"
+                } else {
+                    "warn"
+                },
+                "ws.close",
+                json!({"conn":link.generation,"player":id,"code":code,"duration_ms":since.elapsed().as_millis() as u64,"frames_in":frames,"bytes_in":bytes,"last_rtt_ms":rtt}),
+            );
             app.room().leave(id, link.generation);
             code
         }

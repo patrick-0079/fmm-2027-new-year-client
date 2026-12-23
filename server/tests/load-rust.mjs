@@ -43,7 +43,6 @@ const port = 18972
 const env = {
   ...process.env,
   FMM_DB: join(tmp, 'game.sqlite'),
-  FMM_HOST_ACCOUNT: 'test_host',
   FMM_CLIENT_ORIGINS: origin,
   FMM_CAPACITY: String(count),
   FMM_BIND: '127.0.0.1',

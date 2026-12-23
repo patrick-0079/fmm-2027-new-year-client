@@ -18,6 +18,8 @@ const peach = color3(0xff9eac),
 const dust = color3(0xc4dcff),
   aqua = color3(0xaaf1ec)
 const palettes = [peach, hot, light, aqua]
+const roseStar = color3(0xff689e),
+  sunStar = color3(0xffbb38)
 export class Details {
   private vertex = new T.BufferAttribute(new Float32Array(limit * 3), 3).setUsage(T.DynamicDrawUsage)
   private ink = new T.BufferAttribute(new Float32Array(limit * 4), 4).setUsage(T.DynamicDrawUsage)
@@ -27,6 +29,50 @@ export class Details {
   private sparkPixels = { value: 74 }
   budget(share = limit) {
     this.maxCount = Math.min(limit, this.count + share)
+  }
+  // Frame-local references to visible joint transforms. No network particles,
+  // extra draw calls, or timers that can outlive a logout or scene change.
+  private stars: T.Vector3[] = []
+  private posed: boolean[] = []
+  starActor(root: T.Vector3, posed: boolean) {
+    if (this.stars.length >= 10) return
+    this.stars.push(root)
+    this.posed.push(posed)
+  }
+  private glints(g: Game, ambient: number) {
+    const dense = g.reduced || g.effectLevel === 2 || g.toys.active.length >= 4
+    const cap = dense ? 3 : g.effectLevel === 1 ? 6 : 10
+    const time = g.reduced ? 0.48 : ambient
+    // Float two small, stepped stars beside the silhouette, never across the face.
+    const view = g.camera.matrixWorld.elements
+    for (let j = 0; j < Math.min(this.stars.length, cap); j++) {
+      const { x, y, z } = this.stars[j]
+      const action = this.posed[j] && !dense
+      const clock = time * (action ? 0.86 : 0.49)
+      for (let i = 0; i < cap + (action ? 5 : 0); i++) {
+        const phase = (clock + i * 0.61803) % 1
+        const a = i * 2.399963 + time * (action ? 1.74 : 0.43)
+        const fade = Math.sin(phase * Math.PI)
+        const star = i < 2
+        const petal = !star && i % 3 === 2
+        const radius = (petal ? 0.49 : 0.59) + 0.085 * Math.cos(phase * 6.28) + (action ? 0.26 * phase : 0)
+        const side = i === 0 ? -radius : radius
+        const height = star
+          ? 0.85 + 0.78 * phase
+          : petal
+            ? 0.075 + 0.26 * phase
+            : 0.16 + phase * (action ? 1.81 : 1.1)
+        const c = i % 2 ? roseStar : sunStar
+        const u = x + (star ? view[0] * side : Math.sin(a) * radius)
+        const v = y + height
+        const w = z + (star ? view[2] * side : Math.cos(a) * radius)
+        if (!dense && !petal) this.dot(u, v, w, star ? 0.44 : 0.32, c, fade * 0.31, 4)
+        if (star) this.dot(u, v, w, 0.114 + 0.108 * fade, c, Math.min(1, 1.55 * fade), 6)
+        else if (petal) this.dot(u, v, w, 0.1, peach, fade, 5)
+        else this.dot(u, v, w, 0.16 + 0.1 * fade, i % 2 ? cream : hot, fade, 0)
+      }
+    }
+    this.stars.length = this.posed.length = 0
   }
   private active?: Action
   private started = -1
@@ -77,6 +123,16 @@ export class Details {
           }else if(mode<1.5){
             vec2 q=floor(p*5.+.5)/5.;
             alpha*=max(0.,1.-dot(q,q));
+          }else if(mode>5.5){
+            vec2 q=abs(floor(gl_PointCoord*9.)-4.);
+            float d=min(q.x,q.y)*1.9+max(q.x,q.y);
+            if(d>4.01)discard;
+            gl_FragColor=vec4(mix(rgba.rgb,vec3(1.,.987,.88),1.-step(2.92,d)),alpha);
+            return;
+          }else if(mode>4.5){
+            vec2 q=floor(gl_PointCoord*6.);
+            if(q.x+q.y<3.||q.x+q.y>7.||abs(q.x-q.y)>4.)discard;
+            alpha*=q.x>q.y?.83:1.;
           }else if(mode>3.5){
             alpha*=exp(-dot(p,p)*4.76);
           }else if(mode<2.5){
@@ -116,6 +172,7 @@ export class Details {
   }
   clear() {
     this.trail.clear()
+    this.stars.length = this.posed.length = 0
     this.guests.length = this.tracks.length = 0
     this.footDistance = 0
     this.active = undefined
@@ -439,6 +496,10 @@ export class Details {
     }
     g.wonders.present(g)
     g.toys.present(g)
+    if (this.stars.length) {
+      this.budget()
+      this.glints(g, ambient)
+    }
     this.mesh.geometry.setDrawRange(0, this.count)
     this.mesh.visible = this.count > 0
     if (this.count)

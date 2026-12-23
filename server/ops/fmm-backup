@@ -2,7 +2,7 @@
 set -eu
 umask 077
 cd /opt/fmm/current
-db=/var/lib/fmm/game-v3.sqlite
+db=/var/lib/fmm/game-v4.sqlite
 grep -Fxq "FMM_DB=$db" /etc/fmm/game.env
 test -s "$db"
 exec /usr/sbin/runuser -u fmm-game -- env FMM_DB="$db" FMM_BACKUPS=/var/backups/fmm ./fmm-game backup

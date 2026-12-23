@@ -1,6 +1,6 @@
 import { DistantVisitors } from './distant.ts'
 import type { Clip } from '../core/emotes.ts'
-import {resting} from '../core/seats.ts'
+import { resting } from '../core/seats.ts'
 import { SparklerTrail } from '../sparkler.ts'
 import * as T from 'three'
 import { player } from '../actors.ts'
@@ -127,12 +127,21 @@ export class Visitors {
   // Normalized coordinates for optional name labels owned by the host.
   // An optional integration may trace against exactly what is drawn, including
   // seated, interpolated and crouched visitors. Never expose the rig itself.
+  starlight(stars: ReadonlySet<number>) {
+    // Iterate in draw order, already sorted by distance. Skip simplified models.
+    for (const q of this.visible) {
+      if (q.distance > 18 * 18) break
+      if (q.shown && q.rig?.root.visible && stars.has(q.actor))
+        this.g.details.starActor(q.rig.root.position, q.rig.posed)
+    }
+  }
   body(actor: number) {
     const q = this.active.get(actor)
     if (!q?.shown || this.g.privateMeadow) return
-    const key=this.g.session.roster.get(actor)?.seat
-    const seat=key&&this.g.play.seat(key)
-    if(seat && resting(seat.id)) return {x:seat.x,y:seat.y,z:seat.z,height:.63*q.shape.width,radius:q.shape.radius}
+    const key = this.g.session.roster.get(actor)?.seat
+    const seat = key && this.g.play.seat(key)
+    if (seat && resting(seat.id))
+      return { x: seat.x, y: seat.y, z: seat.z, height: 0.63 * q.shape.width, radius: q.shape.radius }
     const { x, y, z } = q.rig?.root.position ?? q.track.point
     const { height, crouch, radius } = q.shape
     return { x, y, z, height: height + (crouch - height) * q.track.point.crouch, radius }
@@ -141,9 +150,9 @@ export class Visitors {
     const q = this.active.get(actor)
     if (!q?.shown || this.g.privateMeadow || q.distance > 32 * 32) return
     const v = this.projected.copy(q.rig?.root.position ?? q.track.point)
-    const key=this.g.session.roster.get(actor)?.seat
-    const seat=key&&this.g.play.seat(key)
-    if(seat && resting(seat.id))v.set(seat.x,seat.y+.947*q.shape.width,seat.z)
+    const key = this.g.session.roster.get(actor)?.seat
+    const seat = key && this.g.play.seat(key)
+    if (seat && resting(seat.id)) v.set(seat.x, seat.y + 0.947 * q.shape.width, seat.z)
     else v.y += q.shape.height + 0.28 - q.track.point.crouch * (q.shape.height - q.shape.crouch)
     v.applyMatrix4(this.viewProjection)
     if (Math.abs(v.z) > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) return

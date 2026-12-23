@@ -87,6 +87,7 @@ export function createHooks(
   const movement = provider<PrepareMovement>()
   let source: { read: () => number } | undefined
   let visitors: Visitors | undefined
+  const stars = new Set<number>()
   let delay = 70
   let lastPose: Pose | undefined
   let revision = -1
@@ -109,6 +110,7 @@ export function createHooks(
   function remove(id: PeerId) {
     const key = peers.get(id)
     if (key === undefined) return false
+    stars.delete(key)
     peers.delete(id)
     state.apply(key, { type: 'leave' })
     ids.delete(key)
@@ -166,6 +168,11 @@ export function createHooks(
   }
   function update(dt: number) {
     visitors?.update(dt, delay)
+    if (!pauses && stars.size) {
+      if (stars.has(state.actor) && g.hero.root.visible && !g.hideActor)
+        g.details.starActor(g.hero.root.position, g.hero.posed)
+      visitors?.starlight(stars)
+    }
     if (revision !== g.pack.revision) {
       revision = g.pack.revision
       state.note({ type: 'inventory', revision })
@@ -234,6 +241,13 @@ export function createHooks(
     now: () => state.time,
     readPose: () => g.play.pose(),
     correctPose: (pose: Pose) => validPose(pose) && g.correctPose(pose),
+    starlight(id: PeerId | null, enabled: boolean) {
+      const key = id === null ? state.actor : peers.get(id)
+      if (key !== undefined) {
+        if (enabled === true) stars.add(key)
+        else stars.delete(key)
+      }
+    },
     readBody(id: PeerId | null) {
       if (id === null) {
         if (g.privateMeadow) return

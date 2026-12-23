@@ -20,10 +20,14 @@ use tokio::net::UnixListener;
 use zeroize::Zeroizing;
 
 const HELP: &str = "fmm-game serve | backup | check
-fmm-game account add 账号 [昵称] [--password-stdin]
+fmm-game account add 账号 昵称 [--password-stdin]
 fmm-game account reset 账号 [--password-stdin]
 fmm-game account disable 账号
 fmm-game account enable 账号
+fmm-game account grant 账号 cow|starlight
+fmm-game account revoke 账号 cow|starlight
+fmm-game account id 账号
+fmm-game account perks 账号
 fmm-game account list
 不传密码时会生成随机密码。请勿在命令行书写密码。";
 
@@ -92,12 +96,37 @@ pub struct Operation {
 }
 impl Operation {
     pub fn apply(self, db: &mut Database) -> Result<()> {
-        db.admin(
+        let result = db.admin(
             &self.action,
             &self.account,
             self.nickname.as_deref(),
             self.record.as_deref(),
-        )
+        );
+        let operation = match self.action.as_str() {
+            known @ ("reset" | "add" | "grant" | "revoke" | "enable" | "disable") => known,
+            _ => "unknown",
+        };
+        let perk = if matches!(operation, "grant" | "revoke") {
+            self.nickname
+                .as_deref()
+                .filter(|v| matches!(*v, "cow" | "starlight"))
+        } else {
+            None
+        };
+        let id: Option<u16> = db
+            .sql
+            .query_row(
+                "SELECT id FROM accounts WHERE account=?",
+                [&self.account],
+                |r| r.get(0),
+            )
+            .ok();
+        crate::diagnostics::event(
+            if result.is_ok() { "info" } else { "warn" },
+            "account.change",
+            serde_json::json!({"op":operation,"perk":perk,"player":id,"ok":result.is_ok()}),
+        );
+        result
     }
 }
 
@@ -142,7 +171,10 @@ fn reader(path: &Path) -> Result<Connection> {
 }
 fn verify(db: &Connection) -> Result<()> {
     ensure!(db.query_row("PRAGMA application_id", [], |r| r.get::<_, u32>(0))? == 0x464d4d32);
-    ensure!(db.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))? == 3);
+    ensure!(matches!(
+        db.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))?,
+        3 | 4
+    ));
     ensure!(db.query_row("PRAGMA quick_check", [], |r| r.get::<_, String>(0))? == "ok");
     ensure!(!db.prepare("PRAGMA foreign_key_check")?.exists([])?);
     auth::read_setup(
@@ -189,8 +221,10 @@ pub fn cli(args: &[String], path: &Path) -> Result<()> {
     match args.first().map(String::as_str) {
         Some("backup") if args.len() == 1 => return backup(path),
         Some("check") if args.len() == 1 => {
-            verify(&reader(path)?)?;
-            println!("存档完整性检查通过");
+            let original = reader(path)?;
+            verify(&original)?;
+            let (accounts, players) = Database::check_profiles(&original)?;
+            println!("存档完整性检查通过，账号 {accounts}，角色 {players}");
             return Ok(());
         }
         Some("--help" | "help") => {
@@ -227,7 +261,31 @@ pub fn cli(args: &[String], path: &Path) -> Result<()> {
             }
             return Ok(());
         }
-        ("add", 2 | 3) | ("reset" | "disable" | "enable", 2) => {}
+        ("id", 2) => {
+            let id: u16 = reader(path)?
+                .query_row(
+                    "SELECT id FROM accounts WHERE account=?",
+                    [words[1].to_ascii_lowercase()],
+                    |r| r.get(0),
+                )
+                .context("账号不存在")?;
+            println!("{id}");
+            return Ok(());
+        }
+        ("perks", 2) => {
+            let db = reader(path)?;
+            let perks: String = db
+                .query_row(
+                    "SELECT coalesce(group_concat(perk, ', '), '无') FROM accounts a
+                LEFT JOIN account_perks p ON p.player=a.id WHERE a.account=? GROUP BY a.id",
+                    [words[1].to_ascii_lowercase()],
+                    |row| row.get(0),
+                )
+                .context("请检查账号和存档版本")?;
+            println!("{perks}");
+            return Ok(());
+        }
+        ("add" | "grant" | "revoke", 3) | ("reset" | "disable" | "enable", 2) => {}
         _ => bail!(HELP),
     }
     let account = words[1].to_ascii_lowercase();
@@ -278,6 +336,7 @@ pub fn cli(args: &[String], path: &Path) -> Result<()> {
         record,
     };
     if let Some(local) = &mut db {
+        let _log = crate::diagnostics::start(path)?;
         op.apply(local)?;
     } else {
         let mut stream = UnixStream::connect(socket(path)).context("服务正在切换，请稍后重试")?;

@@ -61,6 +61,7 @@ const hats: Record<Suit, string> = {
   sailor: '..ffffffff../.ffffyyffff./fffffyyfffff/eeeeeeeeeeee/..llllllll..',
   citrus: '......ee..../.....ee...../...ffffff.../.ffffffffff./ffffffffffft/.tttttttttt.',
   aurora: '.llllllllll./leeeeeeeeeel/efftfeeftffe/eftffeedfffe/eeeeeeeeeeee/.llll..llll.',
+  cow: '..y......y../..yy....yy../...ffffff.../ttftttffffff/tlfttfffftlt/.tftfffffft./..fftfftff../...fllllf.../....lddl....',
   tide: '....llll..../..lffffffl../.fffffflffl./.fflffffffl./llffttttffll/.t.l....l.t./.l.t....t.l./...l....l...',
 }
 const backs: Record<Suit, string> = {
@@ -77,6 +78,7 @@ const backs: Record<Suit, string> = {
   sailor: '...ttt.../...lll.../...lll.../..lllll../.lfffffl./.lfrfrfl./.lfrrrfl./.lffrffl./..lllll..',
   citrus: '...ee...../...eeeee../..fffff.../.ffffffft./.ffltlfft./.fftttfft./.ffftffft./..tttttt..',
   aurora: '..tttttt../..eeeeee../.leeffeel./.lefttfel./.lettttel./.tfttftft./lefttftfel/tttttttttt',
+  cow: '....tt..../....ff..../....ff..../.ll.fl.ll./.lllrllll./...ff...../..ff....../.ttt....../.tt.......',
   tide: '..llllll../..tttttt../.leelleel./.lellllel./.leelleel./.tffttfft./lefftfffel/llttllttll',
 }
 const hairlines: Record<Hairstyle, string> = {

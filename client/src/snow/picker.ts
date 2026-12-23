@@ -5,11 +5,17 @@ import { maps } from './layout.ts'
 const colors = ['#8ae3ff', '#ff9cac', '#ffc476', '#6bf0d3', '#e2aaff']
 // The thumbnails use the exact cover and spawn coordinates used for simulation.
 function preview(index: number) {
-  const { halfWidth: x, halfDepth: z, blocks, spawns, name } = maps[index]
+  const { halfWidth: x, halfDepth: z, blocks, platforms, spawns, name } = maps[index]
   const shapes = blocks
     .map(
       ([cx, cz, w, d, h]) =>
         `<rect x="${cx - w / 2}" y="${cz - d / 2}" width="${w}" height="${d}" rx=".35" fill="currentColor" opacity="${Math.min(1, 0.45 + h / 5)}"/>`
+    )
+    .join('')
+  const decks = platforms
+    .map(
+      ([cx, cz, w, d, h]) =>
+        `<rect x="${cx - w / 2}" y="${cz - d / 2}" width="${w}" height="${d}" fill="#ffe8a1" opacity="${0.52 + h * 0.17}" stroke="#76394b" stroke-width=".14"/>`
     )
     .join('')
   const spots = spawns
@@ -20,7 +26,7 @@ function preview(index: number) {
     )
     .join('')
   return `<button type="button" data-rink="${index}" style="--map-color:${colors[index]}">
-    <svg aria-hidden="true" viewBox="${-x} ${-z} ${2 * x} ${2 * z}" xmlns="http://www.w3.org/2000/svg"><path stroke="currentColor" stroke-width=".45" stroke-dasharray="1 1.2" opacity=".4" d="M0 ${-z}V${z}"/>${shapes}${spots}</svg>
+    <svg aria-hidden="true" viewBox="${-x} ${-z} ${2 * x} ${2 * z}" xmlns="http://www.w3.org/2000/svg"><path stroke="currentColor" stroke-width=".45" stroke-dasharray="1 1.2" opacity=".4" d="M0 ${-z}V${z}"/>${shapes}${decks}${spots}</svg>
     <strong>${name}</strong><small>${x * 2} × ${z * 2} m</small></button>`
 }
 

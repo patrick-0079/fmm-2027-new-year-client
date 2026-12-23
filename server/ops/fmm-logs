@@ -1,0 +1,49 @@
+#!/usr/bin/python3
+"""Local-only, read-only view of rotated game logs."""
+import argparse
+from collections import deque
+from datetime import datetime
+import json
+from pathlib import Path
+import time
+
+parser = argparse.ArgumentParser(description="查询联机服务私有日志，显示服务器本地时间")
+parser.add_argument("--dir", default="/var/lib/fmm/logs/game")
+parser.add_argument("--minutes", type=int)
+parser.add_argument("--event", help="事件名或前缀")
+parser.add_argument("--level", choices=["info", "warn", "error"])
+parser.add_argument("-n", type=int, default=100)
+for field in ("player", "conn", "room", "pid"):
+    parser.add_argument("--" + field, type=int)
+opts = parser.parse_args()
+if opts.n < 1 or opts.n > 50000:
+    parser.error("-n 取值为 1 至 50000")
+if opts.minutes is not None and opts.minutes < 0:
+    parser.error("--minutes 不能为负")
+cutoff = (time.time() - 60 * opts.minutes) * 1000 if opts.minutes is not None else 0
+tail = deque(maxlen=opts.n)
+for number in range(5, -1, -1):
+    path = Path(opts.dir) / ("events.jsonl" + (f".{number}" if number else ""))
+    if path.is_symlink() or not path.is_file():
+        continue
+    with path.open(encoding="utf-8", errors="replace") as stream:
+        for line in stream:
+            try:
+                row = json.loads(line)
+                if row["ts"] < cutoff or (opts.level and row["level"] != opts.level):
+                    continue
+                if opts.event and not row["event"].startswith(opts.event):
+                    continue
+                if opts.pid is not None and opts.pid != row["pid"]:
+                    continue
+                data = row["data"]
+                if any(getattr(opts,k) is not None and getattr(opts,k) != data.get(k)
+                       for k in ("player", "conn", "room")):
+                    continue
+                stamp = datetime.fromtimestamp(row["ts"]/1000).astimezone().isoformat(timespec="milliseconds")
+                tail.append(f'{stamp} {row["level"]:<5} pid={row["pid"]} {row["event"]} ' +
+                            json.dumps(data, ensure_ascii=False, separators=(",",":")))
+            except (ValueError, TypeError, KeyError, OverflowError, AttributeError):
+                continue
+for line in tail:
+    print(line)

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { preview } from 'vite'
 import { launch, watch, output } from '../../tests/browser-support.mjs'
 import { Decoder } from '../src/wire.ts'
+import { unpackPixels } from '../src/art.ts'
 import { decode } from '@msgpack/msgpack'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
@@ -311,7 +312,23 @@ try {
         await p.keyboard.press('y')
         await p.click('#wardrobe [data-page=studio]')
         const grid = p.locator('#fabric-grid')
-        await grid.click({ position: { x: 33, y: 33 } })
+        // A repeated local run can already have this pixel and the second
+        // stroke saved. Always start with a fresh drawing and a metadata edit.
+        const previous = await p.inputValue('#fabric-pattern')
+        if (await p.isEnabled('#reset-fabric')) await p.click('#reset-fabric')
+        await p.selectOption('#fabric-pattern', previous === 'wave' ? 'heart' : 'wave')
+        const original = b.traffic.in.find((m) => m.type === 'picture' && m.id === a.traffic.in[0].id)
+        const top = unpackPixels(original?.blocks[0] ?? new Uint8Array())
+        // Pick an empty cell so even an interrupted previous run causes a new upload.
+        const cell = top.findIndex((pixel, i) => !pixel && i >= 17 && i % 16 < 14)
+        assert(cell >= 0)
+        const size = await grid.boundingBox()
+        await grid.click({
+          position: {
+            x: (((cell % 16) + 0.5) * size.width) / 16,
+            y: ((Math.floor(cell / 16) + 0.5) * size.height) / 16,
+          },
+        })
         const cursor = b.traffic.in.length
         await p.click('#save-look')
         await wait(
@@ -344,8 +361,16 @@ try {
         await p.waitForTimeout(230)
         assert(!b.traffic.in.slice(after).some((m) => m.type === 'picture'))
         await b.page.keyboard.press('F3')
-        await b.page.waitForFunction(() =>
-          document.querySelector('#network-monitor').textContent.includes('50%')
+        // A previously painted surface also misses the cache on login.
+        const oldCount = original?.blocks.filter((block) => block?.length).length ?? 0
+        const count = update.art.filter(Boolean).length
+        const expectedRatio = Math.round((100 * (2 * count - 1)) / (oldCount + 2 * count)) + '%'
+        await b.page.waitForFunction(
+          (ratio) =>
+            [...document.querySelectorAll('#network-monitor span')].some(
+              (el) => el.textContent === '图案缓存命中率' && el.nextElementSibling.textContent === ratio
+            ),
+          expectedRatio
         )
         await b.page.keyboard.press('F3')
         console.log('OK custom pixels, 5 second cooldown preserves draft and reuses the unchanged texture')

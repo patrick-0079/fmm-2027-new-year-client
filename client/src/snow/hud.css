@@ -674,3 +674,81 @@
     font-size: 11px;
   }
 }
+/* The team mark is also a shape and a word. Keep it visible under shields. */
+.squads .ice-tags > div[data-side='1'],
+.squads .ice-left:has(.ice-own[data-side='1']) {
+  border: 2px solid #ff7482;
+  background: linear-gradient(115deg, #ad183b, #500f33f5);
+}
+.squads .ice-tags > div[data-side='2'],
+.squads .ice-left:has(.ice-own[data-side='2']) {
+  border: 2px solid #66cfff;
+  background: linear-gradient(115deg, #0653bd, #102a62f5);
+}
+.squads .ice-tags > div:before {
+  font-weight: 900;
+  font-size: 12px;
+  text-shadow: none;
+  padding-right: 7px;
+  border-right: 1px solid #ffffff70;
+}
+.squads .ice-tags > div[data-side='1']:before {
+  content: '◆ 红队';
+  color: #fff3d8;
+}
+.squads .ice-tags > div[data-side='2']:before {
+  content: '● 蓝队';
+  color: #e0fdff;
+}
+.squads .ice-own[data-side] {
+  color: #fff;
+}
+.squads .ice-tags > div.ice-guard {
+  box-shadow: 0 0 0 1px #cfffff, 0 0 14px #67eaffcf;
+}
+.squads .ice-other {
+  display: flex;
+  gap: 10px;
+  font-size: 12px;
+}
+.squads tr[data-side='1'] td:first-child {
+  background: linear-gradient(90deg, #ac1d40ab, transparent);
+  color: #ffe0dd;
+}
+.squads tr[data-side='2'] td:first-child {
+  background: linear-gradient(90deg, #135bd2ad, transparent);
+  color: #cef3ff;
+}
+.ice-actions button[data-shortcut] {
+  position: relative;
+  overflow: visible;
+}
+.ice-actions button[data-shortcut] i {
+  transform: translate(-2px, -2px);
+}
+.ice-actions button[data-shortcut]::after {
+  content: attr(data-shortcut);
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  border-radius: 4px;
+  padding: 1px 3px 2px;
+  font: 700 10px/1 'Segoe UI', system-ui, sans-serif;
+  color: #ffdf9f;
+  background: #080f2beb;
+  pointer-events: none;
+}
+.ice-battle:not(.ice-tracking) .ice-actions button[data-shortcut]:is(:hover,:focus-visible)::before {
+  content: attr(data-action-name) '（' attr(data-shortcut) '）';
+  position: absolute;
+  top: calc(100% + 10px);
+  right: -5px;
+  color: #fff4d8;
+  background: #0f1937f7;
+  border: 1px solid #f9dfad89;
+  border-radius: 9px;
+  white-space: nowrap;
+  padding: 5px 10px;
+  font: 600 13px/1.45 system-ui, sans-serif;
+  pointer-events: none;
+}

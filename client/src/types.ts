@@ -1,7 +1,7 @@
 import type { Picture } from './art.ts'
 import type { ActorUpdate, Profile, Mark, RoomEvent } from '../../src/hooks.ts'
 import type { LandZone } from '../../src/rules.ts'
-export type Other = ActorUpdate & { id: number; name: string; art: number[] }
+export type Other = ActorUpdate & { id: number; name: string; art: number[]; starlight: boolean }
 export type Publication = { event: RoomEvent; at: number }
 export type Welcome = {
   type: 'welcome'
@@ -13,7 +13,8 @@ export type Welcome = {
   peers: Other[]
   scenes: Record<LandZone, Mark[]>
   hanging: (Publication & { actor: number })[]
-  fireReady: number
+  starlight: boolean
+  fireReady: [number, number, number]
   dressReady: number
   meadowSeed: number
   online: number

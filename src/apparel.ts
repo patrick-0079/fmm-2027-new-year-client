@@ -22,6 +22,33 @@ export function accessory(p: Part, suit: Suit, piece: 'head' | 'back') {
   }
   const { fabric, trim, lining, hem } = outfits[suit]
   if (piece === 'head') {
+    if (suit === 'cow') {
+      // Soft hood with stepped horns, drooping ears and a separate muzzle.
+      p.box(0, 0.297, -0.047, 0.813, 0.279, 0.851, fabric, panel.head)
+      p.box(0, 0.095, -0.412, 0.851, 0.496, 0.141, fabric, panel.head)
+      p.box(0, 0.411, -0.019, 0.693, 0.161, 0.72, fabric, panel.head)
+      p.box(-0.223, 0.353, 0.274, 0.182, 0.171, 0.22, trim, SOFT)
+      p.box(-0.292, 0.397, 0.243, 0.119, 0.121, 0.218, trim, SOFT)
+      p.box(0.173, 0.427, -0.236, 0.236, 0.144, 0.224, trim, SOFT)
+      p.box(0.251, 0.332, -0.349, 0.199, 0.176, 0.268, trim, SOFT)
+      p.box(-0.13, 0.096, -0.486, 0.193, 0.192, 0.026, trim, SOFT)
+      p.box(-0.068, 0.014, -0.485, 0.134, 0.097, 0.024, trim, SOFT)
+      p.box(0, 0.269, 0.39, 0.303, 0.143, 0.121, lining, SOFT)
+      p.box(0, 0.214, 0.387, 0.211, 0.067, 0.118, lining, SOFT)
+      for (const k of [-1, 1]) {
+        p.box(0.377 * k, 0.064, -0.069, 0.123, 0.456, 0.724, fabric, panel.head)
+        p.box(0.381 * k, -0.09, 0.276, 0.13, 0.143, 0.102, lining, SOFT)
+        p.box(0.25 * k, 0.518, -0.028, 0.128, 0.122, 0.133, 0xffce77)
+        p.box(0.283 * k, 0.606, -0.028, 0.087, 0.084, 0.096, 0xffe197)
+        p.cube(0.299 * k, 0.658, -0.043, 0.057, 0xffebad)
+        p.box(0.453 * k, 0.317, 0.017, 0.214, 0.128, 0.213, trim, SOFT)
+        p.box(0.524 * k, 0.258, 0.017, 0.151, 0.126, 0.192, trim, SOFT)
+        p.box(0.497 * k, 0.292, 0.125, 0.133, 0.062, 0.021, lining)
+        p.cube(0.187 * k, 0.339, 0.391, 0.056, 0x211e31)
+        p.cube(0.19 * k, 0.352, 0.419, 0.018, snow)
+        p.cube(0.067 * k, 0.273, 0.456, 0.032, 0xae627d)
+      }
+    }
     if (suit === 'cocoa') {
       p.box(0, 0.377, -0.038, 0.694, 0.098, 0.137, fabric, panel.head)
       for (const k of [-1, 1]) {
@@ -168,6 +195,17 @@ export function accessory(p: Part, suit: Suit, piece: 'head' | 'back') {
         p.cube(k * 0.236, 0.527, 0.339, 0.078, cream, LIGHT)
       }
     }
+    return
+  }
+  if (suit === 'cow') {
+    p.box(0, 0.837, -0.228, 0.077, 0.079, 0.231, fabric, panel.back)
+    p.box(0, 0.725, -0.323, 0.073, 0.282, 0.074, fabric, panel.back)
+    p.box(0.061, 0.59, -0.324, 0.159, 0.069, 0.075, fabric, panel.back)
+    p.box(0.136, 0.525, -0.325, 0.07, 0.165, 0.075, fabric, panel.back)
+    for (const k of [-1, 1]) p.box(k * 0.084, 0.799, -0.368, 0.129, 0.127, 0.067, lining, SOFT)
+    p.cube(0, 0.803, -0.397, 0.092, 0xff759b)
+    p.box(0.132, 0.412, -0.326, 0.109, 0.139, 0.112, trim, SOFT)
+    p.cube(0.097, 0.351, -0.326, 0.074, trim)
     return
   }
   if (suit === 'cocoa' || suit === 'citrus') {

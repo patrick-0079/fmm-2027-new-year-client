@@ -7,7 +7,8 @@ import { slotsFor } from '../../src/core/seats.ts'
 import { layout } from '../../scripts/catalog.mjs'
 import * as w from '../../src/wardrobe.ts'
 import { adjustments, modelIds, preset } from '../../src/avatar-models.ts'
-import { objects } from '../../src/core/items.ts'
+import { emotes } from '../../src/core/emotes.ts'
+import { objects, pictures } from '../../src/core/items.ts'
 import { patterns, surfaces, TILE } from '../../src/fabrics.ts'
 
 const { districts, seats, challenges, ...shared } = layout()
@@ -32,6 +33,8 @@ const catalog = {
   meadowSeats: table(field.actions.flatMap(slotsFor), (s) => [s.key, spot(s)]),
   ...shared,
   hands: Object.keys(objects),
+  emotes: Object.keys(emotes),
+  largeFireworks: pictures,
   zones: table(districts, (d) => [
     d.zone,
     {

@@ -191,3 +191,36 @@ test('prediction discards acknowledged inputs across wrap and stops extrapolatin
   m.reset()
   assert.equal(m.draw(walk, 0.05), undefined)
 })
+test('all twenty decks are reachable on foot, support jumps, block shots and have a solid back', () => {
+  for (const [map] of maps.entries()) {
+    selectMap(map)
+    assert.equal(rink.platforms.length, 36)
+    for (let i = 0; i < 36; i += 9) {
+      const [x, z, w, d, h] = rink.platforms[i],
+        [sx, sz] = rink.platforms[i + 8]
+      const dx = Math.sign(x - sx),
+        dz = Math.sign(z - sz)
+      for (const dt of [0.05, 1 / 60, 1 / 120]) {
+        const p = player(sx - dx, sz - dz)
+        const yaw = Math.atan2(dx, -dz)
+        for (let n = 0; n < 2 / dt && Math.hypot(p.x - x, p.z - z) > 0.24; n++)
+          step(p, { flags: 17, yaw }, dt, [])
+        near(p.y, h)
+        assert(solid({ x, z, y: h - 0.01 }, rink.ball))
+        assert(!solid(origin(p), rink.ball))
+        step(p, { flags: 64, yaw }, dt, [])
+        assert(p.y > h)
+        for (let n = 0; n < 1 / dt; n++) step(p, { flags: 0, yaw }, dt, [])
+        near(p.y, h)
+        for (let n = 0; n < 1.8 / dt; n++) step(p, { flags: 1, yaw }, dt, [])
+        near(p.y, 0)
+        const offset = dx ? w / 2 : d / 2
+        const back = player(x + dx * (offset + 0.6), z + dz * (offset + 0.6))
+        for (let n = 0; n < 1 / dt; n++) step(back, { flags: n ? 1 : 65, yaw: yaw + Math.PI }, dt, [])
+        near(back.y, 0)
+        assert(Math.hypot(back.x - x, back.z - z) > offset)
+      }
+    }
+  }
+  selectMap(0)
+})

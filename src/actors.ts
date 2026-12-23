@@ -310,6 +310,7 @@ export function player(scene: T.Scene, camera: T.Camera, u: Uniforms) {
     tool,
     toolFirst,
     rightArm: limbs[0],
+    leftArm: limbs[2],
     lamp,
     lampFirst,
     update(

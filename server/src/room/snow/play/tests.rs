@@ -584,3 +584,123 @@ fn practice_can_add_a_partner_and_preserves_round_during_an_interruption() {
     assert_eq!(g.round, 2);
     assert_eq!(g.players[0].wins, 1);
 }
+#[test]
+fn actual_throws_can_be_dodged_but_neither_state_is_invulnerable() {
+    fn remaining(map: usize, pitch: f64, flags: u8) -> u8 {
+        let mut g = game(Mode::Duel);
+        g.rules.map = map;
+        for (i, p) in g.players.iter_mut().enumerate() {
+            p.p = Position {
+                x: if i == 0 { -3. } else { 3. },
+                y: 0.,
+                z: 0.,
+            };
+            p.shield = 0;
+            p.last_input = T;
+            p.input = if i == 0 {
+                Input { pitch, ..throw(1) }
+            } else {
+                Input {
+                    flags,
+                    ..Default::default()
+                }
+            };
+        }
+        for n in 1..=13 {
+            g.players[1].last_input = T + 50 * n;
+            g.advance(T + 50 * n, TICK, true);
+        }
+        assert_eq!(g.players[0].ammo, AMMO - 1);
+        g.players[1].hp
+    }
+    for map in 0..RINK.maps.len() {
+        // Same origin, 6 m lane, pitch, clock and ammo. Only the defender's
+        // real input changes. Check both misses and hits through the HP path.
+        for (pitch, flag, wrong_dodge) in [(-0.038, 64, 32), (0.16, 32, 64)] {
+            assert_eq!(remaining(map, pitch, 0), HP - 1);
+            assert_eq!(remaining(map, pitch, flag), HP);
+            assert_eq!(remaining(map, pitch, wrong_dodge), HP - 1);
+        }
+    }
+}
+
+#[test]
+fn both_sides_can_walk_all_stairs_jump_land_block_and_drop() {
+    for (index, m) in RINK.maps.iter().enumerate() {
+        assert_eq!(m.platforms.len(), 4 * 9);
+        for platform in m.platforms.chunks_exact(9) {
+            let [x, z, w, d, h] = platform[0];
+            let [sx, sz, _, _, _] = platform[8];
+            let len = (x - sx).hypot(z - sz);
+            let dx = (x - sx) / len;
+            let dz = (z - sz) / len;
+            let mut a = Fighter::new(
+                1,
+                0,
+                Rules {
+                    map: index,
+                    ..Rules::duel()
+                },
+            );
+            a.ready = true;
+            a.p = Position {
+                x: sx - dx,
+                y: 0.,
+                z: sz - dz,
+            };
+            a.input.yaw = dx.atan2(-dz);
+            a.input.flags = 1 | 16;
+            let mut steps = 0;
+            for _ in 0..40 {
+                a.last_input = T;
+                let old = a.p.y;
+                a.advance(m, T, TICK);
+                if a.p.y > old {
+                    steps += 1;
+                }
+                assert!(a.p.y - old <= CLIMB + 1e-6);
+                if a.p.distance2(Position { x, y: h, z }) < 0.15 {
+                    break;
+                }
+            }
+            assert_eq!(steps, 8, "{}", m.name);
+            assert_eq!(a.p.y, h);
+            assert!(solid(m, Position { x, y: h - 0.2, z }));
+            assert!(!solid(m, a.muzzle()));
+            // A real ball hits the deck edge before reaching someone behind it.
+            let mut shot = snowball(&a);
+            shot.p = Position {
+                x: x - w * 0.5 - 0.5,
+                y: h - 0.3,
+                z,
+            };
+            assert_eq!(shot.fly(m, &[], 0.05), Some(None));
+            a.input.flags = 64;
+            a.advance(m, T, TICK);
+            assert!(a.p.y > h);
+            for _ in 0..20 {
+                a.advance(m, T, TICK);
+            }
+            assert_eq!((a.p.y, a.vy), (h, 0.));
+            a.input.flags = 1;
+            for _ in 0..36 {
+                a.advance(m, T, TICK);
+            }
+            assert_eq!(a.p.y, 0.);
+            // A player at the back wall cannot climb without the stairs.
+            let offset = if dx.abs() > 0.5 { w * 0.5 } else { d * 0.5 };
+            a.p = Position {
+                x: x + dx * (offset + 0.6),
+                z: z + dz * (offset + 0.6),
+                y: 0.,
+            };
+            a.input.yaw = (-dx).atan2(dz);
+            a.input.flags = 1 | 64;
+            for _ in 0..20 {
+                a.advance(m, T, TICK);
+            }
+            assert_eq!(a.p.y, 0.);
+            assert!(a.p.distance2(Position { x, z, y: 0. }) >= offset * offset)
+        }
+    }
+}

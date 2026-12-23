@@ -11,7 +11,10 @@ src=$(pwd -P)
 }
 bash -n ops/install.sh
 for helper in ops/fmm-account ops/fmm-backup ops/fmm-retire ops/deploy-cert; do sh -n "$helper"; done
-db=/var/lib/fmm/game-v3.sqlite
+python3 -I ops/fmm-logs --help >/dev/null
+legacy=/var/lib/fmm/game-v3.sqlite
+db=/var/lib/fmm/game-v4.sqlite
+upgrade=0
 cert=/etc/letsencrypt/live/fmm-game
 current=/opt/fmm/current
 env=/etc/fmm/game.env
@@ -50,20 +53,24 @@ cmp -s fmm-game "$release/fmm-game"
 run_db() { runuser -u fmm-game -- env FMM_DB="$db" FMM_BACKUPS=/var/backups/fmm "$release/fmm-game" "$@"; }
 [[ ! -L "$db" ]]
 if [[ -e "$db" ]]; then
+  [[ ! -e "$env" ]] || grep -Fxq "FMM_DB=$db" "$env"
   run_db check
   run_db backup
+elif [[ -f "$legacy" && ! -L "$legacy" ]] && grep -Fxq "FMM_DB=$legacy" "$env"; then
+  # Verify the source first. Take a final snapshot with the old service stopped
+  # below, then upgrade its copy. Rollback always retains a complete v3 save.
+  runuser -u fmm-game -- env FMM_DB="$legacy" "$release/fmm-game" check
+  upgrade=1
 else
   [[ ! -e /var/lib/fmm/game.sqlite && ! -e "$env" ]] || {
     echo 'Existing installation detected. Supply a verified database before activation.' >&2; exit 1;
   }
-  : "${FMM_HOST_ACCOUNT:?Set the reserved account on a fresh install}"
-  [[ "$FMM_HOST_ACCOUNT" =~ ^[A-Za-z0-9_]{3,24}$ ]]
 fi
 previous=$(readlink -f "$current" || true)
 active=0
 if systemctl is-active --quiet "$unit"; then active=1; fi
 safe=$(mktemp -d /var/backups/fmm-release-XXXXXXXX)
-files=("$env" /etc/systemd/system/fmm-game.service /usr/local/sbin/fmm-account /usr/local/sbin/fmm-backup /usr/local/sbin/fmm-retire /etc/letsencrypt/renewal-hooks/deploy/fmm-game)
+files=("$env" /etc/systemd/system/fmm-game.service /usr/local/sbin/fmm-account /usr/local/sbin/fmm-logs /usr/local/sbin/fmm-backup /usr/local/sbin/fmm-retire /etc/letsencrypt/renewal-hooks/deploy/fmm-game)
 for f in "${files[@]}"; do if [[ -f "$f" ]]; then cp -a --parents "$f" "$safe"; fi; done
 printf '%s\n' "$previous" > "$safe/previous"
 select_release() {
@@ -74,6 +81,11 @@ rollback() {
   trap - ERR
   set +e
   systemctl stop "$unit"
+  if ((upgrade)); then
+    for f in "$db" "$db-wal" "$db-shm"; do
+      if [[ -f "$f" ]]; then mv -- "$f" "$safe/"; fi
+    done
+  fi
   if [[ -d "$previous" && "$previous" = /opt/fmm/releases/* ]]; then select_release "$previous"; fi
   for f in "${files[@]}"; do if [[ -f "$safe$f" ]]; then cp -a "$safe$f" "$f"; else rm -f -- "$f"; fi; done
   systemctl daemon-reload
@@ -82,6 +94,13 @@ rollback() {
   exit 1
 }
 trap rollback ERR
+if ((upgrade)); then
+  systemctl stop "$unit"
+  snapshot=$(runuser -u fmm-game -- env FMM_DB="$legacy" FMM_BACKUPS=/var/backups/fmm "$release/fmm-game" backup)
+  install -o fmm-game -g fmm-game -m 0600 "$snapshot" "$db"
+  run_db check
+  printf 'Saved v3 snapshot %s\n' "$snapshot"
+fi
 {
   echo PORT=15790
   echo FMM_BIND=0.0.0.0
@@ -91,13 +110,12 @@ trap rollback ERR
   echo FMM_CERT=/etc/fmm/tls/fullchain.pem
   echo FMM_KEY=/etc/fmm/tls/key.pem
   echo "FMM_DB=$db"
-  if [[ ! -e "$db" ]]; then echo "FMM_HOST_ACCOUNT=$FMM_HOST_ACCOUNT"; fi
 } > "$env.new"
 chmod 0600 "$env.new"
 mv -f "$env.new" "$env"
 install -D -m 0700 ops/deploy-cert /etc/letsencrypt/renewal-hooks/deploy/fmm-game
 RENEWED_LINEAGE="$cert" /etc/letsencrypt/renewal-hooks/deploy/fmm-game
-install -m 0700 ops/fmm-account ops/fmm-backup ops/fmm-retire /usr/local/sbin/
+install -m 0700 ops/fmm-account ops/fmm-logs ops/fmm-backup ops/fmm-retire /usr/local/sbin/
 install -m 0644 ops/fmm-game.service "/etc/systemd/system/$unit"
 select_release "$release"
 systemctl daemon-reload

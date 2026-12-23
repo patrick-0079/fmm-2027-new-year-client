@@ -1,14 +1,13 @@
 //! SQLite owns durable data. One writer updates each online character's
 //! in-memory mirror after commit. No per-frame reads or periodic save loop.
 use crate::auth;
-use crate::catalog::{self, BADGES, Collection, Dress, FUFU, GAME, valid_account, valid_name};
+use crate::catalog::{self, BADGES, Collection, Dress, GAME, valid_account, valid_name};
 use anyhow::{Context, Result, bail, ensure};
 use rand::seq::IteratorRandom;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::{Value, json};
 use std::{
     collections::{HashMap, HashSet},
-    env,
     path::Path,
     time::Duration,
 };
@@ -18,7 +17,6 @@ const FORMAT: i64 = 0x464d4d32;
 pub struct Database {
     pub sql: Connection,
     pub setup: auth::Setup,
-    host: String,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -55,17 +53,18 @@ pub struct Character {
     pub first: bool,
     pub name: String,
     pub dress: Dress,
-    pub initial: String,
+    pub suits: Vec<String>,
+    pub starlight: bool,
+    pub last_large: i64,
     pub collected: Collection,
     pub last_fire: i64,
     pub last_dress: i64,
 }
 impl Character {
     pub fn profile(&self) -> Value {
-        let host = self.dress.badge == FUFU;
-        json!({"dress":self.dress,"suits":self.dress.suits(&self.initial),
+        json!({"dress":self.dress,"suits":self.suits,
                "collection":self.collected,"earnable":["tide","clip","crown"],
-               "unlocks":if host{vec!["tide","clip","crown"]}else{vec![]}})
+               "unlocks":[]})
     }
 }
 
@@ -76,14 +75,48 @@ fn slot(db: &Connection) -> Result<u16> {
         .query_map([], |r| r.get(0))?
         .collect::<rusqlite::Result<_>>()?;
     (0..BADGES)
-        .filter(|i| *i != FUFU && !used.contains(i))
+        .filter(|i| !used.contains(i))
         .choose(&mut rand::thread_rng())
         .context("可用形象已分配完")
 }
 
 impl Database {
     pub fn open(path: &Path) -> Result<Self> {
-        let mut sql = Connection::open(path)?;
+        Self::initialize(Connection::open(path)?)
+    }
+    // Exercise the production upgrade and player loading paths on a private
+    // SQLite snapshot. Never allocate a first character or alter a live save.
+    pub fn check_profiles(source: &Connection) -> Result<(usize, usize)> {
+        let mut copy = Connection::open_in_memory()?;
+        let step = rusqlite::backup::Backup::new(source, &mut copy)?.step(-1)?;
+        ensure!(
+            matches!(step, rusqlite::backup::StepResult::Done),
+            "无法取得存档快照，请重试"
+        );
+        let mut db = Self::initialize(copy)?;
+        let accounts = db.accounts()?;
+        ensure!(
+            accounts
+                .by_id
+                .values()
+                .all(|a| auth::valid_record(&a.record)),
+            "账号记录损坏"
+        );
+        let players = db
+            .sql
+            .prepare("SELECT id FROM players ORDER BY id")?
+            .query_map([], |r| r.get::<_, u16>(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        // Disabled profiles also have to survive the migration.
+        db.sql
+            .execute("UPDATE accounts SET enabled=1 WHERE enabled=0", [])?;
+        for id in &players {
+            db.enter(*id)
+                .with_context(|| format!("角色存档检查失败，内部编号 {id}"))?;
+        }
+        Ok((accounts.by_id.len(), players.len()))
+    }
+    fn initialize(mut sql: Connection) -> Result<Self> {
         sql.busy_timeout(Duration::from_secs(2))?;
         sql.execute_batch(
             "PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF; PRAGMA synchronous=FULL;",
@@ -97,19 +130,15 @@ impl Database {
                 .prepare("SELECT 1 FROM sqlite_schema LIMIT 1")?
                 .exists([])?;
         ensure!(
-            fresh || (format == FORMAT && version == 3),
+            fresh || (format == FORMAT && matches!(version, 3 | 4)),
             "不是受支持的游戏存档"
         );
         if fresh {
-            let host = env::var("FMM_HOST_ACCOUNT")
-                .unwrap_or_else(|_| "host_fufu".into())
-                .to_ascii_lowercase();
-            ensure!(valid_account(&host), "FMM_HOST_ACCOUNT 格式错误");
             tx.execute_batch(include_str!("schema.sql"))?;
             tx.pragma_update(None, "application_id", FORMAT)?;
             tx.execute(
-                "INSERT INTO auth_state VALUES(1,?,?)",
-                params![auth::fresh_setup(), host],
+                "INSERT INTO auth_state VALUES(1,?)",
+                params![auth::fresh_setup()],
             )?;
         } else if !tx
             .prepare("SELECT 1 FROM pragma_table_info('players') WHERE name='last_dress'")?
@@ -121,17 +150,25 @@ impl Database {
                  ALTER TABLE players ADD COLUMN art BLOB NOT NULL DEFAULT X'';",
             )?;
         }
-        let (setup, host): (String, String) = tx.query_row(
-            "SELECT setup,host_account FROM auth_state WHERE id=1",
-            [],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )?;
+        if fresh || version == 3 {
+            if !fresh
+                && tx
+                    .prepare(
+                        "SELECT 1 FROM pragma_table_info('auth_state') WHERE name='host_account'",
+                    )?
+                    .exists([])?
+            {
+                tx.execute_batch("ALTER TABLE auth_state DROP COLUMN host_account;")?;
+            }
+            tx.execute_batch(include_str!("wardrobe.sql"))?;
+        }
+        let setup: String =
+            tx.query_row("SELECT setup FROM auth_state WHERE id=1", [], |r| r.get(0))?;
         let setup = auth::read_setup(&setup)?;
-        ensure!(valid_account(&host), "角色绑定损坏");
         tx.commit()?;
         sql.execute_batch("PRAGMA journal_mode=WAL; PRAGMA journal_size_limit=16777216;")?;
         sql.set_prepared_statement_cache_capacity(32);
-        Ok(Self { sql, setup, host })
+        Ok(Self { sql, setup })
     }
     pub fn accounts(&self) -> Result<Accounts> {
         let mut cache = Accounts::default();
@@ -169,11 +206,30 @@ impl Database {
             valid_account(account) && account == account.to_ascii_lowercase(),
             "账号需为 3–24 位字母、数字或下划线"
         );
-        let host = account == self.host;
         let tx = self
             .sql
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let affected = match action {
+            "grant" | "revoke" => {
+                let perk = nick
+                    .filter(|v| matches!(*v, "starlight" | "cow"))
+                    .context("可配置 cow 或 starlight")?;
+                let id: u16 = tx
+                    .query_row("SELECT id FROM accounts WHERE account=?", [account], |r| {
+                        r.get(0)
+                    })
+                    .optional()?
+                    .context("账号不存在")?;
+                let query = if action == "grant" {
+                    "INSERT OR IGNORE INTO account_perks(player,perk) VALUES(?,?)"
+                } else {
+                    "DELETE FROM account_perks WHERE player=? AND perk=?"
+                };
+                if tx.execute(query, params![id, perk])? > 0 {
+                    tx.execute("UPDATE accounts SET revision=revision+1 WHERE id=?", [id])?;
+                }
+                1
+            }
             "enable" | "disable" => tx.execute(
                 "UPDATE accounts SET enabled=?,revision=revision+1 WHERE account=?",
                 params![action == "enable", account],
@@ -186,9 +242,9 @@ impl Database {
                 if action == "reset" {
                     tx.execute("UPDATE accounts SET registration=?,auth_id=?,revision=revision+1 WHERE account=?",params![record,user,account])?
                 } else {
-                    let name = nick.unwrap_or(if host { "芙芙" } else { "" });
+                    let name = nick.unwrap_or_default();
                     ensure!(
-                        valid_name(name) && host == (name == "芙芙"),
+                        valid_name(name),
                         "昵称不可用，限 1–12 个汉字、字母或数字，不能含连续 5 位数字"
                     );
                     ensure!(!tx.prepare("SELECT 1 FROM accounts WHERE account=? OR nickname=? UNION ALL SELECT 1 FROM players WHERE nickname=?")?.exists(params![account,name,name])?,"账号或昵称已存在");
@@ -219,12 +275,16 @@ impl Database {
         let tx = self
             .sql
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let (host, default): (bool, String) = tx
-            .prepare_cached("SELECT account=?,nickname FROM accounts WHERE id=? AND enabled=1")?
-            .query_row(params![self.host, id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        let default: String = tx
+            .prepare_cached("SELECT nickname FROM accounts WHERE id=? AND enabled=1")?
+            .query_row([id], |r| r.get(0))?;
+        let perks: HashSet<String> = tx
+            .prepare_cached("SELECT perk FROM account_perks WHERE player=?")?
+            .query_map([id], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
         let row = tx
             .prepare_cached(
-                "SELECT nickname,badge,initial_suit,dress,last_fire,last_dress,art FROM players WHERE id=?",
+                "SELECT nickname,badge,initial_suit,dress,last_fire,last_dress,art,last_large,wardrobe FROM players WHERE id=?",
             )?
             .query_row([id], |r| {
                 Ok((
@@ -235,51 +295,54 @@ impl Database {
                     r.get::<_, i64>(4)?,
                     r.get::<_, i64>(5)?,
                     r.get::<_, Vec<u8>>(6)?,
+                    r.get::<_,i64>(7)?,
+                    r.get::<_,String>(8)?,
                 ))
             })
             .optional()?;
         let first = row.is_none();
-        let (name, badge, initial, dress, last_fire, last_dress) = if let Some((
-            name,
-            badge,
-            initial,
-            raw,
-            last_fire,
-            last_dress,
-            raw_art,
-        )) = row
-        {
-            (
+        let (name, badge, initial, mut dress, last_fire, last_dress, last_large, raw_suits) =
+            if let Some((
                 name,
                 badge,
                 initial,
-                {
-                    let mut dress = serde_json::from_str::<Dress>(&raw)?;
-                    dress.art = crate::art::Art::from_db(&raw_art).context("图案存档损坏")?;
-                    ensure!(
-                        dress.art.matches(&dress) && (dress.art.empty() || dress.base_only()),
-                        "图案部位错误"
-                    );
-                    dress
-                },
+                raw,
                 last_fire,
                 last_dress,
-            )
-        } else {
-            let badge = if host { FUFU } else { slot(&tx)? };
-            let initial = if host {
-                "berry".to_owned()
+                raw_art,
+                last_large,
+                raw_suits,
+            )) = row
+            {
+                (
+                    name,
+                    badge,
+                    initial,
+                    {
+                        let mut dress = serde_json::from_str::<Dress>(&raw)?;
+                        dress.art = crate::art::Art::from_db(&raw_art).context("图案存档损坏")?;
+                        ensure!(
+                            dress.art.matches(&dress) && (dress.art.empty() || dress.base_only()),
+                            "图案部位错误"
+                        );
+                        dress
+                    },
+                    last_fire,
+                    last_dress,
+                    last_large,
+                    raw_suits,
+                )
             } else {
-                catalog::guest_suit()
-            };
-            let dress = Dress::new(badge, &initial);
-            // Retain the v3 NOT NULL column without ever loading or updating old quantities.
-            tx.execute("INSERT INTO players(id,nickname,badge,initial_suit,dress,stock) VALUES(?,?,?,?,?,'{}')",
+                let badge = slot(&tx)?;
+                let initial = catalog::guest_suit();
+                let dress = Dress::new(badge, &initial);
+                // Retain the v3 NOT NULL column without ever loading or updating old quantities.
+                tx.execute("INSERT INTO players(id,nickname,badge,initial_suit,dress,stock) VALUES(?,?,?,?,?,'{}')",
                 params![id,default,badge,initial,serde_json::to_string(&dress)?])?;
-            (default, badge, initial, dress, 0, 0)
-        };
+                (default, badge, initial, dress, 0, 0, 0, "[]".to_owned())
+            };
         ensure!(
-            host == (badge == FUFU) && GAME.suits.contains(&initial),
+            GAME.suits.contains(&initial) && !matches!(initial.as_str(), "cow" | "tide"),
             "角色损坏"
         );
         let mut collected = Collection::new();
@@ -297,13 +360,42 @@ impl Database {
                 collected.entry(k).or_default().insert(v);
             }
         }
-        ensure!(dress.valid(badge, &initial, &collected), "外观权限错误");
+        let mut suits: Vec<String> = serde_json::from_str(&raw_suits)?;
+        if suits.is_empty() {
+            suits = dress.wardrobe(&initial);
+            tx.execute(
+                "UPDATE players SET wardrobe=? WHERE id=?",
+                params![serde_json::to_string(&suits)?, id],
+            )?;
+        }
+        ensure!(
+            (5..=6).contains(&suits.len())
+                && suits.contains(&initial)
+                && suits.iter().collect::<HashSet<_>>().len() == suits.len()
+                && suits
+                    .iter()
+                    .all(|s| GAME.suits.contains(s) && !matches!(s.as_str(), "cow" | "tide")),
+            "衣橱存档损坏"
+        );
+        suits.push("tide".to_owned());
+        if perks.contains("cow") {
+            suits.push("cow".to_owned())
+        }
+        if dress.reconcile(&initial, &suits, &collected) {
+            tx.execute(
+                "UPDATE players SET dress=?,art=? WHERE id=?",
+                params![serde_json::to_string(&dress)?, dress.art.stored(), id],
+            )?;
+        }
+        ensure!(dress.valid(badge, &suits, &collected), "外观权限错误");
         tx.commit()?;
         Ok(Character {
             first,
             name,
             dress,
-            initial,
+            suits,
+            starlight: perks.contains("starlight"),
+            last_large,
             collected,
             last_fire,
             last_dress,
@@ -329,10 +421,14 @@ impl Database {
         );
         Ok(())
     }
-    pub fn record_fire(&self, id: u16, at: i64) -> Result<()> {
+    pub fn record_fire(&self, id: u16, at: i64, large: bool) -> Result<()> {
         ensure!(
             self.sql
-                .prepare_cached("UPDATE players SET last_fire=? WHERE id=?")?
+                .prepare_cached(if large {
+                    "UPDATE players SET last_large=? WHERE id=?"
+                } else {
+                    "UPDATE players SET last_fire=? WHERE id=?"
+                })?
                 .execute(params![at, id])?
                 == 1
         );

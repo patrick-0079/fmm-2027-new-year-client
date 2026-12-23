@@ -88,6 +88,7 @@ pub struct Hub {
     pub auth: Access,
     capacity: usize,
     members: BTreeMap<u16, Member>,
+    last_snow: BTreeMap<u16, i64>,
     serial: u64,
     revision: u32,
     delivery: pictures::Delivery,
@@ -112,6 +113,7 @@ impl Hub {
             auth,
             capacity,
             members: BTreeMap::new(),
+            last_snow: BTreeMap::new(),
             serial: 0,
             revision: 0,
             delivery: Default::default(),
@@ -126,6 +128,15 @@ impl Hub {
             db_version,
         })
     }
+    pub fn health(&self, delay: u32) {
+        let ping = self.members.values().filter_map(|m| m.latency).max();
+        crate::diagnostics::event(
+            "info",
+            "service.health",
+            json!({"online":self.members.len(),"capacity":self.capacity,
+            "pvp_rooms":self.snow.rooms(),"pending_writes":self.saves.len(),"max_rtt_ms":ping,"peak_loop_delay_ms":delay}),
+        )
+    }
     pub fn admin(&mut self, op: admin::Operation) -> Result<()> {
         op.apply(&mut self.db)?;
         self.refresh(crate::now())
@@ -135,6 +146,7 @@ impl Hub {
         match self.db.accounts() {
             Ok(users) => self.auth.users = users,
             Err(e) => {
+                crate::diagnostics::storage("refresh", None, &e);
                 self.db_version = -1;
                 self.auth.users = Accounts::default();
                 self.revoke(at);
@@ -174,7 +186,7 @@ impl Hub {
             }
         })?;
         let data = self.db.enter(id).map_err(|e| {
-            eprintln!("character unavailable: {e}");
+            crate::diagnostics::storage("character", Some(id), &e);
             1011u16
         })?;
         self.remove(id, REPLACED);
@@ -182,6 +194,7 @@ impl Hub {
         self.serial += 1;
         let generation = self.serial;
         let mut avatar = Avatar::new(id, data);
+        avatar.snow = self.last_snow.get(&id).copied().unwrap_or_default();
         let mut return_to = None;
         if let Some((k, field, pose)) = self.snow.returns.get(&id).copied()
             && key == Some(k)
@@ -212,7 +225,7 @@ impl Hub {
             "profile":avatar.data.profile(),"first":avatar.data.first,"peers":others,
             "scenes":self.world.scenes.snapshot(),"hanging":self.world.hanging(None),
             "online":self.members.len()+1,"meadowSeed":self.seed,"snow":self.snow.enabled,"inSnow":key.is_some(),"returnTo":return_to,
-            "fireReady":avatar.data.last_fire+2000,"dressReady":avatar.dress_ready()}),
+            "starlight":avatar.data.starlight,"fireReady":avatar.fire_ready(),"dressReady":avatar.dress_ready()}),
             &avatar.data.dress.art,
         );
         let join = control(&json!({"type":"join","peer":avatar.public(),"at":at}));
@@ -279,6 +292,7 @@ impl Hub {
     }
     fn remove(&mut self, id: u16, code: u16) {
         if let Some(m) = self.members.remove(&id) {
+            self.last_snow.insert(id, m.avatar.snow);
             let _ = m.close.send(code);
             self.snow_leave(id, m.snow.key, code);
             if m.snow.key.is_none() {
@@ -482,7 +496,13 @@ impl Hub {
         match response {
             Ok(Some(frame)) => self.broadcast(Some(id), frame),
             Ok(None) => {}
-            Err(message) => result["error"] = json!(message),
+            Err(message) => {
+                crate::diagnostics::limited(
+                    "action.rejected",
+                    || json!({"player":id,"conn":self.members.get(&id).map(|m|m.generation),"reason":message}),
+                );
+                result["error"] = json!(message)
+            }
         }
         self.members
             .get(&id)
@@ -546,8 +566,8 @@ impl Hub {
                 self.world = world;
                 staged
             }
-            Err(_) => {
-                eprintln!("game saves rolled back");
+            Err(e) => {
+                crate::diagnostics::storage("rollback", None, &e);
                 saves.iter().map(|_| Err("存档失败，请稍后重试")).collect()
             }
         };
@@ -594,7 +614,17 @@ impl Hub {
                         _ => unreachable!(),
                     }
                 }
-                Err(error) => result["error"] = json!(error),
+                Err(error) => {
+                    crate::diagnostics::limited(
+                        if dressing {
+                            "dress.rejected"
+                        } else {
+                            "fire.rejected"
+                        },
+                        || json!({"player":id,"conn":m.generation,"reason":error}),
+                    );
+                    result["error"] = json!(error)
+                }
             }
             if dressing {
                 result["dressReady"] = json!(m.avatar.dress_ready());
@@ -667,6 +697,11 @@ impl Hub {
                 let name = name.trim();
                 self.db
                     .rename(id, name)
+                    .inspect_err(|e| {
+                        if e.is::<rusqlite::Error>() {
+                            crate::diagnostics::storage("rename", Some(id), e)
+                        }
+                    })
                     .map_err(|_| "昵称不可用，请换一个")?;
                 member.avatar.data.name = name.to_owned();
                 if let Some(a) = self.auth.users.by_id.get_mut(&id) {
@@ -703,7 +738,8 @@ impl Hub {
                     }
                 }
                 Ok(_) => self.revoke(at),
-                Err(_) => {
+                Err(e) => {
+                    crate::diagnostics::storage("db_version", None, &e.into());
                     self.db_version = -1;
                     self.auth.users = Accounts::default();
                     self.revoke(at);

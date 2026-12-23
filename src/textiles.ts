@@ -61,6 +61,7 @@ const stitches: Record<Suit, string[]> = {
   plum: ['..##..', '######', '##..##', '.####.', '.#..#.', '..##..'],
   sailor: ['..##..', '..##..', '#.##.#', '######', '.####.', '..##..'],
   citrus: ['...##.', '.##...', '######', '####.#', '.####.', '..##..'],
+  cow: ['......', '......', '......', '......', '......', '......'],
   tide: ['..##..', '.####.', '######', '.#.#.#', '#.#.#.', '.#.#.#'],
 }
 
@@ -131,9 +132,16 @@ export function paintAtlas(bytes: Uint8Array, look: Appearance) {
   tile(panel.ribbon, head.trim)
   tile(panel.knot, mix(head.trim, head.fabric, 0.44))
 
+  // Three asymmetric patches on the 16×16 knit. Mirror between the sleeves
+  // and apron so the block pattern does not line up across every seam.
+  const spotted = (x: number, y: number) =>
+    (x < 5 && y > 8 && y < 15 && x + y < 18 && y - x > 5) ||
+    (x > 10 && y < 8 && y > 1 && x - y > 4 && x + y > 14) ||
+    (x > 5 && x < 10 && y > 11 && x + y > 19)
   const { lining, trim, hem } = outfits[look.top]
   const { base: fabric, thread } = fabricFor(look, 'top')
   tile(panel.shirt, (x, y) => {
+    if (look.top === 'cow') return spotted(x, y) ? trim : fabric
     if (stitches[look.top][12 - y]?.[x - 5] === '#') return thread
     if (x === 0 || x === 15) return mix(fabric, hem, 0.27)
     if (y === 5 && (x % 5 === 1 || x % 5 === 4)) return mix(fabric, lining, 0.38)
@@ -142,6 +150,7 @@ export function paintAtlas(bytes: Uint8Array, look: Appearance) {
   tile(panel.sleeve, (x, y) => {
     const f = look.designs.top
     if (f && f.pattern !== 'original') return y === 2 ? trim : weave(f, x, y, fabric)
+    if (look.top === 'cow') return y < 3 ? lining : spotted(15 - x, y) ? trim : fabric
     if (y === 3 || y === 6) return trim
     if (y === 4 || y === 5) return (x + y) & 1 ? lining : mix(lining, fabric, 0.32)
     if (y === 11 && x % 4 === 1) return mix(fabric, lining, 0.37)
@@ -157,6 +166,7 @@ export function paintAtlas(bytes: Uint8Array, look: Appearance) {
   const lower = fabricFor(look, 'bottom')
   const skirt = { ...outfits[look.bottom], hem: lower.base }
   tile(panel.hem, (x, y) => {
+    if (look.bottom === 'cow') return y < 2 ? skirt.lining : spotted(15 - x, y) ? skirt.trim : skirt.hem
     if (y < 2) return skirt.trim
     if (look.bottom === 'berry' || look.bottom === 'bunny') {
       const check = ((x >> 1) & 1) + ((y >> 2) & 1)

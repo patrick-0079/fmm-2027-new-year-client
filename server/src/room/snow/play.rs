@@ -44,6 +44,8 @@ struct Layout {
     half_width: f64,
     half_depth: f64,
     blocks: Vec<[f64; 5]>,
+    // Each group is a broad landing and eight treads, from summit to foot.
+    platforms: Vec<[f64; 5]>,
     // Ordered red/blue pairs mirrored across the centre of the rink.
     spawns: [[f64; 2]; 10],
 }
@@ -198,12 +200,36 @@ fn spawn(map: &Layout, index: usize) -> (Position, f64) {
     let [x, z] = map.spawns[index];
     (Position { x, y: 0., z }, (-x).atan2(z))
 }
+// Footprint overlap is open at the wall, so resting against a vertical
+// face never accidentally grants its upper floor.
+const CLIMB: f64 = 0.34;
+fn floor(m: &Layout, p: Position, limit: f64) -> f64 {
+    m.platforms.iter().fold(0., |top, &[x, z, w, d, h]| {
+        if h <= limit
+            && h > top
+            && (p.x - x).abs() < w * 0.5 + RINK.radius - 1e-6
+            && (p.z - z).abs() < d * 0.5 + RINK.radius - 1e-6
+        {
+            h
+        } else {
+            top
+        }
+    })
+}
 fn bound(m: &Layout, p: &mut Position) {
+    let feet = p.y + 1e-6;
+    resolve(m, p, feet)
+}
+fn resolve(m: &Layout, p: &mut Position, clearance: f64) {
     p.x =
         p.x.clamp(RINK.radius - m.half_width, m.half_width - RINK.radius);
     p.z =
         p.z.clamp(RINK.radius - m.half_depth, m.half_depth - RINK.radius);
-    for &[x, z, w, d, _] in &m.blocks {
+    for &[x, z, w, d, _] in m
+        .blocks
+        .iter()
+        .chain(m.platforms.iter().filter(|e| e[4] > clearance))
+    {
         let dx = p.x - x;
         let dz = p.z - z;
         let overlap_x = w * 0.5 + RINK.radius - dx.abs();
@@ -283,19 +309,31 @@ impl Fighter {
         };
         let scale = dt * speed / mx.hypot(mz).max(1.);
         let (s, c) = self.input.yaw.sin_cos();
+        let old = self.p.y;
+        let grounded = self.vy <= 0. && old <= floor(map, self.p, old + 1e-6) + 1e-6;
         self.p.x += (mx * c + mz * s) * scale;
         self.p.z += (mx * s - mz * c) * scale;
-        if f & 64 != 0 && self.p.y == 0. && !self.crouched {
+        let jumping = f & 64 != 0 && grounded && !self.crouched;
+        if jumping {
             self.vy = RINK.jump;
         }
         self.input.flags &= !64;
-        self.p.y = (self.p.y + self.vy * dt - RINK.gravity * dt * dt * 0.5).max(0.);
-        self.vy = if self.p.y == 0. {
+        let y = old + self.vy * dt - 0.5 * RINK.gravity * dt * dt;
+        // Take a single stair only while supported. Sweep down from the
+        // previous height to catch landings without climbing sheer walls.
+        let clearance = if grounded && !jumping {
+            old + CLIMB
+        } else {
+            old.max(y)
+        } + 1e-6;
+        resolve(map, &mut self.p, clearance);
+        let ground = floor(map, self.p, clearance);
+        self.p.y = y.max(ground);
+        self.vy = if y <= ground {
             0.
         } else {
             self.vy - RINK.gravity * dt
         };
-        bound(map, &mut self.p);
     }
     fn shoot(&mut self, at: i64, number: u16) -> Option<Ball> {
         if self.input.flags & 128 == 0 {
@@ -381,9 +419,13 @@ fn solid(map: &Layout, p: Position) -> bool {
     p.y <= r
         || p.x.abs() >= map.half_width - r
         || p.z.abs() >= map.half_depth - r
-        || map.blocks.iter().any(|&[x, z, w, d, h]| {
-            p.y <= h + r && (p.x - x).abs() <= w * 0.5 + r && (p.z - z).abs() <= d * 0.5 + r
-        })
+        || map
+            .blocks
+            .iter()
+            .chain(&map.platforms)
+            .any(|&[x, z, w, d, h]| {
+                p.y <= h + r && (p.x - x).abs() <= w * 0.5 + r && (p.z - z).abs() <= d * 0.5 + r
+            })
 }
 impl Ball {
     // Swept substeps are shorter than the projectile radius. Test scenery
@@ -798,6 +840,11 @@ impl Match {
                 .map_or(0, |s| {
                     (self.paused.unwrap_or(now) - s).clamp(0, self.mode.duration())
                 });
+        crate::diagnostics::event(
+            "info",
+            "pvp.result",
+            serde_json::json!({"room":self.key,"mode":self.mode,"map":self.rules.map,"reason":reason,"winners":winners,"elapsed_ms":self.elapsed}),
+        );
         self.result = Some(Outcome { winners, reason });
         self.until = now + SCORE_MS;
         self.paused = None;
@@ -898,7 +945,10 @@ impl Match {
             }
             for a in earlier.iter_mut().filter(|a| a.alive()) {
                 let d = a.p.distance2(b.p).sqrt();
-                if d >= RINK.radius * 2. {
+                if d >= RINK.radius * 2.
+                    || a.p.y >= b.p.y + b.height()
+                    || b.p.y >= a.p.y + a.height()
+                {
                     continue;
                 }
                 let (nx, nz) = if d > 0.00001 {

@@ -6,6 +6,7 @@ const keys: Readonly<Record<string, number>> = {
   KeyA: 4,
   KeyD: 8,
   ShiftLeft: 16,
+  ControlLeft: 32,
 }
 type Commands = {
   quit: () => void
@@ -70,8 +71,9 @@ export class SnowControls {
     this.unlock()
   }
   private keyboard = (e: KeyboardEvent) => {
-    if (e.altKey || e.metaKey || e.ctrlKey || textInput(e) || isRebinding() || e.defaultPrevented) return
+    if (e.altKey || e.metaKey || e.isComposing || textInput(e) || isRebinding() || e.defaultPrevented) return
     const key = command(e, 'fight')
+    if (e.ctrlKey && key !== 'ControlLeft' && (!this.held.has('ControlLeft') || !keys[key])) return
     if (this.paused && key !== 'KeyX' && key !== 'KeyM') return
     if (
       !keys[key] &&

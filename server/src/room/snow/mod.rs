@@ -79,6 +79,9 @@ pub(super) struct Arena {
     cooldown: BTreeMap<(u16, u16), i64>,
 }
 impl Arena {
+    pub(super) fn rooms(&self) -> usize {
+        self.games.len()
+    }
     pub(super) fn new() -> Self {
         Self {
             enabled: std::env::var("FMM_SNOW").as_deref() != Ok("0"),
@@ -200,6 +203,11 @@ impl Hub {
                     }
                 };
                 let key = self.snow.next();
+                crate::diagnostics::event(
+                    "info",
+                    "pvp.create",
+                    json!({"room":key,"mode":rules.mode,"map":rules.map,"rounds":rules.rounds,"team_size":rules.team_size}),
+                );
                 self.snow
                     .games
                     .insert(key, Match::room(key, code, rules, ids.clone(), at));
@@ -211,6 +219,11 @@ impl Hub {
             if let Some(pose) = m.avatar.pose {
                 self.snow.returns.insert(id, (key, m.avatar.meadow, pose));
             }
+            crate::diagnostics::event(
+                "info",
+                "pvp.enter",
+                json!({"room":key,"player":id,"conn":m.generation}),
+            );
             m.snow.key = Some(key);
             m.near.clear();
             m.pictures.clear();
@@ -299,6 +312,11 @@ impl Hub {
             let end = show || (g.result.is_some() && g.until <= at);
             let vacant = g.players.iter().all(|p| p.id == 0 || p.gone);
             if end || vacant {
+                crate::diagnostics::event(
+                    "info",
+                    "pvp.close",
+                    json!({"room":key,"midnight":show,"vacant":vacant}),
+                );
                 closed.push(key)
             }
             let mut frame: Option<Bytes> = None;

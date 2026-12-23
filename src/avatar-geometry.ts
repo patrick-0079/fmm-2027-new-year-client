@@ -18,7 +18,7 @@ export function head(p: Part) {
 }
 
 export function hair(p: Part, cut: Hairstyle, hat: OptionalStyle) {
-  const hood = hat === 'bunny' || hat === 'ember'
+  const hood = hat === 'bunny' || hat === 'ember' || hat === 'cow'
   const covered = hood || ['forest', 'nova', 'tide', 'sailor', 'citrus'].includes(hat)
   const short = cut === 'crop' || cut === 'bob'
   const side = cut === 'braid' || cut === 'pony'
@@ -250,9 +250,12 @@ export function footwear(p: Part, shoe: OptionalStyle) {
   p.box(0, -0.572, 0, 0.185, 0.133, 0.198, 0xffffff, panel.boot)
   p.box(0, -0.606, 0.032, 0.192, 0.095, 0.268, 0xffffff, panel.toe)
   p.box(0, -0.658, 0.033, 0.197, 0.024, 0.274, 0xffffff, panel.sole)
-  if (['forest', 'aurora', 'cocoa', 'ember', 'nova'].includes(shoe)) {
+  if (['forest', 'aurora', 'cocoa', 'ember', 'nova', 'cow'].includes(shoe)) {
     p.box(0, -0.465, 0.001, 0.186, 0.14, 0.196, 0xffffff, panel.boot)
     p.box(0, -0.41, 0.001, 0.191, 0.04, 0.198, 0xffffff, panel.buckle)
+  }
+  if (shoe === 'cow') {
+    for (const k of [-1, 1]) p.box(k * 0.048, -0.612, 0.136, 0.084, 0.073, 0.075, 0x393446)
   }
   if (shoe === 'sailor' || shoe === 'citrus' || shoe === 'aurora')
     for (let i = 0; i < 2; i++)
@@ -271,7 +274,7 @@ export function waist(p: Part, suit: Suit) {
     p.box(0, 0.715, 0, 0.409, 0.159, 0.248, 0xffffff, panel.hem)
   } else {
     p.box(0, 0.698, 0, 0.46, 0.175, 0.32, 0xffffff, panel.hem)
-    if (suit === 'plum' || suit === 'sailor' || suit === 'tide') {
+    if (suit === 'plum' || suit === 'sailor' || suit === 'tide' || suit === 'cow') {
       p.box(0, 0.604, 0, 0.477, 0.052, 0.334, 0xffffff, panel.hem)
       p.box(0, 0.574, 0, 0.48, 0.02, 0.337, ivory)
     }
@@ -283,7 +286,14 @@ export function skirtLap(p: Part) {
   p.box(0, -0.281, 0, 0.47, 0.016, 0.228, ivory)
 }
 export function shirtDetails(p: Part, suit: Suit) {
-  if (suit === 'spring' || suit === 'plum') {
+  if (suit === 'cow') {
+    for (const k of [-1, 1]) {
+      p.box(0.123 * k, 1.103, 0.129, 0.044, 0.239, 0.021, 0xff9db2)
+      p.cube(0.123 * k, 1.021, 0.147, 0.04, 0xffcd66)
+    }
+    p.box(0, 0.943, 0.139, 0.288, 0.121, 0.026, 0xffabc1)
+    p.box(0, 0.951, 0.156, 0.166, 0.092, 0.021, 0xffede0)
+  } else if (suit === 'spring' || suit === 'plum') {
     for (let i = 0; i < 3; i++) {
       p.box(0, 1.133 - i * 0.092, 0.132, 0.12, 0.019, 0.028, 0xffdd8b)
       p.cube(0.014, 1.133 - i * 0.092, 0.156, 0.031, 0xffca66)

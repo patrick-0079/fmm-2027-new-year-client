@@ -95,7 +95,8 @@ export class SnowStage {
             this.camera,
             this.hud.tags,
             p,
-            p.id === this.access.self
+            p.id === this.access.self,
+            this.match.mode === 'team'
           )
         )
       else if (p.dress) {
