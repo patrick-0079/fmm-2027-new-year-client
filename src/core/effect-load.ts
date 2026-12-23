@@ -9,12 +9,12 @@ export class EffectLoad {
   private recovery = 0
 
   sample(dt: number, automatic: boolean) {
-    if (!automatic || !(dt > 0 && dt <= 0.25)) {
+    if (!automatic || !(dt > 0 && dt <= 1)) {
       if (!automatic) this.level = 0
       this.elapsed = this.frames = this.slow = this.pressure = this.recovery = 0
       return
     }
-    this.elapsed += dt
+    this.elapsed += Math.min(dt, 0.25)
     this.frames++
     if (dt > 0.043) this.slow++
     if (this.elapsed < 0.75) return
