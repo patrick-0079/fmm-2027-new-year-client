@@ -4,9 +4,9 @@ import { launch, watch } from './browser-support.mjs'
 import { TOWER, origins } from '../src/rules.ts'
 
 const poses = {
-  snow1: [-3.912, 0, 7.623, -6.489, 1, 5.933],
+  snow1: [-3.912, 0, 7.623, -7.645, 1, 7.483],
   snow2: [2.691, 0, -2.478, 5.434, 1, -4.726],
-  snow3: [46.26, 0, 8.734, 48.171, 0.84, 4.894],
+  snow3: [46.26, 0, 8.734, 48.843, 0.84, 5.416],
   apple: [60.644, 0, -1.585, 60.644, 1.374, -5.047],
   bell: [0, TOWER.deck, origins.town.z - TOWER.z - 3.8, 0, 11.12, origins.town.z - TOWER.z],
 }
@@ -83,6 +83,55 @@ try {
     }
   }
   assert.deepEqual(misses, [])
+  for (const [id, key, jump, mouse, first] of [
+    ['snowball', 'a', false, true, true],
+    ['snowball', 'w', false, false, false],
+    ['stardust', 'd', true, false, true],
+    ['sakura', 'w', false, false, false],
+    ['comet', 'w', true, true, true],
+    ['fountain', 'w', true, false, false],
+  ]) {
+    const before = await p.evaluate(
+      ({ item, first }) => {
+        // Face the actual lantern line, where a fixed reach used to fail.
+        game.home()
+        game.yaw = 0
+        game.first = first
+        game.pack.equip(item)
+        return game.toys.serial
+      },
+      { item: id, first }
+    )
+    await p.keyboard.down('Shift')
+    await p.keyboard.down(key)
+    try {
+      await p.waitForFunction((forward) => game.speed > 3 && (!forward || game.pos.z < 10.86), key === 'w', {
+        timeout: 5000,
+      })
+      if (jump) {
+        await p.keyboard.press('Space')
+        await p.waitForFunction(() => !game.grounded, null, { timeout: 3000 })
+      }
+      if (mouse) await p.mouse.click(620, 340, { button: 'right' })
+      else await p.keyboard.press('q')
+      const fired = await p.evaluate(() => ({
+        count: game.toys.serial,
+        speed: game.speed,
+        x: game.pos.x,
+        z: game.pos.z,
+        tip: document.getElementById('tip')?.textContent,
+      }))
+      assert.equal(fired.count, before + 1, id + ' ' + JSON.stringify(fired))
+      assert.ok(fired.speed > 2, id)
+      await p.waitForFunction(({ x, z }) => Math.hypot(game.pos.x - x, game.pos.z - z) > 0.5, fired, {
+        timeout: 3000,
+      })
+      console.log('Moving use', id, jump ? 'jump' : 'sprint', mouse ? 'right click' : 'Q', fired.z.toFixed(2))
+    } finally {
+      await p.keyboard.up(key)
+      await p.keyboard.up('Shift')
+    }
+  }
   assert.deepEqual(errors, [])
 } finally {
   await browser?.close()

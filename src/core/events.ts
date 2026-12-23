@@ -1,3 +1,4 @@
+import { isEmote, type Emote } from './emotes.ts'
 import { buds, type Challenge } from './trials.ts'
 import type { Find } from './collection.ts'
 import { targets } from './hoops.ts'
@@ -50,7 +51,7 @@ export type Player = Readonly<{
   tripod?: Stand | null
 }>
 export type PlayCommand =
-  | { type: 'gesture'; kind: 'wave' | 'swing' }
+  | { type: 'gesture'; kind: Emote | 'swing' }
   | { type: 'held'; item: Slot }
   | { type: 'presence'; visible: boolean }
   | { type: 'tripod'; stand: Stand | null }
@@ -82,7 +83,7 @@ export type LocalEvent =
   | { type: 'respawn'; zone: Zone }
   | { type: 'secret'; key: Secret }
   | { type: 'collect'; piece: string; ready: boolean }
-  | { type: 'camera'; action: 'tripod' | 'pack' | 'timer' | 'cancel' | 'shutter' | 'saved' | 'error' }
+  | { type: 'camera'; action: 'tripod' | 'pack' | 'shutter' | 'saved' | 'error' }
   | { type: 'postcard'; action: 'write' | 'send' }
   | { type: 'shell' }
   | { type: 'wardrobe'; target: string }
@@ -197,7 +198,7 @@ export function readCommand(raw: unknown): GameCommand | undefined {
       if (typeof m.visible === 'boolean') return { type, visible: m.visible }
       break
     case 'gesture':
-      if (m.kind === 'wave' || m.kind === 'swing') return { type, kind: m.kind }
+      if (isEmote(m.kind) || m.kind === 'swing') return { type, kind: m.kind }
       break
     case 'held':
       if (validHand(m.item)) return { type, item: m.item }

@@ -1,0 +1,192 @@
+#hud #topbar {
+  --action-size: 46px;
+  --tool-gap: 9px;
+  gap: 12px;
+  z-index: 5;
+}
+#topbar .place {
+  display: flex;
+  align-items: center;
+  font-size: 14px;
+  height: var(--action-size);
+  white-space: nowrap;
+  flex: none;
+  min-width: 0;
+}
+#area {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#hud #topbar #tool-strip {
+  display: flex;
+  flex: 1 1 0;
+  min-width: calc(2 * var(--action-size) + var(--tool-gap));
+  justify-content: flex-end;
+  gap: var(--tool-gap);
+}
+#topbar #hud-tools {
+  display: contents;
+}
+#hud #topbar #tool-strip button {
+  width: var(--action-size);
+  height: var(--action-size);
+  border-radius: 13px;
+  flex: none;
+  margin: 0;
+  padding: 0;
+  gap: 0;
+}
+#tool-strip button {
+  position: relative;
+}
+#tool-strip button[data-shortcut] i {
+  transform: translate(-1px, -2px);
+}
+#tool-strip button[data-shortcut]::after {
+  position: absolute;
+  content: attr(data-shortcut);
+  bottom: 0;
+  right: 0;
+  z-index: 1;
+  min-width: 14px;
+  padding: 1px 3px 2px;
+  border-radius: 5px 2px 9px 2px;
+  color: #ffdf9f;
+  font:
+    700 11px/1 'Segoe UI',
+    system-ui,
+    sans-serif;
+  background: #0c132fe6;
+  box-shadow: 0 0 0 1px #bac9ff30;
+  pointer-events: none;
+  text-align: center;
+}
+#tool-tip {
+  position: fixed;
+  z-index: 20;
+  padding: 6px 11px;
+  background: #0f1937f7;
+  color: #fff4d8;
+  border: 1px solid #f9dfad89;
+  border-radius: 9px;
+  font:
+    600 13px/1.45 system-ui,
+    sans-serif;
+  box-shadow: 0 5px 14px #070d253d;
+  pointer-events: none;
+  max-width: calc(100vw - 12px);
+}
+@media (max-width: 950px), (max-height: 600px) {
+  #tool-strip button[data-shortcut]::after {
+    font-size: 10px;
+  }
+}
+#tool-strip button i {
+  width: 25px;
+  height: 25px;
+}
+#tool-strip button:hover,
+#tool-strip button[aria-expanded='true'] {
+  border-color: #ffdc99;
+  background-color: #554365;
+}
+#tool-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  display: grid;
+  grid-template-columns: repeat(4, var(--action-size));
+  gap: var(--tool-gap);
+  padding: 10px;
+  background: #171e42f7;
+  border-radius: 16px;
+  pointer-events: auto;
+}
+#hud #tool-popover button {
+  background: #39426a;
+  box-shadow: none;
+}
+#panel.settings-mode {
+  width: min(514px, 94vw);
+}
+#options .options-layout {
+  display: block;
+}
+#panel #options .menu-actions {
+  flex-wrap: wrap;
+  gap: 9px;
+}
+#panel #options .menu-actions button {
+  flex: 1 1 auto;
+  white-space: nowrap;
+}
+#panel #guide i {
+  width: 20px;
+  height: 20px;
+}
+#hud #camera-bar {
+  top: calc(max(env(safe-area-inset-top), var(--edge)) + 56px);
+}
+#hud #camera-guide {
+  top: calc(max(env(safe-area-inset-top), var(--edge)) + 108px);
+}
+#hud #last-shot {
+  top: calc(max(env(safe-area-inset-top), var(--edge)) + 159px);
+}
+body.photographing #hud #tip {
+  top: calc(var(--edge) + 156px);
+}
+body.photographing #hud #notice {
+  top: calc(var(--edge) + 62px);
+}
+@media (max-width: 870px) {
+  body.photographing #hud #notice {
+    top: calc(var(--edge) + 152px);
+  }
+  body.photographing #hud #notice:not([hidden]) + #tip {
+    top: calc(var(--edge) + 288px);
+  }
+}
+@media (max-width: 950px), (max-height: 600px) {
+  #hud #topbar {
+    --action-size: 40px;
+    --tool-gap: 6px;
+    gap: 8px;
+  }
+  #topbar .place {
+    padding-inline: 10px;
+    gap: 7px;
+    font-size: 13px;
+  }
+  #tool-strip button i {
+    width: 22px;
+    height: 22px;
+  }
+}
+@media (max-width: 600px) {
+  #hud #topbar {
+    --action-size: 36px;
+    --tool-gap: 5px;
+  }
+  #topbar .place #time {
+    display: none;
+  }
+  #topbar .place {
+    max-width: 28vw;
+    padding-inline: 8px;
+  }
+  #topbar .place i {
+    display: none;
+  }
+  #hud #camera-bar {
+    top: calc(var(--edge) + 43px);
+  }
+  #hud #camera-guide {
+    top: calc(var(--edge) + 92px);
+    font-size: 11px;
+    padding: 5px 7px;
+  }
+  #hud #last-shot {
+    top: calc(var(--edge) + 150px);
+  }
+}

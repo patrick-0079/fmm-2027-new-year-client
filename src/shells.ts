@@ -324,7 +324,7 @@ export function bloom(g: Game, shell: Shell, x: number, y: number, z: number, ag
   flash.x = Math.min(0.255, flash.x + glow * tone[0])
   flash.y = Math.min(0.255, flash.y + glow * tone[1])
   flash.z = Math.min(0.255, flash.z + glow * tone[2])
-  drawShell(g.details.dot.bind(g.details), shell, x, y, z, age, budget, g.lightMode, g.reduced, 0.536)
+  drawShell(g.details.dot.bind(g.details), shell, x, y, z, age, budget, g.lightEffects, g.reduced, 0.536)
   return true
 }
 export function drawShell(

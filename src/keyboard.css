@@ -1,60 +1,10 @@
 /* Warm keycaps stay legible against snow, lamplight and the night sky. */
-#hud header button {
-  position: relative;
-  overflow: visible;
-}
-#hud header nav {
-  gap: 12px;
-}
-#hud header nav button kbd {
-  position: absolute;
-  right: -5px;
-  bottom: -5px;
-  min-width: 21px;
-  padding: 2px 4px;
-  font-size: 12px;
-  font-weight: 700;
-  color: #ffe6b0;
-  text-shadow: none;
-  background: #1c2448;
-  border-color: #d9ccab;
-  border-radius: 5px;
-  box-shadow: 0 1px 3px #14112570;
-  pointer-events: none;
-}
-#journal kbd,
-#hud-tools kbd,
 #speech button kbd,
 #notice button kbd {
   min-width: 20px;
   padding: 2px 4px;
   font-size: 12px;
   color: #ffe6b0;
-}
-#hud-tools {
-  position: absolute;
-  top: calc(max(var(--edge), env(safe-area-inset-top)) + 62px);
-  right: max(var(--edge), env(safe-area-inset-right));
-  display: flex;
-  gap: 9px;
-}
-#hud-tools button {
-  border-radius: 11px;
-  gap: 7px;
-  padding: 7px 10px;
-  font-size: 13px;
-}
-#hud-tools i {
-  width: 21px;
-  height: 21px;
-}
-.photographing #hud-tools #equip-camera {
-  display: none;
-}
-#hud header #camera span,
-#hud header #menu span,
-#hud header #bag span {
-  display: none;
 }
 #hud #speech button,
 #hud #notice button {
@@ -173,7 +123,7 @@ body.photographing #hud #tip {
 }
 .options-layout {
   display: grid;
-  grid-template-columns: 1fr 1.04fr;
+  grid-template-columns: 1fr;
   gap: 22px;
 }
 .tuning,
@@ -230,37 +180,6 @@ body.photographing #hud #tip {
 #panel .setting-keys kbd {
   padding: 2px 4px;
   min-width: 18px;
-}
-.quick {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-#shortcuts {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
-  flex: 1;
-}
-#shortcuts button,
-#panel .quick-extra {
-  justify-content: flex-start;
-  text-align: left;
-  min-height: 43px;
-  border-radius: 9px;
-  font-size: 14px;
-  padding: 6px 11px;
-  letter-spacing: 0.01em;
-  background: #344474;
-  border: 1px solid #8d9ed14f;
-}
-#shortcuts button i {
-  width: 22px;
-  height: 22px;
-}
-#shortcuts kbd,
-.quick-extra kbd {
-  margin-left: auto;
 }
 #options .key-help {
   margin: 15px 0;
@@ -384,9 +303,6 @@ body.photographing #hud #tip {
   min-width: 18px;
   padding: 2px 3px;
 }
-#panel #discoveries summary kbd {
-  margin-left: 8px;
-}
 #panel #choose-stamp button {
   gap: 6px;
 }
@@ -396,46 +312,6 @@ body.photographing #hud #tip {
   color: #d6ddf2;
 }
 
-@media (min-width: 680px) {
-  #panel:has(#album:not([hidden])) {
-    width: min(685px, 94vw);
-  }
-  #album #collection {
-    grid-template-columns: repeat(4, 1fr);
-  }
-  #album .stamp {
-    padding: 10px 4px;
-  }
-  #album #note,
-  #album .date {
-    margin: 10px 0;
-  }
-  #panel #album #discoveries {
-    margin-bottom: 16px;
-  }
-}
-@media (min-width: 1130px) {
-  #hud header #bag {
-    width: auto;
-    padding: 0 20px 0 13px;
-    gap: 8px;
-  }
-  #hud header #bag span {
-    display: inline;
-  }
-}
-@media (min-width: 1000px) {
-  #hud header #camera,
-  #hud header #menu {
-    width: auto;
-    padding: 0 20px 0 13px;
-    gap: 8px;
-  }
-  #hud header #camera span,
-  #hud header #menu span {
-    display: inline;
-  }
-}
 @media (max-width: 1080px) {
   body.photographing #hud #tip {
     top: calc(var(--edge) + 112px);
@@ -461,7 +337,7 @@ body.photographing #hud #tip {
     padding: 9px 12px;
   }
   #key-groups p {
-    min-height: clamp(20px, 3.05dvh, 25px);
+    min-height: clamp(19px, 2.87dvh, 25px);
   }
   #key-groups h3 {
     font-size: 14px;
@@ -493,12 +369,6 @@ body.photographing #hud #tip {
   }
   .tuning #quality button {
     padding: 6px 9px;
-  }
-  #shortcuts button {
-    padding: 4px 6px;
-    min-height: 39px;
-    font-size: 13px;
-    gap: 6px;
   }
   #panel .setting-keys {
     gap: 8px;
@@ -534,13 +404,6 @@ body.photographing #hud #tip {
   .tuning .setting {
     min-height: 36px;
   }
-  #shortcuts button {
-    min-height: 37px;
-    font-size: 13px;
-  }
-  #shortcuts {
-    gap: 6px;
-  }
   #options .menu-actions button {
     min-height: 40px;
   }
@@ -565,33 +428,6 @@ body.photographing #hud #tip {
   }
   #key-page .menu-actions button {
     min-height: 37px;
-  }
-}
-@media (max-height: 710px) and (min-width: 680px) {
-  #panel:has(#album:not([hidden])) {
-    padding: 14px 20px;
-  }
-  #album .stamp {
-    padding: 6px 4px 5px;
-    gap: 3px;
-  }
-  #album .stamp i {
-    width: 33px;
-    height: 33px;
-    margin-bottom: 1px;
-  }
-  #album #note,
-  #album .date {
-    margin: 6px 0;
-    line-height: 1.45;
-    font-size: 13px;
-  }
-  #panel #album #discoveries {
-    margin: 8px 0 11px;
-    padding: 8px 12px;
-  }
-  #album .menu-actions button {
-    min-height: 40px;
   }
 }
 @media (max-width: 710px) {
@@ -646,19 +482,6 @@ body.photographing #hud #tip {
   #panel #seal {
     flex: 1.7;
   }
-  #panel #discoveries summary small {
-    display: none;
-  }
-  #hud-tools {
-    gap: 5px;
-  }
-  #hud-tools span {
-    display: none;
-  }
-  #hud-tools button {
-    gap: 5px;
-    padding: 6px;
-  }
   #hud #speech button,
   #hud #notice button {
     gap: 2px;
@@ -683,14 +506,6 @@ body.photographing #hud #tip {
   }
 }
 @media (max-width: 460px) {
-  #hud header nav {
-    display: grid;
-    grid-template-columns: repeat(4, 35px);
-    gap: 6px;
-  }
-  #hud-tools {
-    top: calc(var(--edge) + 92px);
-  }
   #hud #tip,
   #hud #notice {
     top: calc(var(--edge) + 136px);
@@ -717,34 +532,20 @@ body.photographing #hud #tip {
   }
 }
 @media (max-width: 355px) {
-  #hud #bell {
-    padding: 6px;
-    gap: 5px;
-    font-size: 12px;
-  }
-  #hud #bell i {
-    width: 17px;
-    height: 17px;
-  }
 }
 .touch #hud header kbd,
-.touch #hud-tools kbd,
 .touch #hud #notice kbd,
 .touch #hud #speech kbd,
 .touch #panel:not(.guide-mode) .key-help,
 .touch #panel .setting-keys,
 .touch #back kbd,
-.touch #panel #shortcuts kbd,
-.touch #panel .quick-extra kbd,
 .touch #panel .menu-actions kbd,
 .touch #panel #inspect kbd,
 .touch #panel #portrait small:not(.touch-guide),
 .touch #panel .pocket-title small:has(kbd),
 .touch #panel #choose-stamp kbd,
 .touch #panel #photo-tools > button kbd,
-.touch #panel #locate kbd,
-.touch #panel #album-back kbd,
-.touch #panel #discoveries kbd {
+.touch #panel #card-close kbd {
   display: none;
 }
 
@@ -786,17 +587,71 @@ body.photographing #trail-cue {
   }
 }
 
-body.photographing #hud #bell {
-  top: calc(max(var(--edge), env(safe-area-inset-top)) + 114px);
-}
 body.photographing #hud #last-shot {
   top: calc(max(var(--edge), env(safe-area-inset-top)) + 167px);
 }
 @media (max-width: 460px) {
-  body.photographing #hud #bell {
-    top: calc(var(--edge) + 91px);
-  }
   body.photographing #hud #last-shot {
     top: calc(var(--edge) + 189px);
+  }
+}
+
+#panel.emote-mode {
+  width: min(94vw, 620px);
+  padding: 20px;
+}
+#emote-page {
+  margin-top: 18px;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+}
+#emote-page button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  position: relative;
+  min-height: 116px;
+  border: 1px solid #acbaff50;
+  background: linear-gradient(#3a4879, #293661);
+  border-radius: 14px;
+  font-size: 14px;
+  color: #fff6db;
+}
+#emote-page button:is(:hover, :focus-visible) {
+  background: linear-gradient(#714d79, #3d416b);
+  border-color: #ffcc96;
+}
+#emote-page button i {
+  width: 35px;
+  height: 35px;
+  transition: transform 0.16s;
+}
+#emote-page button:hover i {
+  transform: translateY(-3px);
+}
+#panel #emote-page kbd {
+  position: absolute;
+  right: 5px;
+  top: 5px;
+  padding: 2px;
+  font-size: 11px;
+  min-width: 16px;
+}
+@media (max-width: 460px) {
+  #panel.emote-mode {
+    padding: 13px;
+  }
+  #emote-page {
+    gap: 7px;
+    grid-template-columns: repeat(2, 1fr);
+  }
+  #emote-page button {
+    min-height: 70px;
+    flex-direction: row;
+    font-size: 12px;
+    padding: 6px 2px 0;
   }
 }

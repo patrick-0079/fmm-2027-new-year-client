@@ -48,18 +48,16 @@ try {
     bag: 'B',
     'dress-up': 'Y',
     camera: 'V',
-    menu: 'Tab',
+    menu: 'O',
     sound: 'M',
     full: 'Z',
     map: 'G',
-    journal: 'J',
-    bell: 'L',
+    pictures: 'K',
     'equip-camera': 'P',
-    'open-keys': '/',
   }
   for (const [id, shortcut] of Object.entries(hud)) {
     const btn = p.locator('#' + id)
-    assert.equal(await btn.locator('kbd:visible').innerText(), shortcut, id)
+    assert.equal(await btn.innerText(), '', id)
     assert.ok((await btn.getAttribute('aria-keyshortcuts')).split(' ').includes(shortcut), id)
   }
   await shot('hud')
@@ -71,6 +69,15 @@ try {
   await active('#quality [data-value="low"]')
   assert.equal(await p.evaluate(() => game.quality), 'low')
   await key('ArrowDown')
+  await active('#fps [data-value="0"]')
+  await keys('ArrowRight', 'ArrowRight')
+  await active('#fps [data-value="60"]')
+  await key('ArrowDown')
+  await active('#particles [data-value="auto"]')
+  await key('ArrowRight')
+  await active('#particles [data-value="low"]')
+  assert.equal(await p.evaluate(() => game.effectLevel), 2)
+  await keys('ArrowLeft', 'ArrowUp', 'ArrowLeft', 'ArrowLeft', 'ArrowDown', 'ArrowDown')
   await active('#sensitivity')
   const adjust = async (id) => {
     const input = p.locator('#' + id)
@@ -111,16 +118,16 @@ try {
   await shot('guide')
   await key('o')
   await shown('options')
-  await key('v')
+  await keys('x', 'v')
   await closed()
   assert.equal(await p.evaluate(() => game.first), false)
-  await keys('o', 'o', 'Tab')
+  await keys('o', 'o', 'o')
   await shown('options')
-  await key('f')
+  await key('x')
   await closed()
   await key('m')
   assert.equal(await p.getAttribute('#sound', 'aria-pressed'), 'true')
-  await keys('Tab', 'm')
+  await keys('o', 'x', 'm')
   assert.equal(await p.getAttribute('#sound', 'aria-pressed'), 'false')
   await key('h')
   assert.ok(await p.isHidden('#hud'))
@@ -128,7 +135,7 @@ try {
   await shown('hud')
   await key('z')
   await wait(() => !!document.fullscreenElement)
-  await keys('Tab', 'z')
+  await keys('o', 'x', 'z')
   await wait(() => !document.fullscreenElement)
   console.log('PASS HUD 快捷键、设置焦点、方向键与读数、按键指南、视角、声音、全屏')
 
@@ -141,12 +148,14 @@ try {
   await pressUntil('w', () => game.pos.z < 10.8)
   await pressUntil('Space', () => game.vy > 0)
   await wait(() => game.grounded)
-  await pressUntil('Control', () => game.crouching)
+  await p.keyboard.down('Control')
+  await wait(() => game.crouching)
+  await p.keyboard.up('Control')
   await wait(() => !game.crouching)
   await key('c')
   await wait(() => game.crouching)
-  await keys('c', 'x')
-  await wait(() => game.punch > 0)
+  await keys('c', 'f')
+  await wait(() => game.emote?.kind === 'wave')
   await keys('7', 'q')
   assert.equal(await p.evaluate(() => game.lamp), true)
   await keys('q', ']')
@@ -175,7 +184,7 @@ try {
   await shot('bag')
   const contents = () => p.evaluate(() => game.pack.slots)
   const before = await contents()
-  await keys('Space', 'ArrowLeft', 'f')
+  await keys('Space', 'ArrowLeft', 'x')
   await slot(10)
   assert.deepEqual(await contents(), before)
   await keys('Space', 'ArrowRight', 'Space')
@@ -203,27 +212,24 @@ try {
   await key('Shift+Tab')
   await slot(15)
   await key('i')
+  await shown('backpack')
+  await key('b')
   await closed()
-  await keys('Tab', 'i')
+  await keys('i', 'j', 'l', 'n')
+  await closed()
+  await key('b')
   await shown('backpack')
   await key('b')
   await closed()
   await keys('l', 'g')
   await shown('map-page')
-  await keys('g', 'j', 'u')
-  await shown('discoveries')
-  assert.equal(await p.locator('#discoveries').evaluate((d) => d.open), true)
-  await key('PageUp')
-  await wait(() => document.querySelector('#panel').scrollTop === 0)
-  await key('PageDown')
-  await wait(() => document.querySelector('#panel').scrollTop > 0)
-  await keys('PageUp', 'u', 'j')
+  await key('x')
   await closed()
-  console.log('PASS 背包转向、试穿、换装、拿取、取消、交换、快速转移、信物、地图、手帐翻页')
-
+  assert.equal(await p.locator('#journal,#bell').count(), 0)
+  console.log('PASS 背包转向、换装、拿取、取消、交换、快速转移和地图')
   await keys('p', 't')
   await wait(() => game.selfie && game.hero.root.visible)
-  await key('p')
+  await key('q')
   await shown('last-shot')
   const first = await p.getAttribute('#last-shot img', 'src')
   await key('t')
@@ -297,13 +303,12 @@ try {
   await key('Control+Enter')
   await closed()
   await shown('speech')
-  await keys('f', 'j', 'n')
-  await shown('album-back')
+  await key('x')
+  await p.click('#open-card')
+  await shown('card-close')
   assert.equal(await p.inputValue('#wish-text'), message + ' 元旦快乐')
   assert.equal(await p.getAttribute('#stationery', 'data-stamp'), '3')
-  await key('j')
-  await shown('album')
-  await key('j')
+  await key('x')
   await closed()
   console.log('PASS 调试定位、E 互动、贺卡文字输入、选邮票、投递和重读')
   await key('Home')
@@ -337,12 +342,11 @@ try {
     })
     assert.deepEqual(collisions, [], 'overlap at ' + width + 'x' + height)
     for (const [k, id] of [
-      ['Tab', 'options'],
+      ['o', 'options'],
       ['/', 'key-page'],
       ['b', 'backpack'],
       ['y', 'wardrobe'],
       ['g', 'map-page'],
-      ['j', 'album'],
     ]) {
       await key(k)
       await shown(id)
@@ -352,7 +356,7 @@ try {
         return [el.scrollWidth - el.clientWidth, f.top >= d.top && f.bottom <= d.bottom]
       })
       assert.deepEqual(bounds, [0, true], id + ' at ' + width + 'x' + height)
-      await key('f')
+      await key('x')
     }
   }
   console.log('PASS 7 种窗口下的按钮位置、面板宽度与键盘焦点')

@@ -20,7 +20,7 @@ export const BODY = standardBody.height,
 export const JUMP = 6.46,
   GRAVITY = 14
 export const BRIDGE = -8.4
-export const CINEMA = { x: 11.58, z: -6.92, angle: -0.23, width: 7.94 }
+export const CINEMA = { x: 11.58, z: -5.18, angle: -0.23, width: 7.94 }
 // Front apron, three watching rows and a pair of approach steps.
 export const cinemaDeck = [
   { back: -0.58, front: 4.859, height: 0.16, seat: 3.972 },
@@ -74,7 +74,7 @@ export function ground(x: number, z: number) {
     return Math.ceil((HOUSE_Z + 4.15 - z) / 0.35 - 1e-7) * 0.16
   if (x >= 15.3 && x <= 21.5 && Math.abs(z - BRIDGE) < 1.54)
     return 0.1 + 0.115 * clamp(6 - Math.round(Math.abs(x - 18.4) / 0.48), 0, 6)
-  if (x > 5 && x < 16 && z > -8.71 && z < 3.4) {
+  if (x > 5 && x < 16 && z > CINEMA.z - 1.65 && z < CINEMA.z + 10) {
     const p = local(x, z, CINEMA)
     if (Math.abs(p.x) < CINEMA.width / 2) {
       for (const row of cinemaDeck) if (p.z >= row.back && p.z < row.front) return row.height

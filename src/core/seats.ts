@@ -8,20 +8,38 @@ export interface Action extends Point3 {
 }
 export type Seat = Action & { key: string; heading: number }
 export const isSeat = (id: string) => id === 'bed' || id.startsWith('seat') || id.startsWith('bench')
+export function resting(id?: string) {
+  return id === 'bed' || id === 'benchTent' || id?.startsWith('benchLounger') === true
+}
 export function seatHeading(a: Action) {
-  return a.angle + (a.id === 'bed' ? Math.PI / 2 : a.id.startsWith('seat') ? Math.PI : 0)
+  return a.angle + (a.id.startsWith('seat') ? Math.PI : 0)
 }
 export function slotsFor(action: Action): Seat[] {
   const { id, angle } = action
   if (!isSeat(id)) return []
-  const bed = id === 'bed'
   const single =
-    id.startsWith('seat') || id.startsWith('benchTea') || id === 'benchDesk' || id === 'benchStudy'
-  const offsets = bed ? [-1.02, 0, 1.02] : id === 'benchSofa' ? [-1, 0, 1] : single ? [0] : [-0.52, 0.52]
+    id.startsWith('seat') ||
+    id.startsWith('benchTea') ||
+    id === 'benchDesk' ||
+    id === 'benchStudy' ||
+    id.startsWith('benchLounger')
+  const offsets =
+    id === 'bed'
+      ? [-0.57, 0.57]
+      : id === 'benchTent'
+        ? [-1.28, 0, 1.28]
+        : id === 'benchSofa'
+          ? [-1, 0, 1]
+          : single
+            ? [0]
+            : [-0.52, 0.52]
   return offsets.map((d, i) => ({
     ...action,
-    x: action.x + d * (bed ? Math.sin(angle) : Math.cos(angle)),
-    z: action.z + d * (bed ? Math.cos(angle) : -Math.sin(angle)),
+    // Prefer the closest free place. Interaction starts at the centre of
+    // the furniture, so the outer sleeping places must also be in reach.
+    range: action.range + (resting(id) ? Math.abs(d) : 0),
+    x: action.x + d * Math.cos(angle),
+    z: action.z - d * Math.sin(angle),
     key: id + '/' + i,
     heading: seatHeading(action),
   }))

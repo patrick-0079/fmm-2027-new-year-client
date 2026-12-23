@@ -36,13 +36,13 @@ try {
     )
     await page.waitForFunction((id) => game.pack.hand === id && game.hero.toolFirst.visible, id)
     const amount = page.locator('#belt [data-item="' + id + '"] b')
-    assert.equal(await amount.innerText(), '∞')
+    assert.equal(await amount.innerText(), '')
     await page.keyboard.press('q')
     await page.waitForFunction(
       (id) => (id === 'sparkler' ? game.spark > 0 : game.toys.active[0]?.id === id),
       id
     )
-    assert.equal(await amount.innerText(), '∞')
+    assert.equal(await amount.innerText(), '')
     if (id === 'sparkler') continue
     const times =
       id === 'doublekick'
@@ -192,12 +192,36 @@ try {
     for (const q of game.toys.active) q.age = 2.5
     game.step(0, neutral(), Date.now())
     max = game.details.count
+    // Keep the same seven shells, poses, seeds and time. Feed only frame
+    // cost samples to the automatic quality controller.
+    game.quality = 'auto'
+    const measure = (fps, frames) => {
+      for (let n = 0; n < frames; n++) game.adapt(1 / fps)
+      game.step(0, neutral(), Date.now())
+      return [game.effectLevel, game.details.count, game.toys.active.length]
+    }
+    const pressure = [measure(20, 36), measure(20, 36), measure(60, 720)]
+    // The eighth launch replaces the oldest effect without a time gate.
     const cap = game.toys.launch(game, 'sakura')
+    const after = game.toys.active.map((q) => q.id)
     game.toys.clear()
-    return { max, cap }
+    return { max, cap, pressure, after }
   })
   assert.ok(maximum.max < 6144 && maximum.max > 700, maximum.max)
-  assert.match(maximum.cap, /等/)
+  assert.equal(maximum.cap, '')
+  assert.deepEqual(maximum.after, ['comet', 'willow', 'frost', 'peony', 'willow', 'peony', 'sakura'])
+  assert.deepEqual(
+    maximum.pressure.map(([level, , live]) => [level, live]),
+    [
+      [1, 7],
+      [2, 7],
+      [0, 7],
+    ]
+  )
+  const [first, second, recovered] = maximum.pressure.map(([, n]) => n)
+  assert.ok(second > 0 && second < first && first < maximum.max)
+  assert.equal(recovered, maximum.max)
+  console.log('自动粒子数量', maximum.max, first, second, recovered)
   assert.deepEqual(errors, [])
   console.log('PASS', boxes.length, '种烟花道具、逐帧形态和七组同场粒子上限', maximum.max)
 } finally {

@@ -1,4 +1,5 @@
-import { gameKeys, physicalKey } from './keyboard.ts'
+import { gameKeys } from './keyboard.ts'
+import { command, textInput } from './bindings.ts'
 import { neutral } from './game.ts'
 import { clamp } from './rules.ts'
 
@@ -7,7 +8,8 @@ export function bindControls(
   canvas: HTMLCanvasElement,
   panel: HTMLDialogElement,
   run: (code: string) => void,
-  tip: (msg: string, duration?: number) => void
+  tip: (msg: string, duration?: number) => void,
+  camera: () => boolean
 ) {
   const held = new Set<string>()
   const stick = byId('joystick'),
@@ -129,10 +131,9 @@ export function bindControls(
     'KeyS',
     'KeyA',
     'KeyD',
-    'ControlLeft',
-    'ControlRight',
     'ShiftLeft',
     'ShiftRight',
+    'ControlLeft',
     'ArrowLeft',
     'ArrowRight',
     'ArrowUp',
@@ -150,18 +151,10 @@ export function bindControls(
       !byId('boot').hidden
     )
       return
-    const code = physicalKey(e)
-    if (
-      e.ctrlKey &&
-      !motions.includes(code) &&
-      !code.startsWith('Digit') &&
-      !(
-        (held.has('ControlLeft') || held.has('ControlRight')) &&
-        (code === 'KeyE' || code === 'KeyQ' || code === 'Backquote')
-      )
-    )
-      return
-    if (panel.open || e.target instanceof HTMLTextAreaElement) return
+    if (panel.open || textInput(e)) return
+    const code = command(e, camera() ? 'camera' : 'play')
+    // Only combine a held crouch key with motion. Leave Ctrl shortcuts in forms alone.
+    if (e.ctrlKey && code !== 'ControlLeft' && (!held.has('ControlLeft') || !motions.includes(code))) return
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return
     if (code === 'Space' && e.target instanceof HTMLButtonElement) return
     if (motions.includes(code)) {
@@ -193,7 +186,7 @@ export function bindControls(
       run(code)
     }
   })
-  window.addEventListener('keyup', (e) => held.delete(physicalKey(e)))
+  window.addEventListener('keyup', (e) => held.delete(command(e, camera() ? 'camera' : 'play')))
   window.addEventListener('blur', release)
   document.addEventListener('visibilitychange', release)
   document.addEventListener('pointerlockchange', () => {
@@ -208,7 +201,8 @@ export function bindControls(
       const requested = pending || freeLook
       pending = freeLook = false
       if (!requested || menu() || document.hidden) unlock()
-      else if (!quiet) tip('左键 / E 互动 · 右键 / Q 使用 · ~ 释放鼠标')
+      else if (!quiet)
+        tip(camera() ? '左键 / Q 拍照 · 滚轮变焦 · ~ 释放鼠标' : '左键 / E 互动 · 右键 / Q 使用 · ~ 释放鼠标')
     }
     sight()
   })
@@ -373,7 +367,7 @@ export function bindControls(
       const input = {
         forward: clamp(k('KeyW') - k('KeyS') - axis.y, -1, 1),
         right: clamp(k('KeyD') - k('KeyA') + axis.x, -1, 1),
-        crouch: sneak || held.has('ControlLeft') || held.has('ControlRight'),
+        crouch: sneak || held.has('ControlLeft'),
         lookX: dx * sensitivity * 0.00283 + (k('ArrowRight') - k('ArrowLeft')) * 1.971 * dt,
         lookY: dy * sensitivity * 0.00252 + (k('ArrowDown') - k('ArrowUp')) * 1.59 * dt,
         sprint: held.has('ShiftLeft') || held.has('ShiftRight') || Math.hypot(axis.x, axis.y) > 0.958,

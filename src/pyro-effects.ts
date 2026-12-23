@@ -25,10 +25,10 @@ export function displayParticles(g: Game, q: PyroProp, id: Display, t: number, l
   const { x, y, z } = q.pos
   const c = Math.cos(q.yaw),
     s = Math.sin(q.yaw)
-  const density = g.reduced ? 0.18 : g.lightMode ? 0.53 : 1
+  const density = g.reduced ? 0.18 : g.lightEffects ? 0.53 : 1
   const n = Math.round(33 * density * (load > 4 ? 0.75 : 1))
   const head = Math.floor(t * n)
-  const length = g.reduced ? 1 : g.lightMode || load >= 5 ? 2 : 3
+  const length = g.reduced ? 1 : g.lightEffects || g.effectLevel === 1 || load >= 5 ? 2 : 3
   const duration = id === 'lotus' ? 5.12 : 4.78
   const spinRate = g.reduced ? 0.17 : 1
   if (id === 'pinwheel') q.mesh.children[0].rotation.z = spin(Math.min(t, duration)) * spinRate
@@ -194,7 +194,7 @@ export function tracer(g: Game, q: PyroProp, id: Launcher) {
     v = q.velocity
   const palette = projectiles[id]
   g.details.dot(x, y, z, id === 'meteor' ? 0.633 : 0.386, pearl, 0.866)
-  const count = g.reduced ? 4 : id === 'meteor' ? 27 : 12
+  const count = g.reduced ? 4 : g.effectLevel === 2 ? 7 : id === 'meteor' ? 27 : 12
   for (let j = 0; j < count; j++) {
     const f = j / count
     const a = (id === 'meteor' ? 0.178 : 0.114) * f
@@ -207,7 +207,7 @@ export function tracer(g: Game, q: PyroProp, id: Launcher) {
       j % 4 ? palette.colour : pearl,
       1 - f
     )
-    if (!g.reduced && j % 2 === 0) {
+    if (!g.reduced && !g.effectLevel && j % 2 === 0) {
       g.details.dot(
         x - a * v.x + f * 0.225 * Math.sin(4 * j),
         y - a * v.y - f * 0.23,
@@ -233,10 +233,10 @@ export function handBurst(g: Game, q: PyroProp, id: Launcher) {
     uz = v.y * dx * l
   const r = ease(t) * Math.min(1, Math.max(0.22, q.distance * 0.169))
   const fade = 1 - smooth(0.355, 1.138, t)
-  const n = g.reduced ? 32 : g.lightMode ? 90 : 160
+  const n = g.reduced ? 32 : g.lightEffects ? 90 : 160
   if (id === 'confetti') {
     const rnd = seeded(q.seed)
-    for (let i = 0; i < (g.reduced ? 18 : g.lightMode ? 51 : 90); i++) {
+    for (let i = 0; i < (g.reduced ? 18 : g.lightEffects ? 51 : 90); i++) {
       const a = rnd() * tau
       const k = (0.362 + rnd() * 2.329) * t
       const h = (1.543 + rnd() * 3.36) * t - 4.111 * t * t

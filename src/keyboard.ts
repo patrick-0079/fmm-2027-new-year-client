@@ -1,3 +1,6 @@
+import { keys, hints, command, titleFor, onBindings } from './bindings.ts'
+import { aria, label } from './core/bindings.ts'
+export { physicalKey } from './core/bindings.ts'
 // The HUD and the game both use these bindings. The dialog also uses its
 // visible data-key attributes when dispatching commands. No hidden shortcuts
 // should activate a control on another page.
@@ -5,28 +8,32 @@ export const hudBindings: Record<string, string> = {
   bag: 'KeyB',
   'dress-up': 'KeyY',
   full: 'KeyZ',
-  bell: 'KeyL',
+  home: 'Home',
   camera: 'KeyV',
-  shutter: 'KeyP',
+  shutter: 'KeyQ',
   selfie: 'KeyT',
   tripod: 'KeyU',
-  timer: 'KeyN',
-  'cancel-capture': 'KeyP',
+  'zoom-in': 'Equal',
+  'zoom-out': 'Minus',
   'open-photos': 'KeyK',
   'last-shot': 'KeyK',
   'equip-camera': 'KeyP',
-  'open-keys': 'Slash',
+  pictures: 'KeyK',
   sound: 'KeyM',
   map: 'KeyG',
-  menu: 'Tab',
-  journal: 'KeyJ',
+  menu: 'KeyO',
+  'show-emotes': 'Period',
+
   action: 'KeyE',
 }
 export const gameKeys = new Set([
   ...Object.values(hudBindings),
-  'KeyI',
-  'KeyO',
+  'Comma',
+  'Semicolon',
   'KeyF',
+  'Slash',
+  'NumpadAdd',
+  'NumpadSubtract',
   'KeyC',
   'KeyQ',
   'KeyH',
@@ -38,50 +45,21 @@ export const gameKeys = new Set([
   ...Array.from({ length: 9 }, (_, i) => 'Digit' + (i + 1)),
 ])
 
-export function physicalKey(e: KeyboardEvent) {
-  if (e.key === '~' || e.key === '～' || e.key === '`') return 'Backquote'
-  if (e.code === 'NumpadEnter') return 'Enter'
-  if (/^Numpad[1-9]$/.test(e.code) && /^[1-9]$/.test(e.key)) return 'Digit' + e.key
-  if (e.key === '?' || e.key === '？' || e.key === '/') return 'Slash'
-  if (e.code && e.code !== 'Unidentified') return e.code
-  // Some external tablet keyboards report a key but no hardware code.
-  if (/^[a-z]$/i.test(e.key)) return 'Key' + e.key.toUpperCase()
-  if (/^[1-9]$/.test(e.key)) return 'Digit' + e.key
-  const fallback: Record<string, string> = {
-    ' ': 'Space',
-    '[': 'BracketLeft',
-    ']': 'BracketRight',
-    Control: 'ControlLeft',
-    Shift: 'ShiftLeft',
-  }
-  return fallback[e.key] ?? e.key
-}
-
-const labels: Record<string, string> = {
-  Slash: '/',
-  Delete: 'Del',
-  'Control+Enter': 'Ctrl+Enter',
-  'Shift+Enter': 'Shift+↵',
-  ArrowLeft: '←',
-  ArrowRight: '→',
-}
 export function keycap(button: HTMLElement, key: string) {
-  const text = labels[key] ?? key.replace(/^(Key|Digit)/, '')
-  const aria =
-    key === 'Slash'
-      ? '/ Shift+/'
-      : key === 'KeyB'
-        ? 'B I'
-        : key === 'Tab'
-          ? 'Tab O'
-          : key.replace(/^(Key|Digit)/, '')
-  button.setAttribute('aria-keyshortcuts', aria)
+  const scope = button.closest('section')?.id ?? (button.closest('#camera-bar') ? 'camera' : 'play')
+  const code = keys.code(key, scope)
+  const text = label(code)
+  button.setAttribute('aria-keyshortcuts', aria(code))
+  const icon = button.closest('#tool-strip, #camera-bar') || button.matches('#back,#dismiss,#accept')
+  const name = button.dataset.actionName ?? button.getAttribute('aria-label')?.replace(/（[^）]*）$/, '')
+  if ((icon || button.title) && name) titleFor(button, name, key, scope)
+  if (icon) return
   let cap = button.querySelector('kbd')
   if (!cap) {
     cap = document.createElement('kbd')
-    cap.textContent = text
     button.append(cap)
   }
+  cap.textContent = text
   cap.setAttribute('aria-hidden', 'true')
 }
 
@@ -94,9 +72,9 @@ const guide = [
       ['↑ ↓ ← →', '环顾四周'],
       ['Shift', '按住快跑'],
       ['空格', '跳跃'],
-      ['C', '切换蹲姿，或按住 Ctrl'],
+      ['C / Ctrl', '切换 / 按住潜行'],
       ['左键 / E', '互动、拾取或起身'],
-      ['X', '挥动右手'],
+      ['F / .', '挥手 / 表情动作'],
       ['右键 / Q', '使用或放置手中物品'],
       ['~', '锁定或释放鼠标'],
     ],
@@ -105,28 +83,28 @@ const guide = [
     '散步与拍照',
     'lens',
     [
-      ['B / I', '旅行背包'],
+      ['B', '旅行背包'],
       ['G', '散步地图'],
-      ['L', '信物与花海往返'],
-      ['P', '拿相机、拍照或取消定时'],
+      ['月光铃', '拿在手里按 Q 往返花海'],
+      ['P', '拿起或收起相机'],
       ['T', '自拍或切换支架取景'],
       ['U', '架设或收起三脚架'],
-      ['N', '定时关 / 3 / 5 / 10 秒'],
+      ['+ / −', '调节取景范围'],
       ['K', '本机相册'],
-      ['Home', '回花拱门或离开花海'],
+      ['Home', '回到花拱门'],
     ],
   ],
   [
     '视角与设置',
     'keys',
     [
-      ['Tab / O', '打开设置，再按返回'],
-      ['F', '返回或关闭消息'],
+      ['O', '打开设置，再按返回'],
+      ['X', '返回或关闭界面'],
       ['V', '第一、第三人称'],
       ['M', '声音开关'],
       ['Z', '全屏开关'],
       ['H', '隐藏或显示界面'],
-      ['/', '按键指南（也可按 ?）'],
+      ['/', '按键指南'],
       ['Tab', '菜单切换焦点'],
       ['Shift+Tab', '反向切换焦点'],
     ],
@@ -138,27 +116,25 @@ const guide = [
       ['1–9', '切换快捷格'],
       ['[  ]', '上一格、下一格'],
       ['↑ ↓ ← →', '背包选格'],
-      ['空格', '拿起或放下，F 取消'],
+      ['空格', '拿起或放下，X 取消'],
 
       ['Enter / Q', '使用物品'],
       ['1–9', '背包内放入快捷格'],
       ['Shift+Enter', '快速转移'],
       ['A D', '旋转人物预览'],
-      ['PgUp / PgDn', '背包翻页'],
+      ['PgUp / PgDn', '滚动背包'],
     ],
   ],
   [
-    '相册与手帐',
-    'book',
+    '照片与取景',
+    'gallery',
     [
       ['← →', '上一张、下一张'],
       ['S', '下载照片'],
       ['Del', '删除，再按一次确认'],
       ['P', '返回拍照'],
-      ['J', '跨年手帐'],
-      ['U', '展开或收起旅途拾遗'],
-      ['N', '重读贺卡'],
-      ['J', '从贺卡返回手帐'],
+      ['左键 / Q', '手持或支架取景时拍照'],
+      ['滚轮', '相机取景时变焦'],
       ['PgUp / PgDn', '面板上下翻页'],
     ],
   ],
@@ -180,19 +156,63 @@ const guide = [
 
 export function initKeycaps() {
   const root = document.getElementById('key-groups')!
+  const updates: (() => void)[] = []
   for (const [name, icon, rows] of guide) {
     const group = document.createElement('div')
-    group.innerHTML =
-      '<h3><i data-icon="' +
-      icon +
-      '"></i>' +
-      name +
-      '</h3>' +
-      rows.map(([code, desc]) => '<p><kbd>' + code + '</kbd><span>' + desc + '</span></p>').join('')
+    group.innerHTML = '<h3><i data-icon="' + icon + '"></i>' + name + '</h3>'
+    for (const [key, desc] of rows) {
+      const row = document.createElement('p'),
+        cap = document.createElement('kbd'),
+        text = document.createElement('span')
+      row.append(cap, text)
+      group.append(row)
+      updates.push(() => {
+        const scope =
+          name === '背包与快捷栏' && !desc.startsWith('上一格')
+            ? 'backpack'
+            : name === '照片与取景'
+              ? 'photo-page'
+              : 'camera'
+        const fixed = key.includes('Tab') || key.includes('Enter') || (name === '设置与邮局' && key !== 'Y')
+        cap.textContent = fixed
+          ? key
+          : key === '/'
+            ? label(keys.code('Slash'))
+            : key === 'Del'
+              ? label(keys.code('Delete', scope))
+              : key === 'F / .'
+                ? label(keys.code('KeyF')) + ' / ' + label(keys.code('Period'))
+                : hints(key, scope)
+        text.textContent = hints(desc, scope)
+      })
+    }
     root.append(group)
   }
-  for (const [id, code] of Object.entries(hudBindings)) keycap(document.getElementById(id)!, code)
-  for (const el of document.querySelectorAll<HTMLElement>('[data-key]')) keycap(el, el.dataset.key!)
+  for (const el of document.querySelectorAll<HTMLElement>(
+    '#hints kbd, #bag-help kbd, #portrait small kbd, .pocket-title kbd, #options .key-help kbd'
+  )) {
+    const original = el.textContent!
+    const scope = el.closest('#backpack') ? 'backpack' : 'play'
+    if (el.closest('#options') && original !== 'X') continue
+    updates.push(() => {
+      el.textContent = hints(original, scope)
+    })
+  }
+  for (const el of document.querySelectorAll<HTMLElement>('#mouse-guide,#photo-empty p')) {
+    const markup = el.innerHTML
+    updates.push(() => {
+      el.innerHTML = hints(markup, 'camera')
+    })
+  }
+  function refresh() {
+    keycap(document.getElementById('more-tools')!, 'Comma')
+    keycap(document.getElementById('open-card')!, 'Semicolon')
+    for (const [id, code] of Object.entries(hudBindings)) keycap(document.getElementById(id)!, code)
+    for (const el of document.querySelectorAll<HTMLElement>('[data-key]')) keycap(el, el.dataset.key!)
+    for (const update of updates) update()
+  }
+  onBindings(refresh)
+  refresh()
 }
 
 export function focusNext(root: HTMLElement, backward: boolean) {
@@ -207,15 +227,20 @@ export function focusNext(root: HTMLElement, backward: boolean) {
 
 export function focusPage(section: HTMLElement) {
   const selector: Record<string, string> = {
+    'emote-page': 'button',
     options: '#quality [aria-pressed=true]',
+    bindings: '[data-bind]',
     backpack: '.slot.picked',
     wardrobe: '#ensemble-list [tabindex="0"]',
-    album: 'summary',
+
     'photo-page': '#continue-photo',
-    'map-page': '#map-close',
-    'bell-page': '#locate',
+
     mailbox: '#wish-text',
     'key-page': '#guide-return',
+  }
+  if (section.id === 'map-page') {
+    document.getElementById('back')!.focus({ preventScroll: true })
+    return
   }
   const target = section.querySelector<HTMLElement>(selector[section.id])
   const panel = section.closest('dialog')!
@@ -232,7 +257,9 @@ export function focusPage(section: HTMLElement) {
 
 function settingsArrow(code: string) {
   const focus = document.activeElement as HTMLElement
-  const quality = [...document.querySelectorAll<HTMLButtonElement>('#quality button')]
+  const quality = [
+    ...(focus.closest('.tuning [role=group]')?.querySelectorAll<HTMLButtonElement>('button') ?? []),
+  ]
   const q = quality.indexOf(focus as HTMLButtonElement)
   const dir = code === 'ArrowUp' || code === 'ArrowLeft' ? -1 : 1
   if (q !== -1 && (code === 'ArrowLeft' || code === 'ArrowRight')) {
@@ -242,7 +269,7 @@ function settingsArrow(code: string) {
     return true
   }
   const items = [...document.querySelectorAll<HTMLElement>('.tuning button[aria-pressed=true],.tuning input')]
-  const i = q === -1 ? items.indexOf(focus) : 0
+  const i = items.indexOf(focus)
   if (i !== -1 && (code === 'ArrowUp' || code === 'ArrowDown')) {
     items[(i + dir + items.length) % items.length].focus()
     return true
@@ -252,12 +279,13 @@ function settingsArrow(code: string) {
 
 const closeKeys: Record<string, string> = {
   backpack: 'KeyB',
-  album: 'KeyJ',
+
   'key-page': 'Slash',
   'map-page': 'KeyG',
   wardrobe: 'KeyY',
   'photo-page': 'KeyK',
-  'bell-page': 'KeyL',
+
+  'emote-page': 'Period',
   options: 'KeyO',
 }
 type DialogControls = { close: () => void; bagKey: (code: string, e: KeyboardEvent) => boolean }
@@ -271,7 +299,7 @@ export function bindDialog(panel: HTMLDialogElement, { close, bagKey }: DialogCo
     (e) => {
       if (!panel.open || e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.altKey) return
       const section = panel.querySelector<HTMLElement>('section:not([hidden])')!
-      const code = physicalKey(e)
+      const code = command(e, section.id)
       const consume = () => {
         e.preventDefault()
         e.stopPropagation()
@@ -285,24 +313,32 @@ export function bindDialog(panel: HTMLDialogElement, { close, bagKey }: DialogCo
       }
       if (code === 'Tab') {
         consume()
-        if (section.id === 'options' && panel.dataset.tabToggle === 'true' && !e.shiftKey) {
-          if (!e.repeat) close()
-        } else focusNext(panel, e.shiftKey)
+        focusNext(panel, e.shiftKey)
         return
       }
       // Always leave letters, editing and punctuation to the postal editor.
       if (e.target instanceof HTMLTextAreaElement && !e.target.readOnly) return
       if (e.target instanceof HTMLInputElement && e.target.type === 'range' && code === 'Home') return
+      if (code === 'KeyX' && e.repeat) return consume()
       if (section.id === 'backpack' && bagKey(code, e)) return consume()
       if ((code === 'PageUp' || code === 'PageDown') && !(e.target instanceof HTMLInputElement)) {
         consume()
         panel.scrollBy(0, (code === 'PageDown' ? 1 : -1) * panel.clientHeight * 0.82)
         return
       }
-      if (code === 'KeyF') {
+      if (code === 'KeyX') {
         consume()
         if (!e.repeat) close()
         return
+      }
+      if (section.id === 'emote-page' && code.startsWith('Arrow')) {
+        const entries = [...section.querySelectorAll('button')]
+        const columns = getComputedStyle(section).gridTemplateColumns.split(' ').length
+        const shift =
+          code === 'ArrowUp' ? -columns : code === 'ArrowDown' ? columns : code === 'ArrowLeft' ? -1 : 1
+        const k = Math.max(0, entries.indexOf(document.activeElement as HTMLButtonElement))
+        entries[(k + shift + entries.length) % entries.length].focus()
+        return consume()
       }
       if (section.id === 'options' && code.startsWith('Arrow') && settingsArrow(code)) return consume()
       if (code === 'Enter' || code === 'Space') {
@@ -313,7 +349,7 @@ export function bindDialog(panel: HTMLDialogElement, { close, bagKey }: DialogCo
         }
         return
       }
-      const key = code === 'KeyI' ? 'KeyB' : code
+      const key = code
       const button = [...section.querySelectorAll<HTMLElement>('[data-key]')].find(
         (b) => b.dataset.key === key
       )

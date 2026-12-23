@@ -282,7 +282,9 @@ test('fuses check clearances, placed props are solid and timed effects recycle a
     g[flag] = false
   }
   g.grounded = false
-  assert.ok(toys.launch(g, 'crackers'))
+  g.pos.y = 4
+  assert.match(toys.launch(g, 'crackers'), /离地太高/)
+  g.pos.y = 0
   g.grounded = true
   g.build.blocks.push(collider(0, 9.04, 1, 0.07, 0, 0, 2))
   assert.ok(toys.launch(g, 'fountain'))
@@ -299,7 +301,8 @@ test('fuses check clearances, placed props are solid and timed effects recycle a
       id
     )
     assert.equal(scene.children.length, 1)
-    assert.ok(toys.launch(g, id))
+    // A second box cannot occupy the same launch pad. Handhelds don't need a pad.
+    if (!isLauncher(id)) assert.ok(toys.launch(g, id))
     assert.equal(sounds[0], isLauncher(id) ? 'shoot' : 'fuse')
     let peak = 0
     for (let i = 0; i < 194; i++) {
@@ -338,6 +341,11 @@ test('fuses check clearances, placed props are solid and timed effects recycle a
     else
       assert.deepEqual(sounds, ['fuse', 'lift', id === 'frost' ? 'ice' : id === 'peony' ? 'petals' : 'bloom'])
   }
+  for (const id of ['stardust', 'snowball']) for (let i = 0; i < 20; i++) assert.equal(toys.launch(g, id), '')
+  assert.equal(toys.active.length, 10)
+  assert.equal(scene.children.length, 10)
+  assert.ok(toys.active.every((q) => q.id === 'snowball'))
+  toys.clear()
   assert.ok(!toys.launch(g, 'comet'))
   toys.clear()
   assert.equal(scene.children.length + toys.blocks.length + toys.active.length, 0)

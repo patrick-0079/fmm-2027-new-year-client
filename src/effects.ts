@@ -225,7 +225,14 @@ export class Details {
     if (g.spark > 0 && !g.hideActor && (g.hero.wand.visible || g.hero.wandFirst.visible)) {
       const first = g.hero.wandFirst.visible
       const wand = first ? g.hero.wandFirst : g.hero.wand
-      const { p, intensity } = this.trail.draw(this, wand, g.spark, first ? 0.601 : 1, g.reduced, g.lightMode)
+      const { p, intensity } = this.trail.draw(
+        this,
+        wand,
+        g.spark,
+        first ? 0.601 : 1,
+        g.reduced,
+        g.lightEffects
+      )
       g.u.uWand.value.set(p.x, p.y, p.z, intensity)
     } else g.u.uWand.value.w = 0
     for (const guest of this.guests) guest.trail.draw(this, guest.wand, guest.left, 1, g.reduced, true, true)
@@ -296,7 +303,7 @@ export class Details {
   }
   private fieldLights(g: Game) {
     // Mist swallows the last few sparks before their tile can be unloaded.
-    const fadeDistance = g.lightMode ? 18 : 27
+    const fadeDistance = g.lightEffects ? 18 : 27
     const t = g.reduced ? 0 : g.time
     for (const q of g.build.actions) {
       const d = Math.hypot(q.x - g.pos.x, q.z - g.pos.z)
@@ -353,7 +360,7 @@ export class Details {
     if (t < 0.154 || t >= 18) return
     const x = hearth.x + 2.19 - g.field!.ox,
       z = hearth.z - 1.73 - g.field!.oz
-    for (let i = 0; i < (g.reduced ? 5 : 16); i++) {
+    for (let i = 0; i < (g.reduced || g.effectLevel === 2 ? 5 : g.effectLevel === 1 ? 10 : 16); i++) {
       const u = t - 0.168 - i * 0.031
       if (u <= 0) continue
       const phase = i * 2.399
@@ -375,15 +382,8 @@ export class Details {
     this.maxCount = limit
     // Bound fill rate while walking through overlapping showers, especially at high DPR.
     const playing = g.toys.active.length
-    this.sparkPixels.value = g.lightMode
-      ? playing >= 4
-        ? 24
-        : 46
-      : playing >= 5
-        ? 32
-        : playing >= 2
-          ? 49
-          : 74
+    this.sparkPixels.value =
+      g.lightMode || g.effectLevel > 0 ? (playing >= 4 ? 24 : 46) : playing >= 5 ? 32 : playing >= 2 ? 49 : 74
     this.footsteps(g, dt)
     this.sparkler(g)
     const lantern = g.u.uLantern.value
@@ -407,7 +407,7 @@ export class Details {
     }
     if (!g.reduced) {
       this.reactions(g.time)
-      if (g.indoors) {
+      if (g.indoors && g.effectLevel !== 2) {
         for (const s of [-1, 1])
           for (let j = 0; j < 8; j++) {
             const a = (ambient * 0.461 + j * 0.125) % 1
@@ -422,7 +422,7 @@ export class Details {
             )
           }
       }
-      if (!g.away && g.zone === 'garden' && !g.indoors) {
+      if (!g.away && g.zone === 'garden' && !g.indoors && g.effectLevel !== 2) {
         for (let j = 0; j < 15; j++) {
           const a = (ambient * 0.135 + j / 15) % 1
           this.dot(

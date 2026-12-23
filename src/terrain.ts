@@ -55,6 +55,30 @@ export function paths(m: Motion) {
         q.box(0.524 * i, 0.025, 0.45 * j, 0.493, 0.056, 0.43, j % 2 ? 0xdab58d : 0xeacda8)
     }
   }
+  // Join the archways to the paving on both banks and the moon pavilion.
+  for (const [lo, hi, z] of [
+    [-17, -1.6, 5],
+    [7.97, 15.31, -8.4],
+    [21.51, 23.55, -8.4],
+  ]) {
+    const count = Math.ceil((hi - lo) / 0.59)
+    const step = (hi - lo) / count
+    for (let j = 0; j < count; j++) {
+      const x = lo + (j + 0.5) * step
+      for (let i = -2; i <= 2; i++) {
+        const trim = Math.abs(i) === 2
+        p.box(
+          x,
+          0.001,
+          z + i * 0.526,
+          step - 0.006,
+          0.055,
+          0.519,
+          trim ? 0xddab91 : (i + j) % 2 ? 0xeac8ad : 0xf6d8b5
+        )
+      }
+    }
+  }
   // Edge scenery fills the non-walkable gaps behind the split-rail borders.
   landscape(p)
 }

@@ -1,3 +1,5 @@
+import { resting, type Action } from './core/seats.ts'
+import { progress, type Clip } from './core/emotes.ts'
 import { sparklerRod, spentSegments } from './sparkler.ts'
 import * as T from 'three'
 import {
@@ -62,6 +64,8 @@ export function player(scene: T.Scene, camera: T.Camera, u: Uniforms) {
   let shape = standardBody
   let rig = rigFor(shape)
   const root = new T.Group()
+  root.rotation.order = 'YXZ'
+  let posed = false
   const face = model(mat, head)
   const body = model(mat, torso)
   const limbs: T.Mesh[] = []
@@ -102,6 +106,25 @@ export function player(scene: T.Scene, camera: T.Camera, u: Uniforms) {
   const flowers = model(mat, (p) => bouquet(p, 0.612))
   face.add(wreath, starClip)
   root.add(flowers)
+  const love = model(mat, (p) => p.glyph(heart, 0, 0, 0, 0.058, 0.048, 0xff517f, LIGHT))
+  love.visible = false
+  root.add(love)
+  let smile: T.Mesh | undefined, sleepy: T.Mesh | undefined
+  function expressionFor(bliss: boolean, asleep: boolean) {
+    // Create alternative eyelids once, only for actors that use them. Changing
+    // clothes mid-clip must leave the player's own expression intact.
+    if (bliss && !smile) {
+      smile = model(mat, (p) => expression(p, 'smile', worn!.eyes))
+      face.add(smile)
+    }
+    if (asleep && !sleepy) {
+      sleepy = model(mat, (p) => expression(p, 'sleepy', worn!.eyes))
+      face.add(sleepy)
+    }
+    if (smile) smile.visible = bliss
+    if (sleepy) sleepy.visible = asleep
+    if (attachments.face) attachments.face.visible = !(bliss || asleep)
+  }
   let worn: Appearance | undefined,
     held: Slot = null,
     lit = false
@@ -260,6 +283,9 @@ export function player(scene: T.Scene, camera: T.Camera, u: Uniforms) {
   }
   return {
     root,
+    get posed() {
+      return posed
+    },
     uniforms: mat.uniforms,
     dispose() {
       const shapes = new Set<T.BufferGeometry>()
@@ -299,8 +325,38 @@ export function player(scene: T.Scene, camera: T.Camera, u: Uniforms) {
       wave: number,
       reduced: boolean,
       crouch = 0,
-      strike = 0
+      strike = 0,
+      seat?: Action,
+      clip?: Clip,
+      now = 0
     ) {
+      const rest = resting(seat?.id)
+      const f = seated ? 0 : progress(clip, now)
+      posed = rest || !!f
+      const kind = clip?.kind
+      const lively = !seated && f > 0.16 && f < 0.86
+      if (worn)
+        expressionFor(
+          lively && (kind === 'laugh' || kind === 'soar' || kind === 'cheer' || kind === 'heart'),
+          rest || (lively && (kind === 'kowtow' || kind === 'shy'))
+        )
+      if (rest) seated = false
+      love.visible = false
+      root.rotation.x = root.rotation.z = 0
+      const ease = (x: number) => {
+        const n = Math.min(1, Math.max(0, x))
+        return n * n * (3 - 2 * n)
+      }
+      // Dip into takeoff, follow a short arc, and soften the landing using the
+      // existing crouch joints. The feet stay planted during both dips.
+      const bouncing = clip?.kind === 'soar' && f > 0
+      const jump = Math.min(1, Math.max(0, (f - 0.184) / 0.528))
+      const lift = bouncing ? 4 * jump * (1 - jump) : 0
+      if (bouncing) {
+        const preload = ease(f / 0.115) * ease((0.184 - f) / 0.069)
+        const settle = ease((f - 0.712) / 0.079) * ease((1 - f) / 0.209)
+        crouch = Math.max(crouch, (reduced ? 0.22 : 0.54) * (preload + settle * 0.85))
+      }
       const spark = remaining > 0
       phase += (dt * walk * 2.91) / rig.leg
       const stride = air ? 0.23 : Math.sin(phase) * Math.min(0.69, walk * 0.129)
@@ -317,6 +373,7 @@ export function player(scene: T.Scene, camera: T.Camera, u: Uniforms) {
       face.rotation.y = Math.sin(t * 1.73) * 0.029 - 0.083 * arc
       face.position.y = shape.headY + bob + (reduced ? 0 : 0.009 * Math.sin(t * 2.42)) - down
       face.position.z = 0.193 * crouch * rig.scale
+      face.rotation.z = 0
       face.rotation.x = 0.108 * crouch
       if (attachments.charm) attachments.charm.rotation.z = reduced ? 0 : stride * 0.26
       body.rotation.x = lean
@@ -337,6 +394,7 @@ export function player(scene: T.Scene, camera: T.Camera, u: Uniforms) {
         const sign = i ? 1 : -1,
           arm = limbs[i * 2],
           leg = limbs[i * 2 + 1]
+        arm.rotation.y = 0
         arm.rotation.x = sign * stride + (seated ? -0.463 : 0)
         arm.rotation.z = sign * (0.069 + 0.028 * Math.cos(t * 2.831) + (seated ? 0.055 : 0))
         arm.position.y = shape.shoulder + bob - down * 0.817
@@ -456,13 +514,152 @@ export function player(scene: T.Scene, camera: T.Camera, u: Uniforms) {
         wandFirst.scale.setScalar(0.601)
         wandFirst.rotation.x = -0.69 * arc
       }
+      if (!posed) return
+      tool.visible =
+        toolFirst.visible =
+        lamp.visible =
+        lampFirst.visible =
+        wand.visible =
+        wandFirst.visible =
+          false
+      for (const b of balloons) b.visible = false
+      flowers.visible = false
+      // Physics and the camera use the seat centre. Put the soles half a body
+      // length towards the foot of the bed and rotate about the local side axis.
+      if (rest && seat) {
+        const slope = seat.id.startsWith('benchLounger') ? 0.128 : 0
+        const d = shape.height * 0.51 * Math.cos(slope)
+        root.position.set(
+          seat.x + Math.sin(seat.angle) * d,
+          seat.y + 0.306 * rig.width,
+          seat.z + Math.cos(seat.angle) * d
+        )
+        root.rotation.set(-Math.PI / 2 + slope, seat.angle, 0, 'YXZ')
+        face.rotation.x = 0.07
+        face.rotation.y = 0.11
+        for (let i = 0; i < 2; i++) {
+          limbs[i * 2].rotation.set(-0.193, 0, (i ? 1 : -1) * 0.075)
+          limbs[i * 2 + 1].rotation.x = -0.047
+        }
+        return
+      }
+      const a = ease(f / 0.22) * ease((1 - f) / 0.24)
+      const beat = Math.sin(f * Math.PI * 6)
+      const giggle = reduced ? 0.2 : Math.sin(Math.PI * 14 * f)
+      const kneel = ease(f / 0.221) * ease((1 - f) / 0.239)
+      const fold = ease((f - 0.18) / 0.224) * ease((0.8 - f) / 0.212)
+      const jab = ease((f - 0.242) / 0.127) * ease((0.702 - f) / 0.292)
+      // Visual gestures never displace the movement hull or rotate the player's view.
+      const tilt = (pitch: number) => {
+        root.rotation.x = pitch
+        root.position.y += shape.hip * (1 - Math.cos(pitch))
+        root.position.x -= Math.sin(root.rotation.y) * shape.hip * Math.sin(pitch)
+        root.position.z -= Math.cos(root.rotation.y) * shape.hip * Math.sin(pitch)
+      }
+      for (let i = 0; i < 2; i++) {
+        const side = i ? 1 : -1
+        const sleeve = limbs[2 * i]
+        sleeve.rotation.set(sleeve.rotation.x * (1 - a), 0, sleeve.rotation.z * (1 - a))
+        switch (kind) {
+          case 'wave':
+            if (!i) {
+              sleeve.rotation.x -= 0.55 * a
+              sleeve.rotation.z -= (2.54 + 0.29 * beat) * a
+            }
+            break
+          case 'spin':
+            sleeve.rotation.z += side * 1.34 * a
+            limbs[2 * i + 1].rotation.x += side * 0.31 * a
+            break
+          case 'soar':
+            // One arm leads the wave, the opposite heel kicks back.
+            sleeve.rotation.x += 0.56 * a - (i ? 0.36 : 1.09) * lift
+            sleeve.rotation.z +=
+              side * (i ? 1.27 : 2.51 + 0.25 * beat) * ease((f - 0.095) / 0.214) * ease((0.953 - f) / 0.265)
+            limbs[2 * i + 1].rotation.x += (i ? 1.01 : -0.4) * lift
+            break
+          case 'heart':
+            sleeve.rotation.x -= 1.46 * a
+            sleeve.rotation.z -= side * 0.274 * a
+            break
+          case 'laugh':
+            sleeve.rotation.x -= (0.783 + 0.067 * giggle) * a
+            sleeve.rotation.z -= side * 0.477 * a
+            break
+          case 'kowtow':
+            // Shins fold back first. Counter-rotate the hips as the shoulders
+            // descend, keeping both shins parallel to the floor at full bow.
+            limbs[2 * i + 1].rotation.x =
+              limbs[2 * i + 1].rotation.x * (1 - kneel) + 1.457 * kneel - 1.425 * fold
+            sleeve.rotation.x -= (0.671 + 1.985 * fold) * kneel
+            sleeve.rotation.z += side * 0.18 * kneel
+            break
+          case 'punch':
+            sleeve.rotation.x += i ? -1.07 * a + 0.67 * jab : 0.405 * a - 1.98 * jab
+            sleeve.rotation.y += i ? -0.35 * a : 0.134 * jab
+            sleeve.rotation.z += side * 0.165 * (a - jab)
+            limbs[2 * i + 1].rotation.x += side * 0.306 * a
+            break
+          case 'shy':
+            sleeve.rotation.x -= 2.024 * a
+            sleeve.rotation.z -= side * 0.382 * a
+            break
+          case 'bow':
+            sleeve.rotation.x += 0.54 * a
+            limbs[2 * i + 1].rotation.x -= 0.74 * a
+            break
+          case 'cheer':
+            sleeve.rotation.z += side * (2.34 + 0.26 * beat) * a
+            break
+        }
+      }
+      if (kind === 'spin') {
+        root.rotation.y += reduced ? 0.26 * beat * a : Math.PI * 2 * ease(f)
+        root.rotation.z = 0.11 * a
+      } else if (kind === 'soar') {
+        root.rotation.z = -0.137 * lift
+        root.rotation.y += 0.21 * lift
+        face.rotation.x -= 0.161 * lift
+        face.rotation.z = -0.102 * lift
+        root.position.y += lift * (reduced ? 0.13 : 0.81)
+      } else if (kind === 'laugh') {
+        tilt(a * (0.355 + 0.098 * giggle))
+        face.rotation.z = 0.101 * a * beat
+        face.rotation.x = -0.15 * a
+        body.rotation.y = 0.126 * a * beat
+      } else if (kind === 'kowtow') {
+        tilt(1.425 * fold)
+        root.position.y -= Math.max(0, shape.hip - 0.255 * rig.scale) * kneel
+        face.rotation.x = 0.173 * kneel
+      } else if (kind === 'punch') {
+        root.rotation.y += 0.476 * a - 0.775 * jab
+        face.rotation.y -= 0.36 * a - 0.526 * jab
+        tilt(0.179 * jab)
+      } else if (kind === 'shy') {
+        tilt(0.109 * a)
+        face.rotation.z = 0.13 * beat * a
+        face.rotation.x = 0.123 * a
+        face.rotation.y = 0.159 * beat * a
+      } else if (kind === 'heart') {
+        love.visible = true
+        love.position.set(0, shape.shoulder - 0.03 * a, 0.657 * rig.width)
+        love.scale.setScalar(a * (reduced ? 1 : 1 + 0.107 * beat))
+        face.rotation.z = 0.092 * a
+      } else if (kind === 'bow') tilt(0.74 * a)
+      else if (kind === 'cheer' && !reduced)
+        root.position.y += 0.258 * a * Math.abs(Math.sin(f * Math.PI * 3))
+      else if (kind === 'wave') face.rotation.z = -0.124 * a
+      if (first) {
+        hand.rotation.x += a * (kind === 'soar' ? 1.21 : 0.39) + a * 0.1 * beat
+        if (kind === 'punch') hand.position.z -= 0.457 * jab
+      }
     },
   }
 }
 
 const villagers = [
   { x: -7.832, z: 1.674, hat: 0x61a2cd, coat: 0x4895b7, id: 'rabbit', name: '棉糖', rabbit: true },
-  { x: 12.478, z: -7.823, hat: 0xee667c, coat: 0xcc5059, id: 'bear', name: '栗子', rabbit: false },
+  { x: 12.172, z: -10.576, hat: 0xee667c, coat: 0xcc5059, id: 'bear', name: '栗子', rabbit: false },
 ]
 
 export function registerResidents(b: Build) {

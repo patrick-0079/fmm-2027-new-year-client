@@ -60,7 +60,7 @@ test('temporary wardrobe and stock never overwrite the solo inventory or unlock 
   assert.ok(leave)
   assert.equal(pack.mount(special, new Set()), undefined)
   assert.equal(pack.amount('sakura'), '2')
-  assert.equal(pack.amount('snowball'), '∞')
+  assert.equal(pack.amount('snowball'), '')
   assert.equal(pack.hold('digits'), false)
   assert.equal(pack.add('flowers'), false)
   assert.equal(pack.wardrobe.wearSet('tide'), false)
@@ -84,7 +84,7 @@ test('temporary wardrobe and stock never overwrite the solo inventory or unlock 
   assert.ok(pack.temporary)
   stop()
   assert.equal(pack.encode(), before)
-  assert.equal(pack.amount('digits'), '∞')
+  assert.equal(pack.amount('digits'), '')
 })
 test('invalid permissions fail closed. Only visible fields survive remote actor updates', () => {
   for (const patch of [

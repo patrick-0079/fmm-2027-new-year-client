@@ -25,7 +25,7 @@ function previous(): Card | undefined {
 }
 
 // A single local keepsake. Never place player text in innerHTML, a URL or
-// network storage. The journal remains usable even when storage is blocked.
+// network storage. The card stays readable if storage is blocked.
 export function postOffice(open: (page: string) => void, close: () => void, post: (saved: boolean) => void) {
   const input = byId<HTMLTextAreaElement>('wish-text')
   const picker = byId('choose-stamp'),
@@ -75,20 +75,20 @@ export function postOffice(open: (page: string) => void, close: () => void, post
   function show(view: boolean, stamp?: number) {
     input.readOnly = view
     picker.hidden = byId('compose').hidden = byId('stamp-help').hidden = view
-    byId('album-back').hidden = !view
+    byId('card-close').hidden = !view
     input.value = card?.message ?? greeting
     choose(stamp ?? card?.stamp ?? 0)
     changed()
     info.textContent = view
       ? stored
-        ? '这张贺卡收藏在本机手帐里。回到迎新小镇的邮局可以重写。'
+        ? '这张贺卡已保存在本机。回到迎新小镇的邮局可以重写。'
         : '浏览器未允许保存，贺卡会保留到这次散步结束。'
-      : (card ? '再次投递会替换手帐里的贺卡。' : '写几句话，选一枚喜欢的邮票。') +
-        '贺卡只保存在本机，随时可以在手帐里重读。'
+      : (card ? '再次投递会替换上一张贺卡。' : '写几句话，选一枚喜欢的邮票。') +
+        '贺卡只保存在本机，点击上方的信封即可重读。'
     open('mailbox')
   }
   read.onclick = () => show(true)
-  byId('album-back').onclick = () => open('album')
+  byId('card-close').onclick = close
   byId('leave-post').onclick = close
   seal.onclick = () => {
     const message = input.value.trim()

@@ -33,13 +33,7 @@ try {
     const bytes = await readFile(path)
     assert.equal(bytes.readUInt32BE(0), 0x89504e47)
     const dimensions = [bytes.readUInt32BE(16), bytes.readUInt32BE(20)]
-    assert.deepEqual(
-      dimensions,
-      await p.evaluate(() => [
-        document.querySelector('#world').width,
-        document.querySelector('#world').height,
-      ])
-    )
+    assert.deepEqual(dimensions, await p.evaluate(() => captureSizes.at(-1)))
     assert.ok(bytes.byteLength > 40000)
     console.log('PNG', name, dimensions, bytes.length)
   }
@@ -53,14 +47,17 @@ try {
     // Inspect the scene at the moment it is drawn, before PNG encoding.
     const render = game.renderer.render.bind(game.renderer)
     window.framesSaved = []
+    window.captureSizes = []
     game.renderer.render = (scene, cam) => {
-      if (game.takingPhoto && scene === game.scene && cam === game.camera)
+      if (game.takingPhoto && scene === game.scene && cam === game.camera) {
+        captureSizes.push([game.renderer.domElement.width, game.renderer.domElement.height])
         framesSaved.push({
           hand: game.hero.hand.visible,
           tool: game.hero.toolFirst.visible,
           actor: game.hero.root.visible,
           debug: scene.children.some((c) => c.isLineSegments && c.visible),
         })
+      }
       return render(scene, cam)
     }
   })
@@ -73,7 +70,7 @@ try {
     .locator('#backpack .slot')
     .evaluateAll((nodes) => nodes.map((n) => [n.dataset.item, n.querySelector('b').textContent]))
   assert.equal(slots.length, 63)
-  for (const [id, quantity] of slots) assert.equal(quantity, id ? '∞' : '')
+  for (const [, quantity] of slots) assert.equal(quantity, '')
   assert.equal(slots.filter(([id]) => id === 'camera').length, 1)
   assert.equal(slots.filter(([id]) => id === 'moonbell').length, 0)
   await click('storage [data-item=camera]')
@@ -137,7 +134,7 @@ try {
   await key('v')
   await p.waitForFunction(() => game.distance > 5)
   await snap('third')
-  await key('p')
+  await key('q')
   await p.waitForSelector('#last-shot:visible')
   await p.reload()
   await ready()

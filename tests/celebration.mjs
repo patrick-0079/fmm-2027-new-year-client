@@ -68,7 +68,7 @@ try {
     { midnight: MIDNIGHT, duration: SHOW }
   )
   await page.waitForFunction(() => game.clockView.input === '2026-12-31T23:59:56')
-  await page.keyboard.press('f')
+  await page.keyboard.press('x')
   await page.waitForFunction(() => game.clockView.input === '2027-01-01T00:00:02')
   assert.equal(await page.locator('#preview, #show').count(), 0)
   await page.keyboard.press('v')

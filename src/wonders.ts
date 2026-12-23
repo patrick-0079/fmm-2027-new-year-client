@@ -54,7 +54,7 @@ export function discoveryText(g: Game, key: Secret) {
   if (key === 'foxnote' && !g.wardrobe.canMatch('ember'))
     return [data[0], '蹲到小狐狸身边，再摸摸它', '狐狸蹭了蹭你的手，在雪地里留下了一枚小小的爪印。', data[3]]
   if (key === 'choir' && !g.wardrobe.has('tide'))
-    return [data[0], data[1], '三盏小灯在空中合成一曲。合唱的回声留在了你的手帐里。', data[3]]
+    return [data[0], data[1], '三盏小灯在空中合成一曲，潮汐新装已放进衣橱。', data[3]]
   return data
 }
 export class Wonders {

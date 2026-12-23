@@ -41,7 +41,7 @@ export function fair(m: Motion, zone: Zone) {
     cocoa(m, p.at(-7.52, 0, -6.58, 0.86))
     fortune(m, p.at(7.52, 0, -6.58, -0.86))
   } else if (zone === 'courage') {
-    bells(m, p.at(13.38, 0, 4.864, -Math.PI))
+    bells(m, p.at(16.79, 0, 5.463, -Math.PI / 2))
     windmill(m, p.at(-4.51, 0, -10.49, 0.84))
   } else if (zone === 'hill') telescope(m, p.at(-4.97, 0, -5.653, 0.57))
 }

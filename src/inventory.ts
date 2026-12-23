@@ -32,7 +32,7 @@ export class Backpack {
   }
   amount(id: Item) {
     const count = this.quantity(id)
-    return Number.isFinite(count) ? String(count) : '∞'
+    return Number.isFinite(count) ? String(count) : ''
   }
   readStock() {
     return { ...this.#stock }

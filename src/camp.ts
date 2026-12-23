@@ -1,56 +1,84 @@
 import { fireflyJar } from './fair-models.ts'
-import {
-  type Part,
-  WOOD,
-  BEAM,
-  SOFT,
-  LIGHT,
-  oak,
-  cream,
-  walnut,
-  pine,
-  pink,
-  violet,
-  snow,
-  SNOW,
-} from './blocks.ts'
+import { type Part, WOOD, BEAM, SOFT, LIGHT, oak, cream, walnut, pine, violet, snow, SNOW } from './blocks.ts'
 import type { Motion } from './district.ts'
-import { lantern, bench, pennants, cushion, parcel } from './props.ts'
+import { lantern, bench, pennants, parcel } from './props.ts'
 import { smooth } from './rules.ts'
 
 export const hearth = { x: 4.166, z: 10.44 }
+export const tentOffset = { x: -2.845, z: -4.896, angle: 0.558 }
+function canopy(p: Part) {
+  return p.at(tentOffset.x, 0, tentOffset.z, tentOffset.angle)
+}
+function sunbed(p: Part, id: string, accent: number) {
+  // Woven canvas, fluted headrest and a folding beech frame.
+  for (const side of [-1, 1]) {
+    const a = p.at(0.598 * side, 0, 0)
+    for (const end of [-1, 1]) {
+      a.box(0, 0.205, 0.91 * end, 0.105, 0.392, 0.135, walnut, BEAM)
+      a.box(0, 0.061, 0.91 * end, 0.127, 0.101, 0.237, oak, WOOD)
+    }
+    a.box(0, 0.39, 0, 0.11, 0.143, 2.73, oak, WOOD)
+    a.cube(0, 0.493, 1.32, 0.123, cream)
+  }
+  p.box(0, 0.43, 0, 1.132, 0.212, 2.695, cream, SOFT)
+  for (let i = -3; i <= 3; i++) p.box(i * 0.16, 0.548, 0, 0.161, 0.041, 2.68, i % 2 ? cream : accent, SOFT)
+  for (let j = 0; j < 4; j++) {
+    p.box(0, 0.558 + j * 0.044, -0.58 - j * 0.196, 1.115, 0.104, 0.21, j % 2 ? accent : cream, SOFT)
+  }
+  p.box(0, 0.775, -1.076, 0.844, 0.175, 0.365, 0xffe4c3, SOFT)
+  p.block(0, 0, 1.304, 2.73, 0.57)
+  p.block(0, -0.96, 1.119, 0.688, 0.86, 0.56)
+  p.action(id, '在躺椅上休息', 0, 0.57, 0.035, 2.108)
+}
+export function campFurniture(p: Part) {
+  bench(p.at(2.388, 0, 0.461, -1.873), 'camp')
+  const tent = canopy(p)
+  tent.solid(0, 0.063, 0, 5.476, 0.126, 4.685, 0x8a5278, SOFT)
+  for (const i of [-1, 0, 1]) {
+    const q = tent.at(i * 1.28, 0, -0.45)
+    const c = [0x539aa9, 0xd56879, 0x9676b9][i + 1]
+    q.box(0, 0.153, 0, 1.175, 0.129, 2.978, cream, SOFT)
+    q.box(0, 0.216, 0.214, 1.18, 0.122, 2.482, c, SOFT)
+    q.box(0, 0.279, -0.876, 1.18, 0.047, 0.184, cream, SOFT)
+    for (let k = -1; k <= 1; k++) q.box(k * 0.382, 0.286, 1.095, 0.12, 0.028, 0.116, 0xffd08a)
+    q.box(0, 0.269, -1.096, 0.932, 0.167, 0.446, 0xffdfbd, SOFT)
+    q.block(0, 0, 1.18, 2.98, 0.277, 0.095)
+  }
+  tent.action('benchTent', '躺进睡袋', 0, 0.277, -0.332, 3.32)
+  // Face the field and leave the walking lane beside the campfire clear.
+  sunbed(p.at(-4.65, 0, 1.45, 0.332), 'benchLoungerMint', 0x61bdb3)
+  sunbed(p.at(-2.935, 0, 1.11, 0.332), 'benchLoungerPeach', 0xf48789)
+}
+
 export function camp(m: Motion, p: Part) {
   fireflyJar(m, p.at(2.19, 0, -1.73, -0.51))
-  const tent = p.at(-1.995, 0, -2.924, 0.558)
+  const tent = canopy(p)
   for (const i of [-1, 1]) {
-    for (let j = 0; j < 11; j++) {
-      const q = tent.at(i * (1.878 - j * 0.171), j * 0.262 + 0.181, 0)
-      q.block(0, 0, 0.248, 4.16, j > 6 || j === 0 ? 0.21 : 0.172, -0.172)
-      q.box(0, 0, 0, 0.238, 0.344, 4.138, j === 0 || j === 10 ? 0xd57059 : 0xffc17f, SOFT)
-      q.box(0, 0, -1.916, 0.245, 0.347, 0.269, oak, BEAM)
-      q.box(0, 0, 1.926, 0.246, 0.342, 0.271, walnut, BEAM)
-      q.box(i * 0.041, 0, 2.057, 0.24, 0.343, 0.054, cream)
-      if (j > 6 || j === 0) q.box(0.067 * i, 0.176, 0, 0.268, 0.067, 4.129, snow, SNOW)
-      if (j > 7) tent.box(0, j * 0.262 + 0.181, 1.967, (11 - j) * 0.357, 0.263, 0.153, 0xf29480)
+    for (let j = 0; j < 15; j++) {
+      const q = tent.at(i * (2.94 - j * 0.202), 0.17 + j * 0.27, 0)
+      q.box(0, 0, 0, 0.276, 0.337, 4.832, j === 0 || j === 14 ? 0xd76d57 : 0xffbc79, SOFT)
+      q.block(0, 0, 0.276, 4.832, 0.169, -0.169)
+      for (const end of [-1, 1]) q.box(0, 0, 2.307 * end, 0.293, 0.35, 0.243, walnut, BEAM)
+      q.box(0.058 * i, 0.014, 2.443, 0.276, 0.329, 0.048, cream)
+      if (j > 9 || j === 0) q.box(0.06 * i, 0.171, 0, 0.304, 0.064, 4.866, snow, SNOW)
+      if (j % 2 === 1) q.cube(0.084 * i, 0.031, 2.49, 0.096, j % 4 === 1 ? 0xffbc61 : 0xff9880, LIGHT)
     }
-    const stake = tent.at(i * 1.429, 0, 2.128)
-    stake.box(0, 1.423, 0, 0.085, 2.857, 0.087, walnut, BEAM)
-    stake.box(0, 0.197, 0, 0.117, 0.398, 0.111, oak, BEAM)
-    stake.cube(0, 2.91, 0, 0.141, cream)
-    stake.block(0, 0, 0.116, 0.117, 2.938)
+    const post = tent.at(i * 1.927, 0, 2.474)
+    post.solid(0, 1.335, 0, 0.11, 2.67, 0.11, walnut, BEAM)
+    post.box(0, 2.58, 0, 0.19, 0.171, 0.19, cream)
+    lantern(post.at(0, 2.658, 0), 0.55)
   }
-  for (let k = 0; k < 10; k++)
-    tent.solid(0, k * 0.262 + 0.181, -1.985, 3.77 - 0.34 * k, 0.268, 0.106, 0xd47751, SOFT)
-  // Only the triangular lintel closes the front, not the whole tent.
-  for (let j = 8; j < 11; j++)
-    tent.block(0, 1.967, (11 - j) * 0.357, 0.153, j * 0.262 + 0.3125, j * 0.262 + 0.0495)
-  tent.solid(0, 0.047, 0, 3.428, 0.095, 4.022, 0xb27292)
-  for (const i of [-1, 1]) cushion(tent.at(i * 0.549, 0.091, -0.692), i > 0 ? pink : violet)
-  tent.solid(0, 2.922, 0, 0.308, 0.247, 4.294, snow, SNOW)
-  pennants(tent.at(0, 2.857, 2.093), 2.856, 7)
-  tent.light(0, 1.075, -0.53, 3.254, 1.995)
-  lantern(tent.at(-1.338, 0, 2.336), 0.916)
-  parcel(tent.at(1.498, 0, 2.328), 0.694, violet)
+  for (let j = 0; j < 15; j++) {
+    const width = 5.89 - 0.404 * j
+    tent.solid(0, j * 0.27 + 0.17, -2.349, width, 0.272, 0.113, 0xdd826a, SOFT)
+    if (j >= 10) tent.solid(0, j * 0.27 + 0.17, 2.334, width, 0.275, 0.145, 0xf59677, SOFT)
+  }
+  tent.solid(0, 4.073, 0, 0.365, 0.253, 4.995, snow, SNOW)
+  pennants(tent.at(0, 2.733, 2.515), 3.855, 9)
+  tent.light(0, 1.45, -0.55, 4.533, 2.332)
+  tent.glow(0, 2.612, -0.51, 2.063, 0.24, 0xffb965)
+  lantern(tent.at(-2.338, 0, 2.58), 0.985)
+  parcel(tent.at(2.338, 0, 2.58), 0.744, violet)
   for (let i = 0; i < 11; i++) {
     const a = (i * Math.PI * 2) / 11
     p.at(0, 0, 0, a).block(0, 0.814, 0.416, 0.374, 0.3315, -0.0155, false)
@@ -102,6 +130,6 @@ export function camp(m: Motion, p: Part) {
   for (let i = 0; i < 3; i++)
     p.at(0, 0, 0, (i * Math.PI) / 3).block(0, 0, 1.242, 0.271, 0.437 + i * 0.088, 0.149 + i * 0.088, false)
   p.action('camp', '拨一拨营火', 0, 0.757, 0, 2.547)
-  bench(p.at(2.388, 0, 0.461, -1.873), 'camp')
+  campFurniture(p)
   lantern(p.at(-1.432, 0, 1.771), 0.68, 1.166)
 }

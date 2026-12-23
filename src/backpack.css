@@ -294,32 +294,20 @@ body:has(#hand-label:not([hidden])) #hints {
 }
 #storage {
   margin-bottom: 14px;
+  max-height: clamp(116px, min(32dvh, var(--bag-width) * 0.28), 258px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  align-content: start;
+  scrollbar-width: thin;
+  scrollbar-color: #8b9dc9 #111b3b;
+  scroll-padding-block: 6px;
+  touch-action: pan-y;
 }
-#pocket-pages {
-  margin: 0 auto 0 12px;
-  display: flex;
-  gap: 3px;
-  align-self: center;
-  border-radius: 9px;
-  padding: 3px;
-  background: #0d1837;
+#storage .slot {
+  touch-action: pan-y;
 }
-#pocket-pages button {
-  background: transparent;
-  border: 1px solid transparent;
-  color: #d3dff9;
-  font:
-    700 15px/1 Georgia,
-    serif;
-  min-height: 26px;
-  min-width: clamp(31px, 4.8vw, 52px);
-  border-radius: 6px;
-  padding: 4px;
-}
-#pocket-pages button[aria-pressed='true'] {
-  background: #564363;
-  border-color: #efc780;
-  color: #ffe5a9;
+#capacity {
+  margin-right: auto;
 }
 #panel .slots {
   background: #0e1734;
@@ -562,13 +550,6 @@ body:has(#hand-label:not([hidden])) #hints {
     bottom: 214px;
     left: 24px;
   }
-  #hud header {
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  #hud #bell {
-    top: 71px;
-  }
   header .place {
     height: 36px;
     font-size: 12px;
@@ -591,10 +572,6 @@ body:has(#hand-label:not([hidden])) #hints {
   }
 }
 @media (max-width: 411px) {
-  header nav {
-    display: grid;
-    grid-template-columns: repeat(4, 35px);
-  }
   #hud #notice {
     top: 136px;
   }
@@ -625,66 +602,4 @@ body:has(#hand-label:not([hidden])) #hints {
     gap: 4px;
     padding: 4px;
   }
-}
-
-#discoveries {
-  padding: 11px 14px;
-  margin: 12px 0;
-  border-radius: 10px;
-  background: #101937;
-  border: 1px solid #7783b856;
-}
-#discoveries summary {
-  cursor: pointer;
-  color: #ffe8bb;
-  font-size: 14px;
-  font-weight: 700;
-  outline-offset: 4px;
-}
-#secret-count {
-  margin-left: 5px;
-  color: #ffd19e;
-  font-size: 13px;
-}
-#discoveries small {
-  float: right;
-  color: #bdc7e2;
-  font-weight: 500;
-  line-height: 20px;
-}
-#discoveries[open] small {
-  display: none;
-}
-#secrets > div {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 10px;
-  padding-top: 10px;
-  color: #b5c1df;
-  border-top: 1px solid #7587b324;
-}
-#secrets > div.found {
-  color: #fff1df;
-}
-#secrets p {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.7;
-}
-#secrets strong {
-  margin-right: 10px;
-  color: #b7c0da;
-}
-#secrets .found strong {
-  color: #ffcd98;
-}
-#secrets i {
-  width: 25px;
-  height: 25px;
-  flex-shrink: 0;
-}
-#secrets > div:not(.found) i {
-  opacity: 0.5;
-  filter: grayscale(1);
 }
