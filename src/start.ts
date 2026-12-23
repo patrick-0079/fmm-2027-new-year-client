@@ -47,6 +47,8 @@ function failed(message: string, error?: unknown) {
 
 export type RuntimeOptions = { ready?: (hooks: Hooks) => void }
 export async function start(options: RuntimeOptions = {}) {
+  // The reload shortcut also needs its label when WebGL initialization fails.
+  initKeycaps()
   const resetRecording = setupBindings()
   const canvas = byId<HTMLCanvasElement>('world')
   if (!canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' })) {
@@ -110,7 +112,6 @@ export async function start(options: RuntimeOptions = {}) {
     }
   )
   game.beforeRender = hooks.update
-  initKeycaps()
   paintAll()
   const panel = byId<HTMLDialogElement>('panel'),
     hud = byId('hud'),
