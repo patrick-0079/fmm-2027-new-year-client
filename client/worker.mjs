@@ -10,7 +10,7 @@ assert(api && new URL(api).origin === api, '请配置 FMM_API_ORIGIN')
 const dir = 'tmp/workers/multiplayer'
 const config = 'wrangler.multiplayer.jsonc'
 const worker = JSON.parse(await readFile(config, 'utf8'))
-const site = 'garden.example.invalid'
+const site = 'multiplayer.garden.example.invalid'
 assert.equal(worker.name, 'fmm-2027-new-year-multiplayer')
 assert.equal(worker.assets.directory, './' + dir)
 assert.deepEqual(worker.routes, [{ pattern: site, custom_domain: true }])
