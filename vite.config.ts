@@ -10,11 +10,13 @@ import { encode, type PackIndex } from './src/pack-format.ts'
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   // A compile-time flag only. URLs and saved preferences cannot enable it.
-  const debug = mode === 'debug' || mode === 'preview' || /^(1|true)$/i.test(env.VITE_DEBUG ?? '')
+  const offline = mode === 'offline'
+  const debug =
+    !offline && (mode === 'debug' || mode === 'preview' || /^(1|true)$/i.test(env.VITE_DEBUG ?? ''))
   const channel = debug ? 'preview' : 'main'
   const index: PackIndex = { format: 1, channel, packs: {} as PackIndex['packs'] }
   const files = new Map<string, Uint8Array>()
-  if (command === 'build') {
+  if (command === 'build' && !offline) {
     for (const zone of zoneKeys) {
       const { build } = construct(zone)
       const baked = zone === 'meadow' ? undefined : { lamps: build.lights, ...shadows(build.bricks, zone) }
@@ -46,7 +48,7 @@ export default defineConfig(({ command, mode }) => {
     },
     define: {
       __GAME_DEBUG__: JSON.stringify(debug),
-      __PACKS__: JSON.stringify(command === 'build' ? index : null),
+      __PACKS__: JSON.stringify(command === 'build' && !offline ? index : null),
     },
     build: {
       target: 'es2020',
@@ -54,9 +56,13 @@ export default defineConfig(({ command, mode }) => {
       // sheet only when the inspector itself is part of the build.
       cssCodeSplit: false,
       license: { fileName: 'third-party-licenses.md' },
-      chunkSizeWarningLimit: 650,
+      chunkSizeWarningLimit: offline ? 1800 : 650,
       rolldownOptions: {
-        output: { codeSplitting: { groups: [{ name: 'three', test: /node_modules[\\/]three[\\/]/ }] } },
+        output: {
+          codeSplitting: offline
+            ? false
+            : { groups: [{ name: 'three', test: /node_modules[\\/]three[\\/]/ }] },
+        },
       },
     },
     plugins: [
@@ -86,6 +92,7 @@ export default defineConfig(({ command, mode }) => {
         name: 'fufu-scene-packs',
         apply: 'build',
         generateBundle() {
+          if (offline) return
           for (const [name, source] of files)
             this.emitFile({ type: 'asset', fileName: 'packs/' + name, source })
           this.emitFile({

@@ -17,6 +17,7 @@ function publicState(m) {
     autoRent,
     autoGuard,
     shieldFirst,
+    offers, // Shop prices are sent only to the active, non-automated buyer.
     visibleHands,
     ...fields
   } = m.play ?? {}

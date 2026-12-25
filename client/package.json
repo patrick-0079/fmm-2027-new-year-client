@@ -11,8 +11,7 @@
     "build": "npm --prefix .. run build:multiplayer",
     "test": "node --test tests/*.test.mjs",
     "test:browser": "node tests/browser.mjs",
-    "test:service": "node ../server/tests/session.mjs",
-    "deploy": "npm --prefix .. run deploy:multiplayer --"
+    "test:service": "node ../server/tests/session.mjs"
   },
   "dependencies": {
     "@msgpack/msgpack": "3.1.3",

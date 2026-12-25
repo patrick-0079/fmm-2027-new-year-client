@@ -1,5 +1,5 @@
 {
-  "name": "fufu-midnight",
+  "name": "fmm-2027-new-year-client",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
   "version": "0.4.0",
@@ -11,8 +11,6 @@
     "build:debug": "tsc --noEmit && vite build --mode debug --outDir tmp/debug-dist",
     "preview:debug": "vite preview --host 127.0.0.1 --port 4174 --strictPort --outDir tmp/debug-dist --bypass-lock",
     "release:debug": "npm run build:debug && npm run packs:verify -- --site=tmp/debug-dist && node scripts/release.mjs --debug",
-    "build:worker": "tsc --noEmit && node scripts/build-worker.mjs main",
-    "build:worker:preview": "tsc --noEmit && node scripts/build-worker.mjs preview",
     "deploy:worker": "node scripts/publish-worker.mjs main",
     "deploy:worker:preview": "node scripts/publish-worker.mjs preview",
     "preview": "vite preview --host 127.0.0.1",
@@ -54,9 +52,12 @@
     "release": "npm run build && npm run packs:verify && node scripts/release.mjs",
     "format": "prettier --write src tests scripts index.html vite.config.ts tsconfig.json package.json",
     "test:live:fallback": "node tests/live-fallback.mjs",
+    "build:site": "tsc --noEmit && node scripts/build-worker.mjs main",
+    "build:site:preview": "tsc --noEmit && node scripts/build-worker.mjs preview",
+    "build:offline": "tsc --noEmit && vite build --mode offline --outDir tmp/offline && node scripts/offline.mjs",
+    "test:offline": "node tests/offline.mjs",
     "dev:multiplayer": "vite --config client/vite.config.ts --mode multiplayer --host 127.0.0.1 --port 4390 --strictPort",
     "build:multiplayer": "tsc --noEmit -p client && vite build --config client/vite.config.ts --mode multiplayer && node client/worker.mjs build",
-    "deploy:multiplayer": "node client/worker.mjs deploy",
     "test:multiplayer": "npm --prefix client test && node server/tools/catalog.mjs --check"
   },
   "dependencies": {
@@ -71,5 +72,15 @@
     "typescript": "~6.0.3",
     "vite": "^8.4.5",
     "wrangler": "^4.156.0"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/patrick-0079/fmm-2027-new-year-client.git"
+  },
+  "engines": {
+    "node": ">=24.12.0"
+  },
+  "workspaces": [
+    "client"
+  ]
 }

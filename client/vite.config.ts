@@ -2,8 +2,7 @@ import { type Plugin, defineConfig, loadEnv, mergeConfig } from 'vite'
 import solo from '../vite.config.ts'
 
 export default defineConfig((options) => {
-  const origin = loadEnv('multiplayer', process.cwd(), 'FMM_').FMM_API_ORIGIN
-  if (!origin) throw Error('请在构建环境配置 FMM_API_ORIGIN')
+  const origin = loadEnv('multiplayer', process.cwd(), 'FMM_').FMM_API_ORIGIN || 'http://127.0.0.1:15790'
   const url = new URL(origin)
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
   if (url.origin !== origin || (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)))

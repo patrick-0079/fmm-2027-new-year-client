@@ -3,44 +3,13 @@ import { readFile, writeFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import { loadEnv } from 'vite'
-import { localRelease } from '../scripts/local-release.mjs'
-import { verifySite, waitForRelease } from '../scripts/publish-worker.mjs'
-
 const env = loadEnv('multiplayer', process.cwd(), 'FMM_')
-const api = env.FMM_API_ORIGIN
+const api = env.FMM_API_ORIGIN || 'http://127.0.0.1:15790'
 assert(api && new URL(api).origin === api, '请配置 FMM_API_ORIGIN')
 const dir = 'tmp/workers/multiplayer'
-const config = 'wrangler.multiplayer.jsonc'
-const worker = JSON.parse(await readFile(config, 'utf8'))
-const site = 'multiplayer.garden.example.invalid'
-assert.equal(worker.name, 'fmm-2027-new-year-multiplayer')
-assert.equal(worker.assets.directory, './' + dir)
-assert.deepEqual(worker.routes, [{ pattern: site, custom_domain: true }])
-if (process.argv[2] === 'deploy') {
-  assert(api.startsWith('https://'), '公网联机必须使用 TLS')
-  const release = localRelease('codex/multiplayer', [['test:multiplayer'], ['build:multiplayer']])
-  const index = JSON.parse(await readFile(join(dir, 'game-packs.json'), 'utf8'))
-  const html = await readFile(join(dir, 'index.html'), 'utf8')
-  assert.equal(index.channel, 'main')
-  release.upload(['deploy', '--config', config])
-  if (!release.dryRun) {
-    await waitForRelease(() =>
-      verifySite(index, html, 'https://' + site, (headers, live) => {
-        assert(live.includes('<title>【联机】') && live.includes('network-monitor'), '联机登录页不符')
-        assert(headers.get('x-robots-tag')?.includes('noindex'), '缺少联机站索引限制')
-        const csp = headers.get('content-security-policy') || ''
-        assert(
-          csp.includes("connect-src 'self' " + api + ' ' + api.replace(/^http/, 'ws') + ';'),
-          '联机接口来源不符'
-        )
-      })
-    )
-    console.log('线上验收通过', site)
-  }
-} else {
-  assert.equal(process.argv[2], 'build')
-  await checkBuild()
-}
+assert.equal(process.argv[2], 'build', '过渡分支只允许本地构建')
+if (process.env.WORKERS_CI || process.env.WORKERS_CI_BRANCH) throw Error('禁止自动构建')
+await checkBuild()
 
 async function checkBuild() {
   const page = await readFile(join(dir, 'index.html'), 'utf8')

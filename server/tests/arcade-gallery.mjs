@@ -6,6 +6,11 @@ import assert from 'node:assert/strict'
 export function checkGallery(table) {
   const p = table.play
   if (!p) return
+  if (table.type === 'property') {
+    const buyer = !table.watch && p.phase === 'shop' && p.actor === table.self && !p.players[table.self].auto
+    assert.equal('offers' in p, buyer, 'shop offers must go only to the active buyer')
+    if (buyer) assert(Array.isArray(p.offers))
+  }
   if (!table.watch) {
     assert(!('visibleHands' in p))
     return

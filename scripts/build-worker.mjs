@@ -4,6 +4,8 @@ import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { checkChannel, releaseFiles } from './pack-policy.ts'
 
+if (process.env.WORKERS_CI || process.env.WORKERS_CI_BRANCH || process.env.CF_PAGES)
+  throw Error('仅允许本机手动构建发布目录')
 const channel = checkChannel(process.argv[2])
 const outDir = join('tmp', 'workers', channel)
 // The deployment channel overrides any VITE_DEBUG inherited from the shell.
