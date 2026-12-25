@@ -1,4 +1,5 @@
 import { parcels } from './core/trials.ts'
+import { getHost } from './host.ts'
 import { emotes, type Emote } from './core/emotes.ts'
 import { FrameLimit } from './core/effect-load.ts'
 import { setupBindings, hints, keyName, titleFor, onBindings } from './bindings.ts'
@@ -681,11 +682,12 @@ export async function start(options: RuntimeOptions = {}) {
   const updateTrial = trialHud(game, byId('trail-cue'))
   let activity: ((dt: number) => void) | undefined
   const frameLimit = new FrameLimit()
+  const lifecycle = getHost()?.activity
   let raf = 0
   let paused = !!options.startPaused
   function render(now: number) {
     raf = 0
-    if (document.hidden || locked || paused) return
+    if (document.hidden || locked || paused || lifecycle?.suspended()) return
     if (!frameLimit.allow(now, game.fps)) {
       raf = requestAnimationFrame(render)
       return
@@ -755,7 +757,7 @@ export async function start(options: RuntimeOptions = {}) {
     raf = requestAnimationFrame(render)
   }
   function updateActivity() {
-    const active = !document.hidden && !locked && !paused
+    const active = !document.hidden && !locked && !paused && !lifecycle?.suspended()
     audio.focus(active)
     if (!active) {
       photos.cancel()
@@ -766,6 +768,7 @@ export async function start(options: RuntimeOptions = {}) {
       raf = requestAnimationFrame(render)
     }
   }
+  lifecycle?.changed(updateActivity)
   document.addEventListener('visibilitychange', updateActivity)
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault()
@@ -789,7 +792,7 @@ export async function start(options: RuntimeOptions = {}) {
     game.session.note({ type: 'context', state: 'restored' })
     locked = false
     byId('boot').hidden = true
-    if (!paused) canvas.focus({ preventScroll: true })
+    if (!paused && !lifecycle?.suspended()) canvas.focus({ preventScroll: true })
     updateActivity()
   })
   if (__GAME_DEBUG__ && import.meta.env.DEV) Object.assign(window, { game, audio })
@@ -834,7 +837,7 @@ export async function start(options: RuntimeOptions = {}) {
     console.error('[game ready]', error)
   }
   if (options.exposeHooks !== false) window.dispatchEvent(new CustomEvent('fmm:ready', { detail: hooks.api }))
-  if (paused) updateActivity()
+  if (paused || lifecycle?.suspended()) updateActivity()
   else render(performance.now())
   byId('boot').hidden = true
   hud.hidden = false

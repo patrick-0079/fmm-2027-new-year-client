@@ -1,3 +1,4 @@
+import { getHost } from './host.ts'
 import { titleFor } from './bindings.ts'
 import { byId } from './input.ts'
 import { paint } from './icons.ts'
@@ -10,7 +11,8 @@ export function fullscreen(tip: (text: string) => void, resize: () => void) {
     webkitExitFullscreen?: () => Promise<void> | void
     webkitFullscreenElement?: Element
   }
-  const full = () => !!(doc.fullscreenElement || doc.webkitFullscreenElement)
+  const screen = getHost()?.screen
+  const full = () => screen?.fullscreen() ?? !!(doc.fullscreenElement || doc.webkitFullscreenElement)
   function update() {
     const active = full()
     const b = byId('full')
@@ -20,11 +22,13 @@ export function fullscreen(tip: (text: string) => void, resize: () => void) {
     paint(b.querySelector('i')!, active ? 'shrink' : 'full')
     requestAnimationFrame(resize)
   }
+  screen?.changed(update)
   document.addEventListener('fullscreenchange', update)
   document.addEventListener('webkitfullscreenchange', update)
   update()
   return async () => {
     try {
+      if (screen) return await screen.toggle()
       if (full()) {
         if (doc.exitFullscreen) await doc.exitFullscreen()
         else await doc.webkitExitFullscreen?.()

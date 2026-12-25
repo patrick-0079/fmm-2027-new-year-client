@@ -1,3 +1,4 @@
+import { storageKey } from './host.ts'
 // Persist each PNG separately. Navigating a large album reads its keys and
 // only the selected frame. Keep the original blob available on quota errors.
 export type Photo = {
@@ -10,7 +11,7 @@ export type Photo = {
 }
 function transaction<T>(mode: IDBTransactionMode, query: (store: IDBObjectStore) => IDBRequest<T>) {
   return new Promise<T>((resolve, reject) => {
-    const open = indexedDB.open('fufu2027.photos', 1)
+    const open = indexedDB.open(storageKey('photos'), 1)
     let cancelled = false,
       tx: IDBTransaction | undefined
     // A suspended tab can hold a database upgrade open indefinitely. Keep
