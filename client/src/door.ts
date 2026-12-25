@@ -125,7 +125,9 @@ export function createDoor(stats: Monitor, platform: MultiplayerPlatform, action
     nickname.value = ''
     void saved.restore()
     open(false)
-    account.focus()
+    // Touch users may only want to select a saved account or go back.
+    if (platform.home && matchMedia('(pointer: coarse)').matches) dialog.focus({ preventScroll: true })
+    else account.focus()
     void check(text, closing)
   }
   function renamed(reason: string) {
