@@ -14,6 +14,8 @@ let browser
 try {
   browser = await launch()
   const page = await browser.newPage()
+  // Reproduce a hybrid laptop even on a test host without a touchscreen.
+  await page.addInitScript(() => Object.defineProperty(navigator, 'maxTouchPoints', { value: 10 }))
   const errors = watch(page)
   const api = []
   await page.route('**/*', (route) => {
@@ -76,6 +78,16 @@ try {
   await page.goto(site)
   await page.waitForSelector('#room-state[data-ready]')
   assert.deepEqual(api, ['HEAD'])
+  await page.focus('[name=account]')
+  assert(await page.evaluate(() => navigator.maxTouchPoints === 10 && matchMedia('(pointer: fine)').matches))
+  for (const [shape, width, height] of [['narrow', 1300, 1100], ['wide', 1590, 581]]) {
+    await page.setViewportSize({ width, height })
+    await page.waitForSelector('#screen-shape[open][data-shape=' + shape + ']')
+    await page.click('#screen-shape button')
+    await page.waitForSelector('#screen-shape', { state: 'hidden' })
+    await page.setViewportSize({ width: 1280, height: 720 })
+  }
+  console.log('PASS hybrid laptop shows narrow and wide notices while login is focused')
   const { FMM_TEST_A, FMM_PASS_A } = process.env
   if (FMM_TEST_A && FMM_PASS_A) {
     await page.fill('[name=account]', FMM_TEST_A)

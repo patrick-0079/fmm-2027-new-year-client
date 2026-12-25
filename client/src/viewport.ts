@@ -30,8 +30,9 @@ export function screenNotice(suspend: () => undefined | (() => void)) {
   function refresh() {
     // A landscape keyboard can leave only a narrow strip of the page. Opening a
     // modal there steals input focus and starts a resize / focus loop.
+    // A touch-capable laptop can still have a mouse as its primary pointer.
     const keyboard =
-      navigator.maxTouchPoints > 0 &&
+      matchMedia('(pointer: coarse)').matches &&
       innerWidth > innerHeight &&
       (document.activeElement?.matches('input:not([type=checkbox]), textarea, [contenteditable=true]') ||
         (document.body.classList.contains('at-door') &&
