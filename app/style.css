@@ -558,3 +558,69 @@
     flex-direction: column;
   }
 }
+
+/* Keep login fields and the exact server origin in view above a landscape keyboard. */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 280px) {
+  .native-game.at-door #room-dialog {
+    width: min(740px, 97vw);
+    margin: auto;
+    padding: 6px 14px;
+    max-height: 98dvh;
+    overflow-y: auto;
+  }
+  .native-game.at-door #room-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 124px;
+    gap: 4px 12px;
+    align-items: start;
+  }
+  .native-game.at-door #room-brand {
+    grid-area: 1 / 2;
+    margin: 0;
+  }
+  .native-game.at-door #room-brand span,
+  .native-game.at-door #room-brand strong,
+  .native-game.at-door .room-line {
+    display: none;
+  }
+  .native-game.at-door #room-sub {
+    grid-area: 1 / 1;
+    margin: 0;
+    line-height: 1.3;
+  }
+  .native-game.at-door #room-login {
+    grid-area: 2 / 1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3px 10px;
+    display: grid;
+  }
+  .native-game.at-door #room-login > label {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    margin: 0;
+  }
+  .native-game.at-door #room-preferences {
+    margin-top: 2px;
+    grid-column: 1 / -1;
+  }
+  .native-game.at-door .room-actions {
+    grid-area: 2 / 2;
+    margin: 0;
+  }
+  .native-game.at-door #room-error {
+    grid-column: 1 / -1;
+    margin-top: 0;
+  }
+  #welcome-panel:has(#server-form:not([hidden])) {
+    padding-block: 6px;
+    max-width: min(700px, 80vw);
+  }
+  #welcome-panel:has(#server-form:not([hidden])) .welcome-panel-header,
+  #server-form p {
+    display: none;
+  }
+  #server-form {
+    gap: 6px;
+  }
+}

@@ -280,6 +280,8 @@ async function start() {
     e.preventDefault()
     try {
       const address = canonicalOrigin(origin.value)
+      if (port && address.startsWith('http://[::1]'))
+        throw Error('请使用 http://127.0.0.1 或 http://localhost 进行本机调试。')
       if (!editing && servers.all().some((s) => s.origin === address)) throw Error('服务器已经在列表中。')
       const entry = { origin: address, label: label.value.trim() || new URL(address).host }
       servers.put(entry)
