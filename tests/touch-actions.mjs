@@ -1,0 +1,142 @@
+import assert from 'node:assert/strict'
+import { createServer } from 'vite'
+import { launch, output, watch } from './browser-support.mjs'
+
+export const tablet = {
+  hasTouch: true,
+  isMobile: true,
+  viewport: { width: 1024, height: 768 },
+  screen: { width: 1024, height: 768 },
+  deviceScaleFactor: 1.5,
+}
+
+// CDP sends the changed contacts with stable IDs. An empty touchEnd would
+// release *every* finger, hiding bugs in independent pointer capture.
+export async function fingers(page) {
+  const cdp = await page.context().newCDPSession(page)
+  const active = new Map()
+  const send = (type, point) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: point ? [point] : [] })
+  async function down(id, target, dx = 0, dy = 0) {
+    assert(!active.has(id))
+    let { x, y } = target
+    if (typeof target === 'string') {
+      const box = await page.locator(target).boundingBox()
+      assert(box, target + ' must be visible')
+      x = box.x + box.width / 2
+      y = box.y + box.height / 2
+      assert(
+        await page.evaluate(
+          ([x, y, selector]) => !!document.elementFromPoint(x, y)?.closest(selector),
+          [x + dx, y + dy, target]
+        ),
+        target + ' must be reachable by touch'
+      )
+    }
+    const point = { id, x: x + dx, y: y + dy }
+    active.set(id, point)
+    await send('touchStart', point)
+  }
+  async function up(id) {
+    assert(active.has(id))
+    await send('touchEnd', active.get(id))
+    active.delete(id)
+  }
+  return {
+    down,
+    up,
+    async move(id, dx, dy) {
+      const point = active.get(id)
+      assert(point)
+      point.x += dx
+      point.y += dy
+      await send('touchMove', point)
+    },
+    async tap(id, selector) {
+      await down(id, selector)
+      await up(id)
+    },
+    async cancel() {
+      await send('touchCancel')
+      active.clear()
+    },
+  }
+}
+
+async function world() {
+  const server = await createServer({
+    mode: 'debug',
+    server: { host: '127.0.0.1', port: 5297, hmr: false, watch: null },
+    logLevel: 'error',
+  })
+  let browser
+  try {
+    await server.listen()
+    browser = await launch()
+    const page = await browser.newPage(tablet)
+    const errors = watch(page)
+    await page.goto(server.resolvedUrls.local[0])
+    await page.waitForFunction(() => window.game?.sources.size === 5)
+    const touch = await fingers(page)
+    const pose = () => page.evaluate(() => ({ x: game.pos.x, z: game.pos.z, yaw: game.yaw }))
+    const moving = async () =>
+      page.waitForFunction(({ x, z }) => Math.hypot(game.pos.x - x, game.pos.z - z) > 0.12, await pose(), {
+        timeout: 3000,
+      })
+    const state = () => page.evaluate(() => [game.crouching, game.lamp])
+    await page.tap('#belt [data-item="lantern"]')
+    await page.waitForFunction(() => game.pack.hand === 'lantern')
+    assert.deepEqual(await state(), [false, false])
+    await touch.down(0, '#joystick', 0, -24)
+    await moving()
+    await touch.tap(1, '#crouch')
+    await moving()
+    await touch.tap(2, '#use')
+    await moving()
+    await page.screenshot({ path: output + 'touch-moving-actions.png' })
+    assert.deepEqual(await state(), [true, true], 'walking + crouching + lit lantern')
+    await touch.tap(1, '#belt [data-item="sakura"]')
+    await moving()
+    assert.equal(await page.evaluate(() => game.pack.hand), 'sakura', 'change item while moving')
+    await touch.tap(1, '#belt [data-item="lantern"]')
+    await moving()
+    assert.equal(await page.evaluate(() => game.pack.hand), 'lantern')
+    await touch.down(1, { x: 810, y: 372 })
+    await touch.move(1, -36, 0)
+    await touch.tap(2, '#use')
+    await touch.tap(2, '#crouch')
+    await moving()
+    assert.deepEqual(await state(), [false, false], 'third finger can toggle both actions off')
+    const yaw = (await pose()).yaw
+    await touch.up(0)
+    await page.waitForFunction(() => document.querySelector('#knob').style.transform === '')
+    await touch.move(1, -44, 0)
+    await page.waitForFunction((before) => Math.abs(game.yaw - before) > 0.05, yaw)
+    await touch.up(1)
+    await touch.down(0, '#joystick', 0, -25)
+    await touch.tap(1, '#jump')
+    await page.waitForFunction(() => !game.grounded)
+    await moving()
+    await touch.cancel()
+    await page.waitForFunction(() => game.grounded && document.querySelector('#knob').style.transform === '')
+    await page.tap('#crouch')
+    await page.tap('#use')
+    await page.waitForFunction(() => game.crouching && game.lamp)
+    await page.waitForTimeout(150)
+    assert.deepEqual(await state(), [true, true], 'single taps must not trigger twice')
+    await page.click('#use')
+    await page.click('#crouch')
+    await page.waitForFunction(() => !game.crouching && !game.lamp)
+    await page.click('#belt [data-item="sakura"]')
+    assert.equal(await page.evaluate(() => game.pack.hand), 'sakura', 'mouse still works after touch')
+    assert.deepEqual(errors, [])
+    console.log(
+      'OK world touch: joystick, crouch, lantern, slots, camera, jump, independent release, cancel, single taps, mouse'
+    )
+  } finally {
+    await browser?.close()
+    await server.close()
+  }
+}
+
+if (import.meta.main) await world()
