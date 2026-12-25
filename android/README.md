@@ -1,3 +1,50 @@
-# Android 平台
+# 芙芙的跨年夜 · Android
 
-本层实现[应用平台约定](../app/README.md)。游戏资源随应用一同提供，单机启动不依赖服务器。系统返回、触控、凭据保护和生命周期事件在 Android 层处理，角色与房间规则通过[联机公共层](../client/README.md)接入。开发检查见[维护规范](AGENTS.md)。
+在设备内启动单机花园，或用自建服务器提供的账号联机。游戏引擎和五个场景资源随应用提供。参阅[游园指南](../docs/play.md)、[应用与账号](../app/README.md)和[平台开发规范](AGENTS.md)。
+
+## 系统与开发环境
+
+- 目标设备为 Android 10 或以上版本，支持 OpenGL ES 3.0、WebGL 2、现代 WebView、WebAssembly 和 Web Message Listener。旧版系统仍需更新 Android 系统 WebView。推荐启用系统自动旋转，横屏游玩。
+- 在仓库根目录使用 Node.js 24.12+、完整 JDK 21、Gradle 9.8.2。设置 JAVA_HOME 和 ANDROID_HOME，把 gradle 与 adb 加到 PATH。安装 Android SDK Platform 36、Build Tools 36.0.0 和 37.0.0、Platform Tools。初次 Gradle 构建需要访问 Google Maven 和 Maven Central。
+- Android Gradle Plugin 9.4.0 和 AndroidX WebKit 1.18.0 在项目中固定版本。版本名来自 [client/package.json](../client/package.json)。版本号在 [app/build.gradle](app/build.gradle) 中维护。
+
+## 构建
+
+```bash
+npm ci
+npm run build:android
+npm run check:android
+```
+
+第一步安装游戏工具。第二步编译应用公共层、校验场景包并生成 `android/app/build/outputs/apk/debug/app-debug.apk`。第三步运行 JVM 单元测试和 Android Lint。也可在完成 `npm run build:app` 后，用 Android Studio 打开本目录。修改 TypeScript 或资源后重新构建应用公共层。
+
+调试包使用独立包名 `org.fmm.garden2027.debug`，可被调试工具检查。仅在开发设备上使用临时账号。正式应用包名为 `org.fmm.garden2027`。正式签名、应用商店发布与自动更新不包含在本项目的构建命令中。不要共享调试签名或用户数据目录。
+
+## 测试模拟器
+
+准备一台单独的手机模拟器，启用硬件图形加速、触控和自动旋转。以下 PowerShell 示例使用本机 ADB，先用 `adb devices` 找到测试设备，把序列号替换成该模拟器编号。
+
+```powershell
+$env:ANDROID_SERIAL = 'emulator-5554'
+adb -s $env:ANDROID_SERIAL install -r -t android/app/build/outputs/apk/debug/app-debug.apk
+npm run test:android
+```
+
+首次全屏可能看到 Android 的系统说明，确认后再开始。默认验证竖屏启动、横屏切换、密钥库、相册写入、前后台、双指移动与跳跃、离线启动和退出。脚本只接受模拟器，启动时重启调试进程，会保存测试图片、改变模拟器方向并在本机记录测试画面。
+
+联机验证需单独启动回环服务，允许来源 `https://appassets.androidplatform.net`。这是应用内的资源来源。按[账号测试说明](../app/README.md)设置临时凭据变量，用空白调试配置执行以下命令。仅在需要测试的端口上做设备转发，结束后解除。
+
+```powershell
+$env:FMM_API_ORIGIN = 'http://127.0.0.1:15790'
+adb -s $env:ANDROID_SERIAL reverse tcp:15790 tcp:15790
+try { npm run test:android } finally { adb -s $env:ANDROID_SERIAL reverse --remove tcp:15790 }
+```
+
+此模式会测试登录、退出、账号选择、隔离、进程重启与清除。测试使用 `FMM_TEST_A` 和 `FMM_PASS_A`，提供 B 组变量还会验证多账号。不要在有个人存档的设备上运行。重测前检查上次测试是否已移除临时服务器。
+
+## 操作与隐私
+
+- 在花园内用左手摇杆移动，右侧滑动画面，触碰跳跃。点设置返回启动页。系统返回键先关闭当前面板，再提示返回或退出。切到后台会暂停本机画面，联机活动仍按服务端时间推进。
+- 应用通过 [LocalSite](app/src/main/java/org/fmm/garden2027/LocalSite.java) 只读加载随包的页面和场景。禁止网页直接读取文件、打开外部窗口和跳转。系统命令只来自指定主文档。业务连接要求 HTTPS 和 WSS，设备本机调试可使用 127.0.0.1 或 localhost。
+- Android Keystore 管理不可导出的设备密钥。勾选记住密码后，账号标签与登录记录由 AES-GCM 分别保护。本机数据不参与应用备份。移除账号不会删除服务器角色。卸载或清除应用数据前请先导出本机照片。
+- 在游戏相册中选择下载 PNG。通过 MediaStore 写入 `Pictures/芙芙的跨年夜`，无需读取整个相册。已导出的图片由系统媒体库管理。

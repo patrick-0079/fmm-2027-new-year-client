@@ -1,0 +1,53 @@
+plugins {
+    id 'com.android.application'
+}
+
+def gameVersion = new groovy.json.JsonSlurper().parse(file('../../client/package.json')).version
+android {
+    namespace = 'org.fmm.garden2027'
+    compileSdk = 36
+    defaultConfig {
+        applicationId = 'org.fmm.garden2027'
+        minSdk = 29
+        targetSdk = 36
+        versionCode = 20000
+        versionName = gameVersion
+    }
+    buildFeatures { buildConfig = true }
+    buildTypes {
+        debug { applicationIdSuffix = '.debug' }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+def gameFiles = file('../../tmp/app')
+def packagedGame = tasks.register('packageGame', Sync) {
+    from(gameFiles) {
+        include 'index.html', 'star.svg', 'game-packs.json', 'third-party-licenses.md', 'assets/*', 'packs/*'
+        exclude '**/*.map'
+    }
+    from('../../LICENSE')
+    from('../../THIRD_PARTY.md')
+    from('../LICENSE-APACHE-2.0.txt')
+    doLast {
+        def notice = new File(destinationDir, 'third-party-licenses.md')
+        for (String name : ['THIRD_PARTY.md', 'LICENSE-APACHE-2.0.txt']) {
+            notice.append('\n\n' + new File(destinationDir, name).getText('UTF-8'), 'UTF-8')
+        }
+    }
+    into layout.buildDirectory.dir('generated/game')
+    doFirst {
+        for (String name : ['index.html', 'game-packs.json', 'third-party-licenses.md', 'assets', 'packs']) {
+            if (!new File(gameFiles, name).exists()) throw new GradleException('Run npm run build:app first.')
+        }
+    }
+}
+android.sourceSets.main.assets.srcDir('build/generated/game')
+tasks.named('preBuild') { dependsOn packagedGame }
+dependencies {
+    implementation 'androidx.webkit:webkit:1.18.0'
+    testImplementation 'junit:junit:4.13.2'
+}

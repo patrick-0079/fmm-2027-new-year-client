@@ -1,8 +1,20 @@
-# 芙芙的跨年夜 · 应用客户端
+# 芙芙的跨年夜 · Android 客户端
 
 离线逛花园，或与朋友在自建服务器相聚。启动页可以管理多个服务器和账号。存档、设置和相册按游玩模式隔离，四款联机小游戏复用网页版的共享核心。
 
-## 运行应用
+## Android 上运行
+
+准备 Node.js 24.12+、JDK 21、Gradle 9.8.2 以及 Android SDK 36。在项目根目录构建调试版。
+
+```bash
+npm ci
+npm run build:android
+npm run check:android
+```
+
+生成文件位于 `android/app/build/outputs/apk/debug/app-debug.apk`。支持 Android 10 及以上、具有现代系统 WebView 和 WebGL 2 的设备。打开自动旋转，横屏后左手移动、右手转向。系统返回键可关闭面板或回到启动页。自建服务的来源白名单需加入 `https://appassets.androidplatform.net`。详见[构建、模拟器和存档说明](android/README.md)。
+
+## 浏览器预览应用层
 
 安装 Node.js 24.12+，在项目根目录执行 `npm ci` 和 `npm run dev:app`。在本机浏览器打开 `http://127.0.0.1:4394`。使用 `npm run build:app` 构建离线资源。详见[连接服务器、账号管理与应用测试](app/README.md)。
 

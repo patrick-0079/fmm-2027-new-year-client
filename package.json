@@ -65,7 +65,10 @@
     "build:app": "npm run check:app && vite build --config app/vite.config.ts --mode application --outDir tmp/app && node scripts/verify-packs.mjs --site=tmp/app",
     "test:app": "node --test app/tests/*.test.mjs",
     "dev:app": "vite --config app/vite.config.ts --mode application --host 127.0.0.1 --port 4394 --strictPort",
-    "test:app:browser": "node app/tests/browser.mjs"
+    "test:app:browser": "node app/tests/browser.mjs",
+    "build:android": "npm run build:app && gradle -p android :app:assembleDebug",
+    "check:android": "gradle -p android :app:testDebugUnitTest :app:lintDebug",
+    "test:android": "node android/tests/device.mjs"
   },
   "dependencies": {
     "three": "0.187.0"

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">芙芙的跨年夜</string>
+    <string name="system_error">无法启动游戏。请更新 Android 系统 WebView，确认应用资源完整后重新打开。</string>
+    <string name="close">关闭</string>
+    <style name="GardenTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">#101835</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:colorAccent">#ffb9d1</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+</resources>

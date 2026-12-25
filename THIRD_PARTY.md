@@ -5,3 +5,9 @@
 联机分支还使用 @msgpack/msgpack 3.1.3（ISC）、@serenity-kit/opaque 1.1.0（MIT），测试驱动使用 ws（MIT）。Windows 与 Android 的平台依赖见相应分支。第三方组件不受本项目 MITNC 附加限制约束。
 
 Vite 在发布构建中输出 third-party-licenses.md。离线单文件在 licenses 模板内附带许可。分发时保留自有代码的 LICENSE 及所有适用的上游版权、许可与声明。
+
+## Android
+
+AndroidX WebKit 1.18.0、AndroidX 注解、Core、Lifecycle、Collection 与 VersionedParcelable 由 Android Open Source Project 及其贡献者维护。Kotlin 标准库 2.2.10、JetBrains Annotations 13.0 由 JetBrains 及贡献者维护。JSpecify 1.0.0 由 JSpecify 贡献者维护。以上组件适用 [Apache License 2.0](android/LICENSE-APACHE-2.0.txt)，许可文本随应用打包。
+
+使用 Gradle 的 :app:dependencies --configuration releaseRuntimeClasspath 核查随附组件。[构建脚本](android/app/build.gradle)中的 JUnit 4.13.2 仅供单元测试，采用 EPL-1.0。WebView 由设备系统提供。

@@ -23,3 +23,7 @@
 跨仓库合并时，逐文件比较 protocol/，执行 test:server 并用同一服务端重新运行双人浏览器回归。需要更新测试样本时从独立服务端同步，避免编译阶段访问兄弟仓库。上游合并后同时验证独立单机和联机产物。
 
 应用层另读 [app/AGENTS.md](app/AGENTS.md)。仅从 multiplayer-app 向原生分支合入共享界面与存储变更。原生代码与平台测试分别位于 desktop/ 和 android/。
+
+## Android
+
+先读 [android/AGENTS.md](android/AGENTS.md)。除通用测试外，按 [Android 说明](android/README.md)运行 npm run build:android、npm run check:android 和 npm run test:android。验证系统密钥库、冷启动、离线资源、触控、软键盘、旋转和系统返回。联网测试只使用本机临时服务器和模拟器，调试 APK 与设备日志留在工作树外。严禁在发布构建中启用调试工具或信任调试证书。

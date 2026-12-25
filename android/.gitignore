@@ -1,0 +1,11 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+*.iml
+captures/
+.cxx/
+*.hprof
+release/
+*.apks
+*.idsig
