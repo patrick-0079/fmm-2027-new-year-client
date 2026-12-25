@@ -97,6 +97,7 @@ test('单机预览只发布到命名预览，验收预览首页、清单和五�
 })
 test('预览发布前拒绝正式分支、其他分支、正式清单和混入的正式资源包', async () => {
   for (const change of [
+    (a) => (a.branch = undefined),
     (a) => (a.branch = 'main'),
     (a) => (a.branch = 'codex/multiplayer'),
     (a) => (a.index = build('main').index),
