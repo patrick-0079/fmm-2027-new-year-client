@@ -1,6 +1,7 @@
 import { gameKeys } from './keyboard.ts'
 import { command, textInput } from './bindings.ts'
 import { neutral } from './game.ts'
+import { bindPress } from './press.ts'
 import { clamp } from './rules.ts'
 
 export const byId = <E extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as E
@@ -334,20 +335,23 @@ export function bindControls(
   stick.addEventListener('pointermove', (e) => {
     if (e.pointerId === stickId) joystick(e)
   })
-  stick.addEventListener('lostpointercapture', (e) => {
+  function releaseStick(e: PointerEvent) {
     if (e.pointerId === stickId) {
       axis.x = axis.y = 0
       knob.style.transform = ''
       stickId = -1
     }
-  })
+  }
+  stick.addEventListener('pointerup', releaseStick)
+  stick.addEventListener('pointercancel', releaseStick)
+  stick.addEventListener('lostpointercapture', releaseStick)
   jumpButton.addEventListener('pointerdown', () => {
     jump = true
   })
-  byId('crouch').onclick = () => {
+  bindPress(byId('crouch'), () => {
     sneak = !sneak
-  }
-  byId('use').onclick = () => run('Use')
+  })
+  bindPress(byId('use'), () => run('Use'))
   return {
     release,
     overlay(paused: boolean) {
