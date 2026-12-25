@@ -178,7 +178,10 @@ export async function start(options: RuntimeOptions = {}) {
     kind = '',
     locked = false
   let lastTip = -Infinity
+  let tipRevision = 0
   function tip(msg: string, duration = 2850) {
+    // Count repeated messages even when the toast itself is still visible.
+    tipRevision++
     const now = performance.now()
     msg = hints(msg, 'camera')
     if (now - lastTip < 430 && !tipBox.hidden && tipBox.textContent === msg) return
@@ -448,8 +451,13 @@ export async function start(options: RuntimeOptions = {}) {
     } else if (isLantern(id) || isTrinket(id) || id === 'flowers' || id === 'helium') game.play.use(id)
     else if (id === 'shell') game.session.note({ type: 'shell' })
     else if (isSupply(id) || id === 'snowball') {
+      const before = tipRevision
       const problem = game.play.launch(id)
-      if (problem) return tip(problem)
+      if (problem) {
+        // An action handler may already have explained the refusal.
+        if (before === tipRevision) tip(problem)
+        return
+      }
       if (id === 'skywriter') tip('对准不同位置按 Q，写满四颗星就会连成一圈')
       if (id === 'express' || id === 'pawprint' || id === 'lion') tip('靠近按 E，或试试朝它扔雪球')
       if (isRocket(id)) tip('抬头看，烟花会在发射点正上方绽放')

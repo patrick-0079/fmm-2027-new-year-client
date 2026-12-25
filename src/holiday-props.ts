@@ -23,7 +23,7 @@ const seal = [
 function tassel(p: Part, len = 0.114) {
   p.box(0, -0.024, 0, 0.016, 0.063, 0.016, gold)
   p.cube(0, -0.045, 0, 0.038, ruby)
-  p.box(0, -0.055, 0, 0.043, 0.018, 0.043, gold)
+  p.box(0, -0.057, 0, 0.043, 0.018, 0.043, gold)
   for (let j = -1; j <= 1; j++)
     p.box(j * 0.017, -0.057 - len / 2, 0, 0.016, len - 0.019 * Math.abs(j), 0.041, j ? red : coral, SOFT)
 }
@@ -227,17 +227,22 @@ export function wandModel(p: Part, id: Wand) {
       p.glyph(heart, 0, 0.043, 0.048 * s, 0.01, 0.014, cream, LIGHT)
     }
   } else if (id === 'tidefan') {
+    // Overlapping bricks form the fan silhouette. Step their thickness on
+    // both faces, raising the two gold rims above the fabric. Every other
+    // fold also overlaps its neighbour near the pivot.
+    const depth = [0.032, 0.036, 0.04, 0.054, 0.034, 0.038, 0.042, 0.046, 0.054]
     for (let i = -8; i <= 8; i++) {
       const a = i * 0.142
-      for (let j = 0; j < 9; j++) {
+      const fold = (i % 2) * 0.024 + (Math.abs(i) % 4 < 2 ? -0.002 : 0.002)
+      for (let j = 0; j < depth.length; j++) {
         const r = 0.135 + 0.045 * j
         p.box(
           r * Math.sin(a),
           0.111 + r * Math.cos(a),
-          (i % 2) * 0.024,
+          fold,
           0.015 + 0.154 * r,
-          0.066,
-          0.041,
+          j === 6 ? 0.062 : 0.066,
+          depth[j],
           j === 8 || j === 3 ? gold : j < 3 ? walnut : j === 6 && i % 3 === 0 ? cream : i % 2 ? red : ruby
         )
       }
