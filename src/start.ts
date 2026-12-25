@@ -1,3 +1,4 @@
+import { getHost } from './host.ts'
 import { emotes, type Emote } from './core/emotes.ts'
 import { FrameLimit } from './core/effect-load.ts'
 import { setupBindings, hints, keyName, titleFor, onBindings } from './bindings.ts'
@@ -660,10 +661,11 @@ export async function start(options: RuntimeOptions = {}) {
     prompt = ''
   const updateTrial = trialHud(game, byId('trail-cue'))
   const frameLimit = new FrameLimit()
+  const lifecycle = getHost()?.activity
   let raf = 0
   function render(now: number) {
     raf = 0
-    if (document.hidden || locked) return
+    if (document.hidden || locked || lifecycle?.suspended()) return
     if (!frameLimit.allow(now, game.fps)) {
       raf = requestAnimationFrame(render)
       return
@@ -726,9 +728,10 @@ export async function start(options: RuntimeOptions = {}) {
     inspector?.tick(delta, a)
     raf = requestAnimationFrame(render)
   }
-  document.addEventListener('visibilitychange', () => {
-    audio.focus(!document.hidden && !locked)
-    if (document.hidden) {
+  function updateActivity() {
+    const active = !document.hidden && !locked && !lifecycle?.suspended()
+    audio.focus(active)
+    if (!active) {
       photos.cancel()
       cancelAnimationFrame(raf)
       raf = 0
@@ -736,7 +739,9 @@ export async function start(options: RuntimeOptions = {}) {
       last = performance.now()
       raf = requestAnimationFrame(render)
     }
-  })
+  }
+  lifecycle?.changed(updateActivity)
+  document.addEventListener('visibilitychange', updateActivity)
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault()
     locked = true
@@ -760,9 +765,7 @@ export async function start(options: RuntimeOptions = {}) {
     locked = false
     byId('boot').hidden = true
     canvas.focus({ preventScroll: true })
-    audio.focus(!document.hidden)
-    last = performance.now()
-    if (!raf && !document.hidden) raf = requestAnimationFrame(render)
+    updateActivity()
   })
   if (__GAME_DEBUG__ && import.meta.env.DEV) Object.assign(window, { game, audio })
   try {
