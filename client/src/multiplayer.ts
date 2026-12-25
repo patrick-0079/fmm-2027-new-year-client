@@ -193,11 +193,14 @@ export function multiplayer(platform: MultiplayerPlatform): GameHandle {
     const closing = stop()
     if (platform.home && starting) {
       door.hide()
-      void Promise.resolve(closing).finally(() => platform.home?.(message))
+      void Promise.all([closing, door.settled()]).finally(() => platform.home?.(message))
     } else door.show(message, closing)
   }
   function loginFailed(current: Session, error: unknown) {
     if (session !== current) return
+    // A native document is bound to one save namespace. After the engine
+    // starts, a failed first ticket must release it before another account.
+    if (platform.home && starting) return signOut('入场未完成，请重新选择服务器。')
     void stop()
     if (error instanceof ApiError && (error.status < 500 || error.status === 503))
       door.ready(error.message + (error.retryMs ? '（' + Math.ceil(error.retryMs / 1000) + ' 秒后）' : ''))
@@ -354,7 +357,7 @@ export function multiplayer(platform: MultiplayerPlatform): GameHandle {
   return {
     async stop() {
       door.hide()
-      await stop()
+      await Promise.all([stop(), door.settled()])
     },
   }
 }

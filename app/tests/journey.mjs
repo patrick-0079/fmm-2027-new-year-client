@@ -1,0 +1,146 @@
+import assert from 'node:assert/strict'
+import { mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
+
+const shown = async (page, selector) => page.waitForSelector(selector, { state: 'visible', timeout: 35000 })
+export async function shot(page, name) {
+  const dir = process.env.FMM_SCREEN_DIR || 'artifacts/app'
+  await mkdir(dir, { recursive: true })
+  await page.screenshot({ path: join(dir, name + '.png'), timeout: 20000 })
+}
+export async function getHome(page) {
+  await shown(page, '#choose-solo')
+  await shown(page, '#choose-online')
+  assert(await page.isHidden('#hud'))
+}
+export async function returnHome(page) {
+  if (await page.isVisible('#menu')) await page.click('#menu')
+  else await page.keyboard.press('o')
+  await page.click('#return-home')
+  await page.click('#confirm-yes')
+  await getHome(page)
+}
+export async function addServer(page, target, label) {
+  if (await page.isVisible('#add-server')) await page.click('#add-server')
+  await page.fill('#server-form [name=name]', label)
+  await page.fill('#server-form [name=origin]', target)
+  await page.click('#server-form button')
+}
+export async function enter(page, name, pass, remember = false) {
+  await shown(page, '#room-state[data-ready]')
+  await page.fill('[name=account]', name)
+  await page.fill('[name=password]', pass)
+  await page.setChecked('#room-remember', remember)
+  await page.click('#room-submit')
+  await shown(page, '#room-identity strong:not(:empty)')
+  await shown(page, '#hud')
+}
+export async function choose(page, label) {
+  if (await page.isVisible('#choose-online')) await page.click('#choose-online')
+  const entry = page.locator('.welcome-primary').filter({ hasText: label })
+  await entry.click()
+}
+export async function accountCount(page) {
+  return page.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const open = indexedDB.open('fmm-device-accounts')
+        open.onerror = () => reject(open.error)
+        open.onsuccess = () => {
+          const db = open.result
+          const count = db.transaction('accounts').objectStore('accounts').count()
+          count.onsuccess = () => resolve(count.result)
+          count.onerror = () => reject(count.error)
+          db.close()
+        }
+      })
+  )
+}
+export async function journey(page, platform, { offlineOnly = false, two = false } = {}) {
+  page.setDefaultTimeout(22000)
+  const api = process.env.FMM_API_ORIGIN || 'http://127.0.0.1:15790'
+  const { FMM_TEST_A, FMM_PASS_A, FMM_TEST_B, FMM_PASS_B } = process.env
+  assert.equal(new URL(api).hostname, '127.0.0.1', 'use a disposable loopback server')
+  const requests = [],
+    sockets = []
+  page.on('request', (r) => requests.push(new URL(r.url())))
+  page.on('websocket', (ws) => sockets.push(ws.url()))
+  await getHome(page)
+  const origin = new URL(page.url()).origin
+  await shot(page, platform + '-start')
+  await page.click('#about-app')
+  await shown(page, '#welcome-about')
+  await page.click('#welcome-about button')
+  await page.click('#choose-solo')
+  await shown(page, '#hud')
+  await page.waitForTimeout(1100)
+  assert.equal(sockets.length, 0)
+  assert(requests.every((r) => r.origin === origin || r.protocol === 'data:' || r.protocol === 'blob:'))
+  assert(
+    !requests.some(
+      (r) => r.pathname.startsWith('/api/') || /\/(channel|multiplayer)-.*\.js$/.test(r.pathname)
+    )
+  )
+  await page.evaluate(() => localStorage.setItem('fufu2027.profile.solo.test', 'untouched'))
+  await shot(page, platform + '-solo')
+  await returnHome(page)
+  console.log('PASS offline game, no server traffic and clean return')
+  if (offlineOnly) return
+  assert(FMM_TEST_A && FMM_PASS_A)
+  await page.click('#choose-online')
+  await addServer(page, 'http://remote.invalid', '花园')
+  await shown(page, '#welcome-status')
+  assert((await page.innerText('#welcome-status')).includes('HTTPS'))
+  await addServer(page, api, '花园')
+  await page.click('#welcome-list .welcome-action')
+  await shown(page, '#room-state[data-ready]')
+  await shot(page, platform + '-login')
+  await enter(page, FMM_TEST_A, FMM_PASS_A, true)
+  await page.waitForTimeout(1600)
+  assert.equal(await accountCount(page), 1)
+  await shot(page, platform + '-online')
+  assert.equal(await page.evaluate(() => localStorage.getItem('fufu2027.profile.solo.test')), 'untouched')
+  assert(
+    await page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('fufu2027.profile.room_')))
+  )
+  await returnHome(page)
+  console.log('PASS login, profile scope, credential commit and logout')
+  await choose(page, '花园')
+  await choose(page, FMM_TEST_A)
+  await shown(page, '#room-remember:checked')
+  assert((await page.inputValue('[name=account]')) === FMM_TEST_A)
+  assert((await page.inputValue('[name=password]')) === FMM_PASS_A)
+  assert.equal(sockets.length, 1)
+  assert(!JSON.stringify(await page.evaluate(() => [localStorage, sessionStorage])).includes(FMM_PASS_A))
+  await page.click('#room-back')
+  await getHome(page)
+  if (two) {
+    assert(FMM_TEST_B && FMM_PASS_B && FMM_TEST_B !== FMM_TEST_A)
+    await choose(page, '花园')
+    await page.click('#welcome-list .welcome-action')
+    await enter(page, FMM_TEST_B, FMM_PASS_B, true)
+    await page.waitForTimeout(1000)
+    assert.equal(await accountCount(page), 2)
+    await returnHome(page)
+    await choose(page, '花园')
+    await shown(page, '.welcome-row:nth-child(2)')
+    assert.equal(await page.locator('.welcome-primary').count(), 2)
+    await shot(page, platform + '-accounts')
+    await page.locator('.welcome-row').filter({ hasText: FMM_TEST_B }).locator('.welcome-remove').click()
+    await page.click('#confirm-yes')
+    await page.waitForFunction(() => document.querySelectorAll('.welcome-row').length === 1)
+    await page.click('#welcome-back')
+    await addServer(page, 'https://second.invalid', '同名花园')
+    await page.waitForTimeout(300)
+    assert.equal(await page.locator('.welcome-row').count(), 0)
+    await page.click('#welcome-back')
+    await page.locator('.welcome-row').first().locator('.welcome-remove').click()
+    await page.click('#confirm-yes')
+    await page.waitForFunction(() => document.querySelectorAll('.welcome-row').length === 1)
+    assert.equal(await accountCount(page), 1)
+    await page.click('#welcome-back')
+    await getHome(page)
+    console.log('PASS two users, second origin, selective removal and no automatic login')
+  }
+  console.log('PASS encrypted prefill only, no plaintext in local or session storage')
+}
