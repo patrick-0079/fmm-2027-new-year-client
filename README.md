@@ -1,8 +1,14 @@
-# 芙芙的跨年夜 · 应用公共层
+# 芙芙的跨年夜 · 应用客户端
 
-本分支维护独立于操作系统的单机和联机应用接口。系统集成见 [Windows](https://github.com/patrick-0079/fmm-2027-new-year-client/tree/multiplayer-win) 和 [Android](https://github.com/patrick-0079/fmm-2027-new-year-client/tree/multiplayer-android) 分支。参阅[应用平台接口](app/README.md)与[共享网络、协议和游戏模块](client/README.md)。
+离线逛花园，或与朋友在自建服务器相聚。启动页可以管理多个服务器和账号。存档、设置和相册按游玩模式隔离，四款联机小游戏复用网页版的共享核心。
 
-## 单机游玩
+## 运行应用
+
+安装 Node.js 24.12+，在项目根目录执行 `npm ci` 和 `npm run dev:app`。在本机浏览器打开 `http://127.0.0.1:4394`。使用 `npm run build:app` 构建离线资源。详见[连接服务器、账号管理与应用测试](app/README.md)。
+
+系统集成见 [Windows](https://github.com/patrick-0079/fmm-2027-new-year-client/tree/multiplayer-win) 和 [Android](https://github.com/patrick-0079/fmm-2027-new-year-client/tree/multiplayer-android) 分支。通用网络测试和协议同步见[联机开发手册](client/README.md)。
+
+## 单独验证单机引擎
 
 使用支持 WebGL 2 的现代浏览器和 Node.js 24.12 以上版本。在本分支执行以下命令。
 

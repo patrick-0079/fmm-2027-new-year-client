@@ -61,7 +61,11 @@
     "test:multiplayer": "npm --prefix client test && node client/tools/catalog.mjs --check",
     "test:server": "node scripts/test-server.mjs",
     "test:client": "node client/tests/entry.mjs",
-    "check:app": "tsc --noEmit -p app"
+    "check:app": "tsc --noEmit -p app",
+    "build:app": "npm run check:app && vite build --config app/vite.config.ts --mode application --outDir tmp/app && node scripts/verify-packs.mjs --site=tmp/app",
+    "test:app": "node --test app/tests/*.test.mjs",
+    "dev:app": "vite --config app/vite.config.ts --mode application --host 127.0.0.1 --port 4394 --strictPort",
+    "test:app:browser": "node app/tests/browser.mjs"
   },
   "dependencies": {
     "three": "0.187.0"
