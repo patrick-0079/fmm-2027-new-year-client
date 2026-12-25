@@ -32,7 +32,9 @@ export async function enter(page, name, pass, remember = false) {
   await page.fill('[name=password]', pass)
   await page.setChecked('#room-remember', remember)
   await page.click('#room-submit')
-  await shown(page, '#room-identity strong:not(:empty)')
+  // Compact displays deliberately hide the nickname after authentication.
+  await page.waitForSelector('#room-identity strong:not(:empty)', { state: 'attached', timeout: 35000 })
+  await page.waitForSelector('#room-dialog', { state: 'hidden' })
   await shown(page, '#hud')
 }
 export async function choose(page, label) {
@@ -56,7 +58,11 @@ export async function accountCount(page) {
       })
   )
 }
-export async function journey(page, platform, { offlineOnly = false, two = false, onSolo, onOnline } = {}) {
+export async function journey(
+  page,
+  platform,
+  { offlineOnly = false, two = false, onSolo, onOnline, capture = shot } = {}
+) {
   page.setDefaultTimeout(22000)
   const api = process.env.FMM_API_ORIGIN || 'http://127.0.0.1:15790'
   const { FMM_TEST_A, FMM_PASS_A, FMM_TEST_B, FMM_PASS_B } = process.env
@@ -67,7 +73,7 @@ export async function journey(page, platform, { offlineOnly = false, two = false
   page.on('websocket', (ws) => sockets.push(ws.url()))
   await getHome(page)
   const origin = new URL(page.url()).origin
-  await shot(page, platform + '-start')
+  await capture(page, platform + '-start')
   await page.click('#about-app')
   await shown(page, '#welcome-about')
   await page.click('#welcome-about button')
@@ -82,7 +88,7 @@ export async function journey(page, platform, { offlineOnly = false, two = false
     )
   )
   await page.evaluate(() => localStorage.setItem('fufu2027.profile.solo.test', 'untouched'))
-  await shot(page, platform + '-solo')
+  await capture(page, platform + '-solo')
   await onSolo?.(page)
   await returnHome(page)
   console.log('PASS offline game, no server traffic and clean return')
@@ -95,11 +101,11 @@ export async function journey(page, platform, { offlineOnly = false, two = false
   await addServer(page, api, '花园')
   await page.click('#welcome-list .welcome-action')
   await shown(page, '#room-state[data-ready]')
-  await shot(page, platform + '-login')
+  await capture(page, platform + '-login')
   await enter(page, FMM_TEST_A, FMM_PASS_A, true)
   await page.waitForTimeout(1600)
   assert.equal(await accountCount(page), 1)
-  await shot(page, platform + '-online')
+  await capture(page, platform + '-online')
   await onOnline?.(page)
   assert.equal(await page.evaluate(() => localStorage.getItem('fufu2027.profile.solo.test')), 'untouched')
   assert(
@@ -127,7 +133,7 @@ export async function journey(page, platform, { offlineOnly = false, two = false
     await choose(page, '花园')
     await shown(page, '.welcome-row:nth-child(2)')
     assert.equal(await page.locator('.welcome-primary').count(), 2)
-    await shot(page, platform + '-accounts')
+    await capture(page, platform + '-accounts')
     await page.locator('.welcome-row').filter({ hasText: FMM_TEST_B }).locator('.welcome-remove').click()
     await page.click('#confirm-yes')
     await page.waitForFunction(() => document.querySelectorAll('.welcome-row').length === 1)
