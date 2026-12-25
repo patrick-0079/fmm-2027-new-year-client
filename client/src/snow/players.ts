@@ -65,7 +65,7 @@ export class Model {
     teamMatch: boolean
   ) {
     this.self = self
-    if (p.id !== 0) {
+    if (p.id !== 0 && !p.bot) {
       this.hero = player(scene, self ? camera : new T.Camera(), {
         ...graphics.u,
         uDay: { value: 0.8 },

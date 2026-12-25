@@ -5,9 +5,12 @@ export type Other = ActorUpdate & { id: number; name: string; art: number[]; sta
 export type Publication = { event: RoomEvent; at: number }
 export type Welcome = {
   type: 'welcome'
+  service?: import('./reliability.ts').ServiceLimits
   id: number
   name: string
   first: boolean
+  epoch?: number
+  pending?: [string, string][]
   profile: Profile
   at: number
   peers: Other[]
@@ -19,12 +22,22 @@ export type Welcome = {
   meadowSeed: number
   online: number
   snow?: boolean
+  roomInvites?: boolean
   inSnow?: boolean
+  mahjong?: boolean
+  inMahjong?: boolean
+  doudizhu?: boolean
+  inDoudizhu?: boolean
+  property?: boolean
+  inProperty?: boolean
   returnTo?: { pose: import('../../src/hooks.ts').Pose; meadow: boolean } | null
 }
 export type ZoneChange = {
   type: 'zone'
   fromSnow?: boolean
+  fromMahjong?: boolean
+  fromDoudizhu?: boolean
+  fromProperty?: boolean
   meadow: boolean
   at: number
   peers: Other[]
@@ -38,9 +51,18 @@ export type Reply = {
   event?: RoomEvent
   dressReady?: number
   error?: string
+  pending?: boolean
   name?: string
 }
 export type ServerMessage =
+  | import('./reliability.ts').ServiceUpdate
+  | { type: 'saved'; items: [string, string][] }
+  | import('./arcade/club.ts').ArcadeMessage
+  | import('./property/protocol.ts').PropertyMessage
+  | import('./arcade/spectate.ts').PublicTable
+  | import('./games/invites.ts').RoomInvitation
+  | import('./mahjong/protocol.ts').MahjongMessage
+  | import('./doudizhu/protocol.ts').CardMessage
   | import('./snow/protocol.ts').SnowMessage
   | Picture
   | Welcome

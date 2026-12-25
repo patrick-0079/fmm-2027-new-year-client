@@ -1,0 +1,38 @@
+# Optional isolated notification consumer. Not activated by install.sh.
+[Unit]
+Description=FMM private game alert delivery
+After=network-online.target fmm-watch.service
+ConditionPathExists=/etc/fmm/private/notifications.json
+ConditionPathExists=!/etc/fmm/operator-stop
+
+[Service]
+Type=simple
+NotifyAccess=main
+WatchdogSec=90s
+User=fmm-game
+Group=fmm-game
+UMask=0077
+LoadCredential=notifications.json:/etc/fmm/private/notifications.json
+ExecStart=/usr/bin/python3 -I /usr/local/libexec/fmm-notify --config %d/notifications.json --directory /var/lib/fmm/game-v4.sqlite.notices --runtime /run/fmm-alerts --watch --send
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=10s
+MemoryMax=100M
+TasksMax=12
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=-/var/lib/fmm/game-v4.sqlite.notices /run/fmm-alerts
+RuntimeDirectory=fmm-alerts
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+InaccessiblePaths=-/etc/fmm/private -/etc/fmm/tls -/var/backups/fmm
+CapabilityBoundingSet=
+LockPersonality=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target

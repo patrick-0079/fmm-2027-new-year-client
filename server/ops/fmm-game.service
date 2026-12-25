@@ -1,11 +1,16 @@
 [Unit]
 Description=Fufu New Year multiplayer
 After=network.target
+ConditionPathExists=!/etc/fmm/operator-stop
 StartLimitIntervalSec=60
 StartLimitBurst=5
 
 [Service]
-Type=simple
+Type=notify
+NotifyAccess=main
+WatchdogSec=15s
+TimeoutStartSec=55s
+WatchdogSignal=SIGKILL
 WorkingDirectory=/opt/fmm/current
 User=fmm-game
 Group=fmm-game
@@ -13,7 +18,7 @@ UMask=0077
 EnvironmentFile=/etc/fmm/game.env
 ExecStart=/opt/fmm/current/fmm-game serve
 ExecReload=/bin/kill -HUP $MAINPID
-TimeoutStopSec=15
+TimeoutStopSec=45
 Restart=on-failure
 RestartSec=3
 LimitNOFILE=2048

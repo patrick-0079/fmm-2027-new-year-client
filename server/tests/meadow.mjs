@@ -30,6 +30,17 @@ export async function meadowChecks({ login, connect }, password) {
   log.length = 0
   fetchArt()
   const wave = () => b.go({ type: 'gesture', kind: 'wave' })
+  const snowball = (pos) =>
+    b.go({
+      type: 'launch',
+      flight: {
+        item: 'snowball',
+        pos: { x: pos.x + 0.125, y: pos.y + 1.08, z: pos.z },
+        velocity: { x: 7.56, y: 8.2, z: -2.455 },
+        yaw: 0.789,
+        seed: 3,
+      },
+    })
   await wave()
   b.pose(loc(61), true)
   assert((await b.wait((m) => m.type === 'zone')).meadow)
@@ -60,6 +71,12 @@ export async function meadowChecks({ login, connect }, password) {
   assert(Math.abs(next.positions[0].pose.yaw + 2.75) < 0.001)
   assert(!(await wave()).error)
   await a.wait((m) => m.type === 'event' && m.event.kind === 'wave')
+  // A player present at the 75 m hysteresis boundary sees the same flight.
+  const atEdge = await snowball(loc(75))
+  assert(!atEdge.error)
+  const seen = await a.wait((m) => m.type === 'event' && m.event.flight?.item === 'snowball')
+  assert.deepEqual(seen.event, atEdge.event)
+  assert.equal(seen.at, atEdge.at)
   b.pose(loc(75.01), true)
   await a.wait((m) => m.type === 'leave' && m.id === b.welcome.id)
   log.length = 0
@@ -69,6 +86,11 @@ export async function meadowChecks({ login, connect }, password) {
   await delay(260)
   assert(!log.some((m) => ['join', 'event', 'positions'].includes(m.type)))
   assert(!log.some((m) => m.type === 'picture'), 'leaving the AOI invalidates art requests')
+  // Moving back to 69 m after an exit is still outside the avatar AOI.
+  // Only fireworks may reach that far until this player re-enters at 60 m.
+  assert(!(await snowball(loc(69))).error)
+  await delay(70)
+  assert(!log.some((m) => ['join', 'event', 'volley'].includes(m.type)))
   const fire = (d) =>
     b.go({
       type: 'launch',
@@ -108,10 +130,20 @@ export async function meadowChecks({ login, connect }, password) {
   b.pose(yard)
   assert(!(await b.wait((m) => m.type === 'zone')).meadow)
   assert((await b.go({ type: 'use', item: 'sparkler' })).error.includes('普通烟花'))
+  log.length = 0
+  assert(!(await snowball(yard)).error)
+  await delay(60)
+  assert(!log.some((m) => m.type === 'event' || m.type === 'volley'), 'town projectile leaked to meadow')
   await a.wait((m) => m.type === 'leave' && m.id === b.welcome.id)
   a.pose(yard)
   const back = await a.wait((m) => m.type === 'zone')
   assert(!back.meadow && back.peers.length === 1 && back.peers[0].id === b.welcome.id)
+  await delay(260)
+  const yardShot = await snowball(yard)
+  assert(!yardShot.error)
+  const received = await a.wait((m) => m.type === 'event' && m.event.flight?.item === 'snowball')
+  assert.equal(received.at, yardShot.at)
+  assert.deepEqual(received.event, yardShot.event)
   await a.close()
   await b.close()
   console.log(

@@ -3,7 +3,16 @@ import type { Dress } from '../../../src/hooks.ts'
 export const teamSizes = [2, 3, 4, 5] as const
 export type TeamSize = (typeof teamSizes)[number]
 export type Mode = 'practice' | 'duel' | 'free' | 'team'
-export type Participant = { id: number; name: string; team: number; dress?: Dress; art?: number[] }
+export type Participant = {
+  id: number
+  name: string
+  team: number
+  bot?: boolean
+  gone?: boolean
+  away?: boolean
+  dress?: Dress
+  art?: number[]
+}
 export type Lobby = {
   type: 'snow'
   op: 'lobby'
@@ -16,11 +25,36 @@ export type Invite = { type: 'snow'; op: 'invite' | 'sent'; key: number; until: 
 export const formats = [1, 3, 5, 7, 0] as const
 export type Format = (typeof formats)[number]
 export const formatNames: Record<Format, string> = {
-  1: '一局一胜',
-  3: '三局两胜',
-  5: '五局三胜',
-  7: '七局四胜',
+  1: '单局制',
+  3: '先赢 2 局',
+  5: '先赢 3 局',
+  7: '先赢 4 局',
   0: '无尽模式',
+}
+// The round counter includes draws. In free-for-all every player has an
+// independent win count, so the format never caps the number of rounds.
+export function roundProgress(mode: Mode, round: number, wins: number, opponent: number) {
+  const turn = '第 ' + round + ' 局 · '
+  if (mode === 'free') return turn + '我已赢 ' + wins + ' 局'
+  const left = mode === 'duel' ? '我' : '我方'
+  const right = mode === 'practice' ? '雪人' : '对方'
+  return turn + left + ' ' + wins + ' 胜 / ' + right + ' ' + opponent + ' 胜'
+}
+export function cancelled(result: Pick<Result, 'winners' | 'reason'>) {
+  return result.reason === 'load' || (result.reason === 'leave' && !result.winners.length)
+}
+export function matchTotals(result: Result, id: number, last?: Pick<Fighter, 'wins' | 'hits'>) {
+  const line = result.lines?.find(([pid]) => pid === id)
+  const hits = line ? '全场命中 ' + line[2][3] : '末局命中 ' + (last?.hits ?? 0)
+  return (
+    '累计胜局 ' +
+    (line?.[1] ?? last?.wins ?? 0) +
+    ' · ' +
+    hits +
+    ' 次 · 总用时 ' +
+    Math.ceil(result.elapsed / 1000) +
+    ' 秒'
+  )
 }
 export type Start = {
   type: 'snow'
@@ -30,10 +64,24 @@ export type Start = {
   map: number
   rounds: Format
   teamSize: TeamSize | 0
+  private?: boolean
+  fill?: boolean
+  difficulty?: import('../tables/protocol.ts').Difficulty
   players: Participant[]
   mode: Mode
 }
+export type Round = { round: number; reason: Result['reason']; winners: number[]; score: number[] }
+export type Line = [
+  id: number,
+  wins: number,
+  stats: [kos: number, lost: number, throws: number, hits: number, blocked: number],
+  team: number,
+  robot: boolean,
+  gone: boolean,
+]
 export type Result = {
+  rounds?: Round[]
+  lines?: Line[]
   type: 'snow'
   op: 'result'
   key: number
@@ -82,6 +130,7 @@ export type IceFrame = {
   at: number
   left: number
   phase: number
+  roundReason?: 'time' | 'score'
   round: number
   red: number
   blue: number
@@ -96,13 +145,21 @@ export function readIce(v: DataView): IceFrame {
   const key = v.getUint32(1, true),
     at = Number(v.getBigUint64(5, true)),
     left = v.getUint32(13, true)
-  const phase = v.getUint8(17),
+  const flag = v.getUint8(17),
+    phase = flag & 127,
     red = v.getUint8(18),
     blue = v.getUint8(19)
   const n = v.getUint8(20),
     b = v.getUint8(21),
     hits = v.getUint8(22)
-  if (!key || phase > 6 || n < 1 || n > 10 || v.byteLength !== 25 + 26 * n + 16 * b + 13 * hits)
+  if (
+    !key ||
+    (flag !== phase && phase !== 6) ||
+    phase > 6 ||
+    n < 1 ||
+    n > 10 ||
+    v.byteLength !== 25 + 26 * n + 16 * b + 13 * hits
+  )
     throw Error('雪场快照长度异常')
   const round = v.getUint16(23, true)
   if (!round) throw Error('雪场局数异常')
@@ -158,5 +215,19 @@ export function readIce(v: DataView): IceFrame {
   for (let i = 0; i < b; i++) balls.push({ id: short(), owner: short(), ...point(), v: point() })
   for (let i = 0; i < hits; i++)
     impacts.push({ id: short(), owner: short(), target: short(), ...point(), kind: byte() })
-  return { type: 'snow', op: 'frame', key, at, left, phase, round, red, blue, players, balls, impacts }
+  return {
+    type: 'snow',
+    op: 'frame',
+    key,
+    at,
+    left,
+    phase,
+    roundReason: phase === 6 ? (flag & 128 ? 'time' : 'score') : undefined,
+    round,
+    red,
+    blue,
+    players,
+    balls,
+    impacts,
+  }
 }

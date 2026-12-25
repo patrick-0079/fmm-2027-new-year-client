@@ -13,6 +13,13 @@ export default defineConfig((options) => {
   process.env.VITE_DEBUG = '0'
   const base = solo({ ...options, mode: 'production' })
   return mergeConfig(base, {
+    // The shared build moves the stylesheet from assets/ into index.html.
+    // Resolve its images from the HTML entry while keeping the relative base.
+    experimental: {
+      renderBuiltUrl(filename: string, { hostType }: { hostType: string }) {
+        if (hostType === 'css') return './' + filename
+      },
+    },
     define: { __FMM_API_ORIGIN__: JSON.stringify(origin), __GAME_DEBUG__: 'false' },
     build: { outDir: 'tmp/workers/multiplayer', emptyOutDir: true },
     plugins: [
@@ -20,7 +27,10 @@ export default defineConfig((options) => {
         name: 'fmm-optional-room',
         transformIndexHtml: {
           order: 'pre',
-          handler(html: string) {
+          handler(html, { server, path }) {
+            // Offline measurement reports share the local Vite port. Only
+            // the actual game entry is transformed during a release build.
+            if (server && path.startsWith('/artifacts/')) return html
             if (!html.includes('src="/src/main.ts"')) throw Error('游戏入口已变更')
             return html
               .replace('src="/src/main.ts"', 'src="/client/src/main.ts"')

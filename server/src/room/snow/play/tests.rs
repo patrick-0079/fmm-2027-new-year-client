@@ -227,11 +227,10 @@ fn offline_timeout_and_midnight_override() {
     g.tick(T + 10000);
     assert_eq!(g.phase(T + 10000), (2, 90000));
     assert!(!g.playing(2));
-    assert!(!intermission(MIDNIGHT - 90001));
-    assert!(intermission(MIDNIGHT - 90000));
-    assert!(!intermission(MIDNIGHT + 65000));
-    g.tick(MIDNIGHT - 10000);
-    assert_eq!(g.result.unwrap().reason, "show");
+    let remaining = g.phase(T + 10000);
+    g.shift(310_000, T + 320_000);
+    assert_eq!(g.phase(T + 320_000), remaining);
+    assert!(g.result.is_none());
 }
 #[test]
 fn timeout_compares_health_and_practice_is_playable() {
@@ -505,6 +504,7 @@ fn series_counts_only_wins_resets_inputs_and_ends_at_threshold() {
             let end = g.end;
             g.tick(end);
             assert_eq!(g.phase(end), (6, 4000));
+            assert_eq!(g.raw_frame(end)[17], 0x86);
             assert!(g.players.iter().all(|p| p.wins == 0));
             g.tick(end + 4000);
         }
@@ -519,6 +519,7 @@ fn series_counts_only_wins_resets_inputs_and_ends_at_threshold() {
             }
             assert!(g.result.is_none());
             assert_eq!(g.phase(at), (6, 4000));
+            assert_eq!(g.raw_frame(at)[17], 6);
             assert!(g.players[0].won);
             g.update_input(1, throw(win.into()), at + 100);
             g.tick(at + 4000);
@@ -703,4 +704,56 @@ fn both_sides_can_walk_all_stairs_jump_land_block_and_drop() {
             assert!(a.p.distance2(Position { x, z, y: 0. }) >= offset * offset)
         }
     }
+}
+
+#[test]
+fn practice_clock_uses_real_partners_not_their_substitutes() {
+    let mut g = game(Mode::Practice);
+    g.fill(T + 1);
+    assert_eq!(g.players.len(), 3);
+    assert!(g.players[2].robot);
+    g.players[0].hp = 1;
+    g.players[1].hp = 2;
+    g.players[2].hp = 5;
+    g.tick(g.end);
+    assert_eq!(g.result.as_ref().unwrap().winners, [BOT]);
+    assert_eq!(g.rounds_log[0]["score"], serde_json::json!([1, 1, 2]));
+    let mut g = game(Mode::Practice);
+    g.add(2, T);
+    g.ready(2, T);
+    g.players[0].hp = 1;
+    g.players[1].hp = 3;
+    g.players[2].hp = 5;
+    g.tick(g.end);
+    assert!(g.result.as_ref().unwrap().winners.is_empty());
+    assert_eq!(g.rounds_log[0]["score"], serde_json::json!([6, 2, 3]));
+}
+#[test]
+fn round_lines_separate_cooldown_blocks_and_damage() {
+    let mut g = game(Mode::Duel);
+    g.rules.rounds = 3;
+    g.players[0].input = throw(1);
+    let a = g.players[0].shoot(T, 1).unwrap();
+    g.land(a, Some(1), T);
+    g.players[0].input = throw(2);
+    assert!(g.players[0].shoot(T + 200, 2).is_none());
+    g.players[0].input = throw(3);
+    let b = g.players[0].shoot(T + 600, 2).unwrap();
+    g.land(b, Some(1), T + 600);
+    assert_eq!(g.players[0].totals(), [0, 0, 2, 1, 1]);
+    g.tick(g.end);
+    assert_eq!(g.rounds_log.len(), 1);
+    assert_eq!(g.rounds_log[0]["reason"], "time");
+    g.tick(g.end + 4000);
+    assert_eq!(g.players[0].totals(), [0, 0, 2, 1, 1]);
+    g.players[1].hp = 1;
+    g.players[0].input = throw(4);
+    let at = g.start.unwrap() + 1;
+    let c = g.players[0].shoot(at, 3).unwrap();
+    g.land(c, Some(1), at);
+    assert_eq!(g.players[0].totals(), [1, 0, 3, 2, 1]);
+    assert_eq!(g.players[1].totals(), [0, 1, 0, 0, 0]);
+    assert_eq!(g.rounds_log.len(), 2);
+    assert_eq!(g.rounds_log[1]["reason"], "score");
+    assert_eq!(g.lines()[0][2], serde_json::json!([1, 0, 3, 2, 1]));
 }

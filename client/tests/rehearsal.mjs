@@ -10,11 +10,13 @@ import { Decoder } from '../src/wire.ts'
 
 assert(process.env.FMM_REHEARSAL_PASSWORD)
 process.env.FMM_API_ORIGIN = 'http://127.0.0.1:15792'
+const port = Number(process.env.FMM_REHEARSAL_PORT || 4391)
+assert(Number.isInteger(port) && port >= 1024 && port <= 65535)
 const site = await createServer({
   configFile: resolve('client/vite.config.ts'),
   mode: 'multiplayer',
   logLevel: 'error',
-  server: { host: '127.0.0.1', port: 4391, strictPort: true, hmr: false },
+  server: { host: '127.0.0.1', port, strictPort: true, hmr: false },
   plugins: [
     {
       name: 'inspect-rehearsal-only',
@@ -33,7 +35,7 @@ let browser
 const pages = []
 async function spectator(wears) {
   const p = await browser.newPage({ viewport: { width: 1280, height: 720 } })
-  const client = { p, errors: watch(p), events: [], gifts: undefined }
+  const client = { p, errors: watch(p), events: [], gifts: undefined, pauses: [], tables: [] }
   pages.push(client)
   p.setDefaultTimeout(12000)
   await p.addInitScript(
@@ -48,11 +50,13 @@ async function spectator(wears) {
     const decoder = new Decoder()
     ws.on('framereceived', ({ payload }) => {
       const v = decoder.read(payload).value
+      if (v?.type === 'arcade' && (v.op === 'pause' || v.op === 'live')) client.pauses.push(v)
+      if (v?.type === 'property' && v.op === 'table' && v.play) client.tables.push(v)
       if (v?.type === 'welcome') client.gifts = [v.starlight, v.profile.suits.includes('cow')]
       if (v?.type === 'event' && v.event?.type === 'gesture') client.events.push(v.event.kind)
     })
   })
-  await p.goto('http://127.0.0.1:4391')
+  await p.goto('http://127.0.0.1:' + port)
   await p.fill('[name=account]', wears ? 'rehearsal_a' : 'rehearsal_b')
   await p.fill('[name=password]', process.env.FMM_REHEARSAL_PASSWORD)
   await p.click('#room-submit')
@@ -193,19 +197,48 @@ try {
   await delay(300)
   assert.equal(new Set(b.events).size, 10)
   console.log('OK all 10 shared gestures', b.events)
-  await a.p.keyboard.press('r')
-  await a.p
-    .getByText(/跨年烟花/)
-    .first()
-    .waitFor({ state: 'visible' })
-  await a.p.keyboard.press('x')
   await Promise.all(
     [a, b].map(({ p }, i) => p.evaluate((i) => game.go('garden', i ? 2.96 : 1.27, 1.475, -0.658, 0.245), i))
   )
+  await delay(550)
+  const chooseGame = async (p) => {
+    await p.click('#games-open')
+    await p.click('#games-menu[open] [data-game=property]')
+    await p.click('.winter-book[open][data-game=property] [data-wb=skip]')
+  }
+  await chooseGame(a.p)
+  await a.p.click('.property [data-mj=create]')
+  await a.p.click('.property [data-option=map][data-value=town]')
+  await a.p.click('.property [data-option=fill][data-value=true]')
+  await a.p.click('.property [data-mj=build]')
+  const code = await a.p.textContent('.property .mj-code b')
+  await chooseGame(b.p)
+  await b.p.click('.property [data-mj=code]')
+  await b.p.fill('#st-number', code)
+  await b.p.click('.property .mj-join button[type=submit]')
+  await b.p.waitForSelector('.property .mj-code b')
+  for (const { p } of [a, b]) await p.click('.property [data-mj=ready]')
+  await Promise.all([a, b].map(({ p }) => p.waitForSelector('.property[data-view=board] .st-person')))
   console.log(
-    'OK PvP intermission, seconds until New Year',
+    'OK public property game active before T−180',
     await a.p.evaluate((t) => (t - game.session.time) / 1000, MIDNIGHT)
   )
+  await Promise.all([a, b].map(({ p }) => p.waitForSelector('#arc-break:visible', { timeout: 65000 })))
+  for (const c of [a, b]) {
+    const pause = c.pauses.at(-1)
+    assert.equal(pause.start, MIDNIGHT - 180000)
+    assert.equal(pause.resume, MIDNIGHT + 120000)
+    assert.equal(pause.until, pause.resume + 10000)
+    assert.equal(pause.choose, false)
+    assert(pause.player)
+    assert(!(await c.p.isVisible('.property')))
+    c.frozen = c.tables.length
+    assert(c.frozen > 0)
+  }
+  assert.equal(a.tables.at(-1).play.step, b.tables.at(-1).play.step)
+  console.log('OK synchronized freeze at T−180, step', a.tables.at(-1).play.step)
+  await a.p.screenshot({ path: output + 'arcade-paused.png' })
+  await a.p.waitForFunction((t) => game.session.time > t - 27000, MIDNIGHT, { timeout: 175000 })
   const results = await Promise.all([start(a, true), start(b, false)])
   for (const r of results) {
     console.log(
@@ -244,6 +277,30 @@ try {
     })
   )
   assert(skew[Math.floor(skew.length * 0.95)] < 150)
+  console.log('OK New Year show, now waiting for T+120')
+  await Promise.all([a, b].map(({ p }) => p.waitForSelector('#arc-vote[open]', { timeout: 69000 })))
+  assert([a, b].every((c) => c.pauses.at(-1).choose && c.tables.length === c.frozen))
+  await a.p.screenshot({ path: output + 'arcade-resume.png' })
+  await a.p.click('#arc-vote [data-arc=yes]')
+  await a.p.waitForSelector('#arc-break:visible')
+  await delay(350)
+  assert(a.pauses.at(-1).answer)
+  assert.equal(a.tables.length, a.frozen)
+  assert(!(await a.p.isVisible('.property')))
+  await b.p.click('#arc-vote [data-arc=yes]')
+  await Promise.all([a, b].map(({ p }) => p.waitForSelector('.property[data-view=board] .st-person')))
+  const at = a.pauses.at(-1).at
+  assert.equal(at, b.pauses.at(-1).at)
+  assert(at >= MIDNIGHT + 120000 && at < MIDNIGHT + 130000)
+  for (const c of [a, b]) {
+    const before = c.tables[c.frozen - 1].play
+    const after = c.tables[c.frozen].play
+    assert.equal(after.end - before.end, at - (MIDNIGHT - 180000))
+    assert.equal(after.step, before.step)
+    assert.deepEqual(after.players, before.players)
+  }
+  await a.p.screenshot({ path: output + 'arcade-back.png' })
+  console.log('PASS 300-second pause, coherent state, synchronized resume and deadlines', at - MIDNIGHT)
   assert.deepEqual(
     pages.flatMap((c) => c.errors),
     []

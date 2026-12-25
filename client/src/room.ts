@@ -1,27 +1,37 @@
 import type { Hooks, Pose, Finish, Unregister, GameCommand, Find, RoomEvent } from '../../src/hooks.ts'
-import { landZones } from '../../src/rules.ts'
+import { ServiceState, type ServiceUpdate } from './reliability.ts'
+import { landZones, MIDNIGHT } from '../../src/rules.ts'
 import { Nameplates } from './tags.ts'
 import { Directory } from './online.ts'
 import { ServerClock } from './clock.ts'
 import { contacts, makeSpace } from './contacts.ts'
 import { PictureCache } from './art.ts'
 import type { Dress } from '../../src/hooks.ts'
-import { Cooldown, itemGates, limits, bucket } from './cooldown.ts'
+import { Cooldown, itemGates, cooldownNotice, actionNotice, bucket } from './cooldown.ts'
 import { command, move, Decoder } from './wire.ts'
 import type { Other, Reply, ServerMessage, Welcome, ZoneChange } from './types.ts'
 import type { Monitor } from './monitor.ts'
 
 import { maps } from './snow/layout.ts'
 import { SnowClub } from './snow/club.ts'
+import { Arcade } from './arcade/club.ts'
+import { GameHall } from './games/hall.ts'
+import { RoomInvites } from './games/invites.ts'
+import { DoudizhuClub } from './doudizhu/club.ts'
+import type { TableAccess } from './tables/club.ts'
+import { MahjongClub } from './mahjong/club.ts'
+import { PropertyClub } from './property/club.ts'
 import type { ActivityHost } from '../../src/start.ts'
 import { shift, transform } from './space.ts'
 
 export type Resume = { pose: Pose; meadow: boolean }
 export type View = {
   invites: { allow: boolean }
+  beforeMount?: () => void
   roster: (name: string, online: number) => void
   renamed: (error?: string) => void
 }
+type FindQueue = Map<string, Find> & { epoch?: number }
 type Pending = { since: number; done: (result: Reply) => void }
 type Action = Parameters<Parameters<Hooks['handle']>[1]>[0]
 
@@ -29,7 +39,13 @@ export class Room {
   private readonly api: Hooks
   private readonly host: ActivityHost
   private club?: SnowClub
-  private snow = false
+  private games?: GameHall
+  private arcade?: Arcade
+  private invitations?: RoomInvites
+  private mahjong?: MahjongClub
+  private doudizhu?: DoudizhuClub
+  private property?: PropertyClub
+  private activity?: 'snow' | 'mahjong' | 'doudizhu' | 'property'
   private readonly socket: WebSocket
   private readonly stats: Monitor
   private readonly view: View
@@ -38,12 +54,15 @@ export class Room {
   private readonly clock = new ServerClock()
   private readonly decoder = new Decoder<ServerMessage>()
   private readonly off: Unregister[] = []
-  private readonly finds: Map<string, Find>
+  private readonly finds: FindQueue
+  private readonly retryFinds = new Map<string, number>()
+  private nextFind = 0
   private seq = 0
   private self = 0
   private name = ''
   private gates = itemGates()
-  private outfit = new Cooldown(0)
+  private outfit = new Cooldown(0, 5000)
+  private readonly service: ServiceState
   private committed?: Dress
   private readonly pictures = new PictureCache()
   private nextPictureRequest = 0
@@ -73,7 +92,7 @@ export class Room {
     socket: WebSocket,
     stats: Monitor,
     view: View,
-    finds: Map<string, Find>
+    finds: FindQueue
   ) {
     this.api = api
     this.host = host
@@ -81,6 +100,10 @@ export class Room {
     this.stats = stats
     this.view = view
     this.finds = finds
+    this.service = new ServiceState(stats, this.time)
+  }
+  timeSource() {
+    return this.time
   }
   get id() {
     return this.self
@@ -103,13 +126,17 @@ export class Room {
     return true
   }
   private request(value: object, done: (reply: Reply) => void, position?: Uint8Array) {
-    if (this.snow || !this.mounted || this.pending.size >= 96) return false
+    if (this.activity || !this.mounted || this.pending.size >= 96) return false
     const seq = ++this.seq
     if (!this.send(command({ ...value, seq }, position, this.committed))) return false
     this.pending.set(seq, { since: performance.now(), done })
     return true
   }
   rename(name: string) {
+    if (this.service.limits?.savingBusy) {
+      this.view.renamed('存档服务繁忙，请稍后再试')
+      return true
+    }
     return this.request({ type: 'rename', name }, (r) => {
       if (r.name) {
         this.name = r.name
@@ -121,18 +148,29 @@ export class Room {
   private save = (find: Find) => {
     const key = find.category + '/' + find.id
     this.finds.set(key, find)
-    this.request({ type: 'find', category: find.category, id: find.id }, (r) => {
-      if (!r.error) this.finds.delete(key)
-      else this.api.notify('收集进度尚未保存')
+    this.stats.unsaved = this.finds.size
+    this.retryFinds.delete(key)
+    const retry = () => this.retryFinds.set(key, performance.now() + 5000)
+    const sent = this.request({ type: 'find', category: find.category, id: find.id }, (r) => {
+      if (r.error) {
+        if (this.retryFinds.size === 0) this.api.notify('收集进度暂未保存，稍后自动重试')
+        retry()
+      } else if (!r.pending) this.confirmFind(key)
     })
+    if (!sent) retry()
+  }
+  private confirmFind(key: string) {
+    this.retryFinds.delete(key)
+    this.finds.delete(key)
+    this.stats.unsaved = this.finds.size
   }
   private flushHand = () => {
     const hand = this.hand
     this.hand = undefined
-    if (hand && this.mounted && !this.snow) this.publish(hand)
+    if (hand && this.mounted && !this.activity) this.publish(hand)
   }
   private change = (m: GameCommand) => {
-    if (this.snow) return
+    if (this.activity) return
     // Only collapse replaceable selections within this synchronous turn.
     // An action or zone transition always flushes the held item first.
     if (m.type === 'held') {
@@ -159,11 +197,19 @@ export class Room {
   private action = (m: Action, finish: Finish<'action'>) => {
     this.flushHand()
     const dressing = m.type === 'dress'
+    if (dressing && this.service.saving) {
+      this.api.notify(this.service.saving)
+      return false
+    }
     if (dressing && !this.outfit.begin(this.time())) return false
     const index = bucket(m)
     const gate = index === undefined ? undefined : this.gates[index]
+    if (index !== undefined && this.service.block(index)) {
+      this.api.notify(this.service.block(index))
+      return false
+    }
     if (index !== undefined && gate && !gate.begin(this.time())) {
-      if (index !== 2) this.api.notify(limits[index])
+      this.api.notify(cooldownNotice(index, this.service.limits?.level))
       return false
     }
     const position = this.pose ? this.takePose() : undefined
@@ -174,7 +220,7 @@ export class Room {
         if (dressing) this.outfit.sync(r.dressReady)
         if (r.error || !r.event) {
           finish.cancel()
-          this.api.notify(r.error || '操作未确认')
+          this.api.notify(r.error ? actionNotice(r.error) : '操作未确认')
           return
         }
         if (dressing && r.event.type === 'dress') {
@@ -256,13 +302,26 @@ export class Room {
   }
   private pulse = () => {
     const now = performance.now()
-    if (now - this.lastPacket > 8500 || [...this.pending.values()].some((r) => now - r.since > 6000)) {
+    if (now - this.lastPacket > 12500 || [...this.pending.values()].some((r) => now - r.since > 12500)) {
       this.socket.close(4010)
       return
     }
-    this.club?.pulse(now)
-    if (!this.snow && ((this.pose && now >= this.nextPose) || now - this.sentAt > 2000)) this.flushPose()
-    if (now - this.pingAt >= 2000) {
+    if (this.retryFinds.size && !this.activity && !this.switching && now >= this.nextFind) {
+      this.nextFind = now + 150
+      for (const [key, at] of this.retryFinds) {
+        if (now < at) continue
+        const find = this.finds.get(key)
+        if (find) this.save(find)
+        break
+      }
+    }
+    if (!this.arcade?.paused && !this.service.locked) {
+      this.club?.pulse(now)
+      this.invitations?.pulse(now)
+    }
+    if (!this.activity && ((this.pose && now >= this.nextPose) || now - this.sentAt > 2000)) this.flushPose()
+    const delta = this.time() - MIDNIGHT
+    if (now - this.pingAt >= (delta >= -60_000 && delta <= 60_000 ? 750 : 2000)) {
       this.pingAt = now
       this.send(command({ type: 'ping', ts: ++this.pingId }))
     }
@@ -321,8 +380,15 @@ export class Room {
     const a = this.api
     this.name = m.name
     this.self = m.id
+    // Never replay a previous incarnation's progress after a server reset.
+    if (this.finds.epoch !== m.epoch) this.finds.clear()
+    this.finds.epoch = m.epoch
+    for (const [category, id] of m.pending ?? []) {
+      this.finds.set(category + '/' + id, { type: 'collection', category, id } as Find)
+    }
+    this.stats.unsaved = this.finds.size
     this.gates = itemGates(m.fireReady)
-    this.outfit = new Cooldown(m.dressReady)
+    this.outfit = new Cooldown(m.dressReady, 5000)
     // A pre-upgrade JSON design has no stored binary baseline.
     if (m.dressReady > 0) this.committed = m.profile.dress
     this.stats.pictures = this.pictures
@@ -339,12 +405,20 @@ export class Room {
     a.starlight(null, m.starlight)
     this.off.push(() => a.starlight(null, false))
     this.off.push(() => this.clearPeers())
-    this.snow = !!m.inSnow
+    this.activity = m.inSnow
+      ? 'snow'
+      : m.inMahjong
+        ? 'mahjong'
+        : m.inDoudizhu
+          ? 'doudizhu'
+          : m.inProperty
+            ? 'property'
+            : undefined
     resume ??= m.returnTo ?? undefined
-    if (this.snow) this.meadow = !!m.returnTo?.meadow
+    if (this.activity) this.meadow = !!m.returnTo?.meadow
     if (resume && !resume.meadow) a.correctPose(resume.pose)
     const field = (resume?.meadow || (!resume && fromField)) && a.resumeMeadow(resume?.pose)
-    if (!field && !this.snow) this.scene(m)
+    if (!field && !this.activity) this.scene(m)
     this.mounted = true
     this.directory = new Directory(m.id, () => this.send(command({ type: 'players' })))
     this.off.push(
@@ -354,22 +428,119 @@ export class Room {
         this.pose = p
       }),
       a.on('change', this.change),
-      a.guardDress(() => this.outfit.dressNotice(this.time())),
+      a.guardDress(() => this.service.saving || this.outfit.dressNotice(this.time())),
       a.handle('action', this.action),
       a.on('collection', this.save)
     )
+    const dismiss = () => {
+      this.games?.dismiss()
+      this.club?.dismissLobby()
+      if (this.mahjong?.active) this.mahjong.home()
+      if (this.doudizhu?.active) this.doudizhu.home()
+      if (this.property?.active) this.property.home()
+    }
+    const arcade = (this.arcade = new Arcade(this.host, {
+      send: (cmd) => this.send(command({ type: 'arcade', cmd })),
+      now: this.time,
+      notify: (s) => a.notify(s),
+      suspend: () => a.suspendInput(),
+      dismiss,
+      beforeBreak: () => {
+        this.invitations?.reset()
+        if (!this.activity) dismiss()
+        this.mahjong?.pause()
+        this.doudizhu?.pause()
+        this.club?.pause()
+        this.property?.pause()
+      },
+    }))
+    if (m.service) this.updateService({ type: 'service', limits: m.service }, true)
+    if (m.roomInvites && (m.snow || m.mahjong || m.doudizhu || m.property))
+      this.invitations = new RoomInvites({
+        now: this.time,
+        send: (cmd) => this.send(command({ type: 'roomInvite', cmd })),
+        available: () => {
+          if (
+            this.activity ||
+            this.switching ||
+            this.service.locked ||
+            arcade.paused ||
+            document.querySelector('dialog[open]:not(#games-menu)')
+          )
+            return false
+          return !!(
+            this.games?.active ||
+            this.mahjong?.browsing ||
+            this.doudizhu?.browsing ||
+            this.property?.browsing ||
+            this.club?.browsing ||
+            !this.host.busy()
+          )
+        },
+        notify: (msg) => a.notify(msg),
+      })
     if (m.snow)
       this.club = new SnowClub({
+        invitations: this.invitations,
         invites: this.view.invites,
         api: a,
-        host: this.host,
+        host: arcade.stage,
+        arcade,
         self: m.id,
         stats: this.stats,
-        now: this.time,
+        now: this.service.playTime,
+        held: () => this.service.locked,
         send: (v) => this.send(v),
         blocked: () => !!(this.switching || this.pending.size || document.querySelector('dialog[open]')),
       })
-    if (!this.snow) {
+    const tableAccess: TableAccess = {
+      invitations: this.invitations,
+      now: this.service.playTime,
+      held: () => this.service.locked,
+      send: (msg) => this.send(command(msg)),
+      busy: () =>
+        !!(this.activity || arcade.paused || this.host.busy() || document.querySelector('dialog[open]')),
+      pending: () => !!(this.switching || this.pending.size),
+      notify: (msg) => a.notify(msg),
+      enter: () => {
+        const release = a.suspendInput()
+        const restore = arcade.present(() => {
+          this.mahjong?.tick()
+          this.doudizhu?.tick()
+          this.stats.frame()
+        })
+        return () => {
+          restore()
+          release()
+        }
+      },
+      sound: () => this.host.sound.enabled,
+      toggleSound: () => this.host.toggleSound(),
+      cue: (kind) =>
+        this.host.sound.toy(
+          kind === 'tile' ? 'knock' : kind === 'ready' ? 'twinkle' : 'gold',
+          0,
+          kind === 'tile' ? 0.2 : 0.32
+        ),
+    }
+    if (m.mahjong) this.mahjong = new MahjongClub(tableAccess)
+    if (m.doudizhu) this.doudizhu = new DoudizhuClub(tableAccess)
+    if (m.property)
+      this.property = new PropertyClub(
+        tableAccess,
+        arcade.stage,
+        () => a.suspendInput(),
+        () => this.stats.frame()
+      )
+    if (this.club || this.mahjong || this.doudizhu || this.property) {
+      this.games = new GameHall(tableAccess, {
+        snow: this.club,
+        mahjong: this.mahjong,
+        doudizhu: this.doudizhu,
+        property: this.property,
+      })
+    }
+    if (!this.activity) {
       this.flushPose()
       this.change({ type: 'held', item: a.readSelf().hand })
     }
@@ -395,11 +566,12 @@ export class Room {
         s.close(4009)
         return
       }
-      this.stats.receive(e.data.byteLength)
       let packet
       try {
         packet = this.decoder.read(new Uint8Array(e.data))
+        this.stats.receive(e.data.byteLength, this.decoder.decodedLength)
       } catch {
+        this.stats.receive(e.data.byteLength)
         this.stats.corrupt++
         s.close(4009)
         return
@@ -420,6 +592,7 @@ export class Room {
         if (this.handshaking) {
           if (msg.type !== 'welcome') throw Error()
           this.handshaking = false
+          this.view.beforeMount?.()
           this.mount(msg, resume)
           done()
           return
@@ -430,11 +603,102 @@ export class Room {
       }
     }
   }
+  private updateService(m: ServiceUpdate, first = false) {
+    if (m.limits) {
+      const l = m.limits
+      const next = [...l.fire, l.snow]
+      this.gates.forEach((gate, i) => gate.adapt(next[i], first))
+      this.outfit.adapt(l.dress, first)
+      if (this.arcade) this.arcade.directory.period = l.hall
+    }
+    if (m.at !== undefined) this.clock.snapshot(m.at, performance.now())
+    this.service.apply(m, !!this.activity)
+    if (m.reset) {
+      // A request sent during an authorization hold was never processed.
+      // Do not retry it as if it were a durable operation.
+      for (const [seq, request] of this.pending) {
+        if (seq <= (m.processed ?? 0)) continue
+        this.pending.delete(seq)
+        request.done({ type: 'result', seq, error: '连接已恢复，请重新操作', at: this.time() })
+      }
+      if (!this.activity) {
+        this.flushPose()
+        this.change({ type: 'held', item: this.api.readSelf().hand })
+      }
+    }
+    if (m.invalid && m.message) this.api.notify(m.message)
+  }
   private apply(m: ServerMessage, received: number) {
+    if (m.type === 'service') {
+      this.updateService(m)
+      return
+    }
+    if (m.type === 'saved') {
+      for (const [category, id] of m.items) this.confirmFind(category + '/' + id)
+      return
+    }
+    if (m.type === 'arcade') {
+      this.arcade?.accept(m)
+      return
+    }
+    if (m.type === 'roomInvite') {
+      this.invitations?.accept(m)
+      return
+    }
+    if (m.type === 'mahjong' || m.type === 'doudizhu' || m.type === 'property') {
+      if (m.op === 'table') {
+        this.arcade?.directory.close()
+        if (m.watch && this.arcade?.watching !== m.type) return
+        if (this.activity !== m.type || m.seats.every(Boolean) || m.play) this.invitations?.reset()
+        this.clock.snapshot(m.at, received)
+        if (this.activity !== m.type) {
+          this.games?.dismiss()
+          this.club?.dismissLobby()
+          if (m.type !== 'mahjong' && this.mahjong?.active) this.mahjong.home()
+          if (m.type !== 'doudizhu' && this.doudizhu?.active) this.doudizhu.home()
+          if (m.type !== 'property' && this.property?.active) this.property.home()
+          this.activity = m.type
+          this.hand = this.pose = undefined
+          this.switching = 0
+          this.clearPeers()
+          this.host.clearEffects()
+          this.roster()
+        }
+      }
+      if (m.op === 'table' && m.watch && m.type !== 'property') {
+        this.arcade?.cards(m)
+        return
+      }
+      if (m.type === 'property') {
+        if (m.op === 'table')
+          for (const seat of m.seats) {
+            const p = seat?.piece
+            if (!p?.id) continue
+            if (p.id === this.self) p.dress = this.api.readSelf().dress
+            else if (p.dress && p.art) p.dress = this.pictures.observe(p.id, p.dress, p.art, received)
+          }
+        if (m.op === 'table' && m.watch) {
+          m.self = 0
+          if (m.play) {
+            m.play.choices = []
+            m.play.hand = []
+          }
+        }
+        this.property?.accept(m)
+      } else if (m.type === 'mahjong') this.mahjong?.accept(m)
+      else this.doudizhu?.accept(m)
+      return
+    }
     if (m.type === 'snow') {
       if (!this.club) return
       if (m.op === 'start') {
-        this.snow = true
+        this.arcade?.directory.close()
+        this.invitations?.reset()
+        this.games?.dismiss()
+        if (this.mahjong?.active) this.mahjong.home()
+        if (this.doudizhu?.active) this.doudizhu.home()
+        if (this.property?.active) this.property.home()
+        this.activity = 'snow'
         this.stats.snowName = maps[m.map]?.name ?? '雪球对战'
         this.hand = this.pose = undefined
         this.switching = 0
@@ -459,10 +723,16 @@ export class Room {
       this.club.accept(m)
       return
     }
-    if (m.type === 'zone' && m.fromSnow) {
-      this.snow = false
+    if (m.type === 'zone' && (m.fromSnow || m.fromMahjong || m.fromDoudizhu || m.fromProperty)) {
+      this.invitations?.reset()
+      this.activity = undefined
+      this.service.apply({ type: 'service', recovering: false }, false)
+      this.arcade?.leave()
       this.stats.snow = undefined
-      this.club?.home()
+      if (m.fromMahjong) this.mahjong?.home()
+      else if (m.fromDoudizhu) this.doudizhu?.home()
+      else if (m.fromProperty) this.property?.home()
+      else this.club?.home()
       this.clearPeers()
       this.meadow = m.meadow
       this.switching = 0
@@ -531,7 +801,12 @@ export class Room {
         break
       }
       case 'picture': {
-        if (this.snow) {
+        if (this.activity === 'property') {
+          const dress = this.pictures.receive(m)
+          if (dress) this.property?.repaint(m.id, dress)
+          break
+        }
+        if (this.activity === 'snow') {
           const dress = this.pictures.receive(m)
           if (dress) this.club?.repaint(m.id, dress)
           break
@@ -554,10 +829,23 @@ export class Room {
     socket.onopen = socket.onmessage = socket.onclose = null
     if (socket.readyState < WebSocket.CLOSING) socket.close()
     clearInterval(this.timer)
+    this.service.dispose()
+    this.invitations?.dispose()
+    this.invitations = undefined
+    this.games?.dispose()
+    this.games = undefined
     this.club?.dispose()
+    this.mahjong?.dispose()
+    this.mahjong = undefined
+    this.doudizhu?.dispose()
+    this.doudizhu = undefined
+    this.property?.dispose()
+    this.property = undefined
+    this.arcade?.dispose()
+    this.arcade = undefined
     this.directory?.dispose()
     this.club = undefined
-    this.snow = false
+    this.activity = undefined
     this.stats.snow = undefined
     this.pending.clear()
     if (this.mounted) this.api.cancelPending()

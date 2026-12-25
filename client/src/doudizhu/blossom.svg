@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-200 -200 400 400">
+ <defs>
+ <g id="sprig">
+ <path d="M0 -72 Q15 -96 36 -105 Q38 -126 11 -141 L0 -168 L-11 -141 Q-38 -126 -36 -105 Q-15 -96 0 -72ZM0 -92L14 -120L0 -145L-14 -120Z" fill-rule="evenodd"/>
+ <path d="M0 -188L7 -179L0 -169L-7 -179ZM44 -160l7 8 -7 8 -7 -8Z"/>
+ <path d="M26 -89Q72 -160 82 -134 Q-.5 -97 26 -89Z"/>
+ </g>
+ <g id="pair"><use href="#sprig"/><use href="#sprig" transform="rotate(36)"/></g>
+ </defs>
+ <g fill="none" stroke="#ffcf79"><circle r="196" stroke-width="1.8"/><circle r="192" stroke-dasharray="3 5" stroke-width="3"/><circle r="54"/><circle r="58" stroke-width="3"/></g>
+ <g fill="#ffd786">
+ <use href="#pair"/><use href="#pair" transform="rotate(72)"/><use href="#pair" transform="rotate(144)"/><use href="#pair" transform="rotate(216)"/><use href="#pair" transform="rotate(288)"/>
+ <path d="M-38 -28h12v8h8v6h36v-6h8v-8h12v50H24v8h-48v-8h-14ZM-24 0v10h8V0zm40 0v10h8V0zM-5 10v6h10v-6Z" fill-rule="evenodd"/>
+ </g></svg>

@@ -20,8 +20,10 @@ use tokio::net::UnixListener;
 use zeroize::Zeroizing;
 
 const HELP: &str = "fmm-game serve | backup | check
+fmm-game guard status|live|threads|rooms|db|network|events|timeline|backup|recover|protect auto|observe|0..5
 fmm-game account add 账号 昵称 [--password-stdin]
 fmm-game account reset 账号 [--password-stdin]
+fmm-game account clear-progress 账号
 fmm-game account disable 账号
 fmm-game account enable 账号
 fmm-game account grant 账号 cow|starlight
@@ -95,6 +97,17 @@ pub struct Operation {
     record: Option<String>,
 }
 impl Operation {
+    pub fn target(&self, db: &Database) -> Result<Option<u16>> {
+        use rusqlite::OptionalExtension;
+        Ok(db
+            .sql
+            .query_row(
+                "SELECT id FROM accounts WHERE account=?",
+                [&self.account],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
     pub fn apply(self, db: &mut Database) -> Result<()> {
         let result = db.admin(
             &self.action,
@@ -103,7 +116,8 @@ impl Operation {
             self.record.as_deref(),
         );
         let operation = match self.action.as_str() {
-            known @ ("reset" | "add" | "grant" | "revoke" | "enable" | "disable") => known,
+            known @ ("reset" | "clear-progress" | "add" | "grant" | "revoke" | "enable"
+            | "disable") => known,
             _ => "unknown",
         };
         let perk = if matches!(operation, "grant" | "revoke") {
@@ -113,14 +127,7 @@ impl Operation {
         } else {
             None
         };
-        let id: Option<u16> = db
-            .sql
-            .query_row(
-                "SELECT id FROM accounts WHERE account=?",
-                [&self.account],
-                |r| r.get(0),
-            )
-            .ok();
+        let id = self.target(db).ok().flatten();
         crate::diagnostics::event(
             if result.is_ok() { "info" } else { "warn" },
             "account.change",
@@ -141,7 +148,10 @@ pub fn listen(path: &Path) -> Result<UnixListener> {
     Ok(listener)
 }
 
-pub async fn receive(listener: UnixListener, apply: impl Fn(Operation) -> Result<()>) {
+pub async fn receive<F: Future<Output = Result<()>>>(
+    listener: UnixListener,
+    apply: impl Fn(Operation) -> F,
+) {
     loop {
         let Ok((mut stream, _)) = listener.accept().await else {
             tokio::time::sleep(Duration::from_millis(100)).await;
@@ -152,7 +162,7 @@ pub async fn receive(listener: UnixListener, apply: impl Fn(Operation) -> Result
             (&mut stream).take(2049).read_to_end(&mut input).await?;
             ensure!(input.len() <= 2048);
             let op = serde_json::from_slice(&input)?;
-            let answer = match apply(op) {
+            let answer = match apply(op).await {
                 Ok(()) => "ok".into(),
                 Err(e) => e.to_string(),
             };
@@ -184,11 +194,27 @@ fn verify(db: &Connection) -> Result<()> {
     )?;
     Ok(())
 }
+pub fn check_before_open(path: &Path) -> Result<()> {
+    if path.exists() {
+        ensure!(
+            path.metadata()?.len() != 0,
+            "原库存档为空，保留现场，未自动初始化"
+        );
+        verify(&reader(path)?)?;
+    }
+    Ok(())
+}
 fn backup(path: &Path) -> Result<()> {
+    let directory = PathBuf::from(env::var_os("FMM_BACKUPS").unwrap_or_else(|| "backups".into()));
+    let dest = verified_backup(path, &directory)?;
+    println!("{}", dest.display());
+    Ok(())
+}
+pub fn verified_backup(path: &Path, directory: &Path) -> Result<PathBuf> {
     let db = reader(path)?;
     verify(&db)?;
-    let directory = PathBuf::from(env::var_os("FMM_BACKUPS").unwrap_or_else(|| "backups".into()));
-    private_dir(&directory)?;
+    ensure!(!directory.is_symlink(), "备份路径不能是符号链接");
+    private_dir(directory)?;
     let dest = directory.join(format!(
         "garden-{}-{}.sqlite",
         crate::now(),
@@ -213,12 +239,12 @@ fn backup(path: &Path) -> Result<()> {
         let _ = fs::remove_file(&temp);
     }
     result?;
-    println!("{}", dest.display());
-    Ok(())
+    Ok(dest)
 }
 
 pub fn cli(args: &[String], path: &Path) -> Result<()> {
     match args.first().map(String::as_str) {
+        Some("guard") => return crate::reliability::cli(path, &args[1..]),
         Some("backup") if args.len() == 1 => return backup(path),
         Some("check") if args.len() == 1 => {
             let original = reader(path)?;
@@ -285,7 +311,8 @@ pub fn cli(args: &[String], path: &Path) -> Result<()> {
             println!("{perks}");
             return Ok(());
         }
-        ("add" | "grant" | "revoke", 3) | ("reset" | "disable" | "enable", 2) => {}
+        ("add" | "grant" | "revoke", 3)
+        | ("clear-progress" | "reset" | "disable" | "enable", 2) => {}
         _ => bail!(HELP),
     }
     let account = words[1].to_ascii_lowercase();
@@ -313,7 +340,7 @@ pub fn cli(args: &[String], path: &Path) -> Result<()> {
     let record = if generate {
         let remote;
         let setup = if let Some(local) = &db {
-            &local.setup
+            local.setup.as_ref()
         } else {
             let setup: String =
                 reader(path)?

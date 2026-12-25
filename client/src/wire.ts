@@ -4,24 +4,14 @@ import { boxes } from '../../src/core/items.ts'
 import { separate, restoreOwn, readBlocks } from './art.ts'
 import type { Dress, Pose } from '../../src/hooks.ts'
 
-// CRC32/IEEE covers the frame tag and payload. Authentication is performed
-// separately by the server on every message. Multi-byte fields are LE.
-const table = Uint32Array.from({ length: 256 }, (_, i) => {
-  let crc = i
-  for (let b = 0; b < 8; b++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0)
-  return crc
-})
-export function crc32(data: Uint8Array) {
-  let crc = -1
-  for (let i = 0; i < data.length; i++) crc = (crc >>> 8) ^ table[(crc ^ data[i]) & 255]
-  return (crc ^ -1) >>> 0
-}
-const view = (data: Uint8Array) => new DataView(data.buffer, data.byteOffset, data.byteLength)
-function seal(data: Uint8Array) {
-  view(data).setUint32(data.length - 4, crc32(data.subarray(0, -4)), true)
-  return data
-}
+import { checked, view, seal } from './binary.ts'
+import { compact, games } from './short.ts'
+import { Blocks } from './packed.ts'
+export { crc32 } from './binary.ts'
+
 export function command(value: object, pose?: Uint8Array, previous?: Dress) {
+  const short = compact(value, pose)
+  if (short) return short
   const q = value as { type?: string; command?: { type: string; dress: Dress } }
   let art: Uint8Array | undefined
   if (q.type === 'go' && q.command?.type === 'dress') {
@@ -90,15 +80,35 @@ export type Frame<T> =
   | { type: 'positions'; at: number; full: boolean; meadow: boolean; positions: Position[] }
   | { type: 'control'; value: T }
 export class Decoder<T> {
+  private blocks = new Blocks()
+  private listing?: { body: Uint8Array; game: number; request: number }
+  decodedLength = 0
   private baseline = new Map<number, State>()
   forget(id: number) {
     this.baseline.delete(id)
   }
   read(data: Uint8Array): Frame<T> {
-    if (data.length < 5 || data.length > 2 * 1024 * 1024) throw Error('消息长度错误')
-    const body = data.subarray(0, -4),
-      v = view(body)
-    if (crc32(body) !== view(data).getUint32(body.length, true)) throw Error('消息校验失败')
+    let body = this.blocks.read(checked(data, 2 * 1024 * 1024))
+    let repeated: number | undefined
+    if (body[0] === 0x79) {
+      const last = this.listing
+      if (
+        !last ||
+        body.byteLength !== 10 ||
+        last.game !== body[1] ||
+        last.request !== view(body).getUint32(2, true)
+      )
+        throw Error('缺少对应的房间列表')
+      repeated = view(body).getUint32(6, true)
+      body = last.body
+    }
+    this.decodedLength = body.byteLength + 4
+    const v = view(body)
+    if (body[0] === 0x78 && body.length === 13) {
+      const at = Number(v.getBigUint64(5, true))
+      if (!Number.isSafeInteger(at)) throw Error('时间戳错误')
+      return { type: 'control', value: { type: 'pong', at, ts: v.getUint32(1, true) } as T }
+    }
     if (body[0] === 0x72) return { type: 'control', value: readIce(v) as T }
     if (body[0] === 0x63) {
       const id = v.getUint16(1, true)
@@ -126,12 +136,44 @@ export class Decoder<T> {
         maxExtLength: 0,
       })
       if (!value || typeof value !== 'object' || !('type' in value)) throw Error('无效游戏消息')
+      // Retain only verified bytes, never the rows the UI can mutate.
+      // A zone transition preserves the directory on this socket. A new
+      // connection must receive its own complete list before a reference.
+      if (value.type === 'welcome') this.listing = undefined
+      if (value.type === 'arcade' && 'op' in value && value.op === 'list') {
+        const row = value as { game?: unknown; rooms?: unknown; request?: unknown }
+        const game = typeof row.game === 'string' ? games.indexOf(row.game) : -1
+        if (
+          game < 0 ||
+          !Array.isArray(row.rooms) ||
+          typeof row.request !== 'number' ||
+          row.request >>> 0 !== row.request
+        )
+          throw Error('房间列表格式错误')
+        if (repeated !== undefined) {
+          // A fresh decode insulates a later refresh from mutated UI arrays.
+          const size = (n: number) => (n <= 127 ? 1 : n <= 255 ? 2 : n <= 65535 ? 3 : 5)
+          this.decodedLength += size(repeated) - size(row.request)
+          row.request = repeated
+        }
+        this.listing =
+          body.byteLength <= 65535
+            ? {
+                body: repeated === undefined ? new Uint8Array(body) : body,
+                game,
+                request: row.request as number,
+              }
+            : undefined
+      }
       if (own) {
         if (value.type !== 'welcome') throw Error('无效个人图案')
         const { profile } = value as unknown as { profile: { dress: Dress } }
         profile.dress = restoreOwn(profile.dress, own.blocks)
       }
-      if (value.type === 'zone' || value.type === 'welcome') this.baseline.clear()
+      if (value.type === 'zone' || value.type === 'welcome') {
+        this.baseline.clear()
+        this.blocks.clear()
+      }
       return { type: 'control', value: value as T }
     }
     if (body[0] === 0x55) {
@@ -186,12 +228,13 @@ export class Decoder<T> {
           : { type: 'volley', at, shots }
       return { type: 'control', value: value as T }
     }
-    const meadow = body[0] === 0x52 || body[0] === 0x56
-    const full = body[0] === 0x51 || body[0] === 0x52
+    const short = body[0] >= 0x58 && body[0] <= 0x5b
+    const meadow = short ? Boolean(body[0] & 1) : body[0] === 0x52 || body[0] === 0x56
+    const full = short ? !(body[0] & 2) : body[0] === 0x51 || body[0] === 0x52
     if (
-      (!full && body[0] !== 0x54 && body[0] !== 0x56) ||
+      (!short && !full && body[0] !== 0x54 && body[0] !== 0x56) ||
       body.length < 9 ||
-      body.length > 9 + 100 * (meadow ? 25 : 13)
+      body.length > 9 + 100 * ((meadow ? 25 : 13) + Number(short))
     )
       throw Error('位置帧错误')
     const at = Number(v.getBigUint64(1, true))
@@ -199,13 +242,29 @@ export class Decoder<T> {
     const next = full ? new Map<number, State>() : new Map(this.baseline)
     const positions: Position[] = []
     const seen = new Set<number>()
-    let i = 9
+    let i = 9,
+      last = 0
     while (i < body.length) {
-      const flags = v.getUint16(i, true)
-      i += 2
+      let flags: number
+      if (short) {
+        const h = v.getUint8(i++),
+          step = h >>> 6
+        let id = last + step
+        if (!step) {
+          const l = v.getUint8(i++)
+          id = l < 128 ? l : (l & 127) | (v.getUint8(i++) << 7)
+        }
+        if (id <= last || id > 768) throw Error('玩家编号错误')
+        flags = id | ((h & 63) << 10)
+        last = id
+      } else {
+        flags = v.getUint16(i, true)
+        i += 2
+      }
       const id = flags & 1023
       if (!id || id > 768 || seen.has(id) || (full && flags >>> 12)) throw Error('玩家编号错误')
       seen.add(id)
+      if (seen.size > 100) throw Error('位置帧过长')
       const prev = full ? undefined : this.baseline.get(id)
       const state: State = prev ? [...prev] : [0, 0, 0, 0]
       for (let j = 0; j < 4; j++) {

@@ -1,0 +1,233 @@
+#!/usr/bin/python3 -I
+"""Out-of-process game sentry. No HTTP sockets, passwords or outbound I/O.
+Survives game exits. Stores only change notifications in a bounded private
+runtime directory, on a different filesystem from SQLite in the example unit.
+"""
+import argparse
+import fcntl
+import json
+import os
+from pathlib import Path
+import secrets
+import socket
+import stat
+import subprocess
+import sys
+import time
+
+
+def supervisor_ping():
+    # Report this process's own forward progress. A game incident or SMTP
+    # rejection must not force the independent observer into a restart loop.
+    path = os.getenv("NOTIFY_SOCKET")
+    if not path or not os.getenv("WATCHDOG_USEC"):
+        return
+    if path.startswith("@"):
+        path = "\0" + path[1:]
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock:
+            sock.settimeout(.2)
+            sock.sendto(b"WATCHDOG=1", path)
+    except OSError:
+        pass
+
+
+def private_read(path):
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as file:
+        info = os.fstat(file.fileno())
+        if info.st_size > 4096 or not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077:
+            raise ValueError()
+        value = json.loads(file.read(4097))
+        if not isinstance(value, dict):
+            raise ValueError()
+        return value
+
+
+def save(path, body):
+    tmp = path.parent / (".new-" + secrets.token_hex(8))
+    try:
+        with tmp.open("x", encoding="utf-8") as f:
+            json.dump(body, f, separators=(",", ":"))
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def local_status(base):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+        sock.settimeout(0.45)
+        sock.connect(str(base) + ".guard.sock")
+        sock.sendall(b"status")
+        sock.shutdown(socket.SHUT_WR)
+        data = bytearray()
+        while len(data) < 262144:
+            more = sock.recv(8192)
+            if not more:
+                break
+            data.extend(more)
+        answer = json.loads(data)
+        if answer.get("ok") is not True or not isinstance(answer.get("result"), dict):
+            raise ValueError()
+        return answer["result"]
+
+
+def supervisor():
+    try:
+        text = subprocess.check_output(
+            ["/usr/bin/systemctl", "show", "fmm-game.service", "-p", "ActiveState",
+             "-p", "UnitFileState", "-p", "Result", "-p", "NRestarts"],
+            stderr=subprocess.DEVNULL, text=True, timeout=1.5)
+        return dict(line.split("=", 1) for line in text.splitlines() if "=" in line)
+    except (OSError, subprocess.SubprocessError):
+        return {}
+
+
+def notice(directory, state, reason):
+    # Preserve the latest transition if the sender has been unavailable for
+    # so long that the bounded spool filled up.
+    files = sorted(directory.glob("*.json"))
+    for path in files[:max(0, len(files) - 63)]:
+        if not path.is_symlink() and path.is_file():
+            path.unlink(missing_ok=True)
+    now = time.time_ns()
+    value = {"at": now // 1000000, "category": "availability", "severity": state,
+             "condition": {"level": 0, "availability": reason}}
+    save(directory / (str(now) + "-" + secrets.token_hex(4) + ".json"), value)
+    print(json.dumps({"event": "sentinel.change", "state": state, "reason": reason}), flush=True)
+
+
+def classify(args):
+    unit = supervisor() if args.systemd else {}
+    if args.hold.exists() or args.hold.is_symlink():
+        return "held", 0, False
+    if unit.get("UnitFileState") in ("disabled", "masked", "masked-runtime"):
+        return "held", 0, False
+    if unit.get("ActiveState") == "deactivating":
+        # Preserve the last generation until a clean stop or a crash is
+        # observed. A watchdog kill can briefly look like a planned shutdown.
+        return "stopping", 0, False
+    try:
+        marker = private_read(Path(str(args.db) + ".generation"))
+    except (ValueError, OSError):
+        marker = {}
+    generation = marker.get("generation", 0)
+    if type(generation) is not int or generation < 0:
+        generation = 0
+    if unit.get("Result") == "start-limit-hit":
+        return "startLimit", generation, False
+    if unit.get("ActiveState") == "failed":
+        return "crashed", generation, False
+    if marker.get("clean") is True and unit.get("ActiveState", "inactive") == "inactive":
+        return "held", generation, False
+    prior = type(marker.get("crashes")) is int and marker["crashes"] > 0
+    try:
+        info = local_status(args.db)
+    except TimeoutError:
+        return "stalled", generation, prior
+    except (ValueError, AttributeError, OSError):
+        if unit.get("ActiveState") == "activating" or (
+                generation and 0 <= time.time() - marker.get("last", 0)/1000 < 3):
+            return "starting", generation, False
+        return "unavailable", generation, prior
+    if info.get("starting") is True:
+        return "starting", generation, prior
+    if info.get("monitoring") is False and info.get("watchdog") is True:
+        return "healthy", generation, prior
+    ts = info.get("ts")
+    if type(ts) is not int or abs(time.time() * 1000 - ts) > 5000:
+        return "stalled", generation, prior
+    worker = info.get("worker") or {}
+    ages = worker.get("ageMs")
+    if (worker.get("fault") or not isinstance(ages, list) or len(ages) != 3 or
+            any(type(n) is not int or n < 0 or n >= 6000 for n in ages)):
+        return "stalled", generation, prior
+    if info.get("critical") is True:
+        return "dependency", generation, prior
+    return "healthy", generation, prior
+
+
+def check_sender(runtime, state):
+    # Absence is normal on a monitor-only installation. Once a sender has
+    # joined, record an outage even if no outbound transport is available.
+    path = runtime / ".sender"
+    try:
+        last = private_read(path).get("beat")
+        lost = type(last) is not int or abs(time.time() - last) > 45
+    except (OSError, ValueError):
+        if not state.get("senderSeen"):
+            return
+        lost = True
+    if lost != bool(state.get("senderLost")):
+        notice(runtime, "critical" if lost else "resolved", "senderLost" if lost else "senderRestored")
+    state.update(senderSeen=True, senderLost=lost)
+
+
+def sample(args, state):
+    current, generation, unclean = classify(args)
+    old = state.get("generation")
+    incident = state.get("incident")
+    if current == "held":
+        return {"mode": "held"}
+    if current == "stopping":
+        return state
+    check_sender(args.runtime, state)
+    # Even a restart entirely between polls must produce an incident.
+    if unclean and old and old != generation and not incident:
+        notice(args.runtime, "critical", "crashed")
+        incident = "crashed"
+    if generation:
+        state["generation"] = generation
+    since = state.get("since", 0)
+    if current != state.get("mode"):
+        since = time.monotonic()
+    duration = time.monotonic() - since
+    state.update(mode=current, since=since)
+    if current == "healthy":
+        if incident and duration >= 1:
+            notice(args.runtime, "resolved", "recovered")
+            incident = None
+    elif current == "starting" and duration < 50:
+        pass
+    elif (duration >= 1 or current == "startLimit") and (not incident or (
+            current == "startLimit" and current != incident)):
+        incident = current if current != "starting" else "stalled"
+        notice(args.runtime, "critical", incident)
+    state["incident"] = incident
+    return state
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--db", type=Path, required=True)
+    p.add_argument("--runtime", type=Path, required=True)
+    p.add_argument("--hold", type=Path, default=Path("/etc/fmm/operator-stop"))
+    p.add_argument("--systemd", action="store_true", help="also check active state and restart limits")
+    args = p.parse_args()
+    os.umask(0o077)
+    args.runtime.mkdir(mode=0o700, exist_ok=True)
+    info = args.runtime.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+        raise ValueError()
+    lock = os.open(args.runtime / ".lock", os.O_CREAT | os.O_NOFOLLOW | os.O_RDWR, 0o600)
+    fcntl.flock(lock, fcntl.LOCK_NB | fcntl.LOCK_EX)
+    path = args.runtime / ".sentry"
+    try:
+        state = private_read(path)
+    except (OSError, ValueError):
+        state = {}
+    while True:
+        start = time.monotonic()
+        state = sample(args, state)
+        state["beat"] = int(time.time())
+        save(path, state)
+        supervisor_ping()
+        time.sleep(max(0.05, 1 - (time.monotonic() - start)))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (TypeError, ValueError, AttributeError, OSError):
+        sys.exit("independent sentry failed; verify local permissions and health socket")

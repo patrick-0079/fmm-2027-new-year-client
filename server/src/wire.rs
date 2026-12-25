@@ -1,4 +1,4 @@
-//! WSS subprotocol fmm-v4. All application frames end in CRC32/IEEE, LE.
+//! WSS subprotocol fmm-v5. All application frames end in CRC32/IEEE, LE.
 //! Pose samples have their own fixed layout. Controls are bounded MessagePack.
 use crate::{
     art::{Art, Versions},
@@ -7,10 +7,14 @@ use crate::{
 };
 use axum::body::Bytes;
 use serde::{Deserialize, Serialize};
+mod packed;
+mod short;
+pub use packed::History;
 use serde_json::Value;
+pub use short::{list_unchanged, pong};
 use std::{f64::consts::PI, io::Cursor};
 pub const MAX_INPUT: usize = 24 * 1024;
-pub const PROTOCOL: &str = "fmm-v4";
+pub const PROTOCOL: &str = "fmm-v5";
 
 pub(crate) fn seal(mut data: Vec<u8>) -> Bytes {
     data.extend_from_slice(&crc32fast::hash(&data).to_le_bytes());
@@ -26,7 +30,13 @@ pub fn payload(data: &[u8]) -> Option<&[u8]> {
 }
 
 pub fn control(value: &Value) -> Bytes {
-    welcome(value, &Art::default())
+    packed::single(raw(value))
+}
+
+pub fn raw(value: &Value) -> Vec<u8> {
+    let mut frame = vec![0x60];
+    rmp_serde::encode::write_named(&mut frame, value).expect("serialize server control");
+    frame
 }
 
 pub fn picture(id: u16, art: &Art, versions: &Versions) -> Bytes {
@@ -41,10 +51,11 @@ pub fn picture(id: u16, art: &Art, versions: &Versions) -> Bytes {
 
 pub fn welcome(value: &Value, art: &Art) -> Bytes {
     let mut frame = Vec::new();
-    if !art.empty() {
-        frame.push(0x62);
-        art.append(&mut frame, &[1; 5]);
+    if art.empty() {
+        return control(value);
     }
+    frame.push(0x62);
+    art.append(&mut frame, &[1; 5]);
     frame.push(0x60);
     rmp_serde::encode::write_named(&mut frame, value).expect("serialize server control");
     seal(frame)
@@ -85,12 +96,27 @@ pub fn volley(at: i64, shots: &[(u16, Flight)]) -> Bytes {
         }
         data.extend_from_slice(&(f.seed as u32).to_le_bytes());
     }
-    seal(data)
+    packed::single(data)
 }
 
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Request {
+    Arcade {
+        cmd: crate::room::arcade::Order,
+    },
+    RoomInvite {
+        cmd: crate::room::invites::Order,
+    },
+    Mahjong {
+        cmd: crate::room::tables::Order,
+    },
+    Property {
+        cmd: crate::room::tables::Order,
+    },
+    Doudizhu {
+        cmd: crate::room::tables::Order,
+    },
     Snow {
         cmd: crate::room::snow::Order,
     },
@@ -128,13 +154,20 @@ pub fn unbundle(input: &[u8]) -> Option<(BundledPose, &[u8])> {
     Some((Some((Pose::read(pose)?, meadow)), command))
 }
 pub fn parse(body: &[u8]) -> Option<Request> {
+    if body.first() == Some(&0x60) {
+        map(body)
+    } else {
+        short::command(body)
+    }
+}
+pub fn map<T: serde::de::DeserializeOwned>(body: &[u8]) -> Option<T> {
     let input = body.strip_prefix(&[0x60])?;
     if !matches!(input.first(), Some(0x80..=0x8f | 0xde | 0xdf)) {
         return None;
     }
     let mut de = rmp_serde::Deserializer::new(Cursor::new(input));
     de.set_max_depth(14);
-    let value = Request::deserialize(&mut de).ok()?;
+    let value = T::deserialize(&mut de).ok()?;
     (de.position() == input.len() as u64).then_some(value)
 }
 
@@ -164,7 +197,7 @@ impl Point {
     }
 }
 
-#[derive(Debug, Copy, Clone, Serialize)]
+#[derive(serde::Deserialize, Debug, Copy, Clone, Serialize)]
 pub struct Pose {
     #[serde(flatten)]
     pub pos: Point,
@@ -223,6 +256,7 @@ impl Pose {
 }
 
 pub struct Snapshot {
+    last: Option<u16>,
     data: Vec<u8>,
     full: bool,
     meadow: bool,
@@ -230,9 +264,16 @@ pub struct Snapshot {
 impl Snapshot {
     pub fn new(at: i64, full: bool, players: usize) -> Self {
         let mut data = Vec::with_capacity(13 + players * 10);
-        data.push(if full { 0x51 } else { 0x54 });
+        data.push(if players >= 2 {
+            if full { 0x58 } else { 0x5a }
+        } else if full {
+            0x51
+        } else {
+            0x54
+        });
         data.extend_from_slice(&at.to_le_bytes());
         Self {
+            last: (players >= 2).then_some(0),
             data,
             full,
             meadow: false,
@@ -240,9 +281,16 @@ impl Snapshot {
     }
     pub fn meadow(at: i64, full: bool, players: usize) -> Self {
         let mut data = Vec::with_capacity(13 + players * if full { 22 } else { 9 });
-        data.push(if full { 0x52 } else { 0x56 });
+        data.push(if players >= 2 {
+            if full { 0x59 } else { 0x5b }
+        } else if full {
+            0x52
+        } else {
+            0x56
+        });
         data.extend_from_slice(&at.to_le_bytes());
         Self {
+            last: (players >= 2).then_some(0),
             data,
             full,
             meadow: true,
@@ -255,10 +303,34 @@ impl Snapshot {
             self.data.extend_from_slice(&(v as i16).to_le_bytes());
         }
     }
+    // Both the town and the meadow iterate the same BTreeMap order. The
+    // upper six bits remain identical. IDs 1..3 after the last sent ID fit in
+    // the two remaining bits; a gap has a one/two-byte absolute ID escape.
+    fn flags(&mut self, bits: u16) {
+        if let Some(last) = self.last.as_mut() {
+            let id = bits & 1023;
+            let step = id.saturating_sub(*last);
+            *last = id;
+            let hi = (bits >> 10) as u8;
+            if (1..=3).contains(&step) {
+                self.data.push(hi | ((step as u8) << 6));
+            } else {
+                self.data.push(hi);
+                if id < 128 {
+                    self.data.push(id as u8)
+                } else {
+                    self.data
+                        .extend_from_slice(&[(id as u8) | 128, (id >> 7) as u8])
+                }
+            }
+        } else {
+            self.data.extend_from_slice(&bits.to_le_bytes())
+        }
+    }
     pub fn write(&mut self, state: State, old: Option<State>) {
         let (mut bits, values) = state;
         if self.full {
-            self.data.extend_from_slice(&bits.to_le_bytes());
+            self.flags(bits);
             for (j, x) in values.into_iter().enumerate() {
                 self.absolute(j, x)
             }
@@ -268,7 +340,7 @@ impl Snapshot {
             return;
         }
         let at = self.data.len();
-        self.data.extend_from_slice(&[0, 0]);
+        self.flags(bits);
         for (j, v) in values.iter().copied().enumerate() {
             if old.is_some_and(|prev| prev.1[j] == v) {
                 continue;
@@ -286,10 +358,21 @@ impl Snapshot {
             }
             self.absolute(j, v);
         }
-        self.data[at..at + 2].copy_from_slice(&bits.to_le_bytes());
+        if self.last.is_some() {
+            self.data[at] |= (bits >> 10) as u8
+        } else {
+            self.data[at..at + 2].copy_from_slice(&bits.to_le_bytes())
+        }
     }
     pub fn finish(self) -> Option<Bytes> {
-        (self.full || self.data.len() > 9).then(|| seal(self.data))
+        if !self.full && self.data.len() == 9 {
+            return None;
+        }
+        Some(if self.full || !self.meadow {
+            packed::single(self.data)
+        } else {
+            seal(self.data)
+        })
     }
 }
 
@@ -324,5 +407,91 @@ mod tests {
         let mut snap = Snapshot::new(100, false, 1);
         snap.write((9, [0; 4]), Some((9, [0; 4])));
         assert!(snap.finish().is_none());
+    }
+}
+
+// Store encoded map prefixes, not a whole request/response. Dynamic fields
+// and the CRC belong to a single response. Maps use MsgPack's map16 form,
+// arrays use array16. Both bounds are far above the server's room limit.
+pub fn summary(row: &Value) -> Bytes {
+    rmp_serde::to_vec_named(row).expect("room summary").into()
+}
+fn pack(out: &mut Vec<u8>, value: impl Serialize) {
+    rmp_serde::encode::write_named(out, &value).expect("server frame");
+}
+pub fn listing(game: crate::room::invites::Game, rows: &[Bytes]) -> Bytes {
+    let mut frame = vec![0x60, 0xde, 0, 5];
+    for v in ["type", "arcade", "op", "list", "game"] {
+        pack(&mut frame, v)
+    }
+    pack(&mut frame, game);
+    pack(&mut frame, "rooms");
+    frame.push(0xdc);
+    frame.extend_from_slice(&u16::try_from(rows.len()).expect("room count").to_be_bytes());
+    for row in rows {
+        frame.extend_from_slice(row);
+    }
+    pack(&mut frame, "request");
+    packed::prefix(frame)
+}
+pub fn listed(body: &Bytes, request: u32) -> Bytes {
+    let mut tail = Vec::with_capacity(5);
+    pack(&mut tail, request);
+    packed::suffix(body, &tail)
+}
+pub fn spectator(mut value: Value) -> Bytes {
+    let fields = value.as_object_mut().expect("public table");
+    assert_eq!(fields.get("watch").and_then(Value::as_bool), Some(true));
+    assert!(fields.get("self").is_some_and(Value::is_null));
+    fields.remove("at");
+    fields.remove("initial");
+    let len = u16::try_from(fields.len() + 2).expect("public fields");
+    let mut frame = vec![0x60, 0xde];
+    frame.extend_from_slice(&len.to_be_bytes());
+    for (key, value) in fields {
+        pack(&mut frame, key);
+        pack(&mut frame, &*value);
+    }
+    pack(&mut frame, "initial");
+    frame.into()
+}
+pub fn observing(body: &Bytes, at: i64, initial: bool) -> Bytes {
+    packed::single(observation(body, at, initial))
+}
+pub fn observation(body: &Bytes, at: i64, initial: bool) -> Vec<u8> {
+    let mut frame = Vec::with_capacity(body.len() + 17);
+    frame.extend_from_slice(body);
+    pack(&mut frame, initial);
+    pack(&mut frame, "at");
+    pack(&mut frame, at);
+    frame
+}
+#[cfg(test)]
+mod cached_controls {
+    use super::*;
+    use serde_json::json;
+    fn decode(b: Bytes) -> Value {
+        let p = packed::unpack(&b, &[]);
+        assert_eq!(p[0], 0x60);
+        rmp_serde::from_slice(&p[1..]).unwrap()
+    }
+    #[test]
+    fn per_recipient_fields_are_not_cached() {
+        let row = json!({"code":123456,"players":[{"name":"小栗","bot":false}]});
+        let body = listing(crate::room::invites::Game::Property, &[summary(&row)]);
+        for request in [1, 255, 256, u32::MAX] {
+            assert_eq!(
+                decode(listed(&body, request)),
+                json!({"type":"arcade","op":"list","game":"property","rooms":[row],"request":request})
+            );
+        }
+        let mut tab =
+            json!({"watch":true,"self":null,"at":0,"broadcast":8,"play":{"visibleHands":[[],[]]}});
+        let body = spectator(tab.clone());
+        for (at, initial) in [(0, true), (1800000000000, false)] {
+            tab["at"] = json!(at);
+            tab["initial"] = json!(initial);
+            assert_eq!(decode(observing(&body, at, initial)), tab);
+        }
     }
 }

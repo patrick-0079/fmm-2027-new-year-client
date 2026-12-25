@@ -50,6 +50,14 @@ test('ice frame decoder validates CRC, size, participant count, phase and health
   assert.equal(f.players[0].shield, 500)
   assert(f.players[0].crouched && f.players[0].ready)
   assert.equal(f.at, 1790000000000)
+  b[17] = 134
+  assert.equal(read().roundReason, 'time')
+  b[17] = 6
+  assert.equal(read().roundReason, 'score')
+  b[17] = 130
+  assert.throws(() => read())
+  b[17] = 2
+  read()
   b[37] ^= 1
   assert.throws(() => new Decoder().read(b), /校验/)
   b[37] ^= 1

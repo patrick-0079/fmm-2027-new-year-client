@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Cooldown, bucket, itemGates } from '../src/cooldown.ts'
+import { Cooldown, bucket, itemGates, cooldownNotice, actionNotice } from '../src/cooldown.ts'
 import { isFirework } from '../../src/core/events.ts'
 import { boxes, pictures } from '../../src/core/items.ts'
 import { hangable } from '../../src/core/hanging.ts'
@@ -17,6 +17,16 @@ test('every firework kind, sparkler pickup and mounted ignition are subject to a
   assert.ok(!isFirework({ type: 'launch', flight: { item: 'snowball' } }))
   assert.ok(!isFirework({ type: 'use', item: 'lantern' }))
   assert.ok(!isFirework({ type: 'gesture', kind: 'wave' }))
+})
+
+test('snowball cooldown uses the same hint locally and on a late server refusal', () => {
+  const snow = bucket({ type: 'launch', flight: { item: 'snowball' } })
+  for (const level of [0, 1, 2, 3, 4]) assert.equal(cooldownNotice(snow, level), '频率太快了,休息一下吧')
+  assert.equal(actionNotice('请稍等再扔雪球'), cooldownNotice(snow))
+  assert.equal(actionNotice('连接中断，操作已取消'), '连接中断，操作已取消')
+  assert.equal(cooldownNotice(0), '普通烟花每秒可放一次')
+  assert.equal(cooldownNotice(1), '大型烟花每 2 秒可放一次')
+  assert.equal(cooldownNotice(0, 2), '烟花还在冷却中，请稍等')
 })
 
 test('an in-flight request holds the slot, only a successful ack consumes 1000ms', () => {

@@ -241,7 +241,7 @@
   z-index: 150;
   inset: auto;
   left: max(var(--edge), env(safe-area-inset-left));
-  top: clamp(10px, calc(100dvh - 454px), calc(var(--edge) + 112px));
+  top: clamp(10px, calc(100dvh - 540px), calc(var(--edge) + 112px));
   width: min(310px, 88vw);
   margin: 0;
   padding: 16px 18px;
@@ -309,6 +309,17 @@
   }
   .room-actions {
     margin-top: 14px;
+  }
+}
+@media (max-height: 435px) and (min-width: 600px) {
+  #network-monitor:not([hidden]) {
+    width: min(600px, 97vw);
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 22px;
+  }
+  #network-monitor .net-heading {
+    grid-column: 1 / -1;
   }
 }
 /* The initial login screen has no running 3D world behind it. */
@@ -553,4 +564,72 @@ body.photographing #guest-tags {
   #online-list td:first-child {
     max-width: 7em;
   }
+}
+
+/* Keep the midnight scene in view while the transport recovers. */
+#room-retry[data-compact] {
+  inset: auto 0 5vh;
+  margin: 0 auto;
+  max-width: min(90vw, 28rem);
+  padding: 0.7rem 1rem;
+  border-radius: 1rem;
+  background: #181b3beb;
+  font-size: 0.9rem;
+}
+#room-retry[data-compact]::backdrop {
+  background: transparent;
+  backdrop-filter: none;
+}
+#room-retry[data-compact] button {
+  width: auto;
+  margin: 0 0 0 0.85rem;
+  padding: 0.4em 0.8em;
+}
+body:not(.service-held):has(#hud #tip:not([hidden])) #service-note:not([hidden]) {
+  top: clamp(100px, 18vh, 176px);
+}
+body.service-held #service-note:not([hidden]) {
+  top: 24vh;
+  border-color: #f7c887;
+  background: linear-gradient(125deg, #261733, #40243f);
+  box-shadow:
+    0 0 0 3px #231428a8,
+    0 5px 17px #190b26a0;
+}
+#service-note:not([hidden]) {
+  position: fixed;
+  left: 50%;
+  top: clamp(62px, 11vh, 110px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0.65em;
+  pointer-events: none;
+  z-index: 175;
+  max-width: min(80vw, 40rem);
+  background: linear-gradient(125deg, #241c44ee, #302551ed);
+  color: #ffeed7;
+  border: 1px solid #e7bb8785;
+  padding: 0.65em 1.15em;
+  font:
+    600 clamp(0.75rem, 1.1vw, 1rem)/1.45 system-ui,
+    sans-serif;
+  border-radius: 2em;
+  box-shadow: 0 4px 22px #10092640;
+}
+#service-note::before {
+  content: '';
+  width: 0.54em;
+  height: 0.54em;
+  border-radius: 50%;
+  background: #ffc778;
+  box-shadow: 0 0 8px #ffbc5d91;
+}
+.arc-paused #service-note:not([hidden]) {
+  display: none;
+}
+#network-monitor div b {
+  max-width: 19em;
+  overflow-wrap: anywhere;
+  text-align: right;
 }

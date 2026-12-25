@@ -199,11 +199,11 @@ try {
   const db = new DatabaseSync(env.FMM_DB, { readOnly: true })
   const saved = db.prepare('SELECT COUNT(*) AS n FROM players WHERE last_fire>0').get().n
   db.close()
-  assert.equal(saved, count)
+  assert.equal(saved, 0, 'launch cooldowns must stay in memory')
   durations.sort((a, b) => a - b)
   console.log(
     JSON.stringify({
-      version: 'fmm-v4',
+      version: 'fmm-v5',
       count,
       inputs,
       elapsed: round(elapsed),

@@ -1,9 +1,9 @@
 //! Low-priority, bounded texture delivery. Jobs remember just versions, never
 //! account data or a copy of the texture. Visibility is checked on both ends
 //! of the queue. All connections share one token bucket.
+use super::cache::{ART, Lru};
 use super::{Hub, INVALID, Member};
 use crate::{art::Versions, wire};
-use axum::body::Bytes;
 use std::{
     collections::{BTreeMap, VecDeque},
     time::Instant,
@@ -48,14 +48,24 @@ impl Requests {
     }
 }
 pub(super) struct Delivery {
+    cache: Lru<(u16, Versions, u8), ART>,
     last: Instant,
     budget: usize,
     cursor: u16,
     pub(super) active: bool,
 }
+impl Delivery {
+    pub fn bytes(&self) -> usize {
+        self.cache.bytes()
+    }
+    pub fn forget(&mut self, id: u16) {
+        self.cache.purge(|k| k.0 == id);
+    }
+}
 impl Default for Delivery {
     fn default() -> Self {
         Self {
+            cache: Default::default(),
             last: Instant::now(),
             budget: BURST,
             cursor: 0,
@@ -70,6 +80,12 @@ impl Member {
             && self.outbound.available_permits() >= 128 * 1024
     }
     fn sees(&self, other: &Self) -> bool {
+        if self.table.key.is_some() || other.table.key.is_some() {
+            return self.avatar.id != other.avatar.id
+                && self.table.pieces
+                && other.table.pieces
+                && self.table.key == other.table.key;
+        }
         if self.snow.key.is_some() || other.snow.key.is_some() {
             return self.avatar.id != other.avatar.id && self.snow.key == other.snow.key;
         }
@@ -77,6 +93,19 @@ impl Member {
             && self.avatar.meadow == other.avatar.meadow
             && (!self.avatar.meadow || self.near.contains_key(&other.avatar.id))
     }
+}
+// Keep room for the calibrated clock and reliable messages around midnight.
+// This affects optional newly requested pattern fragments only. Preserve queue
+// order and reinstate the whole budget smoothly during the following minute.
+fn art_quota(at: i64) -> usize {
+    let delta = at - super::arcade::MIDNIGHT;
+    let show = match delta {
+        -60_000..60_000 => 75,
+        60_000..120_000 => 75 + (delta as usize - 60_000) / 2400,
+        _ => 100,
+    };
+    let service = [100, 100, 85, 70, 50, 25][crate::reliability::level()];
+    PER_SECOND * show.min(service) / 100
 }
 impl Hub {
     fn visible_parts(&self, id: u16, other: u16, wants: Versions) -> Option<Versions> {
@@ -115,7 +144,7 @@ impl Hub {
         d.last = Instant::now();
         d.budget = BURST.min(
             d.budget
-                .saturating_add((elapsed * PER_SECOND as f64) as usize),
+                .saturating_add((elapsed * art_quota(at) as f64) as usize),
         );
         let cursor = d.cursor;
         let mut viewers: Vec<_> = self
@@ -128,7 +157,6 @@ impl Hub {
             .collect();
         let offset = viewers.partition_point(|&id| id <= cursor);
         viewers.rotate_left(offset);
-        let mut cache: BTreeMap<(u16, Versions), Bytes> = BTreeMap::new();
         // A whole packet fits in 4027 bytes. Do not starve a large packet
         // behind tiny ones, or queue bulk bytes behind a slow connection.
         while !viewers.is_empty() {
@@ -151,11 +179,22 @@ impl Hub {
                 if self.auth.active(&owner.token, at) != Some(peer) {
                     continue;
                 }
-                let frame = cache
-                    .entry((peer, mask))
-                    .or_insert_with(|| wire::picture(peer, &owner.avatar.data.dress.art, &mask));
+                let key = (peer, mask, 0x63);
+                let frame = match self.delivery.cache.get(key) {
+                    Some(packet) => {
+                        crate::metrics::Count::ArtHits.hit();
+                        packet
+                    }
+                    None => {
+                        crate::metrics::Count::ArtBuild.hit();
+                        let _span = crate::metrics::Time::ArtEncode.span();
+                        let packet = wire::picture(peer, &owner.avatar.data.dress.art, &mask);
+                        self.delivery.cache.put(key, packet.clone());
+                        packet
+                    }
+                };
                 let m = self.members.get_mut(&id).unwrap();
-                if m.send(frame) {
+                if m.send(&frame) {
                     self.delivery.budget -= frame.len();
                     m.pictures.sent.insert(peer, (mask, at));
                 }
@@ -166,5 +205,19 @@ impl Hub {
             });
         }
         self.delivery.active = self.members.values().any(|m| !m.pictures.order.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn holiday_prioritizes_clock_without_starving_patterns() {
+        let t = super::super::arcade::MIDNIGHT;
+        assert_eq!(art_quota(t - 60_001), PER_SECOND);
+        assert_eq!(art_quota(t - 60_000), PER_SECOND * 3 / 4);
+        assert_eq!(art_quota(t + 60_000), PER_SECOND * 3 / 4);
+        assert!(art_quota(t + 90_000) > art_quota(t));
+        assert_eq!(art_quota(t + 120_000), PER_SECOND)
     }
 }

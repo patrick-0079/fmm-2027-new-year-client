@@ -1,22 +1,23 @@
 //! Invitations and ephemeral, numbered rooms. No waiting list outside the room.
 use super::{
-    Arena, Entry, Hub, Invitation, Member, Mode, Order, REVOKED, Rules, SLOW, intermission, json,
+    Admission, Arena, BUSY, Club, Entry, Hub, Invitation, Member, Mode, Order, REVOKED, Rules,
+    SLOW, json,
 };
 use rand::seq::IteratorRandom;
 
 impl Member {
     pub(super) fn available_for_snow(&self) -> bool {
-        self.snow.enabled
-            && self.snow.key.is_none()
-            && !self.snow.busy
-            && self.avatar.seat.is_none()
+        self.snow.enabled && self.in_world() && !self.snow.busy && self.avatar.seat.is_none()
     }
 }
 impl Arena {
     fn openings(&self, mode: Mode, at: i64) -> usize {
-        self.games.values().filter(|g| g.open(mode, at)).count()
+        self.games
+            .values()
+            .filter(|g| !g.rules.private && g.open(mode, at))
+            .count()
     }
-    fn pending(&self, id: u16) -> bool {
+    pub(in crate::room) fn pending(&self, id: u16) -> bool {
         self.invites.iter().any(|q| q.involves(id))
     }
 }
@@ -26,6 +27,8 @@ impl Hub {
             return false;
         };
         if a == b
+            || self.offers.incoming(a)
+            || self.offers.incoming(b)
             || !left.available_for_snow()
             || !right.available_for_snow()
             || !right.snow.allow
@@ -43,11 +46,11 @@ impl Hub {
             .map(|(&b,m)|json!({"id":b,"name":m.avatar.data.name,"retry":self.snow.cooldown.get(&(id,b)).copied().unwrap_or(0)}))
             .collect();
         self.snow_send(id,json!({"type":"snow","op":"lobby","at":at,
-            "nearby":nearby,"closed":intermission(at),
+            "nearby":nearby,"closed":self.arcade.paused(),
             "counts":{"duel":self.snow.openings(Mode::Duel,at),"team":self.snow.openings(Mode::Team,at),
                 "free":self.snow.openings(Mode::Free,at),"practice":self.snow.openings(Mode::Practice,at)}}));
     }
-    pub(super) fn cancel_snow(&mut self, id: u16, why: &str) {
+    pub(in crate::room) fn cancel_snow(&mut self, id: u16, why: &str) {
         if let Some(pos) = self.snow.invites.iter().position(|q| q.involves(id)) {
             let q = self.snow.invites.remove(pos);
             self.notice(if q.from == id { q.to } else { q.from }, why);
@@ -129,7 +132,12 @@ impl Hub {
         self.begin_snow(vec![q.from, to], Entry::New(Rules::duel()), at);
     }
     pub(in crate::room) fn snow_order(&mut self, id: u16, cmd: Order, at: i64) -> Result<(), u16> {
+        let _meter = Club::Snow.action();
         if !self.snow.enabled {
+            return Ok(());
+        }
+        if matches!(cmd, Order::Again { .. }) && !self.accepts(Club::Snow, Admission::Again(0)) {
+            self.notice(id, BUSY);
             return Ok(());
         }
         let m = self.members.get_mut(&id).ok_or(REVOKED)?;
@@ -150,19 +158,30 @@ impl Hub {
             let Some(game) = self.snow.games.get_mut(&k) else {
                 return Ok(());
             };
+            if game.recovering && !matches!(cmd, Order::Ready { .. } | Order::Quit { .. }) {
+                self.notice(id, "等待对手重新连接");
+                return Ok(());
+            }
             match cmd {
-                Order::Ready { key } if key == k => game.ready(id, at),
-                Order::Quit { key } if key == k => {
-                    game.retire(id, at);
-                    self.leave_rink(id, key, at);
+                Order::Ready { key } if key == k => {
+                    let before = game.players.iter().any(|p| p.id == id && p.ready);
+                    game.ready(id, at);
+                    if !before
+                        && game.players.iter().any(|p| p.id == id && p.ready)
+                        && game.checkpoint(self.arcade.clock(at), true).is_err()
+                    {
+                        self.abort_room(Club::Snow, k, at, "checkpoint")
+                    }
                 }
+                Order::Quit { key } if key == k => self.drop_snow(id, key, at, false),
                 Order::Again { key } if key == k => {
-                    if intermission(at) {
+                    if self.arcade.paused() {
                         self.notice(id, "跨年烟花即将开始，暂停开局")
                     } else if game.vote(id) {
                         let entry = Entry::Rematch(game.rules, game.code);
                         let ids = game.ids();
                         self.snow.games.remove(&k);
+                        self.dismiss_viewers(super::Club::Snow, k, at);
                         self.begin_snow(ids, entry, at);
                     }
                 }
@@ -185,7 +204,7 @@ impl Hub {
             self.status_snow(id, at);
             return Ok(());
         }
-        if intermission(at) {
+        if self.arcade.paused() {
             self.notice(id, "跨年烟花期间暂停开局");
             return Ok(());
         }
@@ -204,19 +223,31 @@ impl Hub {
                 map,
                 rounds,
                 team_size,
+                difficulty,
+                fill,
+                private,
             } => match Rules::select(mode, map, rounds, team_size) {
                 Err(why) => self.notice(id, why),
-                Ok(rules) if mode == Mode::Team && rules.seats() > self.capacity => {
+                Ok(rules) if mode == Mode::Team && !fill && rules.seats() > self.capacity => {
                     self.notice(id, "服务器容纳不了这场团战，请选择更小的队伍")
                 }
-                Ok(rules) => self.begin_snow(vec![id], Entry::New(rules), at),
+                Ok(rules) => self.begin_snow(
+                    vec![id],
+                    Entry::New(Rules {
+                        difficulty,
+                        fill,
+                        private,
+                        ..rules
+                    }),
+                    at,
+                ),
             },
             Order::Join { mode, code } => {
                 let room = self
                     .snow
                     .games
                     .values()
-                    .filter(|g| g.open(mode, at) && code.is_none_or(|n| n == g.code))
+                    .filter(|g| g.open(mode, at) && code.map_or(!g.rules.private, |n| n == g.code))
                     .map(|g| g.key)
                     .choose(&mut rand::thread_rng());
                 if let Some(key) = room {
@@ -235,7 +266,7 @@ impl Hub {
         if !self.snow.cooldown.is_empty() {
             self.snow.cooldown.retain(|_, until| *until > at)
         }
-        let closing = intermission(at);
+        let closing = self.arcade.paused();
         if !self.snow.invites.is_empty() {
             let mut expired = vec![];
             self.snow.invites.retain(|q| {

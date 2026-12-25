@@ -1,3 +1,5 @@
+import { showBook, firstVisit, closeGuide, readingGuide } from '../arcade/guide.ts'
+import { icon } from '../tables/panels.ts'
 import { paint } from '../../../src/icons.ts'
 import type { Dress, Hooks } from '../../../src/hooks.ts'
 import type { ActivityHost } from '../../../src/start.ts'
@@ -5,12 +7,16 @@ import type { Monitor } from '../monitor.ts'
 import { command } from '../wire.ts'
 import type { SnowMessage, Mode, Start, Invite, Lobby, IceFrame, Result } from './protocol.ts'
 import { onlineTitle as titleFor } from '../online.ts'
+import { bindInviteButton } from '../games/invites.ts'
 import { Picker, roomPages } from './picker.ts'
 import { command as binding, onBindings, isRebinding, textInput } from '../../../src/bindings.ts'
 import type { SnowStage } from './stage.ts'
 import './club.css'
 
 export type Access = {
+  held?: () => boolean
+  arcade?: import('../arcade/club.ts').Arcade
+  invitations?: Pick<import('../games/invites.ts').RoomInvites, 'open' | 'close' | 'isOpen'>
   invites: { allow: boolean }
   self: number
   api: Hooks
@@ -44,6 +50,7 @@ function node<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent
 const menu = `<section class="frost-lobby" aria-label="雪球大作战">
   <div class="frost-top">
     <button data-ice="back" class="ice-glass"><i></i></button>
+    <button data-ice="help" class="ice-glass wb-open" title="游戏手册" aria-label="游戏手册">${icon('help')}</button>
     <button data-ice="music" class="ice-glass" aria-label="切换声音"><i></i></button>
   </div>
   <div class="frost-select ice-main-page">
@@ -60,7 +67,7 @@ const menu = `<section class="frost-lobby" aria-label="雪球大作战">
   <aside class="frost-friends ice-glass">
     <div class="ice-near-heading"><strong>附近 1v1</strong><small>同地图 · 12 米内</small></div>
     <div class="ice-near"></div>
-    <label><input type="checkbox" checked> 接收约战邀请</label>
+    <label><input name="duel-invites" type="checkbox" checked> 接收约战邀请</label>
   </aside>
   <div class="ice-queue ice-glass" hidden><i></i><span></span><button data-ice="cancel">取消</button></div>
 </section>
@@ -68,15 +75,16 @@ const menu = `<section class="frost-lobby" aria-label="雪球大作战">
 <div class="ice-loading" role="status" hidden>正在铺雪…</div>
 <div class="ice-text" role="status" hidden></div>`
 
-// The snow club belongs to one live room. Load the map on first use and
-// remove the entire menu when this room disconnects.
+// The live castle belongs to the snow lobby. Load it only when visiting the
+// club, or start directly on the invited match's map when bypassing the lobby.
 export class SnowClub {
   private access: Access
-  private open: HTMLButtonElement
+  private returnToGames?: () => void
   private root: HTMLElement
   private lobby: HTMLElement
   private battle: HTMLElement
   private incoming: HTMLElement
+  private readonly permission: HTMLInputElement
   private loader: HTMLElement
   private line: HTMLElement
   private stage?: SnowStage
@@ -102,13 +110,6 @@ export class SnowClub {
   private listeners = new AbortController()
   constructor(access: Access) {
     this.access = access
-    this.open = node('button', 'glass icon', el(document, '#hud-tools'))
-    this.open.id = 'snow-open'
-    this.open.type = 'button'
-    this.open.dataset.priority = '3'
-    this.open.innerHTML = '<i></i>'
-    paint(el(this.open, 'i'), 'snowball')
-    this.open.onclick = () => this.show()
     this.root = node('div', 'frost-game', document.body)
     this.root.innerHTML = menu
     this.root.hidden = true
@@ -122,7 +123,6 @@ export class SnowClub {
       music = el(this.lobby, '[data-ice=music]')
     paint(el(back, 'i'), 'up')
     const update = () => {
-      titleFor(this.open, '雪球大作战', 'KeyR')
       titleFor(back, '返回', 'KeyX', 'lobby')
       titleFor(music, '切换声音', 'KeyM', 'lobby')
     }
@@ -138,20 +138,28 @@ export class SnowClub {
       '<i></i><span><strong></strong><small></small></span><button data-ice="yes" class="ice-gold">接受</button><button data-ice="no">婉拒</button>'
     paint(el(this.incoming, 'i'), 'snowball')
     this.incoming.hidden = true
-    const permission = el<HTMLInputElement>(this.lobby, 'input[type=checkbox]')
-    permission.checked = access.invites.allow
-    permission.onchange = () => this.preferences()
+    bindInviteButton(el(this.incoming, '[data-ice=yes]'), this.listeners.signal)
+    this.permission = el<HTMLInputElement>(this.lobby, 'input[name=duel-invites]')
+    this.permission.checked = access.invites.allow
+    this.permission.onchange = () => this.preferences()
     this.root.onclick = this.click
     this.incoming.onclick = this.click
     window.addEventListener('keydown', this.key, { capture: true, signal: this.listeners.signal })
   }
   private send = (op: string, meta: object = {}) =>
     this.access.send(command({ type: 'snow', cmd: { op, ...meta } }))
+  get browsing() {
+    return this.active && !this.match && !this.pending && !this.invitation && this.picker.browsing
+  }
+  dismissLobby() {
+    if (this.active && !this.match) this.hide()
+  }
   private blocked() {
     return this.access.blocked() || (!this.active && this.access.host.busy())
   }
   private key = (e: KeyboardEvent) => {
     if (
+      document.body.matches('.at-mahjong,.at-doudizhu,.at-property') ||
       e.ctrlKey ||
       e.altKey ||
       e.metaKey ||
@@ -161,12 +169,9 @@ export class SnowClub {
       this.match
     )
       return
+    if (readingGuide()) return
     const code = binding(e, this.active ? 'lobby' : 'play')
-    if (!this.active && code === 'KeyR' && !document.querySelector('dialog[open]')) {
-      e.preventDefault()
-      e.stopImmediatePropagation()
-      if (!e.repeat) this.show()
-    } else if (this.active && (code === 'KeyX' || code === 'KeyM')) {
+    if (this.active && (code === 'KeyX' || code === 'KeyM')) {
       e.preventDefault()
       e.stopImmediatePropagation()
       if (e.repeat) return
@@ -186,20 +191,27 @@ export class SnowClub {
       }
     }
   }
-  private show() {
+  show(returnToGames?: () => void) {
     // Let users browse while the server acknowledges e.g. the initial hand.
     // Invitations and room entry still wait for outstanding gameplay writes.
-    if (!this.match && (this.access.host.busy() || document.querySelector('dialog[open]'))) {
+    if (
+      !this.match &&
+      !returnToGames &&
+      (this.access.host.busy() || document.querySelector('dialog[open]'))
+    ) {
       this.access.api.notify('请先起身、退出拍摄或结束当前互动')
       return
     }
     if (this.active) return
+    this.returnToGames = returnToGames
     this.active = true
     this.cancel = this.access.api.suspendInput()
     document.body.classList.add('at-rink')
     this.root.hidden = false
     this.lobby.hidden = !!this.match
     this.battle.hidden = !this.match
+    if (!this.match) this.lobby.querySelector<HTMLButtonElement>('.ice-mode')?.focus({ preventScroll: true })
+    if (!this.match) firstVisit('snow')
     this.refreshMusic()
     this.lastRequest = 0
     this.lastList = ''
@@ -209,7 +221,7 @@ export class SnowClub {
     void import('./stage.ts')
       .then(({ SnowStage }) => {
         if (!this.active || generation !== this.generation) return
-        const stage = (this.stage = new SnowStage(this.access, this.battle, this.quit))
+        const stage = (this.stage = new SnowStage(this.access, this.battle, this.quit, this.match?.map ?? 0))
         this.release = this.access.host.present((dt) => {
           try {
             stage.draw(dt)
@@ -226,12 +238,15 @@ export class SnowClub {
       })
   }
   private failure() {
-    if (this.match) this.send('quit', { key: this.match.key })
+    if (this.access.arcade?.watching) this.access.arcade.stop()
+    else if (this.match) this.send('quit', { key: this.match.key })
     else this.send('cancel')
     this.hide()
     this.access.api.notify('雪场加载失败，已退出。请刷新页面后重试')
   }
   private hide() {
+    closeGuide('snow')
+    this.returnToGames = undefined
     this.generation++
     this.release?.()
     this.release = undefined
@@ -259,6 +274,7 @@ export class SnowClub {
     }
     if (!this.state?.closed && this.picker.back()) return
     this.send('cancel')
+    if (!this.state?.closed) this.returnToGames?.()
     this.hide()
   }
   private refreshMusic() {
@@ -285,6 +301,7 @@ export class SnowClub {
     if (!btn || btn.disabled) return
     const op = btn.dataset.ice
     if (op === 'back') return this.back()
+    if (op === 'help') return showBook('snow')
     if (op === 'music') return this.toggle()
     if (this.match) return
     if (op === 'cancel') {
@@ -294,10 +311,12 @@ export class SnowClub {
       this.nextClick = 0
       return
     }
-    if ((op === 'yes' || op === 'no') && this.invitation) {
-      const yes = op === 'yes' && !this.blocked()
-      this.send('answer', { key: this.invitation.key, yes })
+    if (op === 'yes' || op === 'no') {
+      if (this.invitation?.op !== 'invite' || this.access.held?.()) return
+      const { key, until } = this.invitation
+      const yes = op === 'yes' && !this.blocked() && this.access.invites.allow
       this.clearInvite()
+      if (until > this.access.now()) this.send('answer', { key, yes })
       return
     }
     if (op === 'invite') this.requestEntry('invite', { player: Number(btn.dataset.id) })
@@ -323,7 +342,7 @@ export class SnowClub {
     this.incoming.hidden = true
   }
   private preferences() {
-    const allow = el<HTMLInputElement>(this.lobby, 'input[type=checkbox]').checked
+    const allow = this.permission.checked
     const busy = this.blocked()
     const opt = String(allow) + String(busy)
     this.access.invites.allow = allow
@@ -410,7 +429,7 @@ export class SnowClub {
     this.stage.start(this.match)
     if (this.frame) this.stage.snapshot(this.frame)
     if (this.result) this.stage.end(this.result)
-    this.send('ready', { key: this.match.key })
+    if (!this.access.arcade?.watching) this.send('ready', { key: this.match.key })
   }
   private quit = (action: 'again' | 'quit' | 'free') => {
     if (!this.match) return
@@ -440,6 +459,7 @@ export class SnowClub {
       case 'invite':
       case 'sent':
         this.pending = 0
+        if (m.until <= this.access.now()) return
         if (m.op === 'invite' && (this.blocked() || !this.access.invites.allow)) {
           this.send('answer', { key: m.key, yes: false })
           return
@@ -454,6 +474,8 @@ export class SnowClub {
         this.displayLobby()
         break
       case 'start':
+        if (m.players) for (const p of m.players) if (p.bot) p.name = '[机器人] ' + p.name
+        closeGuide('snow')
         this.match = m
         this.frame = undefined
         this.result = undefined
@@ -467,6 +489,7 @@ export class SnowClub {
         break
       case 'roster':
         if (this.match?.key !== m.key) break
+        for (const p of m.players) if (p.bot) p.name = '[机器人] ' + p.name
         this.match.players = m.players
         this.stage?.roster(m.players)
         break
@@ -481,6 +504,11 @@ export class SnowClub {
         this.stage?.end(m)
         break
     }
+  }
+  pause() {
+    closeGuide('snow')
+    this.clearInvite()
+    this.stage?.pause()
   }
   repaint(id: number, dress: Dress) {
     const p = this.match?.players.find((a) => a.id === id)
@@ -506,7 +534,6 @@ export class SnowClub {
     this.disposed = true
     this.listeners.abort()
     if (this.active) this.hide()
-    this.open.remove()
     this.root.remove()
     this.incoming.remove()
   }

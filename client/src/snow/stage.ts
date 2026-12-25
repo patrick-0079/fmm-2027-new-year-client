@@ -3,29 +3,38 @@ import * as T from 'three'
 import { snowInput } from '../wire.ts'
 import type { Dress } from '../../../src/hooks.ts'
 import type { Access } from './club.ts'
+import { Audience } from './audience.ts'
+import './audience.css'
 import { Hud, type Exit } from './hud.ts'
 import { Model } from './players.ts'
 import { Effects } from './effects.ts'
 import { selectMap } from './layout.ts'
 import { castle, disposeObject } from './rink.ts'
 import type { IceFrame, Start, Result, Participant, Fighter, Point } from './protocol.ts'
-import { aim, origin, velocity, clamp, Prediction, solid } from './motion.ts'
+import { aim, origin, velocity, clamp, Prediction } from './motion.ts'
+import { SnowCamera } from './camera.ts'
 
 type Throw = { p: Point; v: Point; yaw: number; pitch: number; team: number; time: number; seq?: number }
-const cameraTo = new T.Vector3()
 const interactive = (f: IceFrame) => f.phase === 1 || f.phase === 2 || f.phase === 5
 
 export class SnowStage {
   private plates = new Nameplates()
   private scene = new T.Scene()
   private camera = new T.PerspectiveCamera(57, 1, 0.046, 168)
+  private view = new SnowCamera()
   private snow: ReturnType<typeof castle>
   private access: Access
   private root: HTMLElement
   private exit: Exit
   private hud?: Hud
+  private audience?: Audience
+  private suspended = false
+  pause() {
+    if (!this.suspended) this.hud?.keys.pause(true)
+    this.suspended = true
+  }
   private effects: Effects
-  private map = 0
+  private map: number
   private match?: Start
   private heroes = new Map<number, Model>()
   private frame?: IceFrame
@@ -41,21 +50,26 @@ export class SnowStage {
   private predict = new Prediction()
   private elapsed = 0
   private lastEffect = 0
-  constructor(access: Access, root: HTMLElement, exit: Exit) {
+  constructor(access: Access, root: HTMLElement, exit: Exit, map: number) {
     this.access = access
     this.root = root
     this.exit = exit
-    selectMap(0)
+    this.map = map
+    selectMap(map)
     this.scene.add(this.camera)
-    this.snow = castle(this.scene)
+    this.snow = castle(this.scene, map)
     this.effects = new Effects(this.scene)
   }
   private clear() {
     for (const h of this.heroes.values()) h.dispose()
     this.heroes.clear()
+    this.audience?.dispose()
+    this.audience = undefined
+    this.suspended = false
     this.hud?.dispose()
     this.hud = undefined
     this.predict.reset()
+    this.view.reset()
     this.flight = this.frame = this.me = this.outcome = undefined
     this.seq = this.lock = this.sent = this.next = 0
     this.last = -1000
@@ -74,11 +88,13 @@ export class SnowStage {
       this.snow = castle(this.scene, m.map)
       this.effects = new Effects(this.scene)
     }
-    this.hud = new Hud(this.root, this.access, m, this.exit, this.throw)
+    if (this.access.arcade?.watching === 'snow') this.audience = new Audience(this.root, m)
+    else this.hud = new Hud(this.root, this.access, m, this.exit, this.throw)
     this.roster(m.players)
   }
   roster(players: Participant[]) {
-    if (!this.match || !this.hud) return
+    const tags = this.audience?.tags ?? this.hud?.tags
+    if (!this.match || !tags) return
     this.match.players = players
     for (const [id, h] of this.heroes)
       if (!players.some((p) => p.id === id)) {
@@ -93,9 +109,9 @@ export class SnowStage {
             this.access.host.graphics,
             this.scene,
             this.camera,
-            this.hud.tags,
+            tags,
             p,
-            p.id === this.access.self,
+            !this.audience && p.id === this.access.self,
             this.match.mode === 'team'
           )
         )
@@ -111,9 +127,19 @@ export class SnowStage {
   end(m: Result) {
     this.outcome = m
     this.hud?.end(m)
+    this.audience?.end(m)
   }
   private team = (id: number) => this.match?.players.find((p) => p.id === id)?.team ?? 0
   snapshot(f: IceFrame) {
+    if (this.audience && f.key === this.match?.key) {
+      const host = this.access.host
+      for (const hit of f.impacts) this.effects.impact(hit, host.graphics.lightEffects, host.graphics.reduced)
+      for (const b of f.balls)
+        if (!this.frame?.balls.some((p) => p.id === b.id)) this.heroes.get(b.owner)?.swing()
+      this.frame = f
+      this.audience.update(f)
+      return
+    }
     const id = this.access.self,
       hud = this.hud
     const me = f.players.find((p) => p.id === id)
@@ -132,6 +158,7 @@ export class SnowStage {
     const others = f.players.filter((p) => p.id !== id)
     this.foes = others.filter((p) => side === 0 || this.team(p.id) !== side)
     if (restart) {
+      this.view.reset()
       this.flight = undefined
       this.lock = 0
       hud.keys.yaw = me.yaw
@@ -183,6 +210,7 @@ export class SnowStage {
       at = this.access.now()
     if (
       !ui ||
+      this.access.held?.() ||
       ui.blocked ||
       !me?.ready ||
       !f ||
@@ -204,6 +232,7 @@ export class SnowStage {
     this.pulse(performance.now())
   }
   pulse(t: number) {
+    if (this.access.held?.()) return
     const f = this.frame,
       me = this.me,
       h = this.hud
@@ -235,36 +264,6 @@ export class SnowStage {
       cam.updateProjectionMatrix()
     }
   }
-  private follow(origin: Point, target: Point, yaw: number, look: number, first: boolean) {
-    const camera = this.camera,
-      eye = camera.position
-    const s = Math.sin(yaw),
-      c = Math.cos(yaw),
-      length = 5.16 * Math.cos(look)
-    eye.set(origin.x, origin.y + 0.056, origin.z)
-    if (!first) {
-      // Shorten the boom when a wall is behind us. The camera cannot see
-      // through the cover, and automatically falls back to eye level.
-      cameraTo.set(-s * length + 0.73 * c, 1.16 - Math.sin(look) * 5.16, c * length + 0.73 * s)
-      const n = Math.max(1, Math.ceil(cameraTo.length() / 0.1))
-      for (let i = 1; i <= n; i++) {
-        const at = i / n
-        const p = {
-          x: origin.x + cameraTo.x * at,
-          y: origin.y + cameraTo.y * at,
-          z: origin.z + cameraTo.z * at,
-        }
-        if (solid(p, 0.125)) break
-        eye.set(p.x, p.y, p.z)
-      }
-      first = eye.distanceTo(cameraTo.set(origin.x, origin.y, origin.z)) < 1.32
-    }
-    if (first) eye.set(origin.x, origin.y + 0.038, origin.z)
-    this.lens(first ? 67 : 59)
-    camera.lookAt(target.x, target.y, target.z)
-    camera.updateMatrixWorld()
-    return first
-  }
   draw(dt: number) {
     this.elapsed += dt
     const { host, self } = this.access,
@@ -275,6 +274,48 @@ export class SnowStage {
     const ui = this.hud,
       f = this.frame,
       me = this.me
+    if (this.suspended) {
+      this.suspended = false
+      if (ui && !ui.blocked) ui.keys.pause(false)
+    }
+    if (this.audience && f) {
+      const age = interactive(f) ? clamp((this.access.now() - f.at) / 1000, 0, 0.105) : 0
+      this.lens(55)
+      this.audience.camera(this.camera, f, dt, g.reduced, this.access.now())
+      for (const other of f.players)
+        this.heroes
+          .get(other.id)
+          ?.draw(
+            other,
+            other,
+            other.yaw,
+            dt,
+            t,
+            false,
+            false,
+            this.outcome?.winners.includes(other.id) ?? false,
+            g.reduced,
+            this.camera,
+            this.plates
+          )
+      this.plates.flush()
+      this.effects.draw(dt, low, g.reduced, f.balls, this.team, age, undefined, undefined)
+      // Do not look through a full column of ground-level mist from the overhead camera.
+      const fog = this.scene.fog
+      if (fog instanceof T.Fog && this.camera.position.y > 20) {
+        const { near, far } = fog
+        const lift = this.camera.position.y - 20
+        fog.near += lift
+        fog.far += lift
+        try {
+          g.renderer.render(this.scene, this.camera)
+        } finally {
+          fog.near = near
+          fog.far = far
+        }
+      } else g.renderer.render(this.scene, this.camera)
+      return
+    }
     if (!ui || !f || !me) {
       const pan = g.reduced ? 0 : Math.sin(t * 0.109)
       this.lens(53)
@@ -291,13 +332,9 @@ export class SnowStage {
     const p = moving ? (this.predict.draw({ flags: keys.flags, yaw: keys.yaw }, dt) ?? me) : me
     const from = origin(p)
     const target = aim(from, keys.yaw, keys.pitch, this.foes)
-    const first = this.follow(
-      from,
-      target.point,
-      keys.yaw,
-      keys.pitch,
-      keys.first && !!me.hp && !this.outcome
-    )
+    const manual = keys.first && !!me.hp && !this.outcome
+    this.lens(manual ? 67 : 59)
+    const first = this.view.follow(this.camera, from, keys.yaw, keys.pitch, target.depth, manual, dt)
     for (const other of f.players) {
       const mine = other.id === self
       this.heroes

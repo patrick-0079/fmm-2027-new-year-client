@@ -1,5 +1,5 @@
-//! SQLite owns durable data. One writer updates each online character's
-//! in-memory mirror after commit. No per-frame reads or periodic save loop.
+//! Authoritative SQLite state. The server's one writer uses the same WAL/FULL
+//! connection for administrative changes, character creation and game saves.
 use crate::auth;
 use crate::catalog::{self, BADGES, Collection, Dress, GAME, valid_account, valid_name};
 use anyhow::{Context, Result, bail, ensure};
@@ -16,10 +16,10 @@ const FORMAT: i64 = 0x464d4d32;
 
 pub struct Database {
     pub sql: Connection,
-    pub setup: auth::Setup,
+    pub setup: std::sync::Arc<auth::Setup>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, PartialEq, Eq)]
 pub struct Identity {
     pub id: u16,
     pub revision: i64,
@@ -50,6 +50,8 @@ impl Accounts {
 
 #[derive(Clone)]
 pub struct Character {
+    pub epoch: i64,
+    pub version: i64,
     pub first: bool,
     pub name: String,
     pub dress: Dress,
@@ -164,7 +166,8 @@ impl Database {
         }
         let setup: String =
             tx.query_row("SELECT setup FROM auth_state WHERE id=1", [], |r| r.get(0))?;
-        let setup = auth::read_setup(&setup)?;
+        let setup = std::sync::Arc::new(auth::read_setup(&setup)?);
+        tx.execute_batch(include_str!("progress.sql"))?;
         tx.commit()?;
         sql.execute_batch("PRAGMA journal_mode=WAL; PRAGMA journal_size_limit=16777216;")?;
         sql.set_prepared_statement_cache_capacity(32);
@@ -234,6 +237,17 @@ impl Database {
                 "UPDATE accounts SET enabled=?,revision=revision+1 WHERE account=?",
                 params![action == "enable", account],
             )?,
+            "clear-progress" => {
+                let id: u16 = tx
+                    .query_row("SELECT id FROM accounts WHERE account=?", [account], |r| {
+                        r.get(0)
+                    })
+                    .context("账号不存在")?;
+                if tx.execute("DELETE FROM players WHERE id=?", [id])? == 0 {
+                    tx.execute("UPDATE accounts SET revision=revision+1 WHERE id=?", [id])?;
+                }
+                1
+            }
             "add" | "reset" => {
                 let record = record
                     .filter(|r| auth::valid_record(r))
@@ -259,6 +273,7 @@ impl Database {
         Ok(())
     }
     pub fn rename(&self, id: u16, name: &str) -> Result<()> {
+        crate::metrics::Count::RenameUpdates.hit();
         ensure!(valid_name(name), "昵称格式不正确");
         let n = self
             .sql
@@ -388,8 +403,21 @@ impl Database {
             )?;
         }
         ensure!(dress.valid(badge, &suits, &collected), "外观权限错误");
+        let (epoch, version) = match tx
+            .prepare_cached("SELECT epoch,version FROM profile_revisions WHERE player=?")?
+            .query_row([id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()?
+        {
+            Some(pair) => pair,
+            None => {
+                tx.execute("INSERT INTO profile_revisions(player) VALUES(?)", [id])?;
+                (tx.last_insert_rowid(), 0)
+            }
+        };
         tx.commit()?;
         Ok(Character {
+            epoch,
+            version,
             first,
             name,
             dress,
@@ -402,12 +430,23 @@ impl Database {
         })
     }
     pub fn find(&self, id: u16, category: &str, item: &str) -> Result<()> {
-        self.sql
+        crate::metrics::Count::FindUpdates.hit();
+        let inserted = self
+            .sql
             .prepare_cached("INSERT OR IGNORE INTO finds VALUES(?,?,?)")?
             .execute(params![id, category, item])?;
+        ensure!(
+            inserted == 1
+                || self
+                    .sql
+                    .prepare_cached("SELECT 1 FROM finds WHERE player=? AND category=? AND item=?")?
+                    .exists(params![id, category, item])?,
+            "授权记录未写入"
+        );
         Ok(())
     }
     pub fn dress(&self, id: u16, dress: &Dress, at: i64) -> Result<()> {
+        crate::metrics::Count::DressUpdates.hit();
         ensure!(
             self.sql
                 .prepare_cached("UPDATE players SET dress=?,last_dress=?,art=? WHERE id=?")?
@@ -417,19 +456,6 @@ impl Database {
                     dress.art.stored(),
                     id
                 ])?
-                == 1
-        );
-        Ok(())
-    }
-    pub fn record_fire(&self, id: u16, at: i64, large: bool) -> Result<()> {
-        ensure!(
-            self.sql
-                .prepare_cached(if large {
-                    "UPDATE players SET last_large=? WHERE id=?"
-                } else {
-                    "UPDATE players SET last_fire=? WHERE id=?"
-                })?
-                .execute(params![at, id])?
                 == 1
         );
         Ok(())

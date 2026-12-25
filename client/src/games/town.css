@@ -1,0 +1,33 @@
+/* The menu occupies the left third. Each still is a frame from the town,
+   composed with a separate landmark and time of day. Snow keeps its 3D rink. */
+.mj.mahjong {
+  --town-view: url('./town-teahouse.webp');
+  --town-focus: 63%;
+}
+.mj.doudizhu {
+  --town-view: url('./town-dusk.webp');
+  --town-focus: 66%;
+}
+.mj.property {
+  --town-view: url('./town-morning.webp');
+  --town-focus: 70%;
+  --shade: #0b123bd9;
+}
+.mj:where(.mahjong, .doudizhu, .property):not([data-page='board']) {
+  background: #101939 var(--town-view) var(--town-focus) center / cover no-repeat;
+  isolation: isolate;
+}
+.mj:where(.mahjong, .doudizhu, .property):not([data-page='board'])::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(90deg, var(--shade, #090e32cb), #11193985 34%, transparent 64%),
+    linear-gradient(0deg, #0c103958, transparent 32%);
+  pointer-events: none;
+}
+.mj:where(.mahjong, .doudizhu, .property)[data-page='waiting']::before {
+  background: #0c102d75;
+  backdrop-filter: blur(4px);
+}

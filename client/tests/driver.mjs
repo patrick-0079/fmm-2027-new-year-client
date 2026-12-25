@@ -1,4 +1,5 @@
 // Node-only test client. No credentials are logged or written to files.
+import { apiFrame, apiValue, media } from '../src/binary.ts'
 import { once } from 'node:events'
 import { WebSocket } from 'ws'
 import { loginProof } from '../src/channel.ts'
@@ -14,18 +15,18 @@ export function driver(backend, origin) {
       redirect: 'error',
       headers: {
         Origin: from,
-        'Content-Type': 'application/json',
+        'Content-Type': media,
         ...(token ? { Authorization: 'Bearer ' + token } : {}),
         ...headers,
       },
-      body: body && JSON.stringify(body),
+      body: body instanceof Uint8Array ? body : body && apiFrame(body),
       signal: AbortSignal.timeout(12000),
     })
   }
   async function post(name, body, token) {
     const r = await call('/api/' + name, { token, body })
     if (!r.ok) throw Error(name + ' HTTP ' + r.status)
-    return r.json()
+    return apiValue(r)
   }
   async function challenge(account, password) {
     const c = await loginProof(account, password)
@@ -39,7 +40,7 @@ export function driver(backend, origin) {
     return (await post('ticket', {}, token)).ticket
   }
   function dial(key, from = origin) {
-    return new WebSocket(backend.replace(/^http/, 'ws') + '/ws', ['fmm-v4', 'ticket.' + key], {
+    return new WebSocket(backend.replace(/^http/, 'ws') + '/ws', ['fmm-v5', 'ticket.' + key], {
       origin: from,
       handshakeTimeout: 5000,
     })
@@ -66,11 +67,21 @@ export function driver(backend, origin) {
     ws.on('error', (e) => {
       for (const m of waiting.splice(0)) m.reject(e)
     })
-    function wait(filter) {
+    let closeCode
+    ws.on('close', (code) => {
+      closeCode = code
+    })
+    function wait(filter, label) {
       const index = messages.findIndex(filter)
       if (index !== -1) return Promise.resolve(messages.splice(index, 1)[0])
       return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => reject(Error('timeout: ' + String(filter))), 6000)
+        const timer = setTimeout(() => {
+          const index = waiting.findIndex((m) => m.filter === filter)
+          if (index !== -1) waiting.splice(index, 1)
+          reject(
+            Error('timeout: ' + (label ?? String(filter)) + ' (socket ' + (closeCode ?? ws.readyState) + ')')
+          )
+        }, 6000)
         waiting.push({
           filter,
           accept(v) {
@@ -93,7 +104,10 @@ export function driver(backend, origin) {
     function request(value) {
       const n = ++seq
       send({ ...value, seq: n })
-      return wait((v) => v.type === 'result' && v.seq === n)
+      return wait(
+        (v) => v.type === 'result' && v.seq === n,
+        'result #' + n + ' ' + (value.command?.type ?? value.type)
+      )
     }
     const go = (command) => request({ type: 'go', command })
     return {

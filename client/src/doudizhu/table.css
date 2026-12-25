@@ -1,0 +1,858 @@
+.dd-night {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  overflow: hidden;
+  background: #100d2e;
+  user-select: none;
+}
+.dd-sky {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 54vh;
+  background: url('../games/town-dusk.webp') center 27% / cover no-repeat;
+  z-index: -3;
+}
+.dd-night:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#10073335, transparent 18%, #190b2c90 40%, #1a081e 55%);
+  z-index: -2;
+}
+.dd-cloth {
+  position: absolute;
+  z-index: -1;
+  top: 23.8%;
+  bottom: -28%;
+  left: -13%;
+  right: -13%;
+  border-radius: 50% 50% 0 0 / 25% 25% 0 0;
+  border: max(0.32vh, 2px) solid #ffc87b;
+  background:
+    repeating-linear-gradient(45deg, #ffefaa05 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(-45deg, #34041914 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse 49% 57% at 50% 16%, #b6374d, #902139 55%, #661735 85%, #431434);
+  box-shadow:
+    0 -1vh 0 #b35837,
+    0 -1.4vh 0 #ffd592,
+    0 -2vh 0 #773733,
+    0 -3vh 3vh #10051688,
+    inset 0 0.85vh 1.5vh #490720ad,
+    inset 0 0 0 1.5vh #5f0e2a,
+    inset 0 0 0 1.7vh #ec9860;
+}
+.dd-cloth:before {
+  content: '';
+  position: absolute;
+  inset: 2.45vh;
+  border-radius: inherit;
+  border: 1px dashed #efab7366;
+}
+.dd-emblem {
+  position: absolute;
+  left: 50%;
+  top: 34%;
+  translate: -50% -50%;
+  width: min(59vw, 61vh);
+  aspect-ratio: 1;
+  background: url('./blossom.svg') center/contain no-repeat;
+  opacity: 0.115;
+}
+.dd-bank,
+.dd-round,
+.dd-middle,
+.dd-actions,
+.dd-clock,
+.dd-hand,
+.dd-preview {
+  position: absolute;
+  left: 50%;
+  translate: -50% -50%;
+}
+.dd-bank {
+  top: 8.4vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1em;
+  border: 1px solid #ffc68292;
+  background: linear-gradient(180deg, #21152ff0, #27152fe0);
+  border-radius: 1.2em;
+  box-shadow:
+    0 0.35em 0.8em #0a031967,
+    inset 0 0 0 3px #562c5269;
+  padding: 0.6em 1.1em;
+}
+.dd-unit {
+  display: grid;
+  justify-items: center;
+  min-width: 3.1em;
+  gap: 0.1em;
+  color: #ffdea9;
+}
+.dd-unit small {
+  letter-spacing: 0.16em;
+  font-size: 0.8em;
+  color: #f2cfbf;
+}
+.dd-unit strong {
+  font:
+    800 1.45em/1.1 'Segoe UI',
+    sans-serif;
+  white-space: nowrap;
+  color: #ffd276;
+}
+.dd-round {
+  top: 17.3vh;
+  font-size: 0.92em;
+  color: #fff3c7;
+  letter-spacing: 0.1em;
+  text-shadow: 0 1px 4px #17062c;
+  background: #170b28b0;
+  padding: 0.18em 0.86em;
+  border-radius: 1em;
+}
+.dd-bottom,
+.dd-row,
+.dd-hand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.dd-bottom {
+  gap: 0.32em;
+  --w: min(4.55vw, 7.25vh);
+}
+.dd-card,
+.mj .dd-pocket {
+  width: var(--w);
+  aspect-ratio: 0.704;
+  flex: none;
+  display: block;
+  position: relative;
+  padding: 0;
+  border: none;
+  background: none;
+  overflow: visible;
+  line-height: 1;
+  letter-spacing: 0;
+  isolation: isolate;
+  container-type: inline-size;
+  font: inherit;
+}
+.dd-face,
+.dd-back > span {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  display: block;
+  font:
+    900 100cqw/1 Arial,
+    sans-serif;
+  background: linear-gradient(157deg, #fffef9 18%, #fff2d7);
+  border-radius: 0.092em;
+  box-shadow:
+    inset 0 0 0 max(1px, 0.012em) #ac7447b3,
+    inset 0 0 0 0.027em #fffcf4,
+    0 0.044em #cc8860,
+    0 0.095em 0.1em #30081b66;
+}
+.dd-face.red {
+  color: #c71b3b;
+}
+.dd-face.black {
+  color: #192342;
+}
+.dd-index {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  top: 4.5%;
+  left: 2.1%;
+  width: 34%;
+  gap: 0.018em;
+}
+.dd-index b {
+  font:
+    900 0.326em/0.9 Arial,
+    'Microsoft YaHei',
+    sans-serif;
+  letter-spacing: -0.04em;
+}
+.dd-index .ten {
+  font-size: 0.286em;
+  line-height: 1.03;
+  letter-spacing: -0.105em;
+  transform: scaleX(0.91);
+  padding-right: 0.1em;
+}
+.dd-index .dd-joker {
+  font-size: 0.244em;
+  writing-mode: vertical-rl;
+  letter-spacing: 0.08em;
+  line-height: 1.1;
+  font-family: 'Microsoft YaHei', sans-serif;
+}
+.dd-index.mirrored {
+  top: auto;
+  left: auto;
+  bottom: 4.5%;
+  right: 2.1%;
+  rotate: 180deg;
+}
+.dd-index > .dd-pip {
+  width: 65%;
+  display: block;
+}
+.dd-face > .dd-portrait {
+  position: absolute;
+  left: 25%;
+  top: 30%;
+  width: 50%;
+  filter: drop-shadow(0 0.012em 0 #9b5d5160);
+}
+.dd-face > .dd-portrait.frost {
+  filter: hue-rotate(206deg) saturate(0.68);
+}
+.dd-face.wild > .dd-portrait {
+  top: 30%;
+  width: 54%;
+  left: 23%;
+}
+.dd-face.wild {
+  background: radial-gradient(ellipse at center, #fff7d0, #fffdf2 66%);
+}
+.dd-pip {
+  display: block;
+}
+.dd-spots {
+  position: absolute;
+  display: block;
+  left: 31%;
+  right: 31%;
+  top: 21%;
+  bottom: 21%;
+}
+.dd-spots i {
+  position: absolute;
+  display: block;
+  width: 33%;
+  translate: -50% -50%;
+  line-height: 0;
+}
+.dd-spots svg {
+  width: 100%;
+}
+.dd-ace {
+  display: block;
+  position: absolute;
+  left: 30%;
+  width: 40%;
+  top: 36%;
+}
+.dd-ace svg {
+  width: 100%;
+}
+.dd-ace em {
+  position: absolute;
+  color: #ffedc1;
+  font-size: 0.13em;
+  left: 50%;
+  top: 43%;
+  translate: -50% -50%;
+}
+.dd-back > span {
+  display: grid;
+  place-items: center;
+  background: repeating-conic-gradient(#c63250 0 25%, #af2540 25% 50%) center/.19em 0.19em;
+  box-shadow:
+    inset 0 0 0 0.048em #fff4ce,
+    inset 0 0 0 0.077em #9d2544,
+    inset 0 0 0 0.092em #ffcf87,
+    0 0.04em #cb8e67;
+}
+.dd-back .dd-portrait {
+  width: 68%;
+  margin-bottom: 0.07em;
+}
+.dd-row > .dd-card + .dd-card {
+  margin-left: min(0.14em, calc((var(--available) - var(--w)) / var(--len) - var(--w)));
+}
+.dd-hand {
+  --w: min(9.6vw, 15.6vh);
+  --advance: min(calc(var(--w) * 0.58), calc((91vw - var(--w)) / var(--len)));
+  top: 85.6%;
+  touch-action: none;
+  min-height: 26vh;
+}
+.dd-hand > .dd-card + .dd-card {
+  margin-left: calc(var(--advance) - var(--w));
+}
+/* Keep each partially covered face readable within its exposed strip.
+   The last (uncovered) card retains its full mirrored print. */
+.dd-pocket:not(:last-child) .dd-index.mirrored {
+  display: none;
+}
+.dd-pocket:not(:last-child) .dd-index {
+  left: calc(var(--advance) / 2 - 17%);
+}
+.dd-pocket:not(:last-child) .dd-spots {
+  left: calc(var(--advance) / 2 - 16%);
+  width: 32%;
+  top: 47%;
+  bottom: 11%;
+}
+.dd-pocket:not(:last-child) .dd-portrait {
+  left: calc(var(--advance) / 2 - 17.5%);
+  width: 35%;
+  top: 53%;
+}
+.dd-pocket:not(:last-child) .dd-ace {
+  width: 30%;
+  left: calc(var(--advance) / 2 - 15%);
+  top: 55%;
+}
+.dd-pocket:not(:last-child) .dd-ace em {
+  font-size: 0.1em;
+}
+.dd-pocket:not(:last-child) .dd-face:before {
+  content: '';
+  position: absolute;
+  top: 41%;
+  height: 1px;
+  left: calc(var(--advance) / 2 - 13%);
+  width: 26%;
+  background: currentColor;
+  opacity: 0.18;
+}
+.mj .dd-pocket {
+  cursor: pointer;
+  touch-action: none;
+  outline: none;
+}
+.mj .dd-pocket .dd-face {
+  transition:
+    translate 0.115s ease-out,
+    filter 0.13s;
+}
+.dd-pocket[aria-pressed='true'] .dd-face {
+  pointer-events: auto;
+  translate: 0 -16%;
+  background: linear-gradient(145deg, #fff8c8, #ffda80);
+  box-shadow:
+    inset 0 0 0 0.024em #ea842c,
+    inset 0 0 0 0.043em #fff6a3,
+    0 0.04em #c06a4c,
+    0 0.06em 0.12em #41071b88;
+}
+.dd-pocket[aria-pressed='true'] .dd-face:after {
+  content: '';
+  position: absolute;
+  bottom: 8%;
+  left: 13%;
+  width: 10%;
+  height: 7%;
+  border-radius: 18%;
+  background: #ec792e;
+  transform: rotate(45deg);
+}
+.dd-hand.bidding .dd-card {
+  cursor: default;
+}
+@media (hover: hover) {
+  .dd-hand:not(.bidding) .dd-pocket[aria-pressed='false']:hover .dd-face {
+    translate: 0 -5%;
+    filter: brightness(1.03);
+  }
+}
+.dd-hand .dd-pocket:focus-visible .dd-face {
+  outline: 0.025em solid #fff29a;
+}
+
+.dd-person {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 0.64em;
+  background: linear-gradient(125deg, #291634f5, #2a1832f7);
+  border: 1px solid #f6cfa572;
+  border-radius: 1.2em;
+  box-shadow: 0 0.3em 0.78em #2e041e55;
+  min-width: 10.9em;
+  padding: 0.55em 0.88em;
+  max-width: 20vw;
+}
+.dd-person.turn {
+  border-color: #ffdd8a;
+  box-shadow:
+    0 0 0 0.12em #f59658,
+    0.05em 0.2em 1.4em #ffb05388;
+}
+.dd-person.seat-0 {
+  left: 4.2vw;
+  top: 60.4%;
+}
+.dd-person:not(.seat-0) {
+  top: 28vh;
+  flex-direction: column;
+  gap: 0.4em;
+  width: 13.4vw;
+  min-width: 0;
+  max-width: 11.5em;
+  padding: 0.72em 0.54em 0.88em;
+}
+.dd-person.seat-1 {
+  right: 4.2vw;
+}
+.dd-person.seat-2 {
+  left: 4.2vw;
+}
+.dd-avatar {
+  position: relative;
+  width: 3.3em;
+  flex-shrink: 0;
+}
+.dd-person:not(.seat-0) .dd-avatar {
+  width: min(5.2em, 8vw);
+  margin-top: -1.9em;
+  filter: drop-shadow(0 0.15em 0 #360e23);
+}
+.dd-crown {
+  position: absolute;
+  top: -18%;
+  left: 30%;
+  height: 30%;
+  width: 42%;
+  transform: rotate(-9deg);
+  background: linear-gradient(#fff8b9, #ffbc33 54%, #e47624 60%, #ffdf72 74%);
+  clip-path: polygon(0 12%, 32% 50%, 50% 0, 70% 48%, 100% 10%, 90% 100%, 10% 100%);
+}
+.dd-who {
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
+}
+.dd-who strong {
+  display: block;
+  font-size: 1.13em;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.4;
+}
+.dd-person:not(.seat-0) .dd-who {
+  text-align: center;
+}
+.dd-who > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.48em;
+  margin-top: 0.35em;
+}
+.dd-person:not(.seat-0) .dd-who > div {
+  justify-content: center;
+}
+.dd-who b {
+  color: #ffda94;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.dd-count {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.34em;
+  background: #0f0a208c;
+  border-radius: 0.8em;
+  min-width: 90%;
+  padding: 0.21em 0.4em;
+  color: #ebd5c6;
+  font-size: 0.9em;
+}
+.dd-count b {
+  font-size: 1.33em;
+  color: var(--cream);
+}
+.dd-count.alert,
+.dd-count.alert b {
+  color: #ffe47d;
+  background: #ae2c48;
+}
+.dd-count span {
+  background: repeating-linear-gradient(45deg, #bc2948 0 2px, #d54e65 2px 4px);
+  width: 0.74em;
+  aspect-ratio: 0.72;
+  border-radius: 0.15em;
+  border: 1.3px solid #ffdfaa;
+  box-shadow: -0.1em -0.1em #fca774;
+  rotate: -8deg;
+}
+.dd-person small {
+  position: absolute;
+  top: -0.8em;
+  right: -0.4em;
+  background: #9e2e48;
+  border: 1px solid #fca56a;
+  color: #ffecd0;
+  border-radius: 0.5em;
+  padding: 0.14em 0.6em;
+}
+.dd-speech {
+  position: absolute;
+  bottom: -2.7em;
+  font-size: 1.1em;
+  padding: 0.26em 1.18em;
+  white-space: nowrap;
+  background: #fff0cd;
+  color: #66213c;
+  border-radius: 1.1em;
+  box-shadow: 0 0.2em #d08b6c;
+}
+.dd-speech:before {
+  content: '';
+  position: absolute;
+  left: 45%;
+  top: -0.38em;
+  border-left: 0.4em solid transparent;
+  border-right: 0.4em solid transparent;
+  border-bottom: 0.45em solid #fff0cd;
+}
+.dd-middle {
+  top: 39.1%;
+  width: 59vw;
+  text-align: center;
+}
+.dd-caption {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.66em;
+  color: var(--cream);
+  margin: 0 auto 0.58em;
+  text-shadow: 0 0.1em 0.2em #561328;
+  font-size: 1.13em;
+}
+.dd-caption strong,
+.dd-clock span,
+.dd-call-list strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 12em;
+  white-space: nowrap;
+}
+.dd-caption b {
+  color: #ffdc93;
+}
+.dd-trick {
+  --w: min(7.7vw, 11vh);
+  --available: 58vw;
+}
+.dd-clock {
+  top: 54%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.6;
+  min-width: 10.1em;
+  gap: 0.55em;
+  padding: 0.3em 0.94em 0.3em 0.4em;
+  border-radius: 2em;
+  border: 1px solid #ffaf843f;
+  background: #2c142fba;
+  color: #ffebcf;
+}
+.dd-clock.mine {
+  color: #ffdf91;
+  border-color: #ffdb84a6;
+  box-shadow: 0 0.16em 0.6em #4d112833;
+}
+.dd-clock .mj-timer {
+  border-radius: 50%;
+  width: 1.76em;
+  height: 1.76em;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  background: #977179;
+  color: #fff3cf;
+  font:
+    800 1.08em/1 'Segoe UI',
+    sans-serif;
+}
+.dd-clock.mine .mj-timer {
+  color: #411836;
+  background: var(--gold);
+}
+.dd-clock .mj-timer.urgent {
+  color: white;
+  background: #e33652;
+}
+.dd-actions {
+  top: 63.25%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 1em;
+}
+.doudizhu .dd-actions button {
+  min-width: 6em;
+  min-height: 2.76em;
+  padding: 0.6em 1.25em;
+  font-size: 1.11em;
+}
+.doudizhu .dd-actions button:disabled {
+  opacity: 0.56;
+}
+.dd-preview {
+  top: 64%;
+  left: auto;
+  right: 5%;
+  translate: 0 -50%;
+  border: 1px solid #fdcf8899;
+  border-radius: 0.66em;
+  background: #641632ba;
+  color: var(--gold);
+  padding: 0.4em 0.9em;
+}
+.dd-preview.invalid {
+  color: #ffdccb;
+  border-color: #ff9094a1;
+}
+.dd-preview:empty {
+  display: none;
+}
+.dd-lead,
+.dd-call-title {
+  font: 900 min(4vw, 6.3vh)/1.26 var(--serif);
+  color: #ffdda4;
+  text-shadow:
+    0 0.08em #8e2534,
+    0 0.14em 0.26em #5a0c22;
+}
+.dd-lead small {
+  font:
+    600 0.37em/1.48 'Microsoft YaHei',
+    sans-serif;
+  color: #ffe3c6;
+}
+.dd-call-title {
+  font-size: min(2.65vw, 4.1vh);
+  margin-bottom: 0.5em;
+}
+.dd-call-list {
+  display: flex;
+  justify-content: center;
+  gap: 0.95em;
+}
+.dd-call-list > div {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6em;
+  min-width: 11vw;
+  padding: 0.8em 1.08em;
+  border-radius: 0.82em;
+  background: #490f2f7a;
+  border: 1px solid #f6cba044;
+  max-width: 17vw;
+}
+.dd-call-list .picking {
+  background: #7c233ac4;
+  border-color: var(--gold);
+}
+.dd-call-list .dd-portrait {
+  width: 3.35em;
+}
+.dd-call-list > div > div {
+  display: grid;
+  min-width: 0;
+  gap: 0.14em;
+  text-align: left;
+}
+.dd-call-list span {
+  color: var(--gold);
+  font-size: 0.89em;
+}
+.dd-spark {
+  position: absolute;
+  z-index: 3;
+  top: 36%;
+  pointer-events: none;
+  width: 0.4em;
+  height: 0.4em;
+  box-shadow: 0 0 0.6em #ffd57e;
+}
+@media (max-aspect-ratio: 13/10) {
+  .dd-person.seat-0,
+  .dd-person.seat-2 {
+    left: 2vw;
+  }
+  .dd-person.seat-1 {
+    right: 2vw;
+  }
+  .dd-person.seat-0 {
+    min-width: 0;
+    max-width: 24vw;
+  }
+  .dd-person:not(.seat-0) {
+    width: 16vw;
+  }
+  .dd-sky {
+    background-size: 100% 44vh;
+    background-position: center top;
+  }
+  .dd-preview {
+    right: 2vw;
+    font-size: 0.87em;
+  }
+  .dd-call-list > div {
+    padding: 0.6em;
+    max-width: 18vw;
+  }
+  .dd-call-list .dd-portrait {
+    width: 2.3em;
+  }
+  .dd-actions {
+    gap: 0.65em;
+  }
+  .doudizhu .dd-actions button {
+    min-width: 5.5em;
+    font-size: 0.96em;
+  }
+}
+@media (max-height: 600px) {
+  .dd-person {
+    font-size: 1.8vh;
+  }
+  .dd-round {
+    top: 18%;
+    font-size: 1.8vh;
+  }
+  .dd-clock,
+  .dd-actions,
+  .dd-bank {
+    font-size: 2vh;
+  }
+  .dd-person:not(.seat-0) .dd-avatar {
+    width: 8vh;
+  }
+  .dd-call-list {
+    font-size: 2vh;
+  }
+  .dd-caption {
+    font-size: 2.1vh;
+  }
+  .dd-preview {
+    font-size: 1.9vh;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mj .dd-pocket .dd-face {
+    transition: none;
+  }
+}
+
+.doudizhu .dd-counting {
+  position: absolute;
+  left: 2.25%;
+  top: 12vh;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45em;
+  flex-direction: column;
+  z-index: 1;
+}
+.doudizhu .dd-counting button {
+  font-size: 0.86em;
+  min-height: 0;
+  min-width: 0;
+  padding: 0.4em 0.86em;
+  background: #311c38ce;
+  border: 1px solid #efcc8482;
+  color: #fcebcf;
+}
+.doudizhu .dd-counting button[aria-pressed='true'] {
+  background: #fee0a4;
+  color: #582332;
+}
+.dd-ledger {
+  display: flex;
+  gap: 0.38em;
+  background: #21152ff5;
+  border: 1px solid #eeb97978;
+  border-radius: 0.75em;
+  padding: 0.48em 0.66em;
+  color: #ffedcd;
+  font: 700 clamp(10px, min(1.4vh, 1vw), 16px)/1.35 system-ui;
+  box-shadow: 0 0.4em 0.9em #28091c44;
+}
+.dd-ledger span,
+.dd-ledger small {
+  display: grid;
+  place-items: center;
+  min-width: 1.2em;
+}
+.dd-ledger b {
+  color: #ffcd7a;
+}
+.dd-ledger .gone {
+  opacity: 0.4;
+}
+.dd-night .dd-preview {
+  max-width: 22vw;
+  font-size: clamp(11px, min(1.75vh, 1.08vw), 17px);
+  line-height: 1.42;
+  text-align: center;
+  white-space: normal;
+  text-wrap: balance;
+  right: 2.8vw;
+}
+.dd-factors {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.6em;
+  margin-bottom: 0.6em;
+}
+.dd-factors span {
+  font-size: 0.87em;
+  color: #ffe0a7;
+  padding: 0.3em 0.65em;
+  background: #f4aaa51c;
+  border-radius: 0.5em;
+}
+@media (max-aspect-ratio: 3/2) {
+  .dd-ledger {
+    display: grid;
+    grid-template-columns: repeat(8, auto);
+    gap: 0.2em 0.5em;
+  }
+  .dd-night .dd-actions {
+    gap: 0.44em;
+  }
+  .doudizhu .dd-night .dd-actions button {
+    min-width: 4.8em;
+    padding: 0.54em 0.75em;
+  }
+  .dd-night .dd-preview {
+    right: 1.75vw;
+  }
+}
+
+@media (max-height: 500px) {
+  .doudizhu .dd-counting {
+    top: 10.6vh;
+    gap: 0.25em;
+  }
+  .dd-ledger {
+    grid-template-columns: repeat(15, auto);
+    padding: 0.28em 0.45em;
+    gap: 0.23em;
+  }
+}

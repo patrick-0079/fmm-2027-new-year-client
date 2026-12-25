@@ -10,8 +10,8 @@ src=$(pwd -P)
   echo 'Unsafe release permissions' >&2; exit 1;
 }
 bash -n ops/install.sh
-for helper in ops/fmm-account ops/fmm-backup ops/fmm-retire ops/deploy-cert; do sh -n "$helper"; done
-python3 -I ops/fmm-logs --help >/dev/null
+for helper in ops/fmm-account ops/fmm-backup ops/fmm-guard ops/fmm-retire ops/deploy-cert; do sh -n "$helper"; done
+for tool in fmm-logs fmm-recover fmm-notify fmm-watch; do python3 -I "ops/$tool" --help >/dev/null; done
 legacy=/var/lib/fmm/game-v3.sqlite
 db=/var/lib/fmm/game-v4.sqlite
 upgrade=0
@@ -31,11 +31,12 @@ if [[ ${1:-} = prepare ]]; then
 fi
 
 [[ ${1:-} = activate ]] || { echo 'Use prepare or activate' >&2; exit 1; }
+[[ ! -e /etc/fmm/operator-stop && ! -L /etc/fmm/operator-stop ]] || { echo 'Operator hold is active' >&2; exit 1; }
 : "${FMM_PUBLIC_IP:?Set the public IP to verify the TLS certificate}"
 : "${FMM_CLIENT_ORIGINS:?Set the trusted HTTPS frontend origin(s)}"
 [[ "$FMM_PUBLIC_IP" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]
 [[ "$FMM_CLIENT_ORIGINS" =~ ^https://[A-Za-z0-9.:-]+(,https://[A-Za-z0-9.:-]+)*$ ]]
-limit=${FMM_CAPACITY:-50}
+limit=${FMM_CAPACITY:-80}
 snow=${FMM_SNOW:-1}
 [[ "$snow" =~ ^[01]$ ]]
 [[ "$limit" =~ ^([1-9][0-9]?|100)$ ]]
@@ -70,7 +71,7 @@ previous=$(readlink -f "$current" || true)
 active=0
 if systemctl is-active --quiet "$unit"; then active=1; fi
 safe=$(mktemp -d /var/backups/fmm-release-XXXXXXXX)
-files=("$env" /etc/systemd/system/fmm-game.service /usr/local/sbin/fmm-account /usr/local/sbin/fmm-logs /usr/local/sbin/fmm-backup /usr/local/sbin/fmm-retire /etc/letsencrypt/renewal-hooks/deploy/fmm-game)
+files=("$env" /etc/systemd/system/fmm-game.service /usr/local/sbin/fmm-account /usr/local/sbin/fmm-logs /usr/local/sbin/fmm-backup /usr/local/sbin/fmm-guard /usr/local/sbin/fmm-retire /usr/local/libexec/fmm-notify /usr/local/libexec/fmm-watch /usr/local/sbin/fmm-recover /etc/letsencrypt/renewal-hooks/deploy/fmm-game)
 for f in "${files[@]}"; do if [[ -f "$f" ]]; then cp -a --parents "$f" "$safe"; fi; done
 printf '%s\n' "$previous" > "$safe/previous"
 select_release() {
@@ -110,19 +111,24 @@ fi
   echo FMM_CERT=/etc/fmm/tls/fullchain.pem
   echo FMM_KEY=/etc/fmm/tls/key.pem
   echo "FMM_DB=$db"
+  if [[ -f /etc/fmm/guard.json ]]; then echo FMM_GUARD_CONFIG=/etc/fmm/guard.json; fi
 } > "$env.new"
 chmod 0600 "$env.new"
 mv -f "$env.new" "$env"
 install -D -m 0700 ops/deploy-cert /etc/letsencrypt/renewal-hooks/deploy/fmm-game
 RENEWED_LINEAGE="$cert" /etc/letsencrypt/renewal-hooks/deploy/fmm-game
-install -m 0700 ops/fmm-account ops/fmm-logs ops/fmm-backup ops/fmm-retire /usr/local/sbin/
+install -m 0700 ops/fmm-account ops/fmm-logs ops/fmm-backup ops/fmm-guard ops/fmm-retire /usr/local/sbin/
+install -D -m 0755 ops/fmm-notify /usr/local/libexec/fmm-notify
+install -D -m 0755 ops/fmm-watch /usr/local/libexec/fmm-watch
+install -m 0700 ops/fmm-recover /usr/local/sbin/
+install -d -m 0700 -o fmm-game -g fmm-game "$db.notices"
 install -m 0644 ops/fmm-game.service "/etc/systemd/system/$unit"
 select_release "$release"
 systemctl daemon-reload
 systemctl restart "$unit"
 curl --noproxy '*' -fsS --retry 5 --retry-delay 1 --retry-connrefused --max-time 4 \
   --connect-to "$FMM_PUBLIC_IP:15790:127.0.0.1:15790" -H "Origin: ${FMM_CLIENT_ORIGINS%%,*}" \
-  -I "https://$FMM_PUBLIC_IP:15790/api/login" | grep -qi '^x-fmm-protocol: fmm-v4'
+  -I "https://$FMM_PUBLIC_IP:15790/api/login" | grep -qi '^x-fmm-protocol: fmm-v5'
 systemctl is-active --quiet "$unit"
 systemctl enable "$unit"
 trap - ERR

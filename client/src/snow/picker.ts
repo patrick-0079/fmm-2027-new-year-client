@@ -1,10 +1,11 @@
+import { visibility, fillOption, settings, eye } from '../arcade/widgets.ts'
 import { paint } from '../../../src/icons.ts'
 import { type Mode, type Format, type TeamSize, formats, formatNames, teamSizes } from './protocol.ts'
 import { maps } from './layout.ts'
 
 const colors = ['#8ae3ff', '#ff9cac', '#ffc476', '#6bf0d3', '#e2aaff']
 // The thumbnails use the exact cover and spawn coordinates used for simulation.
-function preview(index: number) {
+export function preview(index: number, teaching = false) {
   const { halfWidth: x, halfDepth: z, blocks, platforms, spawns, name } = maps[index]
   const shapes = blocks
     .map(
@@ -25,9 +26,9 @@ function preview(index: number) {
         `<circle cx="${cx}" cy="${cz}" r="1.4" fill="${i ? '#8adfff' : '#ff668f'}" stroke="#fff" stroke-width=".55"/>`
     )
     .join('')
-  return `<button type="button" data-rink="${index}" style="--map-color:${colors[index]}">
+  return `<${teaching ? 'div' : 'button type="button"'} data-rink="${index}" style="--map-color:${colors[index]}">
     <svg aria-hidden="true" viewBox="${-x} ${-z} ${2 * x} ${2 * z}" xmlns="http://www.w3.org/2000/svg"><path stroke="currentColor" stroke-width=".45" stroke-dasharray="1 1.2" opacity=".4" d="M0 ${-z}V${z}"/>${shapes}${decks}${spots}</svg>
-    <strong>${name}</strong><small>${x * 2} × ${z * 2} m</small></button>`
+    <strong>${name}</strong><small>${x * 2} × ${z * 2} m</small></${teaching ? 'div' : 'button'}>`
 }
 
 export const roomPages = `
@@ -35,6 +36,7 @@ export const roomPages = `
     <div class="ice-title"><small><i></i><span></span></small><h1>选择<span>房间</span></h1></div>
     <div class="ice-modes">
      <button class="ice-mode" data-path="create"><i></i><span><strong>创建房间</strong><small>自选地图与赛制</small></span><em>›</em></button>
+     <button class="ice-mode" type="button" data-arc="browse" data-kind="snow"><i></i><span><strong>房间大厅</strong><small>查看房间与观战</small></span><em>›</em></button>
      <button class="ice-mode" data-path="code"><i></i><span><strong>加入指定房间</strong><small>输入六位房间号</small></span><em>›</em></button>
      <button class="ice-mode" data-path="random"><i></i><span><strong>随机加入房间</strong><small></small></span><em>›</em></button>
     </div>
@@ -43,7 +45,7 @@ export const roomPages = `
     <small></small><h2>加入指定房间</h2>
     <label for="ice-code">六位房间号</label>
     <input id="ice-code" maxlength="6" pattern="[0-9]{6}" inputmode="numeric" autocomplete="off" required>
-    <button type="submit" class="ice-gold" data-ice="join">加入房间</button>
+    <div class="arc-code"><button type="submit" class="ice-gold" data-ice="join">加入房间</button><button type="button" data-arc="code" title="仅可观战大厅公开的对局" data-kind="snow">${eye} 观战</button></div>
   </form>
   <section class="ice-sheet ice-glass ice-create" hidden>
    <div class="ice-heading"><h2>创建房间</h2><span></span></div>
@@ -62,6 +64,7 @@ export const roomPages = `
    <div class="ice-variants" role="group" aria-label="回合模式">
     ${formats.map((n) => `<button data-rounds="${n}">${formatNames[n]}</button>`).join('')}
    </div>
+   <div class="arc-defaults">${visibility(true, false)}${fillOption}</div>
    <footer><span></span><button class="ice-gold" data-ice="create">创建并进入</button></footer>
   </section>`
 type Page = 'mode' | 'actions' | 'create' | 'code'
@@ -95,10 +98,14 @@ export class Picker {
         this.send('join', { mode: this.mode, code: Number(this.input.value) })
     }
     paint(lobby.querySelector('.ice-paths .ice-title i')!, 'snowball')
+    paint(lobby.querySelector('[data-arc=browse] i')!, 'map')
     paint(lobby.querySelector('[data-path=create] i')!, 'plus')
     paint(lobby.querySelector('[data-path=code] i')!, 'keys')
     paint(lobby.querySelector('[data-path=random] i')!, 'rotate')
     paint(lobby.querySelector('[data-rink="-1"] i')!, 'rotate')
+  }
+  get browsing() {
+    return this.page === 'mode' || this.page === 'actions'
   }
   private valid() {
     return /^[1-9]\d{5}$/.test(this.input.value)
@@ -114,6 +121,7 @@ export class Picker {
     }
     set('.ice-main-page', page === 'mode')
     set('.ice-paths', page === 'actions')
+    this.lobby.querySelector<HTMLElement>('[data-arc=browse]')!.dataset.variant = this.mode
     set('.ice-create', page === 'create')
     set('.ice-code', page === 'code')
     set('.frost-friends', page === 'mode')
@@ -170,6 +178,7 @@ export class Picker {
     else if (path === 'random') this.send('join', { mode: this.mode })
     else if (ice === 'create')
       this.send('create', {
+        ...settings(this.lobby),
         mode: this.mode,
         teamSize: this.mode === 'team' ? this.size : undefined,
         map: this.map >= 0 ? this.map : undefined,
@@ -191,7 +200,7 @@ export class Picker {
     if (locked === this.locked) return
     this.locked = locked
     for (const btn of this.lobby.querySelectorAll<HTMLButtonElement>(
-      '[data-mode],[data-path],.ice-create button'
+      '[data-mode],[data-path],.ice-create button,[data-arc=browse]'
     ))
       btn.disabled = locked
     this.syncJoin()

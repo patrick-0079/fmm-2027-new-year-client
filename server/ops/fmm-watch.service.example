@@ -1,0 +1,36 @@
+# Optional separate process. No PartOf, BindsTo or Requires on fmm-game.
+[Unit]
+Description=FMM independent local availability monitor
+After=local-fs.target
+ConditionPathExists=!/etc/fmm/operator-stop
+
+[Service]
+Type=simple
+NotifyAccess=main
+WatchdogSec=12s
+TimeoutStopSec=5s
+User=fmm-game
+Group=fmm-game
+UMask=0077
+RuntimeDirectory=fmm-alerts
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+ExecStart=/usr/bin/python3 -I /usr/local/libexec/fmm-watch --db /var/lib/fmm/game-v4.sqlite --runtime /run/fmm-alerts --systemd
+Restart=on-failure
+RestartSec=3s
+MemoryMax=80M
+TasksMax=8
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run/fmm-alerts
+InaccessiblePaths=-/etc/fmm/private -/etc/fmm/tls -/var/backups/fmm
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+LockPersonality=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target

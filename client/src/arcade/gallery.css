@@ -1,0 +1,920 @@
+/* The table and the transparent spectator masthead share one safe area.
+   The camera views leave the middle of the screen free for the map. */
+#arc-watch,
+#arc-table {
+  --rim: max(2.9vw, env(safe-area-inset-left), env(safe-area-inset-right));
+  --cap: clamp(60px, 13dvh, 155px);
+  --bottom: max(3.6dvh, env(safe-area-inset-bottom));
+  --cream: #fff4d6;
+  --brass: #ffda86;
+  --gold-type: 'STKaiti', 'KaiTi', 'FangSong', 'Songti SC', serif;
+  font-size: clamp(12px, min(1.26vw, 2.06dvh), 25px);
+  text-shadow: 0 0.1em 0.27em #130d28b0;
+}
+#arc-table,
+#arc-table *,
+#arc-watch,
+#arc-watch * {
+  box-sizing: border-box;
+}
+#arc-watch {
+  position: fixed;
+  z-index: 125;
+  pointer-events: none;
+  color: var(--cream);
+  left: var(--rim);
+  right: var(--rim);
+  top: 0;
+  height: var(--cap);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#arc-watch[data-game='mahjong'] {
+  --badge: url('../games/tiles.webp');
+}
+#arc-watch[data-game='doudizhu'] {
+  --badge: url('../games/aces.webp');
+}
+#arc-watch[data-game='snow'] {
+  --badge: url('../games/frost.webp');
+}
+#arc-watch[data-game='property'] {
+  --badge: url('../games/estate.webp');
+}
+.arc-sign,
+.arc-sign small,
+.arc-sign small span,
+.arc-exits,
+#arc-watch button,
+.arc-counter,
+.arc-dial,
+.arc-indicator,
+#arc-table article .arc-identity,
+.arc-guest > div,
+.arc-reach,
+.arc-act,
+.arc-points,
+.arc-hand,
+.arc-hand > span,
+.arc-river,
+.arc-river > div,
+.arc-pocket,
+.arc-play {
+  display: flex;
+  align-items: center;
+}
+.arc-sign {
+  gap: 0.7em;
+}
+.arc-mark {
+  flex: none;
+  width: 4.3em;
+  height: 4.5em;
+  background: var(--badge) center/contain no-repeat;
+  filter: drop-shadow(0 0.18em 0.3em #070c2d96);
+}
+#arc-watch .arc-sign strong {
+  font: 800 1.65em/1.1 var(--gold-type);
+  letter-spacing: 0.055em;
+  color: var(--cream);
+  text-shadow:
+    0 0.08em #8d4342,
+    0 0.18em 0.55em #1f0a1f;
+}
+.arc-sign small {
+  gap: 0.7em;
+  margin-top: 0.38em;
+  font-size: 0.8em;
+  letter-spacing: 0.06em;
+  color: #f7eacc;
+}
+.arc-sign small span {
+  gap: 0.32em;
+  color: #ffe3a2;
+}
+.arc-sign .mj-ico {
+  width: 1.33em;
+  height: 1.33em;
+}
+.arc-exits {
+  gap: 0.75em;
+}
+#arc-watch button {
+  justify-content: center;
+  gap: 0.56em;
+  background: linear-gradient(150deg, #373355ee, #1e1b38ee);
+  border: 1px solid #f8d3a66b;
+  box-shadow:
+    inset 0 0 0 2px #19183890,
+    0 0.2em 1em #100f2c60;
+  border-radius: 0.76em;
+  height: 3em;
+  padding: 0 1em;
+  font: inherit;
+  font-size: 0.91em;
+  color: #fff0cf;
+  pointer-events: auto;
+  white-space: nowrap;
+  cursor: pointer;
+  outline-offset: 3px;
+}
+#arc-watch button:hover,
+#arc-watch button:focus-visible {
+  border-color: #ffe4a6;
+  filter: brightness(1.16);
+}
+#arc-watch [data-arc='sound'] {
+  width: 3em;
+  padding: 0;
+}
+#arc-watch button svg {
+  width: 1.4em;
+  height: 1.4em;
+}
+#arc-watch kbd {
+  font: inherit;
+  font-size: 0.82em;
+  color: #ffe5b0;
+  line-height: 1.5;
+  min-width: 1.6em;
+  border-radius: 0.4em;
+  background: #eee7ff1a;
+  border: 1px solid #fff4ce33;
+}
+#arc-table {
+  position: fixed;
+  inset: 0;
+  isolation: isolate;
+  z-index: 100;
+  display: grid;
+  grid-template-rows: var(--cap) minmax(0, 1fr);
+  justify-items: center;
+  padding: 0 var(--rim) var(--bottom);
+  pointer-events: auto;
+  background: #14132e url('../games/town-lanterns.webp') center 55% / cover no-repeat;
+}
+#arc-table::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(#060a25ba, #15122766 30%, #180f22a6);
+  backdrop-filter: blur(2.6px);
+}
+#arc-table[data-game='mahjong'] {
+  --glow: #67e7cd;
+  --chip: #0a3740;
+  --quiet: #c2ded8;
+  --soft: #c4f6e629;
+}
+#arc-table[data-game='doudizhu'] {
+  background-image: url('../games/town-dusk.webp');
+  --glow: #ffad8f;
+  --chip: #541e3d;
+  --quiet: #ffdae0;
+  --soft: #ffbcae33;
+}
+.arc-counter {
+  grid-row: 1;
+  align-self: center;
+  justify-content: center;
+  white-space: nowrap;
+  padding: 0.46em 1.05em 0.46em 1.28em;
+  max-width: 100%;
+  gap: 1.2em;
+  border: 1px solid #f7d18b70;
+  border-radius: 1.05em;
+  background: linear-gradient(165deg, #312546f2, #151732ed);
+  box-shadow:
+    0 0.44em 1em #14112870,
+    inset 0 0 0 3px #1a1634b0;
+}
+.arc-counter > b {
+  font: 800 1.32em/1.1 var(--gold-type);
+  color: var(--brass);
+  letter-spacing: 0.02em;
+}
+.arc-counter > span,
+.arc-indicator > span {
+  color: #e7deed;
+  font-size: 0.89em;
+}
+.arc-counter > span b {
+  font-weight: 800;
+  font-size: 1.25em;
+  color: #ffde9b;
+}
+.arc-indicator {
+  gap: 0.25em;
+  --w: min(3.6dvh, 2.05em);
+}
+.arc-indicator > span {
+  margin-right: 0.5em;
+}
+.arc-indicator .mj-tile {
+  width: 1.64em;
+  margin-bottom: 0.18em;
+}
+.arc-dial {
+  border-left: 1px solid #fff0be3b;
+  gap: 0.35em;
+  padding: 0.2em 0 0.2em 1em;
+  color: #ffdc91;
+}
+.arc-dial svg {
+  width: 1.14em;
+  height: 1.14em;
+}
+.arc-dial time {
+  min-width: 2.5em;
+  text-align: center;
+  letter-spacing: 0.03em;
+}
+.arc-dial time[data-urgent] {
+  color: #ff9d91;
+}
+
+.arc-felt {
+  position: relative;
+  grid-area: 2 / 1;
+  align-self: stretch;
+  display: grid;
+  width: min(100%, 172dvh);
+  min-height: 0;
+  isolation: isolate;
+  border-radius: 1.6em;
+  background-color: var(--chip);
+  border: 2px solid #ffdb91;
+  box-shadow:
+    0 0 0 0.18em #9e513b,
+    0 0 0 0.28em #58283b,
+    0 0 0 0.34em #ffd58cbd,
+    0 1.15em 2em #0e0e2caa,
+    inset 0 0 3.5em #0e001c80;
+  padding: 0.48em;
+}
+.arc-felt::before {
+  content: '';
+  position: absolute;
+  inset: 0.44em;
+  pointer-events: none;
+  border: 1px solid #ffe4a561;
+  border-radius: 1.09em;
+  background:
+    repeating-linear-gradient(45deg, #0000 0 3px, #150f2815 3px 4px),
+    repeating-linear-gradient(-45deg, #0000 0 3px, #fff1d309 3px 4px);
+  z-index: -1;
+}
+.arc-felt article {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  isolation: isolate;
+  border-radius: 1em;
+  border: 1px solid transparent;
+}
+.arc-felt article[data-active='true'] {
+  background: linear-gradient(125deg, #ffdc8215, transparent 70%);
+  border-color: #ffe5a287;
+  box-shadow: inset 0 0 2.3em #ffdc811a;
+}
+.arc-felt article[data-active='true']:before {
+  content: '';
+  position: absolute;
+  left: -0.08em;
+  top: 15%;
+  height: 24%;
+  width: 0.19em;
+  border-radius: 1em;
+  background: #fff1a7;
+  box-shadow: 0 0 0.86em 0.12em #ffac4185;
+}
+#arc-table article .arc-identity {
+  gap: 0.58em;
+  min-width: 0;
+  white-space: nowrap;
+}
+#arc-table .mj-fox,
+#arc-table .arc-identity .dd-portrait {
+  flex: none;
+  height: 2.52em;
+  width: 2.52em;
+  filter: drop-shadow(0 0.18em 0.11em #16183372);
+}
+#arc-table em {
+  color: var(--cream);
+  background: #16143357;
+  border: 1px solid #ffe1a54f;
+  border-radius: 0.48em;
+  font-style: normal;
+  letter-spacing: 0.04em;
+  line-height: 1.35;
+  padding: 0.14em 0.46em;
+  white-space: nowrap;
+}
+#arc-table .arc-bot {
+  background: #120f2d55;
+  color: var(--quiet);
+  border: 1px solid var(--soft);
+  font-size: 0.76em;
+  padding: 0.16em 0.36em;
+  gap: 0.34em;
+}
+#arc-table .arc-bot svg {
+  width: 1.15em;
+  height: 1.15em;
+}
+.arc-player {
+  font-weight: bold;
+  font-size: 1.05em;
+  letter-spacing: 0.04em;
+  color: #fff9e8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+#arc-table .arc-act {
+  color: #ffdf89;
+  font-size: 0.84em;
+  white-space: nowrap;
+  gap: 0.48em;
+}
+.arc-act:before {
+  content: '';
+  display: inline-block;
+  width: 0.43em;
+  height: 0.43em;
+  transform: rotate(45deg);
+  background: #ffe39a;
+  box-shadow: 0 0 0.7em #ffcd58;
+}
+.arc-points {
+  gap: 0.38em;
+  color: #ffe8af;
+  letter-spacing: 0.015em;
+  font-weight: 700;
+  line-height: 1;
+}
+.arc-points small {
+  color: var(--quiet);
+  font-size: 0.76em;
+}
+
+/* Four winds around a single embroidered felt. Hands always face the reader. */
+.arc-mats {
+  grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr));
+  background: radial-gradient(ellipse at 50% 45%, #297d70, #145958 51%, #0d3544);
+}
+.arc-mats:after {
+  content: '';
+  position: absolute;
+  inset: 1.35em;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, transparent, #fceaba73, transparent) center/100% 1px no-repeat,
+    linear-gradient(transparent, #fceaba73, transparent) center/1px 100% no-repeat;
+}
+.arc-seal {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+  width: 2.38em;
+  height: 2.38em;
+  display: grid;
+  place-items: center;
+  background: #19605c;
+  border: 1px solid #deb777;
+  border-radius: 0.36em;
+  transform: translate(-50%, -50%) rotate(45deg);
+  box-shadow:
+    0 0 0 0.17em #103f40,
+    inset 0 0 0 0.16em #124d4b,
+    inset 0 0 0 0.2em #c7ac7299;
+}
+.arc-seal svg {
+  width: 72%;
+  fill: #ffdf96;
+  transform: rotate(-45deg);
+}
+.arc-mats article {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  container-type: inline-size;
+  padding: 1.25em 1.55em;
+  gap: 1.17em;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.arc-mats article:after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: url('../mahjong/plum.svg') right bottom/50% auto no-repeat;
+  opacity: 0.16;
+}
+.arc-mats article:nth-child(odd):after {
+  transform: scaleX(-1);
+}
+.arc-mats .arc-identity {
+  height: 2.3em;
+}
+.arc-mats .arc-points {
+  font-size: 1.14em;
+  margin-left: auto;
+}
+.arc-mats em[data-dealer='true'],
+#arc-table .arc-reach {
+  background: #b33750;
+  color: #fff0d4;
+  border-color: #ffc39a8e;
+}
+.arc-mats .arc-hand {
+  font-size: min(3.1dvh, calc(98cqw / (var(--faces) * 1.85 + 1.3)));
+  gap: 0.48em;
+  justify-content: center;
+  flex-wrap: nowrap;
+  align-self: center;
+  padding-bottom: 0.24em;
+}
+.arc-hand > span {
+  gap: 0.11em;
+}
+.arc-hand .arc-call {
+  box-shadow: 0 0.36em #eee3a1;
+}
+.arc-hand .mj-tile,
+.arc-river .mj-tile {
+  color: #283655;
+  text-shadow: none;
+}
+.arc-river {
+  width: 100%;
+  max-width: 100%;
+  align-items: stretch;
+  gap: 0.95em;
+  border-top: 1px dashed #fff3c541;
+  padding: 0.9em 0.33em 0.3em;
+  min-height: 4em;
+  color: #fff9df;
+}
+.arc-river small {
+  color: #aed7cb;
+  letter-spacing: 0.05em;
+  text-shadow: none;
+  line-height: 1.1;
+  padding: 0.08em 0.2em 0;
+  font-size: 0.8em;
+  writing-mode: vertical-rl;
+}
+.arc-river > div {
+  align-items: flex-start;
+  align-content: flex-start;
+  flex-wrap: wrap;
+  gap: 0.43em 0.095em;
+  font-size: min(3.5cqw, 2.26dvh);
+}
+.arc-river > div:empty {
+  opacity: 0.45;
+}
+.arc-river .arc-side {
+  transform: rotate(90deg);
+  margin: 0 0.37em;
+}
+.arc-river > div:empty:after {
+  content: '';
+  width: 5.4em;
+  height: 2.28em;
+  border-radius: 0.26em;
+  background: repeating-linear-gradient(to right, #082e383d 0 1.62em, #0000 1.62em 1.8em);
+}
+
+/* Vermilion silk, three audience-facing rows with dedicated trick areas. */
+.arc-decks {
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  background: radial-gradient(ellipse at 50% 36%, #b2414e, #8f2847 53%, #4b1636);
+}
+.arc-decks:after {
+  position: absolute;
+  content: '';
+  inset: 1em;
+  pointer-events: none;
+  z-index: -1;
+  background: url('../doudizhu/blossom.svg') center / auto 105% no-repeat;
+  opacity: 0.08;
+}
+.arc-decks article {
+  display: grid;
+  grid-template-columns: minmax(0, 21%) minmax(0, 1fr) minmax(0, 23%);
+  align-items: center;
+  padding: 1.2em 1.5em;
+  gap: 1.4em;
+}
+.arc-decks article + article:not([data-active='true']) {
+  border-top: 1px solid #ffdc9259;
+}
+.arc-decks article[data-active='true']:before {
+  top: 34%;
+  height: 32%;
+}
+.arc-decks .arc-identity {
+  background: linear-gradient(110deg, #320c30a8, #250c3147);
+  border: 1px solid #ffb5984f;
+  border-radius: 1em;
+  padding: 1.02em 0.84em;
+  gap: 0.7em;
+}
+#arc-table .arc-decks article[data-active='true'] .arc-identity {
+  box-shadow:
+    0 0 1.4em #ffaf5138,
+    inset 0 0 0 0.07em #ffda92;
+  border-color: #ffd286;
+}
+#arc-table .arc-decks .arc-identity .dd-portrait {
+  width: 3.85em;
+  height: 3.85em;
+}
+.arc-guest {
+  display: grid;
+  gap: 0.45em;
+  min-width: 0;
+  flex: 1;
+}
+.arc-guest > div {
+  gap: 0.43em;
+  min-width: 0;
+}
+.arc-guest .arc-points {
+  font-size: 0.88em;
+}
+.arc-guest em {
+  font-size: 0.76em;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2em;
+}
+#arc-table [data-boss='true'] em {
+  background: #ffda81;
+  color: #5e2132;
+  text-shadow: none;
+}
+.arc-crown {
+  width: 1.15em;
+}
+.arc-pocket,
+.arc-play {
+  container-type: inline-size;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.88em;
+  height: 100%;
+}
+.arc-pocket small {
+  color: #ffe1bb;
+  background: #4610276b;
+  border-radius: 2em;
+  padding: 0.08em 0.92em;
+  font-size: 0.85em;
+}
+.arc-play {
+  border-radius: 1em;
+  background: #37082836;
+  border: 1px dashed #ffcda743;
+  max-height: 86%;
+  padding: 0.7em;
+  gap: 0.64em;
+  text-align: center;
+}
+.arc-play > .arc-flower {
+  width: 3.2em;
+  opacity: 0.15;
+}
+.arc-play > b {
+  font-size: 1.04em;
+  color: #ffe0ae;
+}
+#arc-table .arc-play .arc-act {
+  font-size: 1.04em;
+}
+.arc-pocket .dd-row,
+.arc-play .dd-row {
+  --available: 99cqw;
+  --w: min(12.2dvh, 5.9em, calc(var(--available) / (1 + var(--len) * 0.39)));
+  text-shadow: none;
+}
+.arc-play .dd-row {
+  --w: min(8.7dvh, 4em, calc(var(--available)/(1 + var(--len) * 0.39)));
+}
+.arc-pocket .dd-row:not(:has(.dd-card:nth-child(10))) {
+  --w: min(12.2dvh, 5.9em, calc(var(--available)/(1 + var(--len))));
+}
+.arc-held:has(.dd-card:nth-child(10)) > .dd-card:not(:last-child) :is(.mirrored, .dd-spots, .dd-portrait),
+.arc-play .dd-row:has(.dd-card:nth-child(6)) .mirrored {
+  display: none;
+}
+
+/* Keep the room and exit control available during score settlement. */
+.arc-report {
+  --values: 2;
+  grid-area: 2 / 1;
+  align-self: center;
+  width: min(42em, 90vw);
+  max-height: 100%;
+  overflow: auto;
+  font-variant-numeric: tabular-nums;
+  background: linear-gradient(148deg, #352342ed, #111533f5);
+  border: 1px solid #ecc991;
+  border-radius: 1.42em;
+  padding: 1.4em 2em;
+  text-align: center;
+  box-shadow:
+    0 1em 4em #0b0f2799,
+    inset 0 0 0 0.2em #241834,
+    inset 0 0 0 0.26em #ffda8b57;
+}
+.arc-report h2 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6em;
+  margin: 0 0 0.74em;
+  color: #ffe2a2;
+  font: 800 1.7em/1.2 var(--gold-type);
+}
+.arc-report h2 svg {
+  width: 0.7em;
+  color: #f59a9e;
+}
+#arc-table[data-game='mahjong'] .arc-report {
+  --values: 3;
+}
+.arc-ranking {
+  display: none;
+  z-index: 2;
+}
+#arc-table[data-ranking] .arc-ranking {
+  display: block;
+}
+.arc-report > :is(header, div) {
+  display: grid;
+  grid-template-columns: 2.32em minmax(0, 1fr) repeat(var(--values), 7.25em);
+  align-items: center;
+  gap: 0.65em;
+  text-align: right;
+  padding: 0.6em 0;
+  border-top: 1px solid #ebd3a62b;
+}
+.arc-ranking > :is(header, div) {
+  grid-template-columns: 2.32em minmax(0, 1fr) repeat(calc(var(--values) - 1), 7.25em);
+}
+.arc-report > header {
+  position: static;
+  border-top: 0;
+  color: var(--brass);
+  padding-block: 0 0.4em;
+}
+.arc-report > header span:first-child {
+  grid-column: span 2;
+  text-align: left;
+}
+.arc-report :is(b, strong, span) {
+  white-space: nowrap;
+}
+.arc-report > div > svg {
+  height: 2.1em;
+  width: 2.1em;
+}
+.arc-report strong {
+  text-align: left;
+  display: flex;
+  gap: 0.42em;
+  align-items: center;
+}
+.arc-report span[data-up='true'] {
+  color: #98efc9;
+}
+.arc-report > small {
+  display: block;
+  color: #dacde0;
+  margin-top: 1.1em;
+}
+
+/* Compact camera HUD keeps the center and game controls unobstructed. */
+#arc-watch:is([data-game='snow'], [data-game='property']) {
+  top: auto;
+  bottom: max(2.1dvh, env(safe-area-inset-bottom));
+  width: max-content;
+  height: auto;
+  left: auto;
+  right: 1.5vw;
+  gap: 1.2em;
+  white-space: nowrap;
+  background: linear-gradient(125deg, #282544f0, #121830f0);
+  border: 1px solid #f0d4ae81;
+  border-radius: 1em;
+  box-shadow: 0 0.27em 1.3em #090d2896;
+  padding: 0.46em 0.55em 0.46em 0.72em;
+  font-size: clamp(12px, min(1.1vw, 1.86vh), 21px);
+}
+#arc-watch:is([data-game='snow'], [data-game='property']) .arc-sign strong {
+  font: inherit;
+  font-weight: 700;
+  text-shadow: none;
+}
+#arc-watch:is([data-game='snow'], [data-game='property']) .arc-mark {
+  width: 2.92em;
+  height: 2.8em;
+}
+#arc-watch:is([data-game='snow'], [data-game='property']) .arc-sign small {
+  margin-top: 0.07em;
+}
+#arc-watch:is([data-game='snow'], [data-game='property']) [data-arc='stop'] {
+  background: #5b536e59;
+  gap: 0.42em;
+  height: 2.74em;
+}
+#arc-watch:is([data-game='snow'], [data-game='property']) [data-arc='stop'] svg {
+  display: none;
+}
+body.arc-viewing .property .st-deck:has(.st-watching) {
+  bottom: 2.1dvh;
+}
+body.arc-viewing .property .st-watching {
+  max-width: 44vw;
+}
+body.arc-viewing .property .st-marquee {
+  bottom: 2dvh;
+}
+body:has(.property.st-clean) #arc-watch[data-game='property'] {
+  visibility: hidden;
+}
+@media (max-aspect-ratio: 1.52/1), (max-width: 985px) {
+  #arc-watch .arc-mark {
+    width: 3.55em;
+    height: 3.7em;
+  }
+  #arc-watch .arc-sign strong {
+    font-size: 1.42em;
+  }
+  #arc-watch button {
+    padding: 0 0.65em;
+  }
+  #arc-watch button kbd {
+    display: none;
+  }
+  .arc-counter {
+    gap: 0.76em;
+  }
+  .arc-guest > div {
+    flex-wrap: wrap;
+    gap: 0.27em;
+  }
+  .arc-decks article {
+    padding: 0.95em;
+    gap: 1em;
+  }
+  #arc-table .arc-decks .arc-identity .dd-portrait {
+    width: 2.75em;
+    height: 2.75em;
+  }
+  .arc-guest .arc-player {
+    max-width: 100%;
+  }
+  .arc-decks .arc-identity {
+    padding: 0.66em;
+  }
+  .arc-mats article {
+    padding: 1em;
+  }
+}
+@media (max-height: 560px), (max-width: 750px) {
+  #arc-table,
+  #arc-watch {
+    --cap: 14.7dvh;
+    --bottom: 3.1dvh;
+    --rim: 2.4vw;
+    font-size: clamp(10px, min(1.5vw, 2.7dvh), 14px);
+  }
+  #arc-table .arc-counter {
+    padding: 0.35em 0.8em;
+    gap: 0.86em;
+  }
+  #arc-table .arc-counter .mj-tile {
+    width: 1.52em;
+  }
+  .arc-dial {
+    padding-left: 0.71em;
+  }
+  .arc-indicator {
+    --w: 1.66em;
+  }
+  .arc-sign {
+    gap: 0.4em;
+  }
+  #arc-watch .arc-sign strong {
+    font-size: 1.34em;
+  }
+  .arc-felt {
+    border-radius: 1.07em;
+    padding: 0.28em;
+    width: 100%;
+  }
+  .arc-felt::before {
+    inset: 0.25em;
+    border-radius: 0.83em;
+  }
+  .arc-mats article {
+    padding: 0.62em 1em;
+    gap: 0.69em;
+  }
+  .arc-mats .arc-hand {
+    font-size: min(3.82dvh, calc(98cqw / (var(--faces) * 1.85 + 1.3)));
+  }
+  .arc-mats .arc-identity {
+    height: 2.02em;
+  }
+  #arc-table .mj-fox {
+    width: 2em;
+    height: 2em;
+  }
+  .arc-river {
+    padding: 0.64em 0.09em 0.2em;
+  }
+  .arc-river > div {
+    font-size: min(3.25cqw, 2.78dvh);
+  }
+  .arc-seal {
+    font-size: 0.84em;
+  }
+  .arc-decks article {
+    padding: 0.32em 0.91em;
+    gap: 0.95em;
+  }
+  .arc-decks .arc-identity {
+    padding: 0.48em 0.58em;
+  }
+  .arc-pocket,
+  .arc-play {
+    gap: 0.42em;
+  }
+  .arc-play {
+    max-height: 93%;
+    padding: 0.4em 0.62em;
+  }
+  .arc-pocket .dd-row {
+    --w: min(13.7dvh, calc(var(--available) / (1 + var(--len) * 0.39)));
+  }
+  .arc-play .dd-row {
+    --w: min(9.3dvh, calc(var(--available) / (1 + var(--len) * 0.39)));
+  }
+  .arc-pocket small {
+    font-size: 0.85em;
+  }
+  .arc-report {
+    padding: 0.76em 1.33em;
+  }
+  #arc-watch:is([data-game='snow'], [data-game='property']) {
+    font-size: 10px;
+    gap: 0.76em;
+  }
+  #arc-watch:is([data-game='snow'], [data-game='property']) .arc-mark {
+    width: 2.64em;
+    height: 2.52em;
+  }
+}
+@media (max-width: 680px), (max-height: 345px) {
+  #arc-watch .arc-sign .arc-mark,
+  #arc-watch [data-arc='stop'] span,
+  .arc-indicator > span {
+    display: none;
+  }
+  #arc-watch [data-arc='stop'] {
+    padding: 0 0.71em;
+  }
+  #arc-watch:is([data-game='snow'], [data-game='property']) [data-arc='stop'] svg {
+    display: block;
+  }
+  .arc-mats .arc-act {
+    display: none;
+  }
+  .arc-decks .arc-identity > svg {
+    display: none;
+  }
+  .arc-decks article {
+    gap: 0.64em;
+  }
+  .arc-pocket small {
+    display: none;
+  }
+  .arc-guest > div {
+    flex-wrap: nowrap;
+  }
+}

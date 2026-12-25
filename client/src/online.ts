@@ -11,6 +11,9 @@ import {
 } from '../../src/bindings.ts'
 import { group, aria } from '../../src/core/bindings.ts'
 import { paint } from '../../src/icons.ts'
+import { opensGame } from './games/catalog.ts'
+import { acceptInvite } from './games/invitation-key.ts'
+import { gameIcon } from './games/icon.ts'
 
 export function onlineKeys() {
   addBindings([
@@ -19,11 +22,35 @@ export function onlineKeys() {
       ['play', 'camera'],
       [
         ['players', '按住查看在线玩家', 'Tab'],
+        ['games', '打开小游戏', 'KeyN'],
         ['arena', '打开雪球对战', 'KeyR'],
+        ['mahjong', '打开花灯雀舍', 'KeyJ'],
+        ['doudizhu', '打开花火斗地主', 'KeyL'],
+        ['property', '打开星愿大富翁', 'KeyI'],
         ['rename', '修改昵称', 'Backslash'],
-        ['network', '只读网络面板', 'F3', 'lobby', 'fight'],
+        ['network', '只读网络面板', 'F3', 'lobby', 'fight', 'mahjong', 'doudizhu', 'property'],
       ]
     ),
+    acceptInvite,
+    ...group(
+      '星愿大富翁',
+      ['property'],
+      [
+        ['estateRoll', '掷骰子', 'Space'],
+        ['estateRank', '按住查看资产排行', 'Tab'],
+        ['estateHome', '镜头回到自己', 'Home'],
+        ['estateHud', '显示或隐藏棋盘界面', 'KeyH'],
+        ['estateSound', '棋局声音', 'KeyM'],
+        ['estateSettings', '棋局设置', 'KeyO'],
+        ...Array.from({ length: 6 }, (_, i): [string, string, string] => [
+          'estateItem' + (i + 1),
+          '使用道具 ' + (i + 1),
+          'Digit' + (i + 1),
+        ]),
+      ]
+    ),
+    ...group('花火斗地主', ['doudizhu'], [['doudizhuScore', '按住查看计分与出牌记录', 'Tab']]),
+    ...group('花灯雀舍', ['mahjong'], [['mahjongScore', '按住查看本桌计分', 'Tab']]),
     ...group(
       '雪球对战',
       ['fight'],
@@ -56,8 +83,7 @@ export function onlineTitle(el: HTMLElement, name: string, code: string, scope =
 export function onlineGuide() {
   const group = document.createElement('div')
   group.id = 'room-help'
-  group.innerHTML = '<h3><i></i>联机与雪球对战</h3>'
-  paint(group.querySelector('i')!, 'snowball')
+  group.innerHTML = '<h3>' + gameIcon + '联机与小游戏</h3>'
   const moves = document.createElement('div')
   moves.innerHTML = '<h3><i></i>雪场移动与视角</h3>'
   paint(moves.querySelector('i')!, 'mouse')
@@ -66,7 +92,17 @@ export function onlineGuide() {
   paint(rooms.querySelector('i')!, 'ribbon')
   const rows = [
     ['Tab', '按住查看全服玩家'],
+    ['KeyN', '选择小游戏'],
     ['KeyR', '打开雪球对战'],
+    ['KeyJ', '打开花灯雀舍'],
+    ['KeyL', '打开花火斗地主'],
+    ['KeyI', '打开星愿大富翁'],
+    [acceptInvite.code, acceptInvite.name],
+    ['Space', '大富翁掷骰子', 'property'],
+    ['Tab', '大富翁按住查看资产', 'property'],
+    ['Home', '大富翁镜头回到自己', 'property'],
+    ['Tab', '斗地主局中看计分和出牌记录', 'doudizhu'],
+    ['Tab', '麻将对局中按住查看计分', 'mahjong'],
     ['Backslash', '修改昵称'],
     ['F3', '只读网络面板'],
     ['Tab', '对战中按住查看战绩', 'fight'],
@@ -164,7 +200,7 @@ export class Directory {
             e.stopImmediatePropagation()
             if (key === 'KeyX') this.hide()
             else this.scroll.scrollBy(0, (key === 'PageUp' ? -1 : 1) * this.scroll.clientHeight * 0.82)
-          } else if (['KeyR', 'KeyO', 'KeyY', 'KeyB', 'KeyK', 'KeyG', 'Slash', 'F3'].includes(key))
+          } else if (opensGame(key) || ['KeyO', 'KeyY', 'KeyB', 'KeyK', 'KeyG', 'Slash', 'F3'].includes(key))
             this.hide()
         }
       },
@@ -200,7 +236,7 @@ export class Directory {
   private blocked() {
     return (
       document.hidden ||
-      document.body.matches('.at-rink,.at-door') ||
+      document.body.matches('.at-rink,.at-door,.at-mahjong,.at-doudizhu,.at-property,.arc-viewing') ||
       !!document.querySelector('dialog[open]')
     )
   }

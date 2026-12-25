@@ -12,6 +12,9 @@ const percentile = (list: number[], p: number) =>
 export class Monitor {
   pictures?: PictureCache
   status = '正在连接'
+  service = '—'
+  refreshRate = '—'
+  spectatorRate = '—'
   online = 0
   nearby = 0
   meadow = false
@@ -20,6 +23,7 @@ export class Monitor {
   reconnects = 0
   corrupt = 0
   buffered = 0
+  unsaved = 0
   code = 0
   private panel = document.createElement('aside')
   private ping: number[] = []
@@ -27,7 +31,7 @@ export class Monitor {
   private lastPose = 0
   private lastTick = performance.now()
   private frameCount = 0
-  private latest = { tx: 0, rx: 0, sent: 0, got: 0, full: 0, delta: 0 }
+  private latest = { tx: 0, rx: 0, expanded: 0, sent: 0, got: 0, full: 0, delta: 0 }
   private info = new Map<string, HTMLElement>()
   private bars: HTMLElement[] = []
   private active = false
@@ -48,6 +52,8 @@ export class Monitor {
     }
     for (const caption of [
       '连接',
+      '服务',
+      '大厅 / 观战',
       '网络',
       '在线人数',
       '地图 / 同步人数',
@@ -55,9 +61,11 @@ export class Monitor {
       'P95 / 抖动',
       '上行',
       '下行',
+      '压缩节省',
       '位置帧',
       '最近收包',
       '待发数据',
+      '收集存档',
       '图案等待',
       '图案缓存命中率',
       '重连 / 校验失败',
@@ -82,9 +90,24 @@ export class Monitor {
       'keydown',
       (event) => {
         if (event.ctrlKey || event.metaKey || event.altKey || textInput(event) || isRebinding()) return
-        const key = command(event, document.body.classList.contains('at-rink') ? 'fight' : 'play')
+        const key = command(
+          event,
+          document.body.classList.contains('at-rink')
+            ? 'fight'
+            : document.body.classList.contains('at-mahjong')
+              ? 'mahjong'
+              : document.body.classList.contains('at-doudizhu')
+                ? 'doudizhu'
+                : document.body.classList.contains('at-property')
+                  ? 'property'
+                  : 'play'
+        )
         if (key !== 'F3' && !(key === 'KeyX' && this.active)) return
-        if (key === 'F3' && event.code !== 'F3' && document.querySelector('dialog[open]:not(#snow-panel)'))
+        if (
+          key === 'F3' &&
+          event.code !== 'F3' &&
+          document.querySelector('dialog[open]:not(#snow-panel,#games-menu)')
+        )
           return
         event.preventDefault()
         event.stopImmediatePropagation()
@@ -109,6 +132,7 @@ export class Monitor {
         this.rates = {
           tx: l.tx / dt,
           rx: l.rx / dt,
+          expanded: l.expanded / dt,
           sent: l.sent / dt,
           got: l.got / dt,
           full: l.full / dt,
@@ -117,7 +141,7 @@ export class Monitor {
         }
         this.frameCount = 0
         this.lastTick = now
-        this.latest = { tx: 0, rx: 0, sent: 0, got: 0, full: 0, delta: 0 }
+        this.latest = { tx: 0, rx: 0, expanded: 0, sent: 0, got: 0, full: 0, delta: 0 }
       }
       if (this.active) this.draw()
     }, 250)
@@ -131,6 +155,7 @@ export class Monitor {
   reset() {
     this.lastRx = this.lastPose = this.buffered = 0
     this.ping.length = 0
+    this.service = this.refreshRate = this.spectatorRate = '—'
   }
   rtt(v: number) {
     if (v >= 0 && v < 30000) {
@@ -143,8 +168,9 @@ export class Monitor {
     this.latest.sent++
     this.buffered = queued
   }
-  receive(n: number) {
+  receive(n: number, expanded = n) {
     this.latest.rx += n
+    this.latest.expanded += expanded
     this.latest.got++
     this.lastRx = performance.now()
   }
@@ -163,6 +189,8 @@ export class Monitor {
     const now = performance.now()
     const link = (navigator as Navigator & { connection?: { effectiveType?: string } }).connection
     put('连接', this.status)
+    put('服务', this.service)
+    put('大厅 / 观战', this.refreshRate + ' / ' + this.spectatorRate)
     put(
       '网络',
       navigator.onLine
@@ -183,6 +211,11 @@ export class Monitor {
     put('P95 / 抖动', latency(percentile(p, 0.95)) + ' / ' + latency(jitter))
     put('上行', size(r.tx) + '/s · ' + Math.round(r.sent) + ' 包/s')
     put('下行', size(r.rx) + '/s · ' + Math.round(r.got) + ' 包/s')
+    const saved = r.expanded - r.rx
+    put(
+      '压缩节省',
+      r.rx ? (saved > 0 ? Math.round((100 * saved) / r.expanded) + '% · ' + size(saved) + '/s' : '0%') : '—'
+    )
     put(
       '位置帧',
       this.lastPose && now - this.lastPose < 3000
@@ -191,6 +224,7 @@ export class Monitor {
     )
     put('最近收包', this.lastRx ? latency(now - this.lastRx) + ' 前' : '—')
     put('待发数据', size(this.buffered))
+    put('收集存档', this.unsaved ? this.unsaved + ' 项待保存' : '无待存项')
     const art = this.pictures
     put(
       '图案等待',

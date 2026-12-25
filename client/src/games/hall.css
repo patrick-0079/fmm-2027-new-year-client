@@ -1,0 +1,323 @@
+#games-open i {
+  display: grid;
+  place-items: center;
+}
+#games-open svg {
+  width: 108%;
+  filter: drop-shadow(0 2px #452f6f);
+}
+#games-menu {
+  --cover: min(25.4vw, 45.2dvh, 510px);
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  border-radius: 0;
+  box-shadow: none;
+  background:
+    linear-gradient(180deg, #070d2561, transparent 30%, #100e2944 47%, #080e27c9),
+    url('./town-plaza.webp') center 14% / cover no-repeat #171e3d;
+  overflow: hidden;
+  color: white;
+}
+#games-menu::backdrop {
+  background: #131938;
+  backdrop-filter: none;
+}
+.games-heading {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 1.35vw, 30px);
+  position: absolute;
+  top: max(3.4vh, env(safe-area-inset-top));
+  left: max(2.55vw, env(safe-area-inset-left));
+  right: max(2.55vw, env(safe-area-inset-right));
+}
+#games-title {
+  font:
+    900 clamp(21px, min(3.1vw, 4.7vh), 54px)/1.2 'Microsoft YaHei UI',
+    'PingFang SC',
+    sans-serif;
+  letter-spacing: 0.04em;
+  color: #fff9e9;
+  text-shadow:
+    0 0.065em #5c4f70,
+    0 0.14em 0.3em #101637;
+  margin: 0;
+}
+.games-tool {
+  width: clamp(38px, min(3.5vw, 5.7dvh), 60px);
+  aspect-ratio: 1;
+  border: 1px solid #fff6df63;
+  color: inherit;
+  background: #131937cf;
+  border-radius: 28%;
+  box-shadow:
+    inset 0 0 0 2px #ffffff06,
+    0 3px #15173065;
+}
+.games-tool[data-games='sound'] {
+  margin-left: auto;
+}
+.games-tool svg {
+  width: 51%;
+}
+.games-tool:is(:focus-visible, :hover) {
+  border-color: #ffdd9b;
+  background: #343653;
+}
+.game-choices {
+  position: absolute;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  left: 50%;
+  bottom: 9%;
+  transform: translateX(-50%);
+  font-size: calc(var(--cover) / 20);
+  gap: 1.48em;
+}
+#games-menu .game-choice {
+  --highlight: #38b7a7;
+  --accent: #94efda;
+  --shade: #1b626d;
+  --sprite: url('./tiles.webp');
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0;
+  width: 20em;
+  padding: 0;
+  isolation: isolate;
+  overflow: hidden;
+  background: #171f3b;
+  color: #fff;
+  border-radius: 1.12em;
+  border: max(1px, 0.095em) solid #ecf3ff99;
+  box-shadow:
+    0 0.26em #0d1430,
+    0 0.9em 1.6em -0.6em #071027c9;
+  transition:
+    transform 0.18s ease,
+    border-color 0.18s,
+    box-shadow 0.2s;
+  text-align: left;
+}
+#games-menu [data-game='doudizhu'] {
+  --highlight: #e46f71;
+  --accent: #ffb4b2;
+  --shade: #933453;
+  --sprite: url('./aces.webp');
+}
+#games-menu [data-game='snow'] {
+  --highlight: #5aa8f4;
+  --accent: #9dd9ff;
+  --shade: #35559f;
+  --sprite: url('./frost.webp');
+}
+.game-art {
+  display: grid;
+  place-items: center;
+  height: 14.2em;
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 41% 31%, var(--highlight) 0, transparent 80%),
+    linear-gradient(160deg, var(--highlight) -40%, var(--shade) 82%);
+  box-shadow: inset 0 0.12em #ffffff2e;
+}
+.game-art > span {
+  position: absolute;
+  inset: 3% 5% 0;
+  background: var(--sprite) center / contain no-repeat;
+  filter: drop-shadow(0 0.64em 0.36em #08143160);
+  transition: transform 0.28s cubic-bezier(0.21, 0.77, 0.3, 1.32);
+}
+.game-art::before,
+.game-art::after {
+  content: '';
+  position: absolute;
+  background: #ffffffb8;
+  width: 0.8em;
+  height: 0.8em;
+  clip-path: polygon(
+    40% 0,
+    60% 0,
+    60% 30%,
+    70% 30%,
+    70% 40%,
+    100% 40%,
+    100% 60%,
+    70% 60%,
+    70% 70%,
+    60% 70%,
+    60% 100%,
+    40% 100%,
+    40% 70%,
+    30% 70%,
+    30% 60%,
+    0 60%,
+    0 40%,
+    30% 40%,
+    30% 30%,
+    40% 30%
+  );
+  top: 20%;
+  left: 13%;
+}
+.game-art::after {
+  left: 85%;
+  top: 78%;
+  width: 0.56em;
+  height: 0.56em;
+  opacity: 0.72;
+}
+.game-choice kbd {
+  position: absolute;
+  right: 0.92em;
+  top: 0.92em;
+  padding: 0 0.3em;
+  min-width: 1.85em;
+  height: 1.85em;
+  display: grid;
+  place-items: center;
+  font:
+    700 max(12px, 0.94em)/1 'Segoe UI',
+    sans-serif;
+  color: white;
+  border: 1px solid #ffffff70;
+  background: #1016329e;
+  box-shadow: 0 2px #15214152;
+  border-radius: 0.5em;
+}
+.game-caption {
+  display: grid;
+  container-type: inline-size;
+  position: relative;
+  row-gap: 0.4em;
+  align-content: center;
+  padding: 1.08em 1.35em 1.14em;
+  background: linear-gradient(125deg, #ffffff0b, transparent);
+}
+.game-caption strong {
+  font:
+    900 1.62em/1.32 'Microsoft YaHei UI',
+    'PingFang SC',
+    sans-serif;
+  letter-spacing: 0.04em;
+  color: #fff9ef;
+}
+.game-caption > svg {
+  position: absolute;
+  width: 1.55em;
+  right: 1em;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--accent);
+}
+.game-desc {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  font:
+    600 max(12px, 0.87em)/1.4 'Microsoft YaHei UI',
+    'PingFang SC',
+    sans-serif;
+  white-space: nowrap;
+  color: #c7d2ed;
+  letter-spacing: 0.035em;
+}
+.game-desc svg {
+  width: 1.1em;
+  color: var(--accent);
+}
+.game-desc i {
+  width: 0.2em;
+  height: 0.2em;
+  background: currentColor;
+  border-radius: 50%;
+  margin: 0 0.22em;
+}
+@container (max-width: 155px) {
+  .game-desc {
+    gap: 0.25em;
+    font-size: clamp(10px, 8.3cqw, 12px);
+    letter-spacing: 0;
+  }
+  .game-desc svg,
+  .game-caption > svg {
+    display: none;
+  }
+}
+#games-menu .game-choice:is(:hover, :focus-visible) {
+  transform: translateY(-0.48em);
+  border-color: #ffe0a0;
+  box-shadow:
+    0 0 0 0.12em #ffe0a0,
+    0 0.34em #ab6653,
+    0 1.2em 2em -0.55em #040b23bf;
+}
+#games-menu .game-choice:is(:hover, :focus-visible) .game-art > span {
+  transform: scale(1.055) rotate(-2deg);
+}
+#games-menu .game-choice:active {
+  transform: translateY(-0.1em);
+}
+@media (max-aspect-ratio: 7/5) {
+  #games-menu {
+    --cover: 28.4vw;
+  }
+  .game-choices {
+    bottom: 13%;
+    gap: 1.04em;
+  }
+}
+@media (max-width: 640px) {
+  .game-choice kbd {
+    top: 0.48em;
+    right: 0.48em;
+    min-width: 1.65em;
+    height: 1.65em;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #games-menu * {
+    transition: none !important;
+  }
+}
+
+#games-menu [data-game='property'] {
+  --highlight: #b095f6;
+  --accent: #dacbff;
+  --shade: #604799;
+  --sprite: url('./estate.webp');
+}
+#games-menu[data-count='4'] {
+  --cover: min(21.2vw, 43dvh, 500px);
+}
+#games-menu[data-count='4'] .game-choices {
+  gap: 1.18em;
+}
+@media (max-width: 720px) and (min-aspect-ratio: 1/1) {
+  #games-menu[data-count='4'] {
+    --cover: 22.2vw;
+  }
+  #games-menu[data-count='4'] .game-caption {
+    font-size: max(8.5px, 1em);
+    padding: 0.7em 0.65em;
+  }
+  #games-menu[data-count='4'] .game-caption strong {
+    font-size: 1.48em;
+  }
+  #games-menu[data-count='4'] .game-desc {
+    font-size: max(9px, 1.04em);
+  }
+  #games-menu[data-count='4'] .game-choice kbd {
+    font-size: 10px;
+  }
+}

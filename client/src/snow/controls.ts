@@ -71,7 +71,16 @@ export class SnowControls {
     this.unlock()
   }
   private keyboard = (e: KeyboardEvent) => {
-    if (e.altKey || e.metaKey || e.isComposing || textInput(e) || isRebinding() || e.defaultPrevented) return
+    if (
+      document.querySelector('.winter-book[open]') ||
+      e.altKey ||
+      e.metaKey ||
+      e.isComposing ||
+      textInput(e) ||
+      isRebinding() ||
+      e.defaultPrevented
+    )
+      return
     const key = command(e, 'fight')
     if (e.ctrlKey && key !== 'ControlLeft' && (!this.held.has('ControlLeft') || !keys[key])) return
     if (this.paused && key !== 'KeyX' && key !== 'KeyM') return
@@ -125,6 +134,7 @@ export class SnowControls {
       { capture: true, signal }
     )
     window.addEventListener('blur', this.release, { signal })
+    document.addEventListener('fmm-screen-notice', this.release, { signal })
     document.addEventListener('visibilitychange', this.release, { signal })
     document.addEventListener(
       'pointerlockchange',

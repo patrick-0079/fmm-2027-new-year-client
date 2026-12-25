@@ -195,10 +195,11 @@ export async function snowChecks(
     const meadow = await enter(guest.token)
     assert(meadow.welcome.returnTo.meadow)
     assert.equal(meadow.welcome.returnTo.pose.x, field.x)
-    assert.equal((await next(meadow, 'start')).key, warm)
-    order(meadow, 'ready', { key: warm })
-    await until(() => meadow.state()?.phase === 5, 'warmup after reconnect')
-    const [home] = await leave([meadow], warm)
+    // The last human disconnected. Retain the return coordinate, never
+    // an empty rink (or an all-bot simulation) after that point.
+    assert.equal(meadow.welcome.inSnow, false)
+    meadow.pose(field, true)
+    const home=await meadow.wait((m)=>m.type==='zone')
     assert(home.meadow)
     order(a, 'create', { mode: 'practice', rounds: 1, map: 4 })
     const bot = await start([a], 'practice')

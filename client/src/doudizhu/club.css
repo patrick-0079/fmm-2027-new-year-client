@@ -1,0 +1,302 @@
+.mj.doudizhu {
+  --paper: linear-gradient(155deg, #382341fa, #201839fb 60%, #271a3f);
+  --gold: #ffd182;
+  --cream: #fff0ce;
+}
+.doudizhu .mj-welcome {
+  left: 3.4vw;
+  width: min(40vw, 68vh);
+  top: 50.5%;
+}
+.doudizhu .mj-welcome h1 {
+  font-size: min(6.5vw, 10.55vh);
+  letter-spacing: 0.025em;
+  font-family: 'STKaiti', 'KaiTi', 'FangSong', serif;
+  text-shadow:
+    0 0.038em #fcad70,
+    0 0.071em #bb4049,
+    0 0.11em #70223d,
+    0 0.15em 0.17em #110e33,
+    0 0 0.42em #fd759575;
+}
+.doudizhu .mj-subhead {
+  margin: 1.18em 0 2.15em;
+  font-size: 1.05em;
+}
+.doudizhu .mj-menu {
+  width: 82%;
+}
+.doudizhu .mj-entry {
+  background: linear-gradient(144deg, #493157, #2b2549 60%, #332c51);
+  border-color: #ffd495a1;
+}
+.doudizhu .mj-entry:first-child,
+.doudizhu .mj-gold {
+  background: linear-gradient(150deg, #fff0c3, #ffce81 44%, #ffb46b);
+  border-color: #fff2ae;
+}
+.dd-mini {
+  display: inline-grid;
+  place-items: center;
+  width: 1.38em;
+  aspect-ratio: 0.73;
+  background: linear-gradient(#fffcf0, #ffe7bb);
+  border-radius: 0.19em;
+  color: #cd1940;
+  transform: rotate(-12deg);
+  box-shadow:
+    0 0.08em #d89568,
+    0.02em 0.13em 0.2em #28132d7a;
+}
+.dd-mini .dd-pip {
+  width: 76%;
+}
+.doudizhu .mj-entry:nth-child(2) .dd-mini {
+  color: #1c2449;
+}
+.doudizhu .mj-seats,
+.doudizhu .mj-deltas {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.doudizhu .mj-wait {
+  width: 42em;
+}
+.doudizhu .mj-seat {
+  position: relative;
+  background: linear-gradient(#60527452, #32254360);
+}
+.doudizhu .mj-seat.me {
+  border-color: #ffcd75;
+  background: linear-gradient(#af516660, #78294033);
+}
+.doudizhu .mj-seat.ok {
+  box-shadow: inset 0 -3px #7cdbbf;
+}
+.doudizhu .mj-seat .dd-portrait {
+  width: 5em;
+  filter: drop-shadow(0 0.26em 0.1em #160a2366);
+}
+.doudizhu .mj-wind {
+  font-size: 0.9em;
+  border-radius: 0.4em;
+  transform: rotate(-6deg);
+  background: #8e2b4d;
+  color: #ffeab0;
+}
+.dd-portrait {
+  width: 100%;
+  display: block;
+}
+.dd-badge {
+  padding: 0.2em 0.55em;
+  font-size: 0.8em;
+  line-height: 1.3;
+  background: #564b69;
+  color: #ded5ec;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  border-radius: 0.36em;
+}
+.dd-badge.boss {
+  color: #ffe5a0;
+  background: #962539;
+  border: 1px solid #f89e56;
+}
+.dd-badge.ally {
+  color: #c8ffe5;
+  background: #136565;
+  border: 1px solid #61c1a3;
+}
+.dd-history,
+.dd-left {
+  display: grid;
+  gap: 0.5em;
+  margin: 0.5em 0 0.8em;
+  padding: 1em;
+  border-radius: 0.85em;
+  background: #130e2575;
+}
+.mj.doudizhu .mj-pop[data-mode='scores'] {
+  font-size: clamp(12px, min(1.3vw, 1.8vh), 22px);
+  width: 38em;
+  padding: 1.5em 1.8em;
+  overflow: auto;
+}
+.doudizhu .mj-standing > div {
+  padding: 0.42em 0.5em;
+}
+.dd-history {
+  gap: 0.35em;
+  padding: 0.72em 1em;
+}
+.dd-history h3 {
+  font-size: 1em;
+  margin: 0 0 0.25em;
+  color: var(--gold);
+}
+.dd-history > div,
+.dd-left > div,
+.dd-examples > div {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+}
+.dd-history > div strong,
+.dd-left > div > span {
+  min-width: 0;
+  max-width: 8em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  flex: 1;
+  font-size: 0.9em;
+}
+.dd-history > div > b {
+  color: var(--quiet);
+  font-size: 0.8em;
+  width: 5em;
+}
+.dd-history .dd-row {
+  --w: min(1.9em, 3.9vw);
+  --available: min(16em, 39vw);
+  min-width: min(16em, 39vw);
+  justify-content: flex-start;
+}
+.doudizhu .mj-standing .dd-badge {
+  font-size: 0.75em;
+}
+.doudizhu .mj-standing > :is(div, header) {
+  grid-template-columns: 1.5em 2.5em minmax(0, 1fr) 3em 7.6em 6.4em;
+}
+.dd-examples {
+  display: grid;
+  gap: 0.8em;
+  margin: 1em 0;
+}
+.dd-examples > div > b {
+  color: var(--gold);
+  width: 6.8em;
+  font-size: 0.9em;
+}
+.dd-examples .dd-row {
+  --w: 2.6em;
+  --available: 18em;
+}
+.dd-summary {
+  width: min(42em, 90vw);
+  gap: 0.56em;
+  padding: 1.45em 2.25em;
+}
+.dd-summary .finish {
+  --w: min(3.8em, 7.3vh);
+  --available: min(34em, 72vw);
+  margin: 0.26em auto;
+}
+.dd-summary .mj-report-scroll {
+  flex-shrink: 1;
+}
+.dd-factor {
+  color: #ffefcc;
+  letter-spacing: 0.03em;
+}
+.dd-factor b,
+.dd-mult {
+  color: #ffcc73;
+}
+.dd-mult {
+  font-size: 0.84em;
+}
+.dd-summary .mj-deltas > div {
+  padding: 0.58em 0.5em;
+  gap: 0.18em;
+}
+.dd-summary .victor {
+  background: linear-gradient(#c461464a, #dd625f1f);
+  box-shadow: inset 0 0 0 1px #f5c88399;
+}
+.dd-summary .mj-deltas span:not(.dd-badge) {
+  color: var(--quiet);
+  font-size: 0.8em;
+}
+.dd-left {
+  padding: 0.66em;
+  margin: 0.5em 0 0;
+}
+.dd-left .dd-row {
+  --w: min(2.15em, 4.3vh);
+  --available: min(24em, 56vw);
+}
+@media (max-aspect-ratio: 13/10) {
+  .doudizhu .mj-welcome {
+    width: 44vw;
+    left: 2vw;
+  }
+  .doudizhu .mj-welcome h1 {
+    font-size: 7.2vw;
+  }
+  .doudizhu .mj-menu {
+    width: 92%;
+  }
+}
+@media (max-height: 660px) {
+  .mj.doudizhu .mj-pop[open][data-mode='scores']:has(.dd-history) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto 1fr auto auto 1fr;
+    align-items: center;
+    column-gap: 1.4em;
+    width: min(65em, 92vw);
+    padding: 1em 1.4em;
+  }
+  .doudizhu .mj-pop[data-mode='scores'] .mj-popup-head {
+    grid-column: 1/-1;
+    margin-bottom: 0.4em;
+  }
+  .dd-history {
+    grid-column: 2;
+    grid-row: 2 / 6;
+    gap: 0.23em;
+    padding: 0.6em;
+    margin: 0;
+  }
+  .dd-history > div {
+    gap: 0.4em;
+  }
+  .dd-history .dd-row {
+    --w: min(1.72em, 5vh);
+    --available: min(15em, 21vw);
+    min-width: var(--available);
+  }
+  .doudizhu .mj-board-head {
+    align-self: end;
+  }
+  .doudizhu .mj-board-foot {
+    align-self: start;
+  }
+  .doudizhu .mj-seat .dd-portrait {
+    width: 3.65em;
+  }
+  .dd-summary {
+    font-size: 0.88em;
+  }
+  .doudizhu .mj-pop {
+    overflow: auto;
+  }
+}
+
+.dd-final-hand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1em;
+  margin: 0.55em auto;
+  color: #f6cda6;
+}
+.dd-final-hand span {
+  flex-shrink: 0;
+}
+.dd-final-hand > .dd-row {
+  --available: min(24em, 49vw);
+}

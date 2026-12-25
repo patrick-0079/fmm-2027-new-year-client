@@ -50,6 +50,8 @@ async function create(width, height) {
           offset += 2 + (n === 65535 ? 0 : n)
         }
       }
+      if (p[offset] === 0x77)
+        traffic.out.push({ type: 'go', seq: p.readUInt32LE(offset + 1), command: { type: 'launch' } })
       if (p[offset] === 0x60) traffic.out.push(decode(p.subarray(offset + 1, -4)))
     })
     ws.on('framereceived', ({ payload: p }) => {
@@ -130,7 +132,10 @@ async function atDoor(page) {
   for (const id of ['room-cancel', 'room-back', 'leave-room', 'hud', 'world', 'room-retry'])
     assert(!(await page.locator('#' + id).isVisible()))
   assert.doesNotMatch(await page.innerText('#room-dialog'), /单机/)
-  assert.equal(await page.locator('.guest-tag, #snow-open, .frost-game, .ice-invite').count(), 0)
+  assert.equal(
+    await page.locator('.guest-tag,#games-open,#games-menu,.frost-game,.ice-invite,.mj').count(),
+    0
+  )
 }
 async function signOut({ page, traffic }) {
   const url = page.url()
@@ -506,19 +511,39 @@ try {
       assert.equal(await p.textContent('#room-identity strong'), welcomes.at(-1).name)
       const offline = (r) =>
         r.fulfill({ status: 503, headers: { 'Access-Control-Allow-Origin': '*' }, body: 'offline' })
-      let attempts = 0
+      // Exercise the real production deadline. A simulated server outage
+      // must retry with jitter and must never re-submit a saved password.
+      const attempts = []
+      const streams = a.traffic.streams
+      let proofs = 0
+      const countProofs = (r) => {
+        if (r.method() === 'POST' && r.url().endsWith('/api/login')) proofs++
+      }
+      p.on('request', countProofs)
       await p.route('**/api/ticket', (r) => {
-        attempts++
+        attempts.push(performance.now())
         return offline(r)
       })
+      const start = performance.now()
       await p.evaluate(() => window.breakTestConnection())
-      await p.waitForSelector('#room-error:visible')
+      await p.waitForSelector('#room-retry:visible')
+      await p.waitForSelector('#room-error:visible', { timeout: 95_000 })
+      const elapsedMs = Math.round(performance.now() - start)
+      assert(elapsedMs >= 89_950 && elapsedMs < 95_000, 'reconnect window ' + elapsedMs)
       await atDoor(p)
       await prefilled(p)
-      assert.equal(attempts, 2)
-      assert.match(await p.innerText('#room-error'), /重连/)
+      assert(attempts.length >= 11 && attempts.length <= 13, 'ticket attempts ' + attempts.length)
+      const gaps = attempts.map((now, i) => Math.round(now - (attempts[i - 1] ?? start)))
+      for (const [i, gap] of gaps.entries()) {
+        const base = [1000, 2000, 4000, 8000][i] ?? 10000
+        assert(gap >= base * 0.85 - 120 && gap <= Math.min(10000, base * 1.15) + 750, gaps.join(','))
+      }
+      assert.equal(a.traffic.streams, streams)
+      assert.equal(proofs, 0)
+      assert.match(await p.innerText('#room-error'), /90 秒.*重新登录/)
+      p.off('request', countProofs)
       await p.unroute('**/api/ticket')
-      console.log('OK account switch, failed reconnect twice returns to login with remembered account')
+      console.log('OK account switch, 90s outage, prefill only', JSON.stringify({ elapsedMs, gaps }))
       await p.fill('[name=password]', 'unused')
       await p.click('#room-submit')
       await p.waitForSelector('#room-error:visible')

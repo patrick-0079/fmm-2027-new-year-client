@@ -2,11 +2,14 @@ import { command, isRebinding, onBindings, textInput } from '../../src/bindings.
 import { onlineGuide, onlineKeys, onlineTitle } from './online.ts'
 import { paint } from '../../src/icons.ts'
 import type { Find, Hooks } from '../../src/hooks.ts'
+import { MIDNIGHT, SHOW } from '../../src/rules.ts'
+import { nextDelay, reconnectBudget, terminalMessage } from './reconnect.ts'
 import { Session, ApiError } from './api.ts'
 import { Room, type Resume } from './room.ts'
 import { Monitor } from './monitor.ts'
 import { createDoor, type SaveLogin } from './door.ts'
 import './style.css'
+import { screenNotice } from './viewport.ts'
 
 function multiplayer() {
   onlineKeys()
@@ -18,6 +21,18 @@ function multiplayer() {
     timer = 0,
     waiting = 0
   let restore: Resume | undefined
+  let retryUntil = 0,
+    expiry = 0,
+    compact = 0
+  let holdClock: (() => void) | undefined
+  const clearReconnect = () => {
+    clearTimeout(expiry)
+    clearInterval(compact)
+    retryUntil = 0
+    holdClock?.()
+    holdClock = undefined
+    reconnect.removeAttribute('data-compact')
+  }
   const finds = new Map<string, Find>()
   const stats = new Monitor()
   const invites = { allow: true }
@@ -149,6 +164,7 @@ function multiplayer() {
     clearTimeout(timer)
     clearTimeout(waiting)
     const old = session
+    clearReconnect()
     session = undefined
     pause()
     room?.dispose()
@@ -172,30 +188,57 @@ function multiplayer() {
   function loginFailed(current: Session, error: unknown) {
     if (session !== current) return
     void stop()
-    if (error instanceof ApiError && error.status < 500) door.ready(error.message)
+    if (error instanceof ApiError && (error.status < 500 || error.status === 503))
+      door.ready(error.message + (error.retryMs ? '（' + Math.ceil(error.retryMs / 1000) + ' 秒后）' : ''))
     else door.problem('无法连接服务器，请检查网络后重试。')
   }
-  function disconnected(current: Session, code: number) {
+  function disconnected(current: Session, code: number, suggested = 0) {
     if (current !== session) return
     clearTimeout(waiting)
+    clearTimeout(timer)
     stats.code = code
     const wasOnline = room?.ready || retry > 0
+    const carry = room?.ready ? room.timeSource() : undefined
     if (room?.ready) restore = room.resume()
     pause()
     room?.dispose()
     room = undefined
-    if (code === 4001 || code === 4004) return signOut('登录已失效，请重新登录。')
-    if (code === 4003) return signOut('花园已满，请稍后再试。')
-    if (code === 4009) return signOut('联机数据异常，请刷新页面后重试。')
+    const terminal = terminalMessage(code)
+    if (terminal) return signOut(terminal)
     if (!wasOnline) return loginFailed(current, new Error())
-    if (retry >= 2) return signOut('连接中断，重连两次未成功，请重新登录。')
+    if (!retryUntil) {
+      retryUntil = performance.now() + reconnectBudget
+      expiry = window.setTimeout(() => {
+        if (session === current && retryUntil) signOut('连接中断已超过 90 秒，请重新登录。')
+      }, reconnectBudget)
+      if (carry) {
+        // Keep the calibrated clock and the existing town renderer during
+        // a short interruption. Input and manual launches stay suspended.
+        holdClock = api.clock(carry)
+        const show = () => {
+          const t = carry()
+          const playing = t >= MIDNIGHT - 60_000 && t < MIDNIGHT + SHOW * 1000
+          reconnect.toggleAttribute('data-compact', playing)
+          host.setPaused(!playing)
+        }
+        show()
+        compact = window.setInterval(show, 250)
+      }
+    }
+    const left = retryUntil - performance.now()
+    if (left <= 0) return signOut('连接中断已超过 90 秒，请重新登录。')
     door.hide()
+    const delay = nextDelay(retry, suggested)
     retry++
     stats.reconnects++
-    stats.status = '重连中 · ' + retry + '/2'
-    reconnect.querySelector('strong')!.textContent = '连接中断，正在重连（' + retry + '/2）…'
+    stats.status = '重连中 · 第 ' + retry + ' 次'
+    reconnect.querySelector('strong')!.textContent =
+      (code === 1013 ? '服务器暂忙' : '连接中断') +
+      '，' +
+      Math.ceil(Math.min(left, delay) / 1000) +
+      ' 秒后重试'
     if (!reconnect.open) reconnect.showModal()
-    timer = window.setTimeout(() => void connect(current), retry * 800)
+    if (delay < left) timer = window.setTimeout(() => void connect(current), delay)
   }
   async function connect(current: Session, save?: SaveLogin) {
     if (session !== current) return
@@ -215,11 +258,12 @@ function multiplayer() {
       if (current !== session) return
     }
     try {
-      const socket = await current.open()
+      const socket = await current.open(retry > 0)
       if (current !== session) {
         socket.close()
         return
       }
+      reconnect.querySelector('strong')!.textContent = '正在同步游戏进度…'
       const active = new Room(
         api,
         host,
@@ -227,6 +271,13 @@ function multiplayer() {
         stats,
         {
           invites,
+          beforeMount() {
+            // A clock source may only be replaced at a verified welcome frame.
+            holdClock?.()
+            holdClock = undefined
+            clearInterval(compact)
+            host.setPaused(true)
+          },
           roster(name, n) {
             title.textContent = name
             renameLabel()
@@ -256,6 +307,7 @@ function multiplayer() {
         () => {
           if (active !== room || current !== session) return
           clearTimeout(waiting)
+          clearReconnect()
           stats.status = socket.url.startsWith('wss:') ? 'WSS · 已连接' : 'WS · 本地连接'
           retry = 0
           restore = undefined
@@ -270,7 +322,11 @@ function multiplayer() {
       if (session !== current) return
       if (!retry) return loginFailed(current, e)
       const status = e instanceof ApiError ? e.status : 0
-      disconnected(current, status === 401 ? 4001 : status === 409 ? 4003 : 1006)
+      disconnected(
+        current,
+        status === 401 ? 4001 : status === 409 ? 4003 : status === 503 || status === 429 ? 1013 : 1006,
+        e instanceof ApiError ? e.retryMs : 0
+      )
     }
   }
   window.addEventListener('pagehide', () => {
@@ -282,6 +338,8 @@ function multiplayer() {
     if (e.persisted) location.reload()
   })
   door.show()
+  document.body.classList.add('room-landscape')
+  screenNotice(() => api?.suspendInput())
 }
 
 multiplayer()

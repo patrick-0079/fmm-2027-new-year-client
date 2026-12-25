@@ -11,6 +11,11 @@ import { driver } from './driver.mjs'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const outDir = join(root, 'tmp/workers/multiplayer')
 const { FMM_TEST_A, FMM_PASS_A, FMM_TEST_B, FMM_PASS_B, FMM_SITE } = process.env
+const localChecks =
+  !FMM_SITE ||
+  (process.env.FMM_FULL_SERIES === '1' &&
+    new URL(FMM_SITE).hostname === '127.0.0.1' &&
+    new URL(process.env.FMM_API_ORIGIN).hostname === '127.0.0.1')
 const { maps } = JSON.parse(readFileSync(join(root, 'server/src/room/snow/rink.json'), 'utf8'))
 const actors = [],
   extras = []
@@ -33,9 +38,13 @@ async function series(a, b) {
   }
   for (let i = 0; i < maps.length; i++) {
     await top(p, 'duel')
-    await host(p, i, [1, 3, 5, 7, 0][i])
+    const rounds = [1, 3, 5, 7, 0][i]
+    const goal = ['单局制', '先赢 2 局', '先赢 3 局', '先赢 4 局', '无尽模式'][i]
+    await host(p, i, rounds)
     await eventually(() => a.frame.key === a.starts.at(-1).key && a.frame.phase === 5, 'map ' + i)
     assert.equal(a.starts.at(-1).map, i)
+    assert.equal(a.starts.at(-1).rounds, rounds)
+    assert.equal(await p.innerText('.ice-details span:first-of-type'), maps[i].name + ' · ' + goal)
     await p.waitForFunction(
       () => document.querySelector('.ice-state.warm') && !document.querySelector('.ice-loading:not([hidden])')
     )
@@ -57,6 +66,12 @@ async function series(a, b) {
       )
       assert(a.frame.players.every((p) => p.hp === 5 && p.ammo === 3))
       assert.equal(a.frame.players[0].wins, r - 1)
+      await p.waitForFunction(
+        (round) =>
+          document.querySelector('.ice-details small')?.textContent ===
+          '第 ' + round + ' 局 · 我 ' + (round - 1) + ' 胜 / 对方 0 胜',
+        r
+      )
       for (let h = 1; h <= 5; h++) {
         if (h !== 1) await wait(420)
         await p.keyboard.press('q')
@@ -82,11 +97,52 @@ async function series(a, b) {
     )
     assert.deepEqual(a.done.at(-1), b.done.at(-1))
     assert.equal(b.frame.players[0].wins, 2)
+    await p.waitForFunction(() => /累计胜局 2 · 全场命中 10 次/.test(document.body.innerText))
     await screen(p, 'best-of-three')
     await back(a)
     await back(b)
   }
   console.log('OK five maps rendered, two-browser best of three, intermission, reset and 2-0 agreement')
+}
+const duelPref = '.frost-lobby input[name=duel-invites]'
+const snowCard = '#games-menu [data-game=snow]'
+async function chooseSnow(p) {
+  await p.click('#games-open')
+  await p.click(snowCard)
+  await p.waitForSelector('.ice-mode:visible')
+  assert(!(await p.isVisible('#games-menu')))
+}
+async function checkSelector(p) {
+  assert.equal(await p.locator('#games-open').count(), 1)
+  assert.equal(await p.locator('#snow-open,#mahjong-open,#doudizhu-open').count(), 0)
+  assert.match(await p.getAttribute('#games-open', 'title'), /小游戏.*N/)
+  await p.click('#games-open')
+  await p.waitForSelector('#games-menu[open]')
+  const games = await p
+    .locator('#games-menu [data-game]')
+    .evaluateAll((nodes) => nodes.map((el) => el.dataset.game))
+  assert(games.includes('snow'))
+  // When all four games are enabled, the last card is the board game.
+  for (let i = games.length - 1; i >= games.indexOf('snow'); i--) {
+    await p.keyboard.press('ArrowLeft')
+    assert.equal(await p.evaluate(() => document.activeElement.dataset.game), games[i])
+  }
+  assert(await p.locator(snowCard).evaluate((el) => el === document.activeElement))
+  await p.keyboard.press('Enter')
+  assert.equal(await p.locator('.ice-mode:visible').count(), 4)
+  await p.click('[data-ice=back]')
+  await p.waitForSelector('#games-menu[open]')
+  assert(await p.locator(snowCard).evaluate((el) => el === document.activeElement))
+  await p.keyboard.press('F3')
+  assert(await p.isVisible('#network-monitor'))
+  await p.keyboard.press('x')
+  assert(!(await p.isVisible('#network-monitor')))
+  assert(await p.isVisible('#games-menu'))
+  await p.keyboard.press('x')
+  assert(!(await p.isVisible('#games-menu')))
+  await p.keyboard.press('n')
+  await p.click('[data-games=back]')
+  await p.waitForSelector('#games-open:visible')
 }
 async function checkBindings(a, b) {
   const p = a.page,
@@ -100,10 +156,15 @@ async function checkBindings(a, b) {
   await key('o')
   assert(await p.isVisible('#leave-room'))
   await p.click('#customize')
+  await change('games', 'End')
+  await change('mahjong', 'Quote')
   await change('arena', 'w')
   assert.match(await p.innerText('#bindings-status'), /已用于.*向前/)
   await key('j')
   await change('network', 'i')
+  assert.match(await p.innerText('#bindings-status'), /已用于.*大富翁/)
+  // I launches the property game. R was freed when binding the arena to J.
+  await key('r')
   await change('players', 'n')
   await change('score', 'n')
   await change('throw', 'l')
@@ -111,13 +172,17 @@ async function checkBindings(a, b) {
   assert(await p.isVisible('#options'))
   await key('x')
   assert(!(await p.isVisible('#panel')))
-  assert.match(await p.getAttribute('#snow-open', 'title'), /J/)
-  assert.equal(await p.getAttribute('#snow-open', 'data-shortcut'), 'J')
+  assert.match(await p.getAttribute(snowCard, 'title'), /J/)
+  assert.equal(await p.getAttribute(snowCard, 'data-shortcut'), 'J')
   assert.equal(await p.getAttribute('#enter-room', 'data-shortcut'), '\\')
-  assert.match(await p.textContent('#room-help'), /N.*全服.*J.*对战.*I.*网络.*N.*战绩.*L.*投掷/)
+  assert.match(await p.textContent('#room-help'), /N.*全服.*J.*对战.*I.*大富翁.*R.*网络.*N.*战绩.*L.*投掷/)
+  assert.equal(await p.getAttribute('#games-open', 'data-shortcut'), 'End')
+  await key('End')
+  assert(await p.isVisible('#games-menu'))
+  assert.equal(await p.locator(snowCard + ' kbd').textContent(), 'J')
+  await key('x')
   await key('r')
   assert(!(await p.isVisible('.frost-lobby')))
-  await key('i')
   assert(await p.isVisible('#network-monitor'))
   await key('x')
   assert(!(await p.isVisible('#network-monitor')))
@@ -129,6 +194,14 @@ async function checkBindings(a, b) {
   assert((await p.innerText('#online-list')).includes(b.welcome.name))
   await p.keyboard.up('n')
   assert(!(await p.isVisible('#online-list')))
+  await p.keyboard.down('n')
+  assert(await p.isVisible('#online-list'))
+  await key('i')
+  await p.waitForSelector('.property[data-page=lobby]:visible')
+  assert(!(await p.isVisible('#online-list')))
+  await p.keyboard.up('n')
+  await key('x')
+  await p.waitForSelector('#games-open:visible')
   await key('j')
   await p.click('[data-mode=duel]')
   await host(p, 1, 3)
@@ -165,8 +238,9 @@ async function checkBindings(a, b) {
   await p.fill('[name=account]', FMM_TEST_A)
   await p.fill('[name=password]', FMM_PASS_A)
   await p.click('#room-submit')
-  await p.waitForSelector('#snow-open:visible')
-  assert.match(await p.getAttribute('#snow-open', 'title'), /J/)
+  await p.waitForSelector('#games-open:visible')
+  assert.equal(await p.getAttribute('#games-open', 'data-shortcut'), 'End')
+  assert.match(await p.getAttribute(snowCard, 'title'), /J/)
   await key('j')
   await p.waitForSelector('.ice-mode:visible')
   await key('x')
@@ -177,7 +251,8 @@ async function checkBindings(a, b) {
   assert.equal(await p.textContent('[data-bind=score] kbd'), 'Tab')
   await key('x')
   await key('x')
-  assert.match(await p.getAttribute('#snow-open', 'title'), /R/)
+  assert.equal(await p.getAttribute('#games-open', 'data-shortcut'), 'N')
+  assert.match(await p.getAttribute(snowCard, 'title'), /R/)
   await key('r')
   await p.waitForSelector('.ice-mode:visible')
   await key('x')
@@ -191,8 +266,10 @@ async function visit(account, password, width, height) {
   actors.push(c)
   page.setDefaultTimeout(18000)
   page.on('websocket', (ws) => {
+    if (new URL(ws.url()).pathname !== '/ws') return
     const decoder = new Decoder()
     ws.on('framereceived', ({ payload }) => {
+      assert.notEqual(typeof payload, 'string', 'game socket must use binary data')
       const v = decoder.read(payload).value
       if (!v) return
       if (v.type === 'welcome') {
@@ -210,7 +287,7 @@ async function visit(account, password, width, height) {
       if (v.op === 'result') c.done.push(v)
     })
   })
-  if (!FMM_SITE)
+  if (localChecks)
     await page.addInitScript(() => {
       const Native = WebSocket
       window.WebSocket = class extends Native {
@@ -220,12 +297,16 @@ async function visit(account, password, width, height) {
         }
       }
     })
+  await page.addInitScript(() => {
+    for (const g of ['mahjong', 'doudizhu', 'property', 'snow'])
+      localStorage.setItem('winter.guide.1.' + g, 'read')
+  })
   await page.goto(FMM_SITE || 'http://127.0.0.1:4390')
-  assert.equal(await page.locator('#snow-open').count(), 0)
+  assert.equal(await page.locator('#games-open').count(), 0)
   await page.fill('[name=account]', account)
   await page.fill('[name=password]', password)
   await page.click('#room-submit')
-  await page.waitForSelector('#snow-open:visible', { timeout: 30000 })
+  await page.waitForSelector('#games-open:visible', { timeout: 30000 })
   assert(c.welcome.snow)
   assert.equal(await page.evaluate(() => !!window.game), false)
   return c
@@ -237,7 +318,7 @@ const back = async (c) => {
   if (!(await p.locator('.ice-dialog').isVisible())) await p.keyboard.press('x')
   await p.click('[data-play=leave]')
   await eventually(() => c.leaves > n, 'return')
-  await p.waitForSelector('#snow-open:visible')
+  await p.waitForSelector('#games-open:visible')
 }
 async function host(p, map, rounds = 1, n = 0) {
   await p.click('[data-path=create]')
@@ -279,7 +360,8 @@ try {
   const p = a.page,
     q = b.page
   await wait(800)
-  await p.keyboard.press('r')
+  await checkSelector(p)
+  await chooseSnow(p)
   await p.waitForSelector('.ice-mode:visible')
   await p.waitForSelector('.ice-loading', { state: 'hidden' })
   const invite = p.locator('.ice-near [data-id="' + b.welcome.id + '"]')
@@ -296,6 +378,14 @@ try {
     await p.locator('[data-team-size]').evaluateAll((nodes) => nodes.map((btn) => btn.dataset.teamSize)),
     ['2', '3', '4', '5']
   )
+  const listed = p.locator('.ice-create input[name=listed]')
+  const autofill = p.locator('.ice-create input[name=autofill]')
+  assert(await p.isChecked(duelPref))
+  await listed.uncheck()
+  await autofill.check()
+  assert(await p.isChecked(duelPref))
+  await listed.check()
+  await autofill.uncheck()
   await screen(p, 'team-picker')
   await p.keyboard.press('x')
   assert(await p.isVisible('[data-path=code]'))
@@ -306,16 +396,19 @@ try {
   assert(await p.isVisible('.ice-code'))
   await p.click('[data-ice=back]')
   await p.click('[data-ice=back]')
-  if (!FMM_SITE) {
-    await q.click('#snow-open')
-    await q.uncheck('.frost-lobby input[type=checkbox]')
+  if (localChecks) {
+    await q.keyboard.press('r')
+    await q.uncheck(duelPref)
     await invite.waitFor({ state: 'hidden' })
-    await q.check('.frost-lobby input[type=checkbox]')
+    await q.check(duelPref)
     await q.click('[data-ice=back]')
     await invite.waitFor({ state: 'visible' })
-    await p.uncheck('.frost-lobby input[type=checkbox]')
+    await p.uncheck(duelPref)
+    assert(await listed.isChecked())
+    assert(!(await autofill.isChecked()))
+    console.log('OK duel invitation preference independent from public listing and bot fill')
     await q.setViewportSize({ width: 856, height: 568 })
-    await q.click('#snow-open')
+    await q.keyboard.press('r')
     await q.waitForSelector('.ice-loading', { state: 'hidden' })
     await screen(q, 'compact')
     const boxes = await q.evaluate(() =>
@@ -351,7 +444,7 @@ try {
     )
     if (hit === 1) {
       await screen(q, 'shield')
-      if (!FMM_SITE) {
+      if (localChecks) {
         await q.evaluate(() => window.dropSnowTest())
         await eventually(() => a.frame.phase === 3, 'pause')
         await eventually(
@@ -382,15 +475,15 @@ try {
   await back(b)
   console.log(
     'OK real browsers: invite, damage, health agreement, score, rematch, home' +
-      (FMM_SITE ? '' : ' and reconnect')
+      (localChecks ? ' and reconnect' : '')
   )
-  if (!FMM_SITE) {
-    await p.click('#snow-open')
+  if (localChecks) {
+    await chooseSnow(p)
     await p.click('[data-mode=free]')
     await host(p, 0, 0)
     await eventually(() => a.frame?.phase === 5, 'practice while empty')
     await screen(p, 'warm')
-    await q.click('#snow-open')
+    await chooseSnow(q)
     await q.click('[data-mode=free]')
     await joinRoom(q)
     await eventually(
@@ -417,14 +510,14 @@ try {
     await screen(p, 'free')
     await back(b)
     await back(a)
-    await p.click('#snow-open')
+    await chooseSnow(p)
     await p.click('[data-mode=team]')
     await host(p, 2, 7, 5)
     await eventually(() => a.starts.at(-1).mode === 'team' && a.frame.phase === 5, 'team room')
     assert.equal(a.starts.at(-1).rounds, 7)
     const teamCode = a.starts.at(-1).code
     await screen(p, 'queue')
-    await q.click('#snow-open')
+    await chooseSnow(q)
     await q.click('[data-mode=team]')
     await joinRoom(q, teamCode)
     await eventually(
@@ -432,7 +525,7 @@ try {
       'team code'
     )
     if (process.env.FMM_CROWD_PASS) {
-      const d = driver(process.env.FMM_API_ORIGIN, 'http://127.0.0.1:4390')
+      const d = driver(process.env.FMM_API_ORIGIN, FMM_SITE || 'http://127.0.0.1:4390')
       const previous = a.starts.length
       for (let i = 0; i < 8; i++) {
         if (i === 7) {
@@ -486,13 +579,15 @@ try {
       await back(b)
       await back(a)
     }
-    await p.click('#snow-open')
-    assert.equal(await p.isChecked('.frost-lobby input[type=checkbox]'), false)
+    await chooseSnow(p)
+    assert.equal(await p.isChecked(duelPref), false)
     const joined = a.welcomes
     await p.evaluate(() => window.dropSnowTest())
     await eventually(() => a.welcomes === joined + 1, 'restore invite preference')
-    await p.click('#snow-open')
-    assert.equal(await p.isChecked('.frost-lobby input[type=checkbox]'), false)
+    await chooseSnow(p)
+    assert.equal(await p.isChecked(duelPref), false)
+    assert(await listed.isChecked())
+    assert(!(await autofill.isChecked()))
     await p.click('[data-mode=practice]')
     await host(p, 3, 5)
     await eventually(() => a.starts.at(-1)?.mode === 'practice' && a.frame.phase === 2, 'bot')
@@ -508,7 +603,7 @@ try {
       await p.waitForSelector('body.in-field', { state: 'attached' })
       await p.waitForSelector('#crossfade.active', { state: 'hidden' })
       await wait(400)
-      await p.click('#snow-open')
+      await chooseSnow(p)
       const last = a.starts.length
       await p.click('[data-mode=duel]')
       await host(p, 4, 3)
@@ -529,18 +624,18 @@ try {
       console.log('OK 1v1 solo warmup and return to meadow')
     }
   }
-  if (!FMM_SITE) {
+  if (localChecks) {
     if (process.env.FMM_FULL_SERIES) await series(a, b)
     await checkBindings(a, b)
   }
   for (const c of actors) {
     await c.page.keyboard.press('o')
     await c.page.click('#leave-room')
-    await c.page.waitForSelector('#snow-open', { state: 'detached' })
+    await c.page.waitForSelector('#games-open', { state: 'detached' })
     await c.page.waitForSelector('#room-state[data-ready]')
     assert(await c.page.isVisible('#room-dialog'))
     assert(!(await c.page.isVisible('#hud')))
-    assert.equal(await c.page.locator('.frost-game,.ice-invite').count(), 0)
+    assert.equal(await c.page.locator('#games-menu,.frost-game,.ice-invite,.mj').count(), 0)
     assert.deepEqual(c.errors, [])
   }
   console.log('OK logout returns to login with no battle UI or hooks')

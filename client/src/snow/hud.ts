@@ -1,11 +1,16 @@
+import { showBook, closeGuide, actionClock } from '../arcade/guide.ts'
+import { icon } from '../tables/panels.ts'
 import { hints, keyName } from '../../../src/bindings.ts'
 import { onlineTitle as titleFor } from '../online.ts'
 import { maps } from './layout.ts'
-import { formatNames } from './protocol.ts'
+import { cancelled, formatNames, matchTotals, roundProgress } from './protocol.ts'
+import { bindPress } from '../../../src/press.ts'
 import { paint } from '../../../src/icons.ts'
 import { el, modes, type Access } from './club.ts'
 import type { Fighter, IceFrame, Result, Start } from './protocol.ts'
 import { SnowControls } from './controls.ts'
+import { goals, recap, reasons } from './recap.ts'
+import { levels } from '../arcade/widgets.ts'
 import { clamp } from './motion.ts'
 import './hud.css'
 
@@ -14,14 +19,15 @@ function teamFormat(start: Start) {
   return n + 'v' + n
 }
 function roundName(start: Start) {
-  return start.mode === 'team' ? teamFormat(start) + ' ' + modes.team : modes[start.mode]
+  const mode = start.mode === 'team' ? teamFormat(start) + ' ' + modes.team : modes[start.mode]
+  return mode + ' · ' + formatNames[start.rounds]
 }
 export type Exit = (action: 'again' | 'quit' | 'free') => void
 const actions = [
   ['volume', '切换声音', 'KeyM', 'sound'],
   ['view', '切换视角', 'KeyV', 'lens'],
   ['score', '战绩', 'Tab', 'wreath'],
-  ['exit', '离场', 'KeyX', 'close'],
+  ['exit', '房间菜单', 'KeyX', 'close'],
   ['sneak', '潜行', 'KeyC', 'crouch'],
   ['jump', '跳跃', 'Space', 'up'],
   ['shot', '投掷', 'KeyQ', 'snowball'],
@@ -33,19 +39,23 @@ const template = `<div class="ice-haze"></div><div class="ice-tags"></div>
  <div class="ice-center ice-glass"><strong></strong><small></small></div>
  <div class="ice-right ice-glass"><div class="ice-other"></div><div class="ice-hearts"></div></div>
 </div>
-<div class="ice-details ice-glass"><strong></strong><span></span><small></small></div>
-<div class="ice-actions ice-glass">${buttons.slice(0, 4).join('')}</div>
+<div class="ice-details ice-glass"><strong></strong><span></span><small></small><span class="ice-difficulty" hidden></span></div>
+<div class="ice-actions ice-glass">
+<button data-play="nearby" title="邀请附近玩家" aria-label="邀请附近玩家" hidden>
+<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2c0-7 14-7 14 0v2M19 6v8m-4-4h8"/></svg></button>
+<button data-play="help" title="游戏手册" aria-label="游戏手册" class="wb-open">${icon('help')}</button>${buttons.slice(0, 4).join('')}</div>
 <div class="ice-state" role="status" hidden><strong></strong><span></span></div>
 <div class="ice-aim"><div class="ice-cross"></div><div class="ice-confirm"></div><div class="ice-hits"></div>
 <div class="ice-ammo"><i></i><i></i><i></i></div><div class="ice-rest"></div></div>
 <div class="ice-guide"></div>
+<div class="ice-feed" aria-live="polite"></div>
 <div class="ice-stick"><i></i></div>
 <div class="ice-touch-actions">${buttons.slice(4).join('')}</div>
 <div class="ice-scores ice-glass" hidden></div>
 <div class="ice-dialog" hidden><section class="ice-glass" role="dialog" aria-modal="true" aria-labelledby="ice-head">
  <i class="ice-badge"></i><small class="ice-sub"></small><h2 id="ice-head"></h2>
  <p></p><div class="ice-summary"></div>
- <div class="ice-choices"><button data-play="leave">返回原地图</button><button class="ice-gold" data-play="again">再来一局</button></div>
+ <div class="ice-choices"><button class="ice-book" data-play="help">${icon('help')} 手册</button><button data-play="leave">返回原地图</button><button class="arc-snow-fill" type="button" data-arc="fill" data-kind="snow" hidden>机器人补位</button><button data-play="invite" hidden>邀请附近玩家</button><button class="ice-gold" data-play="again">再来一场</button></div>
  <small class="ice-auto"></small></section></div>`
 function label(node: Element, value: string) {
   if (node.textContent !== value) node.textContent = value
@@ -75,11 +85,11 @@ export class Hud {
   private access: Access
   private exit: Exit
   private start: Start
-  private shot: () => void
   private frame?: IceFrame
   private me?: Fighter
   private result?: Result
   private confirm = false
+  private inviting = false
   private showing = false
   private state: HTMLElement
   private own: HTMLElement
@@ -98,15 +108,39 @@ export class Hud {
   private mask: HTMLElement
   private lastHit = 0
   private lastDamage = 0
+  private attacker = ''
+  private lines: { at: number; text: string; kind: string }[] = []
+  private feed(text: string, kind: string) {
+    const at = performance.now()
+    this.lines.push({ at, text, kind })
+    this.lines = this.lines.slice(-3)
+    this.displayFeed(at)
+  }
+  private displayFeed(at: number) {
+    const target = el(this.root, '.ice-feed')
+    this.lines = this.lines.filter((entry) => at - entry.at < 2850)
+    target.replaceChildren(
+      ...this.lines.map((entry) => {
+        const row = document.createElement('div')
+        row.dataset.kind = entry.kind
+        row.textContent = entry.text
+        return row
+      })
+    )
+  }
   private lastScore = new WeakMap<HTMLElement, string>()
   private series: HTMLElement
+  private difficulty: HTMLElement
+  private invite: HTMLElement
+  private nearby: HTMLElement
   constructor(root: HTMLElement, access: Access, start: Start, exit: Exit, shot: () => void) {
     this.start = start
     this.root = root
     this.access = access
     this.exit = exit
-    this.shot = shot
     root.innerHTML = template
+    const fill = root.querySelector<HTMLButtonElement>('.arc-snow-fill')!
+    fill.dataset.key = String(start.key)
     root.className = 'ice-battle' + (document.body.classList.contains('touch') ? ' ice-touch' : '')
     const get = (s: string) => el(root, s)
     this.tags = get('.ice-tags')
@@ -120,6 +154,8 @@ export class Hud {
     this.shield = get('.ice-safe')
     this.pop = get('.ice-dialog')
     this.panel = get('.ice-dialog section')
+    this.invite = get('[data-play=invite]')
+    this.nearby = get('[data-play=nearby]')
     this.root.classList.toggle('large-teams', start.teamSize >= 4)
     this.root.classList.toggle('squads', start.mode === 'team')
     if (start.mode === 'team') this.other.innerHTML = '<b data-side="1"></b><b data-side="2"></b>'
@@ -133,9 +169,11 @@ export class Hud {
       titleFor(btn, name, code, 'fight')
       paint(el(btn, 'i'), icon)
     }
-    label(get('.ice-details strong'), '房间 ' + start.code)
+    label(get('.ice-details strong'), '房间 ' + start.code + ' · ' + modes[start.mode])
     label(get('.ice-details span'), maps[start.map].name + ' · ' + formatNames[start.rounds])
     this.series = get('.ice-details small')
+    this.difficulty = get('.ice-difficulty')
+    label(this.difficulty, '机器人难度 · ' + levels[start.difficulty ?? 'normal'])
     const guide = get('.ice-guide')
     for (const [keys, desc] of [
       ['WASD', '移动'],
@@ -146,7 +184,7 @@ export class Hud {
       ['Q / 点击', '投掷'],
       ['~', '鼠标锁定'],
       ['Tab', '战绩'],
-      ['X', '离场'],
+      ['X', '房间菜单'],
     ]) {
       const b = document.createElement('b')
       b.textContent = keys === 'Tab' ? keyName('Tab', 'fight') : hints(keys, 'fight')
@@ -160,10 +198,27 @@ export class Hud {
       shot,
       sensitivity: access.host.sensitivity,
     })
+    bindPress(el(root, '[data-play=jump]'), () => this.keys.jump())
+    bindPress(el(root, '[data-play=sneak]'), () => this.keys.crouch())
+    bindPress(el(root, '[data-play=shot]'), shot)
     root.onclick = (e) => {
       const op = (e.target as Element).closest<HTMLButtonElement>('button')?.dataset.play
       if (!op) return
       switch (op) {
+        case 'help':
+          this.scoreboard(false)
+          if (!this.blocked) this.keys.pause(true)
+          showBook(
+            'snow',
+            () => {
+              const f = this.frame
+              return f?.phase === 2 ? actionClock('比赛中', f.at + f.left, this.access.now()) : '雪场'
+            },
+            () => {
+              if (!this.blocked) this.keys.pause(false)
+            }
+          )
+          break
         case 'volume':
           this.volume()
           break
@@ -176,14 +231,14 @@ export class Hud {
         case 'exit':
           this.toggleQuit()
           break
-        case 'jump':
-          this.keys.jump()
-          break
-        case 'shot':
-          this.shot()
-          break
-        case 'sneak':
-          this.keys.crouch()
+        case 'nearby':
+        case 'invite':
+          if (!this.result && !this.invite.hidden) {
+            this.scoreboard(false)
+            if (!this.confirm) this.toggleQuit()
+            this.inviting = true
+            this.access.invitations?.open('snow', this.start.key, this.start.code)
+          }
           break
         case 'again':
           if (!this.result) this.toggleQuit()
@@ -234,11 +289,12 @@ export class Hud {
         String(p.lost),
       ]
     })
-    const text = JSON.stringify(rows)
+    const text = JSON.stringify([f.round, rows])
     if (this.lastScore.get(node) === text && node.childElementCount) return
     this.lastScore.set(node, text)
     node.replaceChildren()
     const table = document.createElement('table')
+    table.createCaption().textContent = formatNames[this.start.rounds] + ' · 第 ' + f.round + ' 局'
     for (const [i, cells] of [['玩家', '胜局', '生命', '击倒', '命中', '阵亡'], ...rows].entries()) {
       const row = table.insertRow()
       if (i > 0 && team) row.dataset.side = String(side(players[i - 1].id))
@@ -257,6 +313,7 @@ export class Hud {
       return
     }
     this.confirm = !this.confirm
+    if (!this.confirm) this.inviting = false
     this.scoreboard(false)
     this.pop.hidden = !this.confirm
     el(this.root, '.ice-actions').inert = this.confirm
@@ -265,18 +322,31 @@ export class Hud {
     if (!this.confirm) return
     paint(el(this.panel, '.ice-badge'), 'snowball')
     label(el(this.panel, '.ice-sub'), maps[this.start.map].name + '　/　' + roundName(this.start))
-    label(el(this.panel, 'h2'), '离开雪场？')
+    label(
+      el(this.panel, 'h2'),
+      this.start.private
+        ? '仅限房号 · ' + this.start.code
+        : this.invite.hidden && el(this.panel, '.arc-snow-fill').hidden
+          ? '离开雪场？'
+          : '房间 ' + this.start.code
+    )
     label(
       el(this.panel, 'p'),
-      this.frame?.phase === 5
-        ? '离开房间，返回原来的位置。'
-        : this.start.mode === 'free'
-          ? '你会离开本轮乱斗，其他玩家继续比赛。'
-          : this.start.mode === 'team'
-            ? '离场后队友将少一人。比赛仍在继续。'
-            : this.start.mode === 'practice'
-              ? '退出本次陪练，返回原来的位置。'
-              : '现在离开将视为认输。'
+      this.start.players.filter((p) => !p.bot && !p.gone && !p.away).length === 1
+        ? '你是最后一名真人。离开后房间将解散，观众也会退出。'
+        : this.start.fill
+          ? '离开后由机器人接替你的席位，其他玩家可以继续。'
+          : this.frame?.phase === 5
+            ? this.invite.hidden
+              ? '离开房间，返回原来的位置。'
+              : '正在热身，等人到齐后开始对战。'
+            : this.start.mode === 'free'
+              ? '你会离开本轮乱斗，其他玩家继续比赛。'
+              : this.start.mode === 'team'
+                ? '离场后队友将少一人。比赛仍在继续。'
+                : this.start.mode === 'practice'
+                  ? '退出本次陪练，返回原来的位置。'
+                  : '现在离开将视为认输。'
     )
     label(el(this.panel, '[data-play=again]'), '继续游戏')
     el(this.panel, '[data-play=again]').focus({ preventScroll: true })
@@ -284,7 +354,22 @@ export class Hud {
   get blocked() {
     return !!this.result || this.confirm
   }
+  private showInvite(show: boolean) {
+    if (show === !this.invite.hidden) return
+    this.invite.hidden = this.nearby.hidden = !show
+    if (!show) {
+      // The final join may close the nearby list before the full-roster frame arrives.
+      // Release its parent menu too, without dismissing an unrelated exit prompt.
+      if (this.access.invitations?.isOpen) this.access.invitations.close()
+      if (this.inviting && this.confirm && !this.result) this.toggleQuit()
+    }
+    if (this.confirm) label(el(this.panel, 'h2'), show ? '房间 ' + this.start.code : '离开雪场？')
+  }
   update(f: IceFrame, me: Fighter) {
+    if (this.me && this.me.maxHp !== me.maxHp)
+      this.feed(me.maxHp > 5 ? '少人队补偿 · 多 1 ♥' : '双方人数恢复 · 补偿结束', 'up')
+    if (this.me && this.me.hp === 0 && me.hp > 0 && this.frame?.round === f.round && f.phase === 2)
+      this.feed('重新上场 · 1.5 秒护盾', 'up')
     this.frame = f
     this.me = me
     const mine = this.start.players.find((p) => p.id === me.id)
@@ -293,6 +378,29 @@ export class Hud {
     this.own.dataset.side = String(side)
     hearts(this.health, me.hp, me.maxHp)
     const { mode } = this.start
+    const fill = this.root.querySelector<HTMLButtonElement>('.arc-snow-fill')!
+    const active = f.players.filter((q) => !q.gone)
+    const capacity =
+      mode === 'team' ? this.start.teamSize * 2 : mode === 'free' ? 8 : mode === 'practice' ? 3 : 2
+    const host = this.start.players.find((p) => !p.bot && !p.gone)?.id
+    const open =
+      f.phase === 5 || ((mode === 'free' || mode === 'practice') && (f.phase === 1 || f.phase === 2))
+    const available = open && !this.result && active.length < capacity
+    fill.hidden = host !== me.id || !available
+    if (!fill.hidden) fill.dataset.epoch = String(active.length)
+    if (this.access.invitations) {
+      this.showInvite(!this.start.private && available)
+    }
+    // A player joining practice late hasn't personally won the earlier rounds.
+    const sideWins =
+      mode === 'practice'
+        ? Math.max(
+            me.wins,
+            ...active
+              .filter((p) => this.start.players.find((m) => m.id === p.id)?.team === mine?.team)
+              .map((p) => p.wins)
+          )
+        : me.wins
     const enemyWins = Math.max(
       0,
       ...f.players
@@ -304,8 +412,11 @@ export class Hud {
         )
         .map((p) => p.wins)
     )
-    const series = mode === 'free' ? me.wins + ' 胜' : '胜局 ' + me.wins + ' ∶ ' + enemyWins
-    label(this.series, '第 ' + f.round + ' 局　' + series + (me.maxHp > 5 ? '　补偿 +1 ♥' : ''))
+    this.difficulty.hidden = !this.start.players.some((p) => p.bot && !p.gone)
+    label(
+      this.series,
+      roundProgress(mode, f.round, sideWins, enemyWins) + (me.maxHp > 5 ? '　补偿 +1 ♥' : '')
+    )
     // Protection, damage and KO indicators must change on the same server
     // snapshot for all players, even if one browser is rendering late.
     const safe = me.hp > 0 && me.shield > 0
@@ -333,11 +444,38 @@ export class Hud {
     }
     if (this.showing) this.table(this.sheet, f)
     if (this.result) this.refreshVote(f)
+    const player = (id: number) =>
+      id === me.id ? '你' : (this.start.players.find((m) => m.id === id)?.name ?? '对方')
     for (const event of f.impacts) {
+      if (event.kind === 3) {
+        if (event.target === me.id) this.attacker = player(event.owner)
+        this.feed(
+          player(event.owner) + ' 击倒 ' + player(event.target),
+          event.target === me.id ? 'hit' : 'ko'
+        )
+      } else if (event.target === me.id && event.kind > 0) {
+        this.feed(
+          event.kind === 1
+            ? f.phase === 5
+              ? '热身 · 不扣血'
+              : '护盾挡下 ' + player(event.owner) + ' 的雪球'
+            : player(event.owner) + ' 命中你　−1 ♥',
+          event.kind === 1 ? 'up' : 'hit'
+        )
+      }
       if (event.owner === me.id && event.kind > 0) {
         this.lastHit = performance.now()
         this.root.dataset.hit = String(event.kind)
-        label(this.hit, ['', '护盾抵挡', '命中  −20', '变成雪人！'][event.kind])
+        label(
+          this.hit,
+          event.kind === 1
+            ? f.phase === 5
+              ? '练习命中'
+              : '护盾挡下'
+            : event.kind === 3
+              ? '击倒 ' + player(event.target)
+              : '命中 ' + player(event.target) + '　−1 ♥'
+        )
       }
     }
     const hit = f.impacts.find((q) => q.target === me.id && q.kind >= 2)
@@ -352,59 +490,49 @@ export class Hud {
   private refreshVote(f: IceFrame) {
     const btn = el<HTMLButtonElement>(this.panel, '[data-play=again]')
     if (this.start.mode === 'free') {
-      label(btn, '再进乱斗')
+      label(btn, '新开单局乱斗')
       return
     }
-    const players = f.players.filter((a) => a.id !== 0)
+    const players = f.players.filter((a) => !this.start.players.some((p) => p.id === a.id && p.bot))
     const votes = players.filter((a) => a.vote)
     if (players.some((a) => a.gone) || this.result?.reason === 'load') {
       label(btn, '对局已结束')
+      btn.title = '有人已离场或雪场加载未完成，请返回小镇重新开房'
       btn.disabled = true
     } else if (votes.length) {
       if (this.me?.vote) btn.disabled = true
-      label(btn, (this.me?.vote ? '等待回应' : '再来一局') + ' ' + votes.length + '/' + players.length)
+      label(btn, (this.me?.vote ? '等待回应' : '再来一场') + ' ' + votes.length + '/' + players.length)
     }
   }
   end(result: Result) {
     this.result = result
+    closeGuide('snow')
+    this.showInvite(false)
     this.root.classList.add('ended')
+    el(this.panel, '.arc-snow-fill').hidden = true
     this.keys.pause(true)
     this.confirm = false
     this.scoreboard(false)
     this.pop.hidden = false
     const draw = !result.winners.length,
       win = result.winners.includes(this.access.self)
-    const abandoned = result.reason === 'load' || (result.reason === 'leave' && draw)
+    const abandoned = cancelled(result)
     const title = abandoned ? '本局取消' : draw ? '平分秋色' : win ? '雪球大胜！' : '变成雪人啦'
-    const caption =
-      result.reason === 'leave'
-        ? '对方已离场'
-        : result.reason === 'load'
-          ? '有人未能加载雪场'
-          : result.reason === 'time'
-            ? '时间到'
-            : win
-              ? '雪花桂冠属于你'
-              : '下局再战'
+    const caption = reasons[result.reason]
     paint(el(this.panel, '.ice-badge'), win ? 'wreath' : draw ? 'snowball' : 'bear')
     label(
       el(this.panel, 'h2'),
-      !draw && !win && this.me?.hp && result.reason !== 'leave' ? '惜败，再来一局？' : title
+      !draw && !win && this.me?.hp && result.reason !== 'leave' && this.start.mode !== 'free'
+        ? '惜败，再来一场？'
+        : title
     )
     label(el(this.panel, '.ice-sub'), roundName(this.start) + '　·　' + caption)
-    label(
-      el(this.panel, 'p'),
-      '胜局 ' +
-        (this.me?.wins ?? 0) +
-        '　·　本局命中 ' +
-        (this.me?.hits ?? 0) +
-        ' 次　·　用时 ' +
-        Math.ceil(result.elapsed / 1000) +
-        ' 秒'
-    )
-    label(el(this.panel, '[data-play=again]'), '再来一局')
+    label(el(this.panel, 'p'), matchTotals(result, this.access.self, this.me))
+    label(el(this.panel, '[data-play=again]'), '再来一场')
     if (this.frame) {
-      this.table(el(this.panel, '.ice-summary'), this.frame)
+      const review = recap(this.start, result, this.access.self)
+      if (review) el(this.panel, '.ice-summary').innerHTML = review
+      else this.table(el(this.panel, '.ice-summary'), this.frame)
       this.refreshVote(this.frame)
     }
     el(this.panel, '[data-play=leave]').focus({ preventScroll: true })
@@ -433,16 +561,17 @@ export class Hud {
                 ? '暂停'
                 : '准备'
     )
-    this.timer.classList.toggle('urgent', phase === 2 && left <= 10000)
+    this.timer.classList.toggle('urgent', phase === 2 && left <= 5000)
+    if (this.lines[0] && wall - this.lines[0].at >= 2850) this.displayFeed(wall)
     label(
       this.sub,
       this.start.mode === 'team'
         ? teamFormat(this.start) + ' · 10 分制'
         : this.start.mode === 'free'
           ? f.players.filter((a) => !a.gone).length + ' 人乱斗'
-          : modes[this.start.mode]
+          : goals[this.start.mode]
     )
-    if (this.root.dataset.hit && wall - this.lastHit > 435) delete this.root.dataset.hit
+    if (this.root.dataset.hit && wall - this.lastHit > 750) delete this.root.dataset.hit
     if (wall - this.lastDamage > 420) this.mask.classList.remove('hurt')
     const load = phase === 0 || !p.ready
     const down = p.hp === 0
@@ -463,13 +592,20 @@ export class Hud {
               : phase === 1
                 ? String(Math.max(1, Math.ceil(left / 1000)))
                 : phase === 2 && down
-                  ? '变成雪人啦'
+                  ? this.attacker
+                    ? '被 ' + this.attacker + ' 击倒'
+                    : '变成雪人啦'
                   : ''
     this.state.hidden = !text || this.blocked
     if (!this.state.hidden) {
       const line =
         phase === 6
-          ? seconds + ' 秒后进入第 ' + (f.round + 1) + ' 局'
+          ? (f.roundReason === 'time' ? '时间到' : '达到目标') +
+            ' · ' +
+            seconds +
+            ' 秒后进入第 ' +
+            (f.round + 1) +
+            ' 局'
           : phase === 3
             ? Math.ceil(left / 1000) + ' 秒后继续'
             : load
@@ -479,7 +615,9 @@ export class Hud {
                   f.players.filter((q) => !q.gone && q.ready).length +
                   '/' +
                   (this.start.teamSize * 2 || 2) +
-                  '　·　等待开场，可练习投掷'
+                  (this.invite.hidden
+                    ? '　·　等待开场，可练习投掷'
+                    : '　·　按 ' + keyName('KeyX', 'fight') + ' 邀请附近玩家')
                 : phase === 1
                   ? '可以移动，倒计时结束后投掷'
                   : this.start.mode === 'practice' && down
@@ -502,7 +640,9 @@ export class Hud {
     }
     label(
       this.rest,
-      chosenAmmo === 0 ? '补充中　' + (Math.max(0, p.refill - age) / 1000).toFixed(1) + ' s' : ''
+      chosenAmmo < 3 && p.refill > age && !down
+        ? '补充中　' + (Math.max(0, p.refill - age) / 1000).toFixed(1) + ' 秒'
+        : ''
     )
     if (this.result) label(el(this.panel, '.ice-auto'), Math.ceil(left / 1000) + ' 秒后自动返回')
   }

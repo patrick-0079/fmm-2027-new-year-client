@@ -1,0 +1,340 @@
+/* Score and follow-camera controls for spectators only. */
+.ice-gallery .arc-score,
+.ice-gallery .arc-audience {
+  position: absolute;
+  top: max(12px, 2.4dvh);
+  font-size: clamp(11px, min(1.12vw, 1.88dvh), 22px);
+  color: #fff7e9;
+  font-variant-numeric: tabular-nums;
+  --glass: linear-gradient(135deg, #262b51f5, #131733f2);
+  --gold: #ffdc91;
+}
+.ice-gallery .arc-score {
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  pointer-events: none;
+  filter: drop-shadow(0 0.26em 0.55em #14193342);
+}
+.ice-gallery .arc-board,
+.ice-gallery .arc-team,
+.ice-gallery .arc-audience button,
+.ice-gallery .arc-wide,
+.ice-gallery .arc-scout-name,
+.ice-gallery .arc-audience button small {
+  display: flex;
+  align-items: center;
+}
+.ice-gallery .arc-board {
+  position: relative;
+  z-index: 1;
+  min-height: 3.18em;
+  overflow: hidden;
+  border-radius: 1em;
+  border: 1px solid #ffe9b0cb;
+  background: var(--glass);
+  box-shadow: 0 0.16em 0.1em #14153773;
+}
+.ice-gallery .arc-score time {
+  min-width: 4.48em;
+  padding: 0 0.5em;
+  line-height: 1.5;
+  font-size: 1.63em;
+  font-weight: 900;
+  color: #ffe4a4;
+  white-space: nowrap;
+  text-shadow: 0 2px #130e32;
+}
+.ice-gallery .arc-format {
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  background: #484575ac;
+  padding: 0.2em 1.65em;
+  font-weight: 700;
+  border-right: 1px solid #aeaeff55;
+}
+.ice-gallery .arc-team {
+  align-self: stretch;
+  justify-content: space-between;
+  min-width: 8.1em;
+  gap: 1em;
+  padding: 0 1.15em;
+  color: #fff6e5;
+  font-weight: 800;
+  text-shadow: 0 0.1em 0.1em #300d3050;
+  box-shadow:
+    inset 0 0.09em #fff7,
+    inset 0 -0.15em #33143562;
+}
+.ice-gallery .arc-team b {
+  font-size: 1.7em;
+}
+.ice-gallery .arc-team[data-side='1'] {
+  border-right: 1px solid #ffbfaaab;
+  background:
+    repeating-linear-gradient(120deg, #fff0 0 7px, #fff1 7px 8px), linear-gradient(117deg, #ae2248, #ed5465);
+}
+.ice-gallery .arc-team[data-side='2'] {
+  border-left: 1px solid #8be0ff98;
+  background:
+    repeating-linear-gradient(-120deg, #fff0 0 7px, #fff1 7px 8px), linear-gradient(117deg, #328edf, #2257be);
+}
+.ice-gallery .arc-round {
+  padding: 0.49em 2.2em 0.38em;
+  background: var(--glass);
+  color: #fff4dc;
+  border: 1px solid #ffefc778;
+  border-radius: 0 0 1em 1em;
+  border-top: 0;
+  font-size: 0.92em;
+  font-weight: 600;
+  line-height: 1.45em;
+  max-width: 42vw;
+  overflow-wrap: anywhere;
+}
+.ice-gallery .arc-audience {
+  left: 1.55vw;
+  width: 15.25em;
+  max-height: 92dvh;
+  display: flex;
+  flex-direction: column;
+  padding: 0.46em;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: 1.08em;
+  background: var(--glass);
+  border-color: #a7c7ff7a;
+}
+.ice-gallery .arc-audience section {
+  overflow: auto;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  scrollbar-color: #98a4d8b8 transparent;
+}
+.ice-gallery .arc-audience button {
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 0.68em;
+  gap: 0.65em;
+  --team: var(--gold);
+}
+.ice-gallery .arc-audience [data-side='1'] {
+  --team: #ff91a3;
+}
+.ice-gallery .arc-audience [data-side='2'] {
+  --team: #84d9ff;
+}
+.ice-gallery .arc-wide {
+  gap: 0.25em;
+}
+.ice-gallery .arc-wide button {
+  height: 2.6em;
+  padding: 0;
+  justify-content: center;
+  flex: 1;
+  background: #d0e6ff0f;
+  color: #fff7e9;
+}
+.ice-gallery .arc-wide [data-scout] {
+  flex: 0 0 2.6em;
+}
+.ice-gallery .arc-wide svg {
+  width: 1.17em;
+  height: 1.17em;
+}
+.ice-gallery .arc-wide [aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.ice-gallery .arc-audience section button {
+  width: 100%;
+  padding: 0.62em 0.6em;
+  position: relative;
+  display: grid;
+  grid-template-columns: 2.52em minmax(0, 1fr) auto;
+  grid-template-rows: 1.66em 1.1em;
+  gap: 0.13em 0.56em;
+  margin-top: 0.3em;
+}
+.ice-gallery .arc-audience button[aria-pressed='true'] {
+  border-color: var(--team);
+  background: linear-gradient(115deg, #fcead71c, #e8e8ff0b);
+}
+.ice-gallery .arc-wide button[aria-pressed='true'] {
+  color: var(--gold);
+}
+.ice-gallery .arc-audience button:is(:hover, :focus-visible) {
+  background-color: #ffffff24;
+}
+.ice-gallery .arc-face {
+  grid-row: 1/3;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 0.68em;
+  width: 2.46em;
+  aspect-ratio: 1;
+  background: color-mix(in srgb, var(--team) 32%, #141637);
+  border: 1px solid color-mix(in srgb, var(--team) 48%, #191b3c);
+}
+.ice-gallery .arc-face svg {
+  width: 100%;
+  height: 100%;
+}
+.ice-gallery .arc-scout-name {
+  min-width: 0;
+  grid-column: 2/-1;
+  gap: 0.37em;
+  color: var(--team);
+}
+.ice-gallery .arc-scout-name > b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ice-gallery .arc-bot {
+  font-size: 0.76em;
+  padding: 0.03em 0.26em;
+  flex: none;
+}
+.ice-gallery .arc-hp {
+  font-size: 0.8em;
+  color: #eeebe6;
+}
+.ice-gallery .arc-hp:empty {
+  height: 0.5em;
+  background: linear-gradient(to right, var(--team) var(--hp), #ffffff26 var(--hp));
+  mask: linear-gradient(90deg, #000 0 calc(100% - 2px), transparent 0) left center / calc(100% / var(--units))
+    100%;
+  border-radius: 0.22em;
+}
+.ice-gallery .arc-audience button small {
+  gap: 0.27em;
+  font-size: 0.8em;
+  color: #e7e5ff;
+}
+.ice-gallery .arc-audience button small svg {
+  width: 1.18em;
+  height: 1.18em;
+  color: var(--team);
+}
+.ice-gallery.squads .ice-tags > div {
+  padding: 0.27em 0.58em;
+  font-size: clamp(10px, 1.44dvh, 16px);
+}
+@media (max-height: 520px), (max-width: 960px) {
+  .ice-gallery .arc-score,
+  .ice-gallery .arc-audience {
+    font-size: 10px;
+    top: 2.2dvh;
+  }
+  .ice-gallery .arc-audience {
+    padding: 0.28em;
+    width: 14.7em;
+  }
+  .ice-gallery .arc-audience section button {
+    padding: 0.27em 0.44em;
+    margin-top: 0.16em;
+  }
+  .ice-gallery .arc-team {
+    min-width: 7em;
+  }
+  .ice-gallery .arc-round {
+    padding: 0.26em 1.2em;
+  }
+  .ice-gallery.squads .ice-tags > div:before {
+    font-size: 0.9em;
+  }
+}
+
+.ice-gallery .arc-pins {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  isolation: isolate;
+}
+.ice-gallery .arc-pins[hidden],
+.ice-gallery .arc-pins [hidden],
+.ice-gallery .ice-tags[hidden] {
+  display: none;
+}
+.ice-gallery .arc-face {
+  position: relative;
+  overflow: visible;
+}
+.ice-gallery .arc-face svg {
+  border-radius: 0.59em;
+}
+.ice-gallery .arc-face i,
+.ice-gallery .arc-pins button {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  line-height: 1;
+  font-style: normal;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  border: 1px solid #fff1cf;
+  border-radius: 0.37em;
+  box-shadow: 0 0.12em 0.35em #12224c52;
+}
+.ice-gallery .arc-face i {
+  right: -0.42em;
+  bottom: -0.42em;
+  width: 1.4em;
+  height: 1.4em;
+  font-size: 0.7em;
+}
+.ice-gallery .arc-pins button {
+  left: 0;
+  top: 0;
+  z-index: var(--pin-order);
+  width: clamp(16px, 3.2dvh, 29px);
+  height: clamp(16px, 3.2dvh, 29px);
+  font-size: clamp(10px, 1.74dvh, 16px);
+  pointer-events: auto;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: none;
+}
+.ice-gallery .arc-face i,
+.ice-gallery .arc-pins button {
+  --ink: #6c418a;
+  background: var(--ink);
+}
+.ice-gallery [data-side='1'] .arc-face i,
+.ice-gallery .arc-pins button[data-side='1'] {
+  --ink: #b82445;
+}
+.ice-gallery [data-side='2'] .arc-face i,
+.ice-gallery .arc-pins button[data-side='2'] {
+  --ink: #0855b2;
+  border-radius: 50%;
+}
+.ice-gallery .arc-pins button:after {
+  content: '';
+  background: var(--ink);
+  width: max(2px, 0.19em);
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: 100%;
+  height: var(--tail);
+  pointer-events: none;
+}
+.ice-gallery .arc-pins button:is(:hover, :focus-visible) {
+  outline: 0.17em solid #ffda65;
+  z-index: 12;
+}
+.ice-gallery .arc-score,
+.ice-gallery .arc-audience {
+  z-index: 1;
+}

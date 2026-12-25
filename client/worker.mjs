@@ -25,7 +25,7 @@ const scripts = (
   )
 ).join('')
 assert(
-  scripts.includes(api) && scripts.includes('fmm-v4') && !scripts.includes('验收调试'),
+  scripts.includes(api) && scripts.includes('fmm-v5') && !scripts.includes('验收调试'),
   '请使用同一环境重新构建联机版'
 )
 assert(scripts.includes('退出登录') && scripts.includes('记住密码'))

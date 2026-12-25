@@ -7,10 +7,6 @@ use rand::Rng;
 use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
 
-pub const MIDNIGHT: i64 = 1798732800000;
-pub fn intermission(now: i64) -> bool {
-    (MIDNIGHT - 90_000..MIDNIGHT + 65_000).contains(&now)
-}
 const FREE_LIMIT: usize = 8;
 const HP: u8 = 5;
 const AMMO: u8 = 3;
@@ -77,12 +73,16 @@ impl Mode {
 }
 
 /// Map choice and the victory threshold are resolved once per room, never per client.
-#[derive(Clone, Copy, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug)]
 pub struct Rules {
+    #[serde(default)]
+    pub difficulty: crate::room::Difficulty,
     pub mode: Mode,
     pub map: usize,
     pub rounds: u8,
     pub team_size: usize,
+    pub fill: bool,
+    pub private: bool,
 }
 impl Rules {
     pub fn select(
@@ -109,6 +109,9 @@ impl Rules {
             map,
             rounds,
             team_size,
+            fill: false,
+            difficulty: Default::default(),
+            private: false,
         })
     }
     pub fn duel() -> Self {
@@ -126,7 +129,7 @@ impl Rules {
         }
     }
 }
-#[derive(Default, Clone, Copy)]
+#[derive(serde::Serialize, serde::Deserialize, Default, Clone, Copy)]
 pub struct Input {
     pub seq: u16,
     pub flags: u8,
@@ -156,7 +159,7 @@ impl Input {
         ))
     }
 }
-#[derive(Default, Clone, Copy)]
+#[derive(serde::Serialize, serde::Deserialize, Default, Clone, Copy)]
 struct Position {
     x: f64,
     y: f64,
@@ -167,9 +170,10 @@ impl Position {
         (self.x - b.x).powi(2) + (self.z - b.z).powi(2)
     }
 }
-#[derive(Default)]
+#[derive(serde::Serialize, serde::Deserialize, Default)]
 pub struct Fighter {
     pub id: u16,
+    pub robot: bool,
     pub team: u8,
     pub ready: bool,
     pub gone: bool,
@@ -194,6 +198,12 @@ pub struct Fighter {
     refill: i64,
     kos: u8,
     hits: u16,
+    #[serde(default)]
+    throws: u16,
+    #[serde(default)]
+    blocked: u16,
+    #[serde(default)]
+    previous: [u32; 5],
     lost: u8,
 }
 fn spawn(map: &Layout, index: usize) -> (Position, f64) {
@@ -257,6 +267,7 @@ impl Fighter {
                 1 + (index % 2) as u8
             },
             ready: id == BOT,
+            robot: id == BOT,
             hp: HP,
             ammo: AMMO,
             input: Input {
@@ -265,6 +276,16 @@ impl Fighter {
             },
             ..Default::default()
         }
+    }
+    fn totals(&self) -> [u32; 5] {
+        let now = [
+            self.kos as u32,
+            self.lost as u32,
+            self.throws as u32,
+            self.hits as u32,
+            self.blocked as u32,
+        ];
+        std::array::from_fn(|k| self.previous[k].saturating_add(now[k]))
     }
     fn alive(&self) -> bool {
         self.ready && !self.gone && !self.offline && self.hp > 0
@@ -351,6 +372,7 @@ impl Fighter {
             self.refill = at + REFILL;
         }
         self.ammo -= 1;
+        self.throws = self.throws.saturating_add(1);
         self.cooldown = at + COOLDOWN;
         let (sin, cos) = pitch.sin_cos();
         let speed = cos * RINK.throw_speed;
@@ -370,8 +392,14 @@ impl Fighter {
     }
     // The practice snowman sidesteps and leads its throws imperfectly. It uses
     // the same motion, gravity, ammo, cover and hit checks as a human player.
-    fn bot(&mut self, at: i64, target: Position) {
-        let time = at as f64 / 1000.;
+    fn bot(&mut self, at: i64, target: Position, difficulty: crate::room::Difficulty) {
+        use crate::room::Difficulty::*;
+        let (delay, error) = match difficulty {
+            Easy => (1520, 0.12),
+            Normal => (980, 0.048),
+            Hard => (695, 0.024),
+        };
+        let time = at as f64 / 1000. + (self.id % 17) as f64 * 1.79;
         let p = self.muzzle();
         let dx = target.x - p.x;
         let dz = target.z - p.z;
@@ -392,12 +420,16 @@ impl Fighter {
         if distance < 5.0 {
             f |= 2
         }
-        if self.cooldown + 980 <= at {
+        if self.cooldown + delay <= at {
             f |= 128
+        }
+        // Vary the route to cover and vault the occasional low obstacle.
+        if self.id != BOT && (time * 2.4).sin() > 0.94 && distance > 6.0 {
+            f |= 64
         }
         self.input = Input {
             seq: 0,
-            yaw: dx.atan2(-dz) + 0.048 * (time * 4.31).cos(),
+            yaw: dx.atan2(-dz) + error * (time * 4.31).cos(),
             pitch: rise.atan2(distance).clamp(-1.2, 1.2),
             flags: f,
         };
@@ -405,7 +437,7 @@ impl Fighter {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy)]
 struct Ball {
     number: u16,
     owner: u16,
@@ -457,17 +489,33 @@ impl Ball {
         None
     }
 }
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Impact {
     ball: Ball,
     target: u16,
     kind: u8,
 }
-#[derive(Serialize)]
+#[derive(serde::Deserialize, Serialize)]
 pub struct Outcome {
     pub winners: Vec<u16>,
-    pub reason: &'static str,
+    pub reason: String,
 }
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Match {
+    #[serde(skip)]
+    pub stream: wire::History,
+    #[serde(skip)]
+    spectators: wire::History,
+    #[serde(skip)]
+    watch_rate: u32,
+    #[serde(skip)]
+    watch_due: i64,
+    #[serde(skip)]
+    pub recovering: bool,
+    #[serde(skip)]
+    pub frozen_at: Option<i64>,
+    #[serde(skip)]
+    pub last_checkpoint: i64,
     pub key: u32,
     pub code: u32,
     pub rules: Rules,
@@ -476,6 +524,8 @@ pub struct Match {
     played: i64,
     pub mode: Mode,
     pub players: Vec<Fighter>,
+    #[serde(default)]
+    pub rounds_log: Vec<serde_json::Value>,
     pub result: Option<Outcome>,
     pub until: i64,
     pub paused: Option<i64>,
@@ -518,7 +568,14 @@ impl Match {
                 ..Fighter::new(id, i, rules)
             })
             .collect();
-        Self {
+        let mut game = Self {
+            stream: wire::History::default(),
+            recovering: false,
+            frozen_at: None,
+            last_checkpoint: 0,
+            spectators: Default::default(),
+            watch_rate: 0,
+            watch_due: 0,
             key,
             code,
             rules,
@@ -532,6 +589,7 @@ impl Match {
             last_phase: 255,
             elapsed: 0,
             result: None,
+            rounds_log: vec![],
             until: now + 20_000,
             paused: None,
             used_pause: false,
@@ -542,7 +600,102 @@ impl Match {
             impacts: vec![],
             shot: 0,
             score: [0, 0],
+        };
+        if rules.fill {
+            game.fill(now)
         }
+        game
+    }
+    pub fn running(&self) -> bool {
+        self.start.is_some() && self.result.is_none()
+    }
+    pub fn shift(&mut self, delta: i64, at: i64) {
+        for time in [&mut self.start, &mut self.next_round, &mut self.paused]
+            .into_iter()
+            .flatten()
+        {
+            *time += delta
+        }
+        for time in [&mut self.until, &mut self.end] {
+            if *time != 0 {
+                *time += delta
+            }
+        }
+        for p in &mut self.players {
+            for time in [
+                &mut p.shield,
+                &mut p.respawn,
+                &mut p.refill,
+                &mut p.cooldown,
+                &mut p.deadline,
+                &mut p.last_input,
+            ] {
+                if *time != 0 {
+                    *time += delta
+                }
+            }
+            p.input.flags = 0;
+            p.shot_aim = None;
+        }
+        for b in &mut self.balls {
+            b.born += delta
+        }
+        self.impacts.clear();
+        self.last = at;
+        self.last_phase = 255;
+    }
+    // Non-account actors have local wire IDs. Never infer player rights
+    // from a number range. Only the server can give an actor the robot flag.
+    fn machine_id(&self) -> u16 {
+        (1..u16::MAX)
+            .rev()
+            .find(|n| self.players.iter().all(|p| p.id != *n))
+            .unwrap()
+    }
+    fn rekey(&mut self, i: usize) {
+        let id = self.players[i].id;
+        let new = self.machine_id();
+        for b in &mut self.balls {
+            if b.owner == id {
+                b.owner = new
+            }
+        }
+        self.players[i].id = new;
+    }
+    pub fn substitute(&mut self, id: u16, at: i64) {
+        if self.result.is_some() {
+            self.retire(id, at);
+            return;
+        }
+        let Some(i) = self
+            .players
+            .iter()
+            .position(|p| !p.gone && !p.robot && p.id == id)
+        else {
+            return;
+        };
+        self.rekey(i);
+        let f = &mut self.players[i];
+        f.offline = false;
+        f.robot = true;
+        f.ready = true;
+        f.input.flags = 0;
+        f.shot_aim = None;
+        self.ready(u16::MAX, at);
+    }
+    pub fn fill(&mut self, at: i64) {
+        if self.result.is_some() {
+            return;
+        }
+        self.rules.fill = true;
+        while self.online() < self.rules.seats() {
+            let id = self.machine_id();
+            self.add(id, at);
+            let f = self.players.iter_mut().find(|p| p.id == id).unwrap();
+            f.robot = true;
+            f.ready = true;
+        }
+        self.ready(u16::MAX, at);
     }
     fn warmup(&self) -> bool {
         self.start.is_none()
@@ -550,11 +703,15 @@ impl Match {
             && (self.mode != Mode::Team || self.online() < self.rules.seats())
             && self.players.iter().any(|p| !p.gone && p.ready)
     }
+    pub fn listed(&self) -> bool {
+        !self.recovering && !self.rules.private && self.result.is_none()
+    }
     pub fn online(&self) -> usize {
         self.players.iter().filter(|p| !p.gone).count()
     }
     pub fn open(&self, mode: Mode, at: i64) -> bool {
-        self.mode == mode
+        !self.recovering
+            && self.mode == mode
             && self.result.is_none()
             && self.paused.is_none()
             && (1..self.rules.seats()).contains(&self.online())
@@ -564,6 +721,9 @@ impl Match {
                     && self.next_round.is_none()))
     }
     pub fn add(&mut self, id: u16, at: i64) {
+        if let Some(i) = self.players.iter().position(|p| p.id == id && p.robot) {
+            self.rekey(i)
+        }
         // Reuse departed slots; a busy drop-in room must never grow beyond eight.
         let i = self
             .players
@@ -602,6 +762,9 @@ impl Match {
     pub fn send_due(&self, at: i64, phase: u8) -> bool {
         matches!(phase, 1 | 2 | 5) || phase != self.last_phase || at - self.last_sent >= 250
     }
+    pub fn phase_changed(&self, phase: u8) -> bool {
+        self.last_phase != phase
+    }
     pub fn sent(&mut self, at: i64, phase: u8) {
         self.last_sent = at;
         self.last_phase = phase;
@@ -610,14 +773,42 @@ impl Match {
     pub fn ids(&self) -> Vec<u16> {
         self.players
             .iter()
-            .filter(|p| p.id != BOT && !p.gone)
+            .filter(|p| !p.robot && !p.gone)
             .map(|p| p.id)
             .collect()
     }
     pub fn playing(&self, id: u16) -> bool {
-        self.players.iter().any(|p| p.id == id && !p.gone)
+        self.players
+            .iter()
+            .any(|p| p.id == id && !p.gone && !p.robot)
+    }
+    pub fn prepare_restore(&mut self, clock: i64) {
+        self.recovering = true;
+        self.frozen_at = Some(clock);
+        if let Some(pause) = self.paused.take() {
+            self.shift(clock.saturating_sub(pause).max(0), clock)
+        }
+        self.last_phase = 255;
+        self.announced = false;
+        for f in &mut self.players {
+            f.input.flags = 0;
+            f.input.seq = 0;
+            f.shot_aim = None;
+            if !f.robot && !f.gone {
+                f.offline = true;
+                f.ready = false;
+                f.again = false;
+            }
+        }
+        self.impacts.clear();
+    }
+    pub fn serial(&self) -> u64 {
+        (u64::from(self.round) << 32) | u64::from(self.shot)
     }
     pub fn update_input(&mut self, id: u16, input: Input, at: i64) {
+        if self.recovering {
+            return;
+        }
         if self.result.is_some() || self.paused.is_some() || self.next_round.is_some() {
             return;
         }
@@ -649,6 +840,17 @@ impl Match {
         a.input = Input { flags, ..input };
     }
     pub fn ready(&mut self, id: u16, at: i64) {
+        if self.recovering {
+            if let Some(p) = self
+                .players
+                .iter_mut()
+                .find(|p| p.id == id && !p.robot && !p.gone)
+            {
+                p.ready = true;
+                p.offline = false
+            }
+            return;
+        }
         if self.result.is_some()
             || self.paused.is_some_and(|pause| {
                 at >= pause + MAX_PAUSE && self.players.iter().any(|p| p.id == id && p.offline)
@@ -725,11 +927,16 @@ impl Match {
         for (i, p) in self.players.iter_mut().enumerate() {
             let old = std::mem::replace(p, Fighter::new(p.id, i, self.rules));
             p.ready = old.ready;
+            p.robot = old.robot;
             p.gone = old.gone;
             p.offline = old.offline;
             p.deadline = old.deadline;
             p.rejoined = old.rejoined;
             p.wins = old.wins;
+            // Warm-up shots never count towards accuracy.
+            if self.round > 1 {
+                p.previous = old.totals()
+            }
             p.input.seq = old.input.seq;
         }
         self.balance();
@@ -763,6 +970,17 @@ impl Match {
         }
     }
     pub fn missing(&mut self, id: u16, now: i64) {
+        if self.recovering {
+            if let Some(p) = self
+                .players
+                .iter_mut()
+                .find(|p| p.id == id && !p.robot && !p.gone)
+            {
+                p.ready = false;
+                p.offline = true
+            }
+            return;
+        }
         let Some(a) = self.players.iter_mut().find(|p| p.id == id && !p.gone) else {
             return;
         };
@@ -827,7 +1045,7 @@ impl Match {
         if let Some(p) = self.players.iter_mut().find(|p| p.id == id) {
             p.again = true
         }
-        self.players.iter().all(|p| p.id == BOT || p.again)
+        self.players.iter().all(|p| p.robot || p.again)
     }
     fn finish(&mut self, now: i64, winners: Vec<u16>, reason: &'static str) {
         if self.result.is_some() {
@@ -845,13 +1063,61 @@ impl Match {
             "pvp.result",
             serde_json::json!({"room":self.key,"mode":self.mode,"map":self.rules.map,"reason":reason,"winners":winners,"elapsed_ms":self.elapsed}),
         );
-        self.result = Some(Outcome { winners, reason });
+        if self.next_round.is_none() && self.start.is_some() {
+            self.record_round(reason, &winners);
+        }
+        self.result = Some(Outcome {
+            winners,
+            reason: reason.to_owned(),
+        });
         self.until = now + SCORE_MS;
         self.paused = None;
         self.balls.clear();
     }
+    pub fn lines(&self) -> serde_json::Value {
+        serde_json::Value::Array(
+            self.players
+                .iter()
+                .map(|p| serde_json::json!([p.id, p.wins, p.totals(), p.team, p.robot, p.gone]))
+                .collect(),
+        )
+    }
+    fn record_round(&mut self, reason: &str, winners: &[u16]) {
+        // Bounded even when an endless room is kept open all evening.
+        if self.rounds_log.len() == 32 {
+            self.rounds_log.remove(0);
+        }
+        let mut log = serde_json::json!({"round":self.round,"reason":reason,"winners":winners});
+        log["score"] = match self.mode {
+            Mode::Team => serde_json::json!(self.score),
+            Mode::Practice => {
+                let real: Vec<_> = self
+                    .players
+                    .iter()
+                    .filter(|p| !p.gone && !p.robot)
+                    .collect();
+                serde_json::json!([
+                    real.iter().map(|p| p.hp).sum::<u8>(),
+                    real.len(),
+                    self.players
+                        .iter()
+                        .find(|p| p.id == BOT)
+                        .map_or(0, |p| p.hp)
+                ])
+            }
+            Mode::Free => serde_json::json!([self
+                .players
+                .iter()
+                .filter(|p| !p.gone)
+                .map(|p| p.kos)
+                .max()
+                .unwrap_or(0)]),
+            Mode::Duel => serde_json::json!(self.players.iter().map(|p| p.hp).collect::<Vec<_>>()),
+        };
+        self.rounds_log.push(log);
+    }
     fn settle(&mut self, at: i64, reason: &'static str) {
-        let humans = || self.players.iter().filter(|a| !a.gone && a.id != BOT);
+        let humans = || self.players.iter().filter(|a| !a.gone && !a.robot);
         // In co-op practice the two friends share a victory. Compare the bot's
         // health with the average of the humans' remaining health on timeout.
         let team_hp = humans().map(|a| a.hp).sum::<u8>();
@@ -891,6 +1157,7 @@ impl Match {
         if self.rules.rounds == 1 || (self.rules.rounds != 0 && clinched) {
             self.finish(at, winners, reason);
         } else {
+            self.record_round(reason, &winners);
             self.played += self
                 .start
                 .map_or(0, |s| (at - s).clamp(0, self.mode.duration()));
@@ -1006,10 +1273,7 @@ impl Match {
                     };
                     let ended = if self.mode == Mode::Practice {
                         self.players.iter().any(|p| p.id == BOT && p.hp == 0)
-                            || !self
-                                .players
-                                .iter()
-                                .any(|p| p.id != BOT && !p.gone && p.hp > 0)
+                            || !self.players.iter().any(|p| !p.robot && !p.gone && p.hp > 0)
                     } else {
                         score >= self.mode.limit()
                     };
@@ -1017,6 +1281,10 @@ impl Match {
                         self.settle(at, "score");
                     }
                 }
+            } else if self.start.is_some()
+                && let Some(owner) = self.players.iter_mut().find(|p| p.id == ball.owner)
+            {
+                owner.blocked = owner.blocked.saturating_add(1)
             }
         }
         self.impacts.push(event);
@@ -1029,11 +1297,15 @@ impl Match {
             if self.players[i].respawn != 0 && self.players[i].respawn <= now {
                 self.revive(i, now)
             }
-            let target = if self.players[i].id == BOT {
+            let target = if self.players[i].robot {
                 let bot = self.players[i].p;
                 self.players
                     .iter()
-                    .filter(|p| p.id != BOT && p.alive())
+                    .filter(|p| {
+                        p.alive()
+                            && p.id != self.players[i].id
+                            && (p.team == 0 || p.team != self.players[i].team)
+                    })
                     .min_by(|a, b| bot.distance2(a.p).total_cmp(&bot.distance2(b.p)))
                     .map(|a| a.p)
             } else {
@@ -1046,7 +1318,7 @@ impl Match {
             if let Some(target) = target
                 && live
             {
-                p.bot(now, target)
+                p.bot(now, target, self.rules.difficulty)
             }
             p.advance(self.rules.layout(), now, dt);
         }
@@ -1078,10 +1350,6 @@ impl Match {
     pub fn tick(&mut self, now: i64) {
         self.impacts.clear();
         if self.result.is_some() {
-            return;
-        }
-        if (MIDNIGHT - 10_000..MIDNIGHT + 65_000).contains(&now) {
-            self.finish(now, vec![], "show");
             return;
         }
         if let Some(pause) = self.paused {
@@ -1155,7 +1423,50 @@ impl Match {
             (0, self.until - at)
         }
     }
+    #[cfg(test)]
     pub fn frame(&self, at: i64) -> Bytes {
+        wire::seal(self.raw_frame(at))
+    }
+    pub fn reset_streams(&mut self) {
+        self.stream.clear();
+        self.spectators.clear();
+        self.watch_due = 0;
+        crate::metrics::Count::WsRebaseline.hit();
+    }
+    // Schedule before touching history. Gaps between 20 Hz ticks are
+    // accumulated so a 15 Hz policy sends 3 of 4 frames instead of 10 Hz.
+    pub fn stream_frames(
+        &mut self,
+        at: i64,
+        phase: u8,
+        watching: bool,
+        hz: u32,
+    ) -> (Bytes, Option<Bytes>) {
+        if self.watch_rate != hz {
+            self.spectators.clear();
+            self.watch_due = 0;
+            self.watch_rate = hz;
+            crate::metrics::Count::WsRebaseline.hit();
+        }
+        let raw = self.raw_frame(at);
+        let due = at.saturating_mul(hz as i64);
+        let viewer = if watching
+            && (phase != self.last_phase
+                || self.result.is_some() && !self.announced
+                || hz > 0 && (due >= self.watch_due || hz == 20))
+        {
+            self.watch_due = if self.watch_due == 0 || due - self.watch_due > 1000 {
+                due + 1000
+            } else {
+                self.watch_due + 1000
+            };
+            Some(self.spectators.send(raw.clone(), at))
+        } else {
+            None
+        };
+        (self.stream.send(raw, at), viewer)
+    }
+    fn raw_frame(&self, at: i64) -> Vec<u8> {
         let (phase, left) = self.phase(at);
         let clock = self.paused.unwrap_or(at);
         let mut out = Vec::with_capacity(
@@ -1165,8 +1476,15 @@ impl Match {
         out.extend(self.key.to_le_bytes());
         out.extend(at.to_le_bytes());
         out.extend((left.max(0) as u32).to_le_bytes());
+        // The high bit is meaningful only during an intermission. Carry the
+        // actual ruling across reconnects without adding a per-frame field.
+        let timed = phase == 6
+            && self
+                .rounds_log
+                .last()
+                .is_some_and(|row| row["reason"] == "time");
         out.extend([
-            phase,
+            phase | (u8::from(timed) << 7),
             self.score[0],
             self.score[1],
             self.players.len() as u8,
@@ -1221,7 +1539,7 @@ impl Match {
             vec3(&mut out, v.ball.p);
             out.push(v.kind);
         }
-        wire::seal(out)
+        out
     }
 }
 

@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 480 360" fill="none">
+  <defs>
+    <g id="petal">
+      <path d="M0 1C-21-8-11-28-1-22Q1-20 3-23C14-26 18-8 0 1" fill="#edbb9b" stroke="#ffe4ad" stroke-width=".9"/>
+      <path d="M0-1L-2-13M0-2L4-10" stroke="#934952" stroke-width=".85"/>
+      <circle cx="-2" cy="-13" r="1.25" fill="#ffda81"/>
+      <circle cx="4" cy="-10" r="1.25" fill="#ffda81"/>
+    </g>
+    <g id="plum">
+      <use xlink:href="#petal"/><use xlink:href="#petal" transform="rotate(72)"/><use xlink:href="#petal" transform="rotate(144)"/>
+      <use xlink:href="#petal" transform="rotate(216)"/><use xlink:href="#petal" transform="rotate(288)"/>
+      <circle r="4" fill="#fbcf7b" stroke="#c77062" stroke-width="2"/>
+    </g>
+    <path id="leaf" d="M0 0Q2-22 32-22Q22-1 0 0" fill="#a8d5a2" stroke="#bbcd8c"/>
+    <path id="star" d="M0-8L2-2 7 0 2 2 0 8-2 2-7 0-2-2Z" fill="#ffe298"/>
+  </defs>
+  <g stroke="#ecc18b" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M-7 308L63 247 112 230 155 184 254 143 296 95" stroke-width="4"/>
+    <path d="M-5 311L44 258 108 222 134 195 207 160 253 143 320 132 376 94M110 228L159 185 176 131 231 77 248 28M67 244L72 209 112 152 118 94M113 226L156 226 226 199 301 191 330 172M200 161L251 142 303 92 309 46M205 103L223 65 216 48" stroke-width="1.8"/>
+    <path d="M242 142L250 118 239 103M133 204L175 205 192 184M70 252L129 240 167 262 210 262 250 235M107 155L91 138M154 186L141 152 142 114M318 131L360 134 382 125M276 118L297 74 325 52"/>
+  </g>
+  <use xlink:href="#leaf" transform="translate(86 186) rotate(-72)"/><use xlink:href="#leaf" transform="translate(134 198) rotate(-63)"/>
+  <use xlink:href="#leaf" transform="translate(208 163) rotate(42)"/><use xlink:href="#leaf" transform="translate(166 262) rotate(74)"/>
+  <use xlink:href="#leaf" transform="translate(251 143) rotate(155)"/><use xlink:href="#leaf" transform="translate(236 204) rotate(30)"/>
+  <use xlink:href="#leaf" transform="translate(327 130) rotate(60) scale(.5)"/><use xlink:href="#leaf" transform="translate(308 78) scale(.6)"/>
+  <use xlink:href="#plum" transform="translate(73 230) rotate(15) scale(1.12)"/>
+  <use xlink:href="#plum" transform="translate(108 159) rotate(38) scale(.61)"/>
+  <use xlink:href="#plum" transform="translate(142 133) rotate(-12) scale(.46)"/>
+  <use xlink:href="#plum" transform="translate(130 209) rotate(35) scale(.82)"/>
+  <use xlink:href="#plum" transform="translate(157 177) scale(1.13)"/>
+  <use xlink:href="#plum" transform="translate(184 204) scale(.67)"/>
+  <use xlink:href="#plum" transform="translate(199 113) rotate(20) scale(.58)"/>
+  <use xlink:href="#plum" transform="translate(225 75) scale(.78)"/>
+  <use xlink:href="#plum" transform="translate(250 140) rotate(15) scale(.98)"/>
+  <use xlink:href="#plum" transform="translate(276 117) scale(.54)"/>
+  <use xlink:href="#plum" transform="translate(309 56) rotate(5) scale(.45)"/>
+  <use xlink:href="#plum" transform="translate(344 119) scale(.76)"/>
+  <use xlink:href="#plum" transform="translate(297 191) scale(.63)"/>
+  <use xlink:href="#plum" transform="translate(192 262) scale(.94)"/>
+  <use xlink:href="#plum" transform="translate(91 254) scale(.53)"/>
+  <use xlink:href="#star" x="161" y="71"/><use xlink:href="#star" x="291" y="263"/><use xlink:href="#star" x="395" y="79"/>
+  <use xlink:href="#star" x="58" y="159"/><use xlink:href="#star" x="357" y="163"/>
+  <use xlink:href="#petal" transform="translate(340 227) rotate(-74) scale(.61)"/>
+  <use xlink:href="#petal" transform="translate(248 321) rotate(68) scale(.58)"/>
+  <use xlink:href="#petal" transform="translate(382 258) rotate(120) scale(.5)"/>
+  <use xlink:href="#petal" transform="translate(179 41) rotate(102) scale(.5)"/>
+</svg>

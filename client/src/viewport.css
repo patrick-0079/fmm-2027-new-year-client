@@ -1,0 +1,70 @@
+/* One multiplayer reminder covers the login screen, the town and all games. */
+body.room-landscape #notice {
+  display: none;
+}
+#screen-shape {
+  box-sizing: border-box;
+  pointer-events: auto;
+  width: min(27rem, 88vw);
+  max-height: 90dvh;
+  padding: clamp(20px, 4vh, 42px) clamp(18px, 4vw, 36px);
+  border-radius: 22px;
+  margin: auto;
+  text-align: center;
+  color: #fff2dc;
+  background:
+    radial-gradient(ellipse at 50% -30%, #774757, transparent 75%), linear-gradient(155deg, #292546, #12152f);
+  border: 1px solid #efc680;
+  box-shadow:
+    inset 0 0 0 4px #17152e,
+    inset 0 0 0 5px #efc68044,
+    0 2em 5em #05051b66;
+}
+#screen-shape::before {
+  content: none;
+}
+#screen-shape::backdrop {
+  background: linear-gradient(#141431b8, #111430df);
+  backdrop-filter: blur(12px);
+}
+#screen-shape svg {
+  width: clamp(80px, 14vh, 126px);
+  filter: drop-shadow(0 4px 10px #f39d412b);
+}
+#screen-shape h2 {
+  color: #ffe4ad;
+  margin: 0.26em 0 0.55em;
+  font:
+    700 clamp(24px, 4vh, 34px)/1.15 'STKaiti',
+    'KaiTi',
+    serif;
+  letter-spacing: 0.04em;
+}
+#screen-shape p {
+  margin: 0;
+  line-height: 1.8;
+  white-space: pre-line;
+  text-wrap: balance;
+  color: #e3dff3;
+  font-size: clamp(14px, 2vh, 17px);
+}
+#screen-shape button {
+  cursor: pointer;
+  padding: 0.72em 1.36em;
+  margin-top: 1.5em;
+  font: inherit;
+  font-weight: 700;
+  background: linear-gradient(#ffe5a3, #f5b569);
+  border-radius: 0.76em;
+  color: #432742;
+  border: 1px solid #ffdda2;
+  box-shadow: 0 3px #9f5749;
+}
+#screen-shape button:hover {
+  filter: brightness(1.08);
+}
+@media (max-height: 430px) {
+  #screen-shape .shape-picture {
+    display: none;
+  }
+}

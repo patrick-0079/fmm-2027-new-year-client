@@ -2,13 +2,13 @@
 //! URL bearer token, cookie or account registration endpoint.
 use crate::{
     now,
-    room::{Hub, INVALID},
-    session::{Fault, is_key},
+    room::{Connection, Hub, INVALID, Pending},
+    session::{Fault, Step, is_key},
     wire::{self, PROTOCOL},
 };
 use anyhow::{Result, ensure};
 use axum::{
-    Json, Router,
+    Router,
     body::to_bytes,
     extract::{
         ConnectInfo, Request, State, WebSocketUpgrade,
@@ -29,10 +29,36 @@ use std::{
 use tokio::time::timeout;
 use url::Url;
 
+use crate::metrics::{Count, Span, Time};
+use tokio::sync::{OwnedRwLockReadGuard, OwnedRwLockWriteGuard, RwLock};
+pub struct RoomGuard<'a> {
+    lock: MutexGuard<'a, Hub>,
+    _time: Span,
+    permit: Option<OwnedRwLockWriteGuard<()>>,
+}
+impl RoomGuard<'_> {
+    pub(crate) fn take_permit(&mut self) -> OwnedRwLockWriteGuard<()> {
+        self.permit.take().expect("actor gate")
+    }
+}
+impl std::ops::Deref for RoomGuard<'_> {
+    type Target = Hub;
+    fn deref(&self) -> &Hub {
+        &self.lock
+    }
+}
+impl std::ops::DerefMut for RoomGuard<'_> {
+    fn deref_mut(&mut self) -> &mut Hub {
+        &mut self.lock
+    }
+}
 #[derive(Clone)]
 pub struct App {
     hub: Arc<Mutex<Hub>>,
+    gate: Option<Arc<RwLock<()>>>,
     origins: Arc<Vec<String>>,
+    logins: Arc<tokio::sync::Semaphore>,
+    compute: Arc<tokio::sync::Semaphore>,
 }
 impl App {
     pub fn new(hub: Hub, origins: &str) -> Result<Self> {
@@ -53,12 +79,83 @@ impl App {
         }
         ensure!(!allowed.is_empty());
         Ok(Self {
+            gate: hub.actors_enabled().then(|| Arc::new(RwLock::new(()))),
             hub: Arc::new(Mutex::new(hub)),
             origins: Arc::new(allowed),
+            logins: Arc::new(tokio::sync::Semaphore::new(90)),
+            compute: Arc::new(tokio::sync::Semaphore::new(1)),
         })
     }
-    pub fn room(&self) -> MutexGuard<'_, Hub> {
-        self.hub.lock().expect("game hub")
+    pub async fn admin(&self, op: crate::admin::Operation) -> Result<()> {
+        let reply = {
+            let hub = self.room().await;
+            ensure!(!hub.stopping, "正在关服");
+            hub.store.admin(op)?
+        };
+        let saved = reply.await?;
+        self.room().await.refresh(now());
+        saved
+    }
+    async fn connect(&self, token: String) -> Result<Connection, u16> {
+        let (id, serial, reply) = self.room().await.begin_join(&token, now())?;
+        let loaded = reply
+            .await
+            .unwrap_or_else(|_| Err(anyhow::anyhow!("存档线程未响应")));
+        self.room()
+            .await
+            .finish_join(token, id, serial, loaded, now())
+    }
+    pub async fn shutdown(&self) -> Result<()> {
+        let writer = {
+            let mut hub = self.room().await;
+            hub.stopping = true;
+            hub.store.clone()
+        };
+        let drained = timeout(Duration::from_secs(25), async {
+            while !self.room().await.drain_progress(now()) {
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+        })
+        .await;
+        // FIFO shutdown is also a barrier for already accepted reliable saves.
+        writer.stop().await?;
+        ensure!(drained.is_ok(), "待存进度写回超时，关服前未能全部确认");
+        Ok(())
+    }
+    pub async fn room(&self) -> RoomGuard<'_> {
+        self.lock(Time::SessionWait, Time::SessionHeld).await
+    }
+    pub async fn lock(&self, wait: Time, held: Time) -> RoomGuard<'_> {
+        let requested = std::time::Instant::now();
+        let permit = match &self.gate {
+            Some(gate) => Some(gate.clone().write_owned().await),
+            None => None,
+        };
+        let lock = self.hub.lock().expect("game hub");
+        wait.record(requested.elapsed());
+        let mut room = RoomGuard {
+            lock,
+            _time: held.span(),
+            permit,
+        };
+        if room.actors_enabled() {
+            room.finish_rooms()
+        }
+        room
+    }
+    pub(crate) async fn shared_permit(&self) -> Option<OwnedRwLockReadGuard<()>> {
+        let gate = self.gate.as_ref()?;
+        let _time = Time::ActorBarrier.span();
+        Some(gate.clone().read_owned().await)
+    }
+    // Only the session read and a job with its own gate permit may use this
+    // path. Cross-room operations always go through lock().
+    pub(crate) fn concurrent<T>(&self, f: impl FnOnce(&mut Hub) -> T) -> T {
+        let requested = std::time::Instant::now();
+        let mut hub = self.hub.lock().expect("game hub");
+        Time::ActorWait.record(requested.elapsed());
+        let _time = Time::ActorHeld.span();
+        f(&mut hub)
     }
     pub fn routes(self) -> Router {
         Router::new()
@@ -72,6 +169,32 @@ impl App {
             .with_state(self)
     }
 }
+const MEDIA: &str = "application/octet-stream";
+
+fn binary(payload: serde_json::Value) -> Response {
+    ([(CONTENT_TYPE, MEDIA)], wire::seal(wire::raw(&payload))).into_response()
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Empty {}
+
+async fn read_api<T: serde::de::DeserializeOwned>(req: Request) -> Result<T, Fault> {
+    if req
+        .headers()
+        .get(CONTENT_TYPE)
+        .and_then(|h| h.to_str().ok())
+        != Some(MEDIA)
+    {
+        return Err(Fault::Invalid);
+    }
+    let data = to_bytes(req.into_body(), 2048)
+        .await
+        .map_err(|_| Fault::Invalid)?;
+    wire::payload(&data)
+        .and_then(wire::map)
+        .ok_or(Fault::Invalid)
+}
 impl IntoResponse for Fault {
     fn into_response(self) -> Response {
         let (status, error) = match self {
@@ -79,9 +202,23 @@ impl IntoResponse for Fault {
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "登录无效，请重新登录"),
             Self::Forbidden => (StatusCode::FORBIDDEN, "来源未获允许"),
             Self::Limited => (StatusCode::TOO_MANY_REQUESTS, "请求频繁，请稍后重试"),
+            Self::Temporary => (StatusCode::SERVICE_UNAVAILABLE, "服务暂忙，请稍后重试"),
             Self::Busy => (StatusCode::CONFLICT, "花园已满，请稍后再试"),
         };
-        (status, Json(json!({"error":error}))).into_response()
+        let retry = match self {
+            Self::Temporary => Some(crate::reliability::retry_ms().div_ceil(1000)),
+            Self::Limited => Some(2),
+            Self::Busy => Some(5),
+            _ => None,
+        };
+        let mut response =
+            (status, binary(json!({"error":error,"retryAfter":retry}))).into_response();
+        if let Some(n) = retry {
+            response
+                .headers_mut()
+                .insert("retry-after", HeaderValue::from(n));
+        }
+        response
     }
 }
 fn token(headers: &HeaderMap) -> Result<&str, Fault> {
@@ -134,11 +271,13 @@ async fn guard(State(app): State<App>, req: Request, next: Next) -> Response {
             h.insert(ACCESS_CONTROL_MAX_AGE, HeaderValue::from_static("600"));
             preflight
         }
+    } else if app.concurrent(|hub| hub.store.uncertain() || hub.stopping) {
+        Fault::Temporary.into_response()
     } else if path != "/api/login"
         && path != "/ws"
         && token(req.headers())
             .ok()
-            .and_then(|s| app.room().auth.active(s, now()))
+            .and_then(|s| app.concurrent(|hub| hub.auth.active(s, now())))
             .is_none()
     {
         Fault::Unauthorized.into_response()
@@ -149,6 +288,17 @@ async fn guard(State(app): State<App>, req: Request, next: Next) -> Response {
         }
     };
     if response.status().as_u16() >= 400 {
+        // Framework rejections can have a plain text body. Keep the HTTP
+        // status and negotiation headers but never echo text to a client.
+        if response
+            .headers()
+            .get(CONTENT_TYPE)
+            .is_some_and(|v| v != MEDIA)
+        {
+            response.headers_mut().remove(CONTENT_TYPE);
+            response.headers_mut().remove(CONTENT_LENGTH);
+            *response.body_mut() = axum::body::Body::empty();
+        }
         let status = response.status().as_u16();
         let name = match (endpoint, status) {
             (_, 429) => "http.rate_limit",
@@ -185,49 +335,118 @@ async fn login(
     ConnectInfo(remote): ConnectInfo<SocketAddr>,
     req: Request,
 ) -> Result<Response, Fault> {
-    if !req
-        .headers()
-        .get(CONTENT_TYPE)
-        .and_then(|h| h.to_str().ok())
-        .is_some_and(|s| s.split(';').next() == Some("application/json"))
-    {
-        return Err(Fault::Invalid);
-    }
-    let data = to_bytes(req.into_body(), 2048)
+    let request = read_api(req).await?;
+    Count::Logins.hit();
+    let _login = Time::LoginRun.span();
+    let phase = {
+        let mut room = app.lock(Time::LoginWait, Time::LoginHeld).await;
+        if room.stopping {
+            return Err(Fault::Temporary);
+        }
+        let at = now();
+        if matches!(&request, crate::session::Login::Start { .. }) && !room.login_allowed(at) {
+            return Err(Fault::Temporary);
+        }
+        room.refresh(at);
+        match room.auth.login(remote.ip(), request, at)? {
+            Step::Ready(answer, barrier) => {
+                room.revoke(at);
+                Err((answer, barrier))
+            }
+            Step::Begin(begin) => Ok((begin, room.setup.clone())),
+        }
+    };
+    let (begin, setup) = match phase {
+        Ok(v) => v,
+        Err((answer, barrier)) => {
+            crate::archive::committed(barrier)
+                .await
+                .map_err(|_| Fault::Temporary)?;
+            let hub = app.room().await;
+            if hub.store.uncertain() || hub.stopping {
+                return Err(Fault::Temporary);
+            }
+            hub.auth
+                .active(answer["token"].as_str().unwrap_or_default(), now())
+                .ok_or(Fault::Unauthorized)?;
+            return Ok(binary(answer));
+        }
+    };
+    // No hub guard during the expensive part of the handshake. Keep the
+    // permit inside the task so HTTP cancellation cannot defeat the limit.
+    let slot = app
+        .logins
+        .clone()
+        .try_acquire_owned()
+        .map_err(|_| Fault::Temporary)?;
+    let wait = Time::LoginQueue.span();
+    let permit = app
+        .compute
+        .clone()
+        .acquire_owned()
         .await
-        .map_err(|_| Fault::Invalid)?;
-    let request = serde_json::from_slice(&data).map_err(|_| Fault::Invalid)?;
-    let mut room = app.room();
-    let at = now();
-    let Hub { auth, db, .. } = &mut *room;
-    let answer = auth.login(db, remote.ip(), request, at)?;
-    if answer.get("token").is_some() {
-        room.revoke(at);
+        .map_err(|_| Fault::Temporary)?;
+    drop(wait);
+    let proof = tokio::task::spawn_blocking(move || {
+        let _permits = (slot, permit);
+        let _time = Time::LoginCompute.span();
+        begin.run(&setup)
+    })
+    .await
+    .map_err(|_| Fault::Temporary)??;
+    let mut hub = app.lock(Time::LoginWait, Time::LoginHeld).await;
+    if hub.stopping || hub.store.uncertain() {
+        return Err(Fault::Temporary);
     }
-    Ok(Json(answer).into_response())
+    hub.refresh(now());
+    Ok(binary(hub.auth.challenge(proof, now())?))
 }
 async fn me(State(app): State<App>, headers: HeaderMap) -> Result<Response, Fault> {
-    let hub = app.room();
+    let hub = app.room().await;
+    if hub.store.uncertain() {
+        return Err(Fault::Temporary);
+    }
     let id = hub
         .auth
         .active(token(&headers)?, now())
         .ok_or(Fault::Unauthorized)?;
-    Ok(Json(json!({"name":hub.auth.users.by_id[&id].name,"at":now()})).into_response())
+    Ok(binary(
+        json!({"name":hub.auth.users.by_id[&id].name,"at":now()}),
+    ))
 }
-async fn ticket(State(app): State<App>, headers: HeaderMap) -> Result<Response, Fault> {
+async fn ticket(
+    State(app): State<App>,
+    headers: HeaderMap,
+    req: Request,
+) -> Result<Response, Fault> {
     let session = token(&headers)?;
-    let mut hub = app.room();
+    let _: Empty = read_api(req).await?;
+    let mut hub = app.room().await;
     hub.available(session, now())?;
-    Ok(Json(hub.auth.ticket(session, now())?).into_response())
+    Ok(binary(hub.auth.ticket(session, now())?))
 }
-async fn logout(State(app): State<App>, headers: HeaderMap) -> Result<Response, Fault> {
+async fn logout(
+    State(app): State<App>,
+    headers: HeaderMap,
+    req: Request,
+) -> Result<Response, Fault> {
     let session = token(&headers)?;
-    let mut hub = app.room();
-    let id = hub.auth.active(session, now()).ok_or(Fault::Unauthorized)?;
+    let _: Empty = read_api(req).await?;
+    let (id, barrier) = {
+        let mut hub = app.room().await;
+        if hub.store.uncertain() {
+            return Err(Fault::Temporary);
+        }
+        let id = hub.auth.active(session, now()).ok_or(Fault::Unauthorized)?;
+        let barrier = hub.auth.logout(session)?;
+        hub.revoke(now());
+        (id, barrier)
+    };
+    crate::archive::committed(barrier)
+        .await
+        .map_err(|_| Fault::Temporary)?;
     crate::diagnostics::event("info", "auth.logout", json!({"player":id}));
-    hub.auth.logout(session);
-    hub.revoke(now());
-    Ok(Json(json!({"ok":true})).into_response())
+    Ok(binary(json!({"ok":true})))
 }
 async fn upgrade(
     State(app): State<App>,
@@ -252,7 +471,7 @@ async fn upgrade(
     }
     let ws = ws.map_err(|_| Fault::Invalid)?;
     let session = {
-        let mut hub = app.room();
+        let mut hub = app.room().await;
         let session = hub.auth.redeem(key, now())?;
         hub.available(&session, now())?;
         session
@@ -267,30 +486,47 @@ async fn upgrade(
         .on_upgrade(move |socket| play(app, socket, session)))
 }
 
+fn stage_batch(
+    frames: &mut tokio::sync::mpsc::Receiver<crate::room::Queued>,
+    batch: &mut std::collections::VecDeque<crate::room::Queued>,
+) -> u64 {
+    // Never move a frame to the socket until its checkpoint is committed.
+    let mut size: usize = batch.iter().map(|f| f.data.len()).sum();
+    while batch.len() < 24 && size < 16 * 1024 {
+        let Ok(frame) = frames.try_recv() else { break };
+        size += frame.data.len();
+        batch.push_back(frame);
+    }
+    batch.iter().map(|f| f.checkpoint).max().unwrap_or_default()
+}
 async fn send_ready(
     socket: &mut WebSocket,
-    frames: &mut tokio::sync::mpsc::Receiver<crate::room::Queued>,
-    mut frame: crate::room::Queued,
+    batch: &mut std::collections::VecDeque<crate::room::Queued>,
+    permit: &crate::session::Permit,
+    resumed: Option<std::time::Instant>,
 ) -> Result<()> {
-    // Drain only frames already ready. Never wait for a batch to fill.
-    let mut size = 0;
-    for n in 1..=24 {
-        ensure!(frame.since.elapsed() < Duration::from_secs(3));
-        size += frame.data.len();
-        socket.feed(Message::Binary(frame.data)).await?;
-        if n == 24 || size >= 16 * 1024 {
-            break;
+    let mut fed = 0;
+    while let Some(frame) = batch.front() {
+        if !permit.can_send() {
+            return Ok(());
         }
-        let Ok(next) = frames.try_recv() else { break };
-        frame = next;
+        let since = resumed.map_or(frame.since, |at| at.max(frame.since));
+        ensure!(since.elapsed() < Duration::from_secs(3));
+        Time::SendWait.record(frame.since.elapsed());
+        let data = batch.pop_front().unwrap().data;
+        fed += data.len();
+        socket.feed(Message::Binary(data)).await?;
     }
-    socket.flush().await?;
+    if fed > 0 && permit.can_send() {
+        socket.flush().await?;
+        Count::Outbound.add(fed as u64);
+    }
     Ok(())
 }
 
 async fn play(app: App, mut socket: WebSocket, token: String) {
     let since = std::time::Instant::now();
-    let result = app.room().join(token, now());
+    let result = app.connect(token).await;
     let code = match result {
         Err(code) => {
             crate::diagnostics::limited("ws.denied", || json!({"code":code}));
@@ -310,7 +546,19 @@ async fn play(app: App, mut socket: WebSocket, token: String) {
             // latency. Only accept the current socket's outstanding nonce.
             let mut probe = None;
             let mut next_probe = std::time::Instant::now();
+            let mut held = std::collections::VecDeque::with_capacity(24);
+            let mut paused = false;
+            let mut ignored = 0;
+            let mut resumed = None;
+            let mut saving = None;
+            let mut publishing: Option<(u64, std::time::Instant)> = None;
+            let mut deferred = None;
+            let mut next_notice = std::time::Instant::now();
+            let mut welcomed = false;
             let code = loop {
+                if !link.permit.retained() {
+                    break crate::room::REVOKED;
+                }
                 if std::time::Instant::now() >= next_probe {
                     let sent = std::time::Instant::now();
                     let nonce = rand::random::<[u8; 4]>();
@@ -324,8 +572,76 @@ async fn play(app: App, mut socket: WebSocket, token: String) {
                         .await,
                         Ok(Ok(()))
                     ) {
+                        Count::SlowWrites.hit();
                         break 4008;
                     }
+                }
+                // During an inconclusive audit, consume transport controls only.
+                // Never replay moves made while permissions were unknown. Hold
+                // complete outgoing frames in order, including durable receipts.
+                let waiting = saving.is_some_and(|(mark, _)| !crate::archive::durable(mark));
+                let audit = link.permit.blocked();
+                if audit || waiting {
+                    // A prefetched action must not cross an authorization gap.
+                    if deferred.take().is_some() {
+                        ignored += 1;
+                    }
+                    if link.permit.expired()
+                        || saving.is_some_and(|(_, start): (u64, std::time::Instant)| {
+                            start.elapsed() >= Duration::from_secs(30)
+                        })
+                    {
+                        break 1013;
+                    }
+                    // Only a generic keepalive may bypass the journal. This
+                    // carries neither game state nor an operation receipt.
+                    if !audit
+                        && waiting
+                        && welcomed
+                        && std::time::Instant::now() >= next_notice
+                        && link.permit.can_send()
+                    {
+                        let frame =
+                            wire::control(&json!({"type":"service","saving":true,"at":now()}));
+                        let len = frame.len();
+                        if !matches!(
+                            timeout(Duration::from_secs(3), socket.send(Message::Binary(frame)))
+                                .await,
+                            Ok(Ok(()))
+                        ) {
+                            Count::SlowWrites.hit();
+                            break 4008;
+                        }
+                        Count::Outbound.add(len as u64);
+                        next_notice = std::time::Instant::now() + Duration::from_secs(3);
+                    }
+                    paused = true;
+                    tokio::select! {
+                        biased;
+                        code=&mut link.end=>break code.unwrap_or(1011),
+                        input=socket.recv()=>match input {
+                          Some(Ok(Message::Ping(_) | Message::Pong(_)))=>{},
+                          Some(Ok(Message::Binary(data)))=>{Count::Inbound.add(data.len() as u64);ignored+=1;if ignored>720{break 4008}},
+                          Some(Ok(Message::Text(_)))=>break INVALID,
+                          _=>break 1001,
+                        },
+                        _=tokio::time::sleep(Duration::from_millis(60))=>{}
+                    }
+                    continue;
+                }
+                if paused {
+                    if !app.room().await.resume_transport(
+                        id,
+                        link.generation,
+                        ignored > 0 || saving.is_some(),
+                    ) {
+                        break 1013;
+                    }
+                    paused = false;
+                    saving = None;
+                    ignored = 0;
+                    resumed = Some(std::time::Instant::now());
+                    next_probe = std::time::Instant::now();
                 }
                 // A revoke drops the output sender and signals the reason in
                 // one critical section. Prioritize the reason even if both
@@ -333,57 +649,162 @@ async fn play(app: App, mut socket: WebSocket, token: String) {
                 let ready = tokio::select! {
                     biased;
                     code=&mut link.end=>break code.unwrap_or(1011),
-                    ready=async {tokio::select!{
-                        out=link.frames.recv()=>Ok(out),
-                        incoming=socket.recv()=>Err(incoming),
-                    }}=>ready,
+                    ready=async {
+                        if let Some((mark, start)) = publishing {
+                            let until = start + Duration::from_millis(450);
+                            // Clock exchange stays responsive during group commit.
+                            // Preserve the very first pending action and stop reading
+                            // beyond it, retaining bounded transport backpressure.
+                            return tokio::select! {
+                                biased;
+                                _ = tokio::time::timeout_at(until.into(), crate::archive::committed(mark)) => Ok(held.pop_front()),
+                                incoming = socket.recv(), if welcomed && deferred.is_none() => Err(incoming),
+                            }
+                        }
+                        if !held.is_empty() { return Ok(held.pop_front()) }
+                        if let Some(m) = deferred.take() { return Err(Some(Ok(m))) }
+                        tokio::select!{
+                            out=link.frames.recv()=>Ok(out),
+                            incoming=socket.recv()=>Err(incoming),
+                        }
+                    }=>ready,
+                    _=tokio::time::sleep_until(next_probe.into())=>continue
                 };
                 let message = match ready {
                     Ok(Some(frame)) => {
-                        let write = send_ready(&mut socket, &mut link.frames, frame);
+                        held.push_front(frame);
+                        if link.permit.blocked() {
+                            continue;
+                        }
+                        if let Some((mark, since)) = publishing.take() {
+                            if !crate::archive::durable(mark) {
+                                saving = Some((mark, since));
+                                // Keep the entire batch and start the independent
+                                // storage deadline, never the slow socket deadline.
+                                paused = true;
+                                continue;
+                            }
+                        } else {
+                            let mark = stage_batch(&mut link.frames, &mut held);
+                            if !crate::archive::durable(mark) {
+                                publishing = Some((mark, std::time::Instant::now()));
+                                continue;
+                            }
+                        }
+                        let write = send_ready(&mut socket, &mut held, &link.permit, resumed);
                         if !matches!(timeout(Duration::from_secs(3), write).await, Ok(Ok(()))) {
+                            if !link.permit.retained() {
+                                break crate::room::REVOKED;
+                            }
+                            if link.permit.blocked() {
+                                break 1013;
+                            }
+                            Count::SlowWrites.hit();
                             break 4008;
                         }
+                        welcomed |= held.is_empty();
                         continue;
                     }
                     Err(Some(Ok(message))) => message,
                     _ => break 1001,
                 };
-                let at = now();
+                if link.permit.blocked() {
+                    paused = true;
+                    ignored += 1;
+                    continue;
+                }
+                if publishing.is_some()
+                    && let Message::Binary(data) = &message
+                    && !(data.len() == 9 && data[0] == 0x73)
+                {
+                    deferred = Some(message);
+                    continue;
+                }
+                if let Message::Binary(data) = &message {
+                    Count::Inbound.add(data.len() as u64);
+                    Count::Messages.hit();
+                    frames += 1;
+                    bytes += data.len() as u64;
+                    if app.gate.is_some() {
+                        match app.direct(id, link.generation, data).await {
+                            Ok(true) => continue,
+                            Err(code) => break code,
+                            Ok(false) => {}
+                        }
+                    }
+                }
                 let waiting = {
-                    let mut hub = app.room();
+                    let mut hub = app.lock(Time::MessageWait, Time::MessageHeld).await;
+                    let at = now();
                     if let Err(code) = hub.check(id, link.generation, at) {
+                        if code == 1013 && link.permit.retained() {
+                            paused = true;
+                            ignored += 1;
+                            continue;
+                        }
                         break code;
                     }
                     match message {
-                        Message::Binary(data) => {
-                            frames += 1;
-                            bytes += data.len() as u64;
-                            match hub.binary(id, &data, at) {
-                                Ok(wait) => wait,
-                                Err(code) => break code,
-                            }
-                        }
+                        Message::Binary(data) => match hub.binary(id, &data, at, welcomed) {
+                            Ok(wait) => wait,
+                            Err(code) => break code,
+                        },
                         Message::Pong(value) => {
                             if let Some((nonce, sent)) = probe
                                 && value.as_ref() == nonce
                             {
                                 rtt = sent.elapsed().as_millis().clamp(1, 9999) as u16;
+                                Time::RoundTrip.record(sent.elapsed());
                                 hub.latency(id, rtt);
                                 probe = None;
                             }
-                            false
+                            Pending::Done
                         }
-                        Message::Ping(_) => false,
+                        Message::Ping(_) => Pending::Done,
                         Message::Close(_) => break 1000,
                         Message::Text(_) => break INVALID,
                     }
                 };
-                if waiting {
-                    // One pending save per socket. No lock or transaction
-                    // across an await. Other players can join the same commit.
-                    tokio::time::sleep(Duration::from_millis(1)).await;
-                    app.room().flush_saves(now());
+                match waiting {
+                    Pending::Done => {}
+                    Pending::Clock(frame) => {
+                        // Only an authenticated, validated Pong can bypass a
+                        // room checkpoint. Never bypass a session fence.
+                        if link.permit.can_send() {
+                            let size = frame.len();
+                            if !matches!(
+                                timeout(
+                                    Duration::from_secs(3),
+                                    socket.send(Message::Binary(frame))
+                                )
+                                .await,
+                                Ok(Ok(()))
+                            ) {
+                                Count::SlowWrites.hit();
+                                break 4008;
+                            }
+                            Count::Frames.hit();
+                            Count::Outbound.add(size as u64);
+                        }
+                    }
+                    Pending::Volley | Pending::TownSnow => {
+                        if matches!(waiting, Pending::TownSnow) {
+                            // No timer or artificial delay for a dodge-sensitive
+                            // projectile. Give other ready sockets a single turn.
+                            tokio::task::yield_now().await;
+                        } else {
+                            tokio::time::sleep(Duration::from_millis(1)).await;
+                        }
+                        app.lock(Time::SaveWait, Time::SaveHeld)
+                            .await
+                            .flush_shots(now());
+                    }
+                    Pending::Write(op) => {
+                        let (op, status) = op.resolve().await;
+                        app.lock(Time::SaveWait, Time::SaveHeld)
+                            .await
+                            .complete(op, status, now());
+                    }
                 }
             };
             crate::diagnostics::event(
@@ -395,7 +816,12 @@ async fn play(app: App, mut socket: WebSocket, token: String) {
                 "ws.close",
                 json!({"conn":link.generation,"player":id,"code":code,"duration_ms":since.elapsed().as_millis() as u64,"frames_in":frames,"bytes_in":bytes,"last_rtt_ms":rtt}),
             );
-            app.room().leave(id, link.generation);
+            if matches!(code, 1000 | 4001 | 4004) {
+                Count::OrderlyClose.hit()
+            } else {
+                Count::UnexpectedClose.hit()
+            }
+            app.room().await.leave(id, link.generation);
             code
         }
     };

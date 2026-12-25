@@ -1,6 +1,6 @@
 use crate::{
     catalog::{Dress, GAME, Spot},
-    db::{Character, Database},
+    db::Character,
     scene::Scenes,
     wire::{Point, Pose, State},
 };
@@ -10,12 +10,22 @@ use serde_json::{Value, json};
 const FIRE_MS: i64 = 1000;
 const LARGE_MS: i64 = 2000;
 const SNOW_MS: i64 = 240;
-const DRESS_MS: i64 = 5000;
+use crate::reliability::{self, settings};
+const THROTTLED: &str = "服务器忙，请稍候再试";
+fn intervals() -> [i64; 3] {
+    let i = reliability::level();
+    let cfg = settings();
+    [
+        cfg.common_fire_ms[i] as i64,
+        cfg.heavy_fire_ms[i] as i64,
+        cfg.snow_ms[i] as i64,
+    ]
+}
 fn dress_deadline(last: i64) -> i64 {
     if last == 0 {
         0
     } else {
-        last.saturating_add(DRESS_MS)
+        last.saturating_add(settings().dress_ms[reliability::level()] as i64)
     }
 }
 
@@ -30,7 +40,6 @@ fn dress_deadline_is_per_success() {
 }
 pub type Decision<T> = Result<T, &'static str>;
 const DENIED: &str = "无法执行这个动作";
-const SAVE: &str = "存档失败，请稍后重试";
 const BUSY: &str = "普通烟花每秒可放一次";
 const GONE: &str = "道具已失效";
 
@@ -196,21 +205,43 @@ impl Avatar {
         }
         state
     }
-    pub fn collect(&mut self, db: &Database, category: String, id: String) -> Decision<()> {
+    pub fn can_collect(&self, category: &str, id: &str) -> Decision<bool> {
         if !GAME
             .collectibles
-            .get(&category)
-            .is_some_and(|list| list.contains(&id))
+            .get(category)
+            .is_some_and(|list| list.contains(id))
         {
             return Err(DENIED);
         }
-        let bag = self.data.collected.entry(category.clone()).or_default();
-        if !bag.contains(&id) {
-            db.find(self.id, &category, &id).map_err(|e| {
-                crate::diagnostics::storage("find", Some(self.id), &e);
-                SAVE
-            })?;
-            bag.insert(id);
+        Ok(!self
+            .data
+            .collected
+            .get(category)
+            .is_some_and(|set| set.contains(id)))
+    }
+    pub fn check_dress(&self, dress: &Dress, at: i64) -> Decision<()> {
+        let level = reliability::level();
+        if settings().dress_ms[level] == 0 || reliability::disk() >= 3 {
+            return Err(THROTTLED);
+        }
+        if at < self.dress_ready() {
+            if level >= 2 {
+                return Err(THROTTLED);
+            }
+            return Err("每 5 秒只能换装一次");
+        }
+        if *dress == self.data.dress {
+            return Err("已穿戴这套装扮");
+        }
+        if !dress.base_only()
+            || !dress.art.matches(dress)
+            || !dress.valid(
+                self.data.dress.badge,
+                &self.data.suits,
+                &self.data.collected,
+            )
+        {
+            return Err("暂不能穿戴这套服饰");
         }
         Ok(())
     }
@@ -226,27 +257,51 @@ impl Avatar {
         }
         Ok(())
     }
-    // The two expensive launch categories survive reconnects and restarts.
-    // Ordinary snowballs are tracked by the room without writing on each throw.
+    // Remaining deadlines survive socket replacement. A short conservative
+    // startup window also covers crashes during the immediately preceding shot.
+    pub fn restore_cooldowns(&mut self, started: i64, ready: [i64; 3]) {
+        self.data.last_fire = self
+            .data
+            .last_fire
+            .max(started)
+            .max(ready[0].saturating_sub(FIRE_MS));
+        self.data.last_large = self
+            .data
+            .last_large
+            .max(started)
+            .max(ready[1].saturating_sub(LARGE_MS));
+        self.snow = started.max(ready[2].saturating_sub(SNOW_MS));
+    }
     pub fn fire_ready(&self) -> [i64; 3] {
+        let [normal, heavy, snow] = intervals();
+        [
+            self.data.last_fire.saturating_add(normal),
+            self.data.last_large.saturating_add(heavy),
+            self.snow.saturating_add(snow),
+        ]
+    }
+    // Persist the actual shot instant independently of the transient policy.
+    pub fn base_deadlines(&self) -> [i64; 3] {
         [
             self.data.last_fire.saturating_add(FIRE_MS),
             self.data.last_large.saturating_add(LARGE_MS),
             self.snow.saturating_add(SNOW_MS),
         ]
     }
-    fn fire(&mut self, db: &Database, at: i64, large: bool) -> Decision<()> {
+    fn fire(&mut self, at: i64, large: bool) -> Decision<()> {
+        if reliability::safe() || intervals()[usize::from(large)] == 0 {
+            return Err(THROTTLED);
+        }
         if at < self.fire_ready()[usize::from(large)] {
+            if reliability::level() >= 2 {
+                return Err(THROTTLED);
+            }
             return Err(if large {
                 "大型烟花每 2 秒可放一次"
             } else {
                 BUSY
             });
         }
-        db.record_fire(self.id, at, large).map_err(|e| {
-            crate::diagnostics::storage("fire", Some(self.id), &e);
-            SAVE
-        })?;
         if large {
             self.data.last_large = at
         } else {
@@ -254,13 +309,7 @@ impl Avatar {
         }
         Ok(())
     }
-    pub fn act(
-        &mut self,
-        world: &mut World,
-        db: &Database,
-        cmd: &mut Command,
-        at: i64,
-    ) -> Decision<Applied> {
+    pub fn act(&mut self, world: &mut World, cmd: &mut Command, at: i64) -> Decision<Applied> {
         use Command::*;
         if self.meadow
             && matches!(
@@ -325,30 +374,8 @@ impl Avatar {
                     return Err(DENIED);
                 }
             }
-            Dress { dress } => {
-                if at < self.dress_ready() {
-                    return Err("每 5 秒只能换装一次");
-                }
-                if *dress == self.data.dress {
-                    return Err("已穿戴这套装扮");
-                }
-                if !dress.base_only()
-                    || !dress.art.matches(dress)
-                    || !dress.valid(
-                        self.data.dress.badge,
-                        &self.data.suits,
-                        &self.data.collected,
-                    )
-                {
-                    return Err("暂不能穿戴这套服饰");
-                }
-                db.dress(self.id, dress, at).map_err(|e| {
-                    crate::diagnostics::storage("dress", Some(self.id), &e);
-                    SAVE
-                })?;
-                self.data.dress = dress.clone();
-                self.data.last_dress = at;
-            }
+            // A wardrobe change is applied by the persistence receipt alone.
+            Dress { .. } => return Err(DENIED),
             Launch { flight: f } => {
                 let moving = f.item == "snowball" || GAME.launchers.contains(&f.item);
                 let speed = f.velocity.distance(Point::default());
@@ -378,7 +405,11 @@ impl Avatar {
                     return Err("场内挂鞭已满，先去点燃一挂吧");
                 }
                 if f.item == "snowball" {
-                    if at - self.snow < SNOW_MS {
+                    let wait = intervals()[2];
+                    if wait == 0 {
+                        return Err(THROTTLED);
+                    }
+                    if at - self.snow < wait {
                         return Err("请稍等再扔雪球");
                     }
                     self.snow = at;
@@ -386,7 +417,7 @@ impl Avatar {
                     if !GAME.supplies.contains(&f.item) {
                         return Err(DENIED);
                     }
-                    self.fire(db, at, GAME.large_fireworks.contains(&f.item))?;
+                    self.fire(at, GAME.large_fireworks.contains(&f.item))?;
                 }
                 if moving {
                     self.shot = at;
@@ -418,7 +449,7 @@ impl Avatar {
                     return Err(GONE);
                 }
                 if p.flight.mount.is_some() {
-                    self.fire(db, at, false)?;
+                    self.fire(at, false)?;
                 }
                 p.taps += 1;
                 p.last = at;
@@ -426,7 +457,7 @@ impl Avatar {
             }
             Use { item } => {
                 if item == "sparkler" {
-                    self.fire(db, at, false)?
+                    self.fire(at, false)?
                 } else if !GAME.lanterns.contains(item)
                     && !GAME.trinkets.contains(item)
                     && !matches!(item.as_str(), "helium" | "flowers")
@@ -463,7 +494,7 @@ impl Avatar {
                 };
                 if let Some(item) = item {
                     if item == "sparkler" {
-                        self.fire(db, at, false)?;
+                        self.fire(at, false)?;
                     }
                     self.carry.toggle(item, at);
                     with_carry = true;
