@@ -60,7 +60,8 @@
     "build:multiplayer": "tsc --noEmit -p client && vite build --config client/vite.config.ts --mode multiplayer && node scripts/verify-packs.mjs --site=tmp/workers/multiplayer",
     "test:multiplayer": "npm --prefix client test && node client/tools/catalog.mjs --check",
     "test:server": "node scripts/test-server.mjs",
-    "test:client": "node client/tests/entry.mjs"
+    "test:client": "node client/tests/entry.mjs",
+    "check:app": "tsc --noEmit -p app"
   },
   "dependencies": {
     "three": "0.187.0"

@@ -1,10 +1,6 @@
-# 芙芙的跨年夜 · 联机公共模块
+# 芙芙的跨年夜 · 应用公共层
 
-一场可以离线游玩的三维跨年夜游。走进雪镇，去小屋换装，到钟楼附近收集信物，在花海放烟花，或者打开相机留下一张合影。场景、角色和烟花由 TypeScript 与 Three.js 在本机渲染。
-
-## 运行联机开发入口
-
-本分支共享登录、协议、场景、游戏房间和四款小游戏。面向玩家的入口分别在 `multiplayer-web` 和 `multiplayer-app`。在 Node.js 24.12+ 环境执行 `npm ci`，再用 `npm run dev:multiplayer` 启动开发入口。它连接本机回环服务，不保存密码。服务端创建账号和启动方法见[独立服务端](https://github.com/patrick-0079/fmm-2027-new-year-server#readme)。联机调试、协议校验和跨仓库测试见[联机开发手册](client/README.md)。
+本分支维护独立于操作系统的单机和联机应用接口。系统集成见 [Windows](https://github.com/patrick-0079/fmm-2027-new-year-client/tree/multiplayer-win) 和 [Android](https://github.com/patrick-0079/fmm-2027-new-year-client/tree/multiplayer-android) 分支。参阅[应用平台接口](app/README.md)与[共享网络、协议和游戏模块](client/README.md)。
 
 ## 单机游玩
 
