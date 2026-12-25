@@ -23,6 +23,38 @@ try {
     return route.continue()
   })
   const site = server.resolvedUrls.local[0]
+  const display = { width: 866, height: 412 }
+  const mobile = await browser.newPage({ hasTouch: true, viewport: display, screen: display })
+  await mobile.route('**/*', (route) => {
+    const url = new URL(route.request().url())
+    return url.origin === new URL(site).origin || url.hostname === '127.0.0.1'
+      ? route.continue()
+      : route.abort()
+  })
+  await mobile.goto(site)
+  await mobile.waitForSelector('#room-state[data-ready]')
+  await mobile.focus('[name=account]')
+  const emulation = await mobile.context().newCDPSession(mobile)
+  await emulation.send('Emulation.setDeviceMetricsOverride', {
+    width: 866,
+    height: 151,
+    screenWidth: 866,
+    screenHeight: 412,
+    deviceScaleFactor: 1,
+    mobile: false,
+  })
+  await mobile.waitForFunction(() => innerHeight === 151 && screen.height === 412)
+  await mobile.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+  await mobile.keyboard.type('keyboard_test')
+  assert.equal(await mobile.inputValue('[name=account]'), 'keyboard_test')
+  assert(await mobile.isHidden('#screen-shape'))
+  await emulation.detach()
+  await mobile.setViewportSize({ width: 412, height: 866 })
+  await mobile.waitForSelector('#screen-shape[open][data-shape=portrait]')
+  await mobile.setViewportSize(display)
+  await mobile.waitForSelector('#screen-shape', { state: 'hidden' })
+  await mobile.close()
+  console.log('PASS soft keyboard keeps input focus, portrait notice follows rotation')
   for (const mismatch of ['protocol', 'catalog']) {
     await page.route('**/api/login', (route) =>
       route.fulfill({

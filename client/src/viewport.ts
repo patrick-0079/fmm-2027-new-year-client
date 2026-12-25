@@ -28,7 +28,19 @@ export function screenNotice(suspend: () => undefined | (() => void)) {
     release = undefined
   }
   function refresh() {
-    const kind = innerWidth <= innerHeight ? 'portrait' : deviceNotice(innerWidth, innerHeight, false, false)
+    // A landscape keyboard can leave only a narrow strip of the page. Opening a
+    // modal there steals input focus and starts a resize / focus loop.
+    const keyboard =
+      navigator.maxTouchPoints > 0 &&
+      innerWidth > innerHeight &&
+      (document.activeElement?.matches('input:not([type=checkbox]), textarea, [contenteditable=true]') ||
+        (document.body.classList.contains('at-door') &&
+          innerHeight < 0.8 * Math.min(screen.height, screen.width)))
+    const kind = keyboard
+      ? ''
+      : innerWidth <= innerHeight
+        ? 'portrait'
+        : deviceNotice(innerWidth, innerHeight, false, false)
     if (kind !== dismissed) dismissed = ''
     if (!kind || kind === dismissed) {
       close()

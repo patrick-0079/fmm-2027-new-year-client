@@ -4,6 +4,7 @@ export type GameHost = {
   scope: string
   savePhoto?: (photo: Blob, name: string) => Promise<boolean>
   screen?: {
+    handheld?: boolean
     fullscreen: () => boolean
     toggle: () => Promise<void>
     changed: (listener: () => void) => void
