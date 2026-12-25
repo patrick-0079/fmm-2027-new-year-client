@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
 import { checkChannel, sites, releaseFiles } from './pack-policy.ts'
+import { prepareSite, configPath } from './site.mjs'
 import { localRelease } from './local-release.mjs'
 const manifest = 'game-packs.json'
 const digest = (b) => createHash('sha256').update(b).digest('hex')
@@ -62,8 +63,8 @@ export async function verifySite(index, html, site, checkPage, download = fetch)
 export function deployArgs(channel) {
   checkChannel(channel)
   return channel === 'main'
-    ? ['deploy', '--config', 'wrangler.jsonc']
-    : ['preview', '--config', 'wrangler.preview.jsonc', '--name', 'preview']
+    ? ['deploy', '--config', configPath(channel)]
+    : ['preview', '--config', configPath(channel), '--name', 'preview']
 }
 
 export async function publish({ channel, branch, index, read, deploy, verify }) {
@@ -91,9 +92,10 @@ async function run(channel) {
   checkChannel(channel)
   const dir = join('tmp', 'workers', channel)
   const release = localRelease(channel, [
-    [channel === 'preview' ? 'build:worker:preview' : 'build:worker'],
+    [channel === 'preview' ? 'build:site:preview' : 'build:site'],
     ['packs:verify', '--', '--site=' + dir],
   ])
+  await prepareSite(channel, sites[channel], process.env.FMM_WORKER_NAME, release.dryRun)
   const index = JSON.parse(await readFile(join(dir, manifest), 'utf8'))
   const html = await readFile(join(dir, 'index.html'), 'utf8')
   await publish({

@@ -4,7 +4,7 @@ import { localRelease, releaseHead } from '../scripts/local-release.mjs'
 
 const sha = 'a'.repeat(40)
 const other = 'b'.repeat(40)
-const branches = ['main', 'preview', 'codex/multiplayer']
+const branches = ['main', 'preview', 'multiplayer-web']
 const env = { npm_execpath: 'npm-cli.js' }
 
 function git(branch, changes = {}) {
@@ -29,7 +29,8 @@ function git(branch, changes = {}) {
 test('三个目标都需要检出匹配分支、远程完整 SHA 一致、待发布文件已提交', () => {
   for (const branch of branches) {
     const files = '?? doc/fireworks/封面.png\0?? output/pdf/report.zip\0'
-    assert.equal(releaseHead(branch, git(branch, { files })), sha)
+    assert.equal(releaseHead(branch, git(branch)), sha)
+    assert.throws(() => releaseHead(branch, git(branch, { files })))
     for (const changes of [
       { branch: '' },
       { branch: 'other' },
@@ -49,7 +50,7 @@ test('三个目标都需要检出匹配分支、远程完整 SHA 一致、待发
 
 test('先核对、再构建、上传前重新核对，Wrangler 记录对应提交', () => {
   const events = []
-  const build = [['build:worker'], ['packs:verify', '--', '--site=tmp/workers/main']]
+  const build = [['build:site'], ['packs:verify', '--', '--site=tmp/workers/main']]
   const plan = localRelease('main', build, {
     args: [],
     env,
@@ -78,13 +79,13 @@ test('演练和只读验收会构建及核对，但绝不调用上传命令', ()
     { args: [], env: { ...env, npm_config_verify_only: 'true' } },
   ]) {
     const calls = []
-    const plan = localRelease('preview', [['build:worker:preview']], {
+    const plan = localRelease('preview', [['build:site:preview']], {
       ...mode,
       head: () => sha,
       run: (...args) => calls.push(args),
     })
     plan.upload(['preview'])
-    assert.deepEqual(calls, [[env.npm_execpath, 'run', 'build:worker:preview']])
+    assert.deepEqual(calls, [[env.npm_execpath, 'run', 'build:site:preview']])
   }
 })
 
@@ -98,7 +99,7 @@ test('拒绝云构建和未知参数，Git 不可用、分支在构建时前进�
     throw Error('offline')
   }
   assert.throws(() => start({ head: offline }), /offline/)
-  assert.throws(() => localRelease('main', [['build:worker']], { ...guard, run: offline }), /offline/)
+  assert.throws(() => localRelease('main', [['build:site']], { ...guard, run: offline }), /offline/)
   const heads = [sha, other]
   assert.throws(() => start({ head: () => heads.shift() }).upload(['deploy']), /提交发生变化/)
 })
