@@ -240,7 +240,8 @@ export class Play {
     const g = this.g,
       flight = g.toys.plan(g, id)
     if (typeof flight === 'string') return flight
-    return g.session.dispatch({ type: 'launch', flight }, g.privateMeadow) ? '' : '暂时无法燃放'
+    if (g.session.dispatch({ type: 'launch', flight }, g.privateMeadow)) return ''
+    return id === 'snowball' ? '暂时无法投掷雪球' : '暂时无法燃放'
   }
   // Adopt values supplied by the host without emitting commands back to it.
   adopt(next: Carry, resetStand = false) {

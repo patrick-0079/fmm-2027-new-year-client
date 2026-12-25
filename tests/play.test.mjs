@@ -38,7 +38,34 @@ import {
   support,
 } from '../src/rules.ts'
 import { loadWorld } from './routes.mjs'
-import { model } from '../src/blocks.ts'
+import { Build, model } from '../src/blocks.ts'
+import { heldModel } from '../src/apparel.ts'
+
+test('tide fan has no overlapping coplanar faces on either side of its folds or tassel', () => {
+  const build = new Build()
+  heldModel(build.root, 'tidefan')
+  const { bricks } = build
+  assert.ok(bricks.length > 0)
+  const axes = [
+    ['x', 'w'],
+    ['y', 'h'],
+    ['z', 'd'],
+  ]
+  for (const [i, a] of bricks.entries()) {
+    assert.equal(a.angle, 0, 'the face check assumes axis-aligned bricks in hand space')
+    for (let j = 0; j < i; j++) {
+      const b = bricks[j]
+      for (const [key, size] of axes) {
+        // Faces that only share an edge cannot compete for the same pixels.
+        if (axes.some(([k, s]) => k !== key && Math.abs(a[k] - b[k]) >= (a[s] + b[s]) / 2 - 1e-6)) continue
+        for (const side of [-0.5, 0.5]) {
+          const gap = Math.abs(a[key] - b[key] + side * (a[size] - b[size]))
+          assert.ok(gap > 1e-6, `bricks ${i} and ${j} overlap on ${key}`)
+        }
+      }
+    }
+  }
+})
 
 test('independently retired voxel meshes do not own the same WebGL buffers', () => {
   const material = new T.MeshBasicMaterial()
