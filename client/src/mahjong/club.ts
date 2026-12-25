@@ -7,6 +7,7 @@ export class MahjongClub extends TableClub<Table, Act> {
   private touch?: HTMLElement
   private pointer = ''
   private riichi = false
+  private expanded = false
   constructor(access: TableAccess) {
     super(access, {
       id: 'mahjong',
@@ -28,9 +29,19 @@ export class MahjongClub extends TableClub<Table, Act> {
   }
   protected board(t: Table) {
     this.touch = undefined
-    return board(t, this.riichi)
+    return board(t, this.riichi, this.expanded)
+  }
+  private showWaits(button: HTMLElement, expanded: boolean) {
+    this.expanded = expanded
+    button.setAttribute('aria-expanded', String(expanded))
+    this.stage.querySelector<HTMLElement>('#mj-wait-info')!.hidden = !expanded
   }
   protected cancelSelection() {
+    const toggle = this.stage.querySelector<HTMLElement>('[data-mj="waits"]')
+    if (this.expanded && toggle && !this.riichi) {
+      this.showWaits(toggle, false)
+      return true
+    }
     if (!this.riichi) return false
     this.riichi = false
     this.draw()
@@ -41,6 +52,7 @@ export class MahjongClub extends TableClub<Table, Act> {
     this.touch = undefined
   }
   protected changed(t: Table, prev?: Table) {
+    if (t.key !== prev?.key || t.number !== prev?.number || !t.play) this.expanded = false
     if (t.play?.step !== prev?.play?.step || t.number !== prev?.number) this.resetSelection()
   }
   protected unchanged(m: Table, prev: Table) {
@@ -85,7 +97,7 @@ export class MahjongClub extends TableClub<Table, Act> {
         : null
     const info = this.stage.querySelector<HTMLElement>('.mj-hint')
     if (!info) return
-    info.innerHTML = choice ? hint(this.t, Number(choice.dataset.choice)) : ''
+    info.innerHTML = choice ? hint(this.t, Number(choice.dataset.choice), true) : ''
     info.hidden = !info.innerHTML
     const face = choice?.firstElementChild?.getAttribute('data-face')
     const waits = choice ? waitingAfter(this.t.play.choices, Number(choice.dataset.choice)) : null
@@ -98,6 +110,10 @@ export class MahjongClub extends TableClub<Table, Act> {
 
   protected onButton(el: HTMLButtonElement, t: Table) {
     const op = el.dataset.mj
+    if (op === 'waits') {
+      this.showWaits(el, !this.expanded)
+      return true
+    }
     if (op === 'riichi' || op === 'cancel-riichi') {
       this.riichi = op === 'riichi'
       this.draw()

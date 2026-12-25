@@ -81,13 +81,26 @@ export function whyCard(p: Play, self: number, id: number) {
     )[id] ?? '暂无合格目标'
   )
 }
+export const boardCard = (id: number) => [3, 8, 10, 12].includes(id)
+
+// Keep the original server choice index. A plot number is never an action index.
+export function boardChoices(t: Table, slot: number) {
+  const p = t.play,
+    result = new Map<number, number>()
+  if (!p || t.watch || p.actor !== t.self || !boardCard(p.hand[slot])) return result
+  p.choices.forEach((a, index) => {
+    if (a.op === 'card' && a.slot === slot) result.set(a.target, index)
+  })
+  return result
+}
+
 export function markTargets(p: Play, slot: number) {
   const id = p.hand[slot]
   const squares = new Set<number>(),
     players = new Set<number>()
   for (const a of p.choices) {
     if (a.op !== 'card' || a.slot !== slot) continue
-    if ([3, 8, 10, 12].includes(id)) squares.add(a.target)
+    if (boardCard(id)) squares.add(a.target)
     if ([4, 11, 13, 14].includes(id)) {
       players.add(a.target)
       squares.add(p.players[a.target].pos)

@@ -1,4 +1,4 @@
-import { forkLabel, cardDetail, quoteLines, receipt } from './explain.ts'
+import { boardCard, boardChoices, forkLabel, cardDetail, quoteLines, receipt } from './explain.ts'
 import { keyName } from '../../../src/bindings.ts'
 import { escape, icon, lobby, tool, type Icon } from '../tables/panels.ts'
 import { avatar, dice, family, sigil, symbol } from './art.ts'
@@ -43,7 +43,7 @@ export function header(sound: boolean, t?: Table, live = false) {
   const btn = (a: string, label: string, p: Icon, k?: string) => ctrl(a, label, icon(p), k)
   return `<div>${t?.watch ? '<button class="mj-tool" title="退出观战" data-arc="stop">' + icon('back') + '</button>' : btn('back', t ? '退出房间' : '返回', 'back', 'KeyX')}${live ? `<div class="st-area">${maps[t!.play!.map]}<small></small></div>` : ''}</div>
  ${live ? '<div class="st-timer" title="本局剩余时间"><b data-time></b><small></small></div>' : ''}
- <div>${live ? ctrl('overview', '查看全图', symbol('wide')) + ctrl('follow', t?.watch ? '跟随行动玩家' : '回到自己', symbol('center'), 'Home') + btn('scores', t?.watch ? '资产排行与全员手牌' : '资产排行', 'score', 'Tab') + ctrl('hide', '隐藏界面', symbol('hide'), 'KeyH') + (t?.watch ? '' : ctrl('settings', '棋局设置', symbol('settings'), 'KeyO')) : ''}
+ <div>${live ? ctrl('owners', '房产归属', symbol('home')) + ctrl('overview', '查看全图', symbol('wide')) + ctrl('follow', t?.watch ? '跟随行动玩家' : '回到自己', symbol('center'), 'Home') + btn('scores', t?.watch ? '资产排行与全员手牌' : '资产排行', 'score', 'Tab') + ctrl('hide', '隐藏界面', symbol('hide'), 'KeyH') + (t?.watch ? '' : ctrl('settings', '棋局设置', symbol('settings'), 'KeyO')) : ''}
  ${t?.watch ? '' : btn('rules', '游戏手册', 'help')}${btn('sound', sound ? '关闭声音' : '开启声音', sound ? 'sound' : 'mute', 'KeyM')}</div>`
 }
 export const welcome = (code: boolean, back: number | null) =>
@@ -262,7 +262,7 @@ export function actionText(a: Action, t: Table, p: Play, b: Board) {
     case 'card': {
       const id = p.hand[a.slot]
       if (id === 0) return a.target + ' 点'
-      if ([3, 8, 10, 12].includes(id)) return tile(a.target)
+      if (boardCard(id)) return tile(a.target)
       if ([4, 11, 13, 14].includes(id)) return who(t, a.target)
       return '使用'
     }
@@ -288,7 +288,30 @@ export function actionButtons(p: Play, t: Table, b: Board, slot = -1) {
     })
     .join('')
 }
-export function actions(t: Table, p: Play, b: Board) {
+function targetPanel(t: Table, p: Play, b: Board, slot: number) {
+  const id = p.hand[slot]
+  const choices = boardChoices(t, slot)
+  const list = Array.from(choices, ([k, index]) => {
+    const lot = p.plots.find(([i]) => i === k)
+    const owner = lot ? flag(lot[1]) + who(t, lot[1]) + ' · ' + styles[lot[2]] : title(b.tiles[k], b.map)
+    return `<button data-act="${index}"><b>${k + 1} 号</b><span>${owner}</span></button>`
+  }).join('')
+  const prompt =
+    id === 12
+      ? '点选金框建筑，降一级'
+      : id === 8
+        ? '点选金框地产，升一级'
+        : id === 10
+          ? '点选金框地块放路障'
+          : '点选金框设施前往'
+  return `<div class="st-aim"><strong>${cards[id][0]}</strong>
+    <p>${prompt}</p>
+    <button type="button" data-mj="cancel-target">取消 <kbd>${key('KeyX')}</kbd></button>
+    <details><summary>目标列表 · ${choices.size}</summary><div>${list}</div></details>
+    <details><summary>用卡说明</summary><small>${cardDetail(id)}</small></details>
+  </div>`
+}
+export function actions(t: Table, p: Play, b: Board, slot = -1) {
   const turn = !t.watch && t.self === p.actor,
     mine = p.players[t.self],
     a = p.players[p.actor],
@@ -322,6 +345,7 @@ export function actions(t: Table, p: Play, b: Board) {
   const rolled = p.motion.who === p.turn && p.motion.dice.length && p.phase === 'walking'
   const head = `<div class="st-turn"><b>${alert}</b><span data-turn-time></span></div><div class="st-track"><i></i></div>`
   if (t.watch) return head + `<p class="st-state">${state}</p>`
+  if (slot >= 0) return head + targetPanel(t, p, b, slot)
   const cancel = mine.auto ? `<button class="st-manual" data-mj="manual">取消托管</button>` : ''
   let body = ''
   if (canRoll >= 0) {

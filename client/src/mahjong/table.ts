@@ -16,7 +16,7 @@ const labels = {
   riichi: '立直',
   discard: '打出',
 }
-import { waitPanel, waitingAfter, hint } from './hints.ts'
+import { listen, waitingAfter, hint } from './hints.ts'
 export { waitingAfter, hint }
 
 function meld(m: Meld, who: number) {
@@ -94,7 +94,7 @@ function palm(t: Table, riichi: boolean) {
     })
     .join('')}${h.melds.map((m) => meld(m, t.self)).join('')}</div>`
 }
-export function board(t: Table, riichi: boolean) {
+export function board(t: Table, riichi: boolean, expanded = false) {
   const p = t.play!,
     my = p.choices.length > 0,
     mine = p.turn === t.self
@@ -109,9 +109,7 @@ export function board(t: Table, riichi: boolean) {
         : escape(t.seats[p.turn]!.name) + ' 出牌中'
   const current = p.event
   const clock = '<b class="mj-timer"></b>'
-  const waiting = p.waits.length
-    ? `<div class="mj-listen">${waitPanel(p.waitInfo, '听牌', p.claim ?? p.draw)}</div>`
-    : ''
+  const waiting = p.waits.length ? listen(p.waitInfo, p.claim ?? p.draw, expanded) : ''
   return `<div class="mj-felt"><div class="mj-inlay"></div>
  <div class="mj-dora"><div>宝牌指示牌</div><div>${tiles(p.dora) + back.repeat(5 - p.dora.length)}</div></div>
  <div class="mj-mat">
@@ -125,9 +123,15 @@ export function board(t: Table, riichi: boolean) {
  ${current ? `<div class="mj-event">${tile(current.tile)}<span>${escape(t.seats[current.seat]!.name)}<b>${current.kind}</b></span></div>` : ''}
  <div class="mj-prompt ${my ? 'mine' : ''}" aria-live="polite">${clock}<span>${main}</span></div>
  <div class="mj-hint" hidden></div>${waiting}
- ${p.choices.some((c) => ['chi', 'pon', 'kan'].includes(c.kind)) ? `<div class="mj-call-note">${p.hands[t.self].melds.every((m) => m.kind === 'closed') ? '吃碰明杠将失去门清，不能立直' : '已副露，和牌仍需有役'}</div>` : ''}
- <div class="mj-actions">${acts(t, riichi)}</div>
- ${p.claim !== null && my ? `<div class="mj-claim">${tile(p.claim)}</div>` : ''}
+ <div class="mj-reply">
+  ${
+    p.claim !== null && my
+      ? `<div class="mj-offer"><div class="mj-claim">${tile(p.claim)}</div>
+    ${p.choices.some((c) => ['chi', 'pon', 'kan'].includes(c.kind)) ? `<div class="mj-call-note">${p.hands[t.self].melds.every((m) => m.kind === 'closed') ? '吃碰明杠后不能立直' : '已副露，和牌仍需有役'}</div>` : ''}</div>`
+      : ''
+  }
+  <div class="mj-actions">${acts(t, riichi)}</div>
+ </div>
  ${palm(t, riichi)}
  </div>`
 }

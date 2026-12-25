@@ -47,7 +47,10 @@ const template = `<div class="ice-haze"></div><div class="ice-tags"></div>
 <div class="ice-state" role="status" hidden><strong></strong><span></span></div>
 <div class="ice-aim"><div class="ice-cross"></div><div class="ice-confirm"></div><div class="ice-hits"></div>
 <div class="ice-ammo"><i></i><i></i><i></i></div><div class="ice-rest"></div></div>
-<div class="ice-guide"></div>
+<button type="button" class="ice-guide" data-play="guide" aria-expanded="false">
+  <span class="ice-unlock"></span><span class="ice-guide-title">操作提示</span>
+  <span class="ice-guide-keys" hidden></span><i aria-hidden="true"></i>
+</button>
 <div class="ice-feed" aria-live="polite"></div>
 <div class="ice-stick"><i></i></div>
 <div class="ice-touch-actions">${buttons.slice(4).join('')}</div>
@@ -174,7 +177,8 @@ export class Hud {
     this.series = get('.ice-details small')
     this.difficulty = get('.ice-difficulty')
     label(this.difficulty, '机器人难度 · ' + levels[start.difficulty ?? 'normal'])
-    const guide = get('.ice-guide')
+    const guide = get('.ice-guide-keys')
+    label(get('.ice-unlock'), hints('~', 'fight') + ' 解锁鼠标')
     for (const [keys, desc] of [
       ['WASD', '移动'],
       ['Shift', '快跑'],
@@ -205,6 +209,11 @@ export class Hud {
       const op = (e.target as Element).closest<HTMLButtonElement>('button')?.dataset.play
       if (!op) return
       switch (op) {
+        case 'guide':
+          guide.hidden = !guide.hidden
+          get('.ice-guide').setAttribute('aria-expanded', String(!guide.hidden))
+          root.focus({ preventScroll: true })
+          break
         case 'help':
           this.scoreboard(false)
           if (!this.blocked) this.keys.pause(true)

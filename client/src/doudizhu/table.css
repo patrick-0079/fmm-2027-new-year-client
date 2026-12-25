@@ -776,7 +776,20 @@
   border: 1px solid #efcc8482;
   color: #fcebcf;
 }
-.doudizhu .dd-counting button[aria-pressed='true'] {
+.doudizhu .dd-counting button::after {
+  content: '';
+  display: inline-block;
+  width: 0.52em;
+  height: 0.52em;
+  border: solid currentColor;
+  border-width: 2px 2px 0 0;
+  transform: translateY(-0.1em) rotate(135deg);
+  margin-left: 0.5em;
+}
+.doudizhu .dd-counting button[aria-expanded='true']::after {
+  transform: translateY(0.16em) rotate(-45deg);
+}
+.doudizhu .dd-counting button[aria-expanded='true'] {
   background: #fee0a4;
   color: #582332;
 }

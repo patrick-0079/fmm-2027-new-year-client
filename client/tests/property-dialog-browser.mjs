@@ -91,7 +91,7 @@ async function start() {
   assert(await auto.evaluate((el) => el === document.activeElement))
   await p.keyboard.press('x')
   await nextTurn(host)
-  const slot = p.locator(dialog + '[open][data-panel=slot]')
+  const slot = p.locator(dialog + '[open][data-panel=slot], .property .st-aim')
   const step = host.play.step
   await p.keyboard.press('1')
   await slot.waitFor({ timeout: 2000 })

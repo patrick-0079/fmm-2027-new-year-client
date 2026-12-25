@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { registerHooks } from 'node:module'
 import { PerspectiveCamera, Vector3 } from 'three'
-import { pathPreview } from '../src/property/explain.ts'
+import { boardChoices, pathPreview } from '../src/property/explain.ts'
+import { placeSign } from '../src/property/labels.ts'
 import { overview } from '../src/snow/audience.ts'
 import { maps } from '../src/snow/layout.ts'
 import { spectate, viewerBar } from '../src/arcade/spectate.ts'
@@ -213,6 +214,49 @@ test('fork preview stops at a forced block, offers a manual shield and spends au
   assert.deepEqual(see(), [3])
   p.reverse = true
   assert.deepEqual([...pathPreview(p, b, 5).ends], [3])
+})
+
+test('only current server-sanctioned board cards can target squares, retaining action indices', () => {
+  const hand = [12, 8, 3, 10, 0, 4]
+  const choices = [
+    { op: 'roll' },
+    ...hand.map((_, slot) => ({ op: 'card', slot, target: slot + 2 })),
+    { op: 'card', slot: 0, target: 42 },
+  ]
+  const table = { self: 1, play: { actor: 1, hand, choices } }
+  assert.deepEqual(
+    [...boardChoices(table, 0)],
+    [
+      [2, 1],
+      [42, 7],
+    ]
+  )
+  for (let slot = 1; slot < 4; slot++)
+    assert.deepEqual([...boardChoices(table, slot)], [[slot + 2, slot + 1]])
+  for (const slot of [-1, 4, 5, 6]) assert.equal(boardChoices(table, slot).size, 0)
+  for (const state of [{ watch: true }, { self: 0 }, { play: null }])
+    assert.equal(boardChoices({ ...table, ...state }, 0).size, 0)
+  table.play.choices = []
+  assert.equal(boardChoices(table, 0).size, 0)
+})
+
+test('projected ownership labels avoid the toolbar and other labels without moving their arrows', () => {
+  const taken = [{ left: 80, right: 200, top: 12, bottom: 49 }]
+  const at = (x) => placeSign(x, 50, 75, 68, 20, 24, 844, 390, taken)
+  const a = at(105)
+  assert.equal(a.position, 'below')
+  const b = at(164)
+  assert(b.position === 'below' && b.left >= a.left + 68)
+  assert.equal(b.left + b.tip, 164)
+  assert.equal(at(-1), undefined)
+  assert.equal(at(900), undefined)
+  const narrow = placeSign(110, 50, 66, 98, 20, 23, 140, 65, [{ left: 0, right: 90, top: 0, bottom: 65 }])
+  assert(narrow.compact)
+  const besideRoll = placeSign(867, 365, 418, 49, 18, 26, 1024, 768, [
+    { left: 840, top: 307, right: 1008, bottom: 430 },
+  ])
+  assert.equal(besideRoll.position, 'left')
+  assert(besideRoll.left + 49 < 840)
 })
 
 test('property rent preview follows the inspecting player, spectator view identifies the acting pawn', async () => {

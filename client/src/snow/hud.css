@@ -334,11 +334,31 @@
   color: #f1f6ff;
   padding: 9px 18px;
   border-radius: 14px;
-  white-space: nowrap;
+  max-width: 94vw;
+  line-height: 1.55;
+  border: 1px solid #fce2b23d;
   background: #1a2447be;
   box-shadow: 0 2px 10px #15203d26;
   font-size: clamp(12px, 1.06vw, 15px);
-  pointer-events: none;
+  cursor: pointer;
+}
+.ice-guide i {
+  display: inline-block;
+  margin-left: 0.6em;
+  width: 0.6em;
+  height: 0.6em;
+  border: solid #ffe0a1;
+  border-width: 2px 2px 0 0;
+  transform: translateY(0.15em) rotate(-45deg);
+}
+.ice-guide[aria-expanded='true'] i {
+  transform: translateY(-0.13em) rotate(135deg);
+}
+.ice-guide[aria-expanded='true'] .ice-guide-title,
+.ice-battle:not(.ice-tracking) .ice-unlock,
+.ice-tracking .ice-guide[aria-expanded='false'] :is(.ice-guide-title, i),
+.ice-tracking .ice-guide[aria-expanded='true'] .ice-unlock {
+  display: none;
 }
 .ice-guide b {
   color: #ffe0a1;
@@ -575,7 +595,7 @@
 .ice-battle.ice-tracking :is(.ice-actions, .ice-guide, .ice-actions button) {
   cursor: none;
 }
-.ice-battle.ice-tracking .ice-actions {
+.ice-battle.ice-tracking :is(.ice-actions, .ice-guide) {
   pointer-events: none;
 }
 .ice-aim {

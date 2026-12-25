@@ -123,7 +123,7 @@ function recorder(p: Play, enabled: boolean) {
   if (!p.out || p.landlord === null) return ''
   const counts = unplayed(p.cards, p.out)
   return `<div class="dd-counting">
-   <button type="button" data-dd="recorder" title="按自己的手牌和所有公开出牌计算，不区分两家" aria-pressed="${enabled}">记牌器</button>
+   <button type="button" data-dd="recorder" title="按自己的手牌和所有公开出牌计算，不区分两家" aria-expanded="${enabled}">记牌器</button>
    ${
      enabled
        ? `<div class="dd-ledger" aria-label="他家合计剩余张数，含未出的底牌"><small>他家<br>合计</small>${counts

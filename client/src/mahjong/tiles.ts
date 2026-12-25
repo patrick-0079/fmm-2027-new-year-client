@@ -28,8 +28,39 @@ function characters(k: number, red: boolean) {
 function pin(x: number, y: number, r: number, color: string) {
   return `<g transform="translate(${x} ${y}) scale(${r / 10})"><circle r="10" fill="${color}"/><circle r="6.3" fill="none" stroke="#fffbed" stroke-width="1.8"/><circle r="2.2" fill="#fffbed"/></g>`
 }
-function sou(x: number, y: number, h: number, color: string) {
-  return `<g transform="translate(${x} ${y}) scale(${h / 28})" fill="${color}"><rect x="-4" y="-13" width="8" height="26" rx="3"/><path d="M-6-13H6V-9H-6ZM-6-2H6V2H-6ZM-6 9H6V13H-6Z"/><path d="M-1-9V-2M-1 2V9" stroke="#f8f5c6" stroke-width="1.5"/></g>`
+// Keep an ivory gap between neighbouring stems even on a small discard.
+// The silhouette of each group carries the rank as well as the corner numeral.
+function bamboos(n: number, red: boolean) {
+  const s = (x: number, y: number, h: number, angle = 0, accent = false) =>
+    `<g transform="translate(${x} ${y}) rotate(${angle}) scale(${Math.min(1.15, h / 21)} ${h / 24})" fill="${red || accent ? vermillion : jade}">
+      <path d="M-5-12Q0-10 5-12V-8H3.6V-2H5V2H3.6V8H5V12Q0 10-5 12V8H-3.6V2H-5V-2H-3.6V-8H-5Z"/>
+      <path d="M-1.2-8v6M-1.2 2v6" stroke="#fff8d0" stroke-width="1.8"/></g>`
+  const pair = (y: number) => s(18, y, 25) + s(46, y, 25)
+  const row = (y: number, h: number, middle = false) => s(14, y, h) + s(32, y, h, 0, middle) + s(50, y, h)
+  switch (n) {
+    case 2:
+      return s(32, 25, 30) + s(32, 62, 30)
+    case 3:
+      return s(32, 24, 28) + s(18, 60, 30) + s(46, 60, 30)
+    case 4:
+      return pair(25) + pair(61)
+    case 5:
+      return pair(22) + s(32, 43, 25, 0, true) + pair(64)
+    case 6:
+      return row(25, 26) + row(61, 26)
+    case 7:
+      return s(32, 17, 19, 0, true) + row(42, 19) + row(67, 19)
+    case 8:
+      return [0, 1]
+        .map((i) => {
+          const y = i ? 61 : 25,
+            sign = i ? -1 : 1
+          return s(9, y, 23) + s(24, y, 21, 25 * sign) + s(40, y, 21, -25 * sign) + s(55, y, 23)
+        })
+        .join('')
+    default:
+      return row(18, 18, true) + row(43, 18, true) + row(68, 18, true)
+  }
 }
 function patterns(n: number, bamboo: boolean, red: boolean) {
   if (n === 1) {
@@ -41,47 +72,47 @@ function patterns(n: number, bamboo: boolean, red: boolean) {
       )
     return '<path d="M49 34L61 29 49 27" fill="#cb8932"/><path d="M24 55L6 75 24 67 38 49" fill="#224b7c"/><path d="M9 51Q17 36 31 36Q30 20 43 20Q55 21 52 37Q46 68 9 51" fill="#077753"/><path d="M11 46Q24 54 39 41Q29 60 11 46M47 43Q42 56 25 55" fill="#fefbe9"/><path d="M34 22 45 12 48 22" fill="#ca2739"/><circle cx="44" cy="29" r="3" fill="#fff6df"/><circle cx="45" cy="29" r="1.7" fill="#0a2242"/><path d="M30 56 29 66H36M39 55 39 64H45" fill="none" stroke-width="3" stroke="#ac302e"/>'
   }
+  if (bamboo) return bamboos(n, red)
   const mark = (x: number, y: number, c: string) =>
-    bamboo
-      ? sou(x, y, n >= 6 ? 22 : n >= 4 ? 26 : 31, red ? vermillion : c)
-      : pin(x, y, n >= 6 ? 8 : n >= 4 ? 10 : 12, red ? vermillion : c)
+    pin(x, y, n >= 6 ? 8 : n >= 4 ? 10 : 12, red ? vermillion : c)
   const two = (y: number, c: string) => mark(18, y, c) + mark(46, y, c)
   const three = (y: number, c: string) => mark(14, y, c) + mark(32, y, c) + mark(50, y, c)
-  const base = bamboo ? jade : ink
+  const base = ink
   switch (n) {
     case 2:
-      return mark(32, 25, base) + mark(32, 61, bamboo ? base : jade)
+      return mark(32, 25, base) + mark(32, 61, jade)
     case 3:
-      return mark(18, 21, base) + mark(32, 43, bamboo ? base : vermillion) + mark(46, 65, base)
+      return mark(18, 21, base) + mark(32, 43, vermillion) + mark(46, 65, base)
     case 4:
-      return two(24, base) + two(62, bamboo ? base : jade)
+      return two(24, base) + two(62, jade)
     case 5:
       return two(20, base) + mark(32, 43, vermillion) + two(66, base)
     case 6:
-      return two(19, base) + two(43, bamboo ? base : vermillion) + two(67, bamboo ? base : vermillion)
+      return two(19, base) + two(43, vermillion) + two(67, vermillion)
     case 7:
       return (
         mark(17, 18, base) +
-        mark(32, 27, bamboo ? vermillion : base) +
+        mark(32, 27, base) +
         mark(47, 36, base) +
-        two(51, bamboo ? base : vermillion) +
-        two(71, bamboo ? base : vermillion)
+        two(51, vermillion) +
+        two(71, vermillion)
       )
     case 8:
-      return bamboo
-        ? [0, 1, 2, 3]
-            .map((i) => `<g transform="translate(0 ${14 + i * 19}) scale(1 .82)">${two(0, base)}</g>`)
-            .join('')
-        : two(14, blue) + two(33, blue) + two(53, blue) + two(72, blue)
+      return two(14, blue) + two(33, blue) + two(53, blue) + two(72, blue)
     default:
-      return three(20, base) + three(43, vermillion) + three(66, bamboo ? base : jade)
+      return three(20, base) + three(43, vermillion) + three(66, jade)
   }
 }
 const marks = Array.from({ length: 37 }, (_, t) => {
   const k = face(t),
     red = t >= 34
   const body = k < 9 || k >= 27 ? characters(k, red) : patterns((k % 9) + 1, k >= 18, red)
-  return `<svg aria-hidden="true" viewBox="0 0 64 86">${body}${red ? '<path fill="#df343c" d="M53 3l7 7-7 7-7-7z"/>' : ''}</svg>`
+  const rank =
+    k < 27
+      ? `<text class="mj-rank" x="3" y="21" font-family="Arial,sans-serif" font-size="22" font-weight="900" fill="${red ? vermillion : k >= 18 ? jade : ink}">${(k % 9) + 1}</text>`
+      : ''
+  const glyph = rank ? `<g transform="translate(6 15) scale(.82 .81)">${body}</g>` : body
+  return `<svg aria-hidden="true" viewBox="0 0 64 86">${rank}${glyph}${red ? '<path fill="#df343c" d="M53 3l7 7-7 7-7-7z"/>' : ''}</svg>`
 })
 export function tile(t: number, extra = '') {
   return `<span class="mj-tile ${extra}" data-face="${face(t)}" title="${tileName(t)}">${marks[t]}</span>`

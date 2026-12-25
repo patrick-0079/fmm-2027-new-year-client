@@ -56,8 +56,8 @@
   inset: 0;
   isolation: isolate;
   --unit: min(1vh, 0.78vw);
-  --card: min(6.92vh, 6.15vw);
-  --played: 3.18em;
+  --card: min(8.85vh, 6.17vw);
+  --played: 3.48em;
   background:
     radial-gradient(ellipse 72% 74% at 50% 42%, #25757055, transparent 65%, #0b122979),
     radial-gradient(ellipse 56% 70% at 50% 50%, #28796e 0%, #1c635e 53%, #0c4046 97%);
@@ -133,20 +133,32 @@
 }
 .mj-direction.side1 {
   transform: rotate(-90deg);
+  --seat-angle: -90deg;
   --edge-mj: min(46vw, 74em);
 }
 .mj-direction.side2 {
   transform: rotate(180deg);
+  --seat-angle: 180deg;
 }
 .mj-direction.side3 {
   transform: rotate(90deg);
+  --seat-angle: 90deg;
   --edge-mj: min(46vw, 74em);
+}
+/* Seat and call orientation still convey game state. Only the corner
+   number faces the viewer, including on a sideways riichi discard. */
+.mj-tile:is(.called, .sideways) {
+  --turn-angle: 90deg;
+}
+.mj-tile .mj-rank {
+  transform-origin: 9px 13px;
+  transform: rotate(calc(0deg - var(--seat-angle, 0deg) - var(--turn-angle, 0deg)));
 }
 .mj-river {
   position: absolute;
-  top: 10.15em;
-  left: -9.86em;
-  width: 20em;
+  top: 11em;
+  left: -10.74em;
+  width: 21.48em;
   display: grid;
   grid-template-columns: repeat(6, var(--played));
   gap: 0.37em 0.12em;
@@ -433,7 +445,7 @@
 }
 .mj-hand {
   position: absolute;
-  bottom: 4.3vh;
+  bottom: 3.75vh;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -504,10 +516,8 @@
   align-self: center;
 }
 .mj-prompt,
-.mj-actions,
 .mj-hint,
-.mj-listen,
-.mj-claim {
+.mj-listen {
   position: absolute;
   display: flex;
   align-items: center;
@@ -525,8 +535,7 @@
   font-size: 1em;
   border-radius: 2em;
 }
-.mj-prompt,
-.mj-hint {
+.mj-prompt {
   left: 50%;
   transform: translateX(-50%);
   max-width: 46vw;
@@ -555,17 +564,6 @@
   background: #a6e8d522;
   color: #bde5ce;
 }
-.mj-hint {
-  bottom: 25%;
-  min-width: 15em;
-  max-width: unset;
-  z-index: 3;
-  font-size: 0.93em;
-  background: #102035f2;
-  pointer-events: none;
-  border-radius: 0.82em;
-  padding-bottom: 0.75em;
-}
 .mj-listen {
   border-radius: 0.9em;
   gap: 0.2em;
@@ -574,14 +572,24 @@
   color: #ffaaa8;
   margin-right: 0.4em;
 }
-.mj-actions {
+.mj-reply {
+  position: absolute;
   right: max(3vw, 3.7vh);
   bottom: 17.6%;
-  gap: 0.64em;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.75em;
   max-width: 36vw;
+  z-index: 3;
+}
+.mj-actions {
+  display: flex;
+  gap: 0.64em;
+  align-items: center;
   justify-content: flex-end;
   flex-wrap: wrap;
-  z-index: 3;
+  max-width: 100%;
 }
 .mj-actions button,
 .mj-actions .mj-call {
@@ -603,13 +611,20 @@
   color: #fff4ca;
   background: linear-gradient(#ed6e5f, #b22a49);
 }
+.mj-offer {
+  display: flex;
+  align-items: center;
+  gap: 0.55em;
+  padding: 0.36em 0.66em 0.56em;
+  border-radius: 0.66em;
+  border: 1px solid #ffdc9480;
+  background: #102035ef;
+}
 .mj-claim {
-  right: 24%;
-  bottom: 30%;
   filter: drop-shadow(0 0 0.8em #ffcd6d80);
 }
 .mj-claim .mj-tile {
-  width: 4em;
+  width: 2.2em;
 }
 @media (hover: hover) {
   .mj .mj-pocket[data-choice]:hover {
@@ -663,12 +678,48 @@
 }
 .mj-hint {
   z-index: 5;
-  bottom: 26%;
-  max-width: 46vw;
+  bottom: 26.5%;
+  left: max(3vw, 50vw - 90vh);
+  max-width: min(45vw - 21vh, 64vh);
   width: max-content;
+  border-radius: 0.82em;
+  pointer-events: none;
+  line-height: 1.4;
+  text-align: left;
 }
 .mj-felt:has(.mj-hint:not([hidden])) .mj-listen {
-  visibility: hidden;
+  display: none;
+}
+.mj-preview header {
+  position: static;
+  font-weight: bold;
+}
+.mj-preview small {
+  color: #d9dfdf;
+  margin-inline: 0.48em;
+}
+.mj-preview > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.44em 0.37em;
+  margin-top: 0.4em;
+}
+.mj-preview > div > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.18em;
+  color: #fff;
+}
+.mj-preview .mj-tile {
+  width: 1.56em;
+}
+.mj-preview .ron {
+  color: #9df0c6;
+}
+.mj-preview em,
+.mj-preview .none {
+  color: #ffb9ae;
 }
 .mj-insight header {
   position: static;
@@ -723,12 +774,6 @@
   margin-top: 0.45em;
 }
 .mj-call-note {
-  position: absolute;
-  right: 2.8vw;
-  bottom: 13%;
-  background: #1d262fde;
-  padding: 0.4em 0.7em;
-  border-radius: 0.6em;
   font-size: 0.9em;
   color: #ffe8bd;
 }
@@ -790,29 +835,159 @@
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
-.mj-felt .mj-listen {
-  /* Keep the waits between the left seat and our points, clear of the hand. */
-  left: 10%;
-  bottom: 29%;
-  max-width: min(27vw, 36em);
+@media (max-height: 500px) {
+  .mj-felt .mj-hint {
+    padding: 0.45em 0.66em;
+  }
 }
-.mj-felt .mj-listen .mj-insight {
-  max-height: 18vh;
+.mj-felt .mj-listen {
+  left: max(9vw, 50vw - 66vh);
+  bottom: 28%;
+  max-width: min(27vw, 41vh);
+  flex-direction: column-reverse;
+  align-items: flex-start;
+  gap: 0;
+  padding: 0;
+  min-height: 0;
+  border-radius: 0.85em;
+  border: 1px solid #ffd68c88;
+}
+.mj-listen button[data-mj='waits'] {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.65em;
+  width: 100%;
+  min-height: max(31px, 4.7vh);
+  padding: 0.4em 0.85em;
+  border: none;
+  border-radius: inherit;
+  background: linear-gradient(120deg, #223f50, #13263c);
+  font: inherit;
+  white-space: nowrap;
+}
+.mj-listen button i {
+  margin: 0 0.12em 0 0.16em;
+  width: 0.58em;
+  height: 0.58em;
+  border: solid currentColor;
+  border-width: 2px 2px 0 0;
+  transform: translateY(22%) rotate(-45deg);
+}
+.mj-listen button[aria-expanded='true'] i {
+  transform: translateY(-22%) rotate(135deg);
+}
+.mj-listen button[aria-expanded='false'] small,
+.mj-listen button[aria-expanded='true'] :is(em, .mj-outs),
+.mj-listen #mj-wait-info header {
+  display: none;
+}
+.mj-listen button small {
+  font-size: 0.8em;
+  color: #e2e9e9;
+  font-weight: normal;
+}
+.mj-listen button[aria-expanded='true'] {
+  justify-content: space-between;
+}
+.mj-outs {
+  display: inline-flex;
+  gap: 0.22em;
+  padding-bottom: 0.18em;
+}
+.mj-outs .mj-tile {
+  width: 1.35em;
+}
+.mj-listen button em {
+  padding: 0.08em 0.45em;
+  background: #5b3043;
+  color: #ffd6cb;
+  border-radius: 0.4em;
+  font-weight: 700;
+}
+.mj-listen #mj-wait-info {
+  min-width: 0;
+  max-width: 100%;
+}
+.mj-felt .mj-listen #mj-wait-info .mj-insight {
+  max-height: calc(21.5vh - max(4.7vh, 31px));
+  padding: 0.65em 0.8em;
+  white-space: normal;
+  text-align: left;
+}
+.mj-listen #mj-wait-info .mj-insight > div {
+  margin-top: 0;
+}
+.mj-insight.compact header small {
+  color: #ffc3b2;
+  font-weight: bold;
 }
 @media (max-aspect-ratio: 4/3) {
   .mj-felt .mj-listen {
-    bottom: 32%;
+    left: 7vw;
+    bottom: 27.5%;
   }
-  .mj-felt .mj-listen .mj-insight {
-    max-height: 14vh;
-  }
-}
-.mj-felt .mj-call-note {
-  max-width: 38vw;
 }
 @media (max-height: 500px) {
-  .mj-felt .mj-hint,
+  .mj-felt {
+    --card: min(9.65vh, 6.18vw);
+  }
+  .mj-hand {
+    bottom: 3.5vh;
+  }
+  .mj-call-advice {
+    line-height: 1.38;
+  }
+  .mj-preview > div {
+    gap: 0.35em 0.24em;
+  }
+  .mj-preview .mj-tile {
+    width: 1.39em;
+  }
+  .mj-listen button[data-mj='waits'] {
+    padding: 0.32em 0.62em;
+    gap: 0.4em;
+  }
+  .mj-listen button:has(em) .mj-outs {
+    display: none;
+  }
   .mj-felt .mj-listen {
-    padding: 0.45em 0.66em;
+    left: max(2vw, 50vw - 90vh);
+    max-width: min(35vw, 65vh);
+    bottom: 26%;
+  }
+  .mj-felt .mj-listen #mj-wait-info .mj-insight {
+    max-height: calc(24vh - 31px);
+    padding: 0.25em 0.58em;
+  }
+  .mj-listen .mj-insight footer {
+    margin-top: 0.25em;
+    line-height: 1.22;
+  }
+  .mj-listen .mj-insight > div > span {
+    line-height: 1.15;
+    padding: 0.09em 0.36em 0.34em;
+  }
+  .mj-listen .mj-insight .mj-tile {
+    width: 1.6em;
+  }
+}
+@media (max-height: 500px) and (max-aspect-ratio: 4/3) {
+  .mj-felt .mj-listen #mj-wait-info .mj-insight {
+    max-height: calc(23vh - 31px);
+  }
+}
+@media (max-height: 380px) {
+  .mj-felt .mj-listen #mj-wait-info .mj-insight {
+    padding-block: 0.1em;
+    line-height: 1.1;
+  }
+  .mj-listen .mj-insight footer {
+    font-size: 0.91em;
+    line-height: 1.15;
+    margin-top: 0.12em;
+  }
+  .mj-listen .mj-insight .mj-tile {
+    width: 1.47em;
   }
 }

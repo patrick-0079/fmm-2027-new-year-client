@@ -10,8 +10,49 @@ export function waitingAfter(options: Action[], index: number) {
   return c.kind === 'riichi' ? a.info.map(([k, n, f]): Wait => [k, n, f | 3]) : a.info
 }
 
-export function waitPanel(waits: Wait[], title: string, current: number | null = null) {
+function furiten(mask: number) {
+  return mask & 16 ? '立直振听' : mask & 8 ? '同巡振听' : mask & 4 ? '舍牌振听' : ''
+}
+
+export function listen(waits: Wait[], current: number | null, open: boolean) {
+  if (!waits.length) return ''
+  const status = furiten(waits[0][2]) || (waits.every(([, , mask]) => !(mask & 3)) ? '当前无役' : '')
+  const faces = waits.length <= 3 ? waits.map(([k]) => tile(k)).join('') : ''
+  return `<div class="mj-listen">
+    <button type="button" data-mj="waits" aria-controls="mj-wait-info" aria-expanded="${open}">
+      <strong>听 ${waits.length} 种</strong>${faces ? '<span class="mj-outs">' + faces + '</span>' : ''}
+      ${status ? '<em>' + status + '</em>' : ''}<small>未见张数含牌山和他家暗牌</small><i aria-hidden="true"></i>
+    </button>
+    <div id="mj-wait-info" ${open ? '' : 'hidden'}>${waitPanel(waits, '听牌', current)}</div>
+  </div>`
+}
+
+function permission(mask: number) {
+  if (mask & 1 && !(mask & 60)) return ['ron', '可荣和']
+  if (mask & 2) return ['draw', '仅自摸']
+  return ['none', mask & 32 ? '不可抢' : '当前无役']
+}
+
+// Discard previews follow the pointer, so they cannot require scrolling.
+// Group a wide wait by result, keeping every face and its own unseen count.
+function preview(waits: Wait[], title: string) {
+  const groups = new Map<string, string[]>()
+  for (const [k, n, mask] of waits) {
+    const [tone, text] = permission(mask)
+    const label = `<b class="${tone}">${text}</b>`
+    const group = groups.get(label) ?? []
+    group.push(`<span>${tile(k)}${n}</span>`)
+    groups.set(label, group)
+  }
+  return `<div class="mj-preview">
+    <header>${title} · 听 ${waits.length} 种 <small>未见张数</small> <em>${furiten(waits[0][2])}</em></header>
+    ${Array.from(groups, ([label, faces]) => '<div>' + label + faces.join('') + '</div>').join('')}
+  </div>`
+}
+
+export function waitPanel(waits: Wait[], title: string, current: number | null = null, compact = false) {
   if (!waits?.length) return ''
+  if (compact && waits.length > 2) return preview(waits, title)
   const f = waits[0][2]
   const cause = [
     f & 4 && '舍牌振听 · 改听且不再含自己打过的牌后解除',
@@ -22,21 +63,21 @@ export function waitPanel(waits: Wait[], title: string, current: number | null =
   ]
     .filter(Boolean)
     .join('　')
-  return `<div class="mj-insight">
-    <header>${title} <small>未见张数 · 含牌山及他家暗牌</small></header>
+  return `<div class="mj-insight${compact ? ' compact' : ''}">
+    <header>${title} <small>${compact ? furiten(f) : '未见张数含牌山和他家暗牌'}</small></header>
     <div>${waits
       .map(([k, n, mask]) => {
-        const legal = mask & 1 && !(mask & 60)
-        return `<span class="${current !== null && face(current) === k ? 'present' : ''} ${legal ? 'ron' : mask & 2 ? 'draw' : 'none'}">
-         ${tile(k)}<span>未见 ${n}<b>${legal ? '可荣和' : mask & 2 ? '仅自摸' : mask & 32 ? '不可抢' : '当前无役'}</b></span>
+        const [tone, text] = permission(mask)
+        return `<span class="${current !== null && face(current) === k ? 'present' : ''} ${tone}">
+         ${tile(k)}<span>未见 ${n}<b>${text}</b></span>
        </span>`
       })
       .join('')}</div>
-    ${cause ? `<footer>${cause}</footer>` : ''}
+    ${cause && !compact ? `<footer>${cause}</footer>` : ''}
   </div>`
 }
 
-export function hint(t: Table, index: number) {
+export function hint(t: Table, index: number, compact = false) {
   const p = t.play!,
     c = p.choices[index]
   if (!c) return ''
@@ -50,7 +91,7 @@ export function hint(t: Table, index: number) {
       !hand.riichi &&
       hand.melds.every((m) => m.kind === 'closed')
     return (
-      waitPanel(waits, (c.kind === 'riichi' ? '立直打 ' : '打 ') + tileName(c.tile)) +
+      waitPanel(waits, (c.kind === 'riichi' ? '立直打 ' : '打 ') + tileName(c.tile), null, compact) +
       (low ? '<div>持点不足 1,000，不能立直。</div>' : '')
     )
   }

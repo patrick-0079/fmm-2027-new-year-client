@@ -17,7 +17,7 @@ import {
   type Piece,
   type PropertyMessage,
 } from './protocol.ts'
-import { billLines, cardDetail, caution, eventDetail, markTargets, whyCard } from './explain.ts'
+import { billLines, boardChoices, cardDetail, caution, eventDetail, markTargets, whyCard } from './explain.ts'
 import * as ui from './panels.ts'
 import type { EstateStage } from './stage.ts'
 import './club.css'
@@ -59,6 +59,8 @@ export class PropertyClub {
   private openRooms = 0
   private holding = false
   private slot = -1
+  private aim = -1
+  private owners = false
   private tile = -1
   private hidden = false
   private pending = -1
@@ -91,7 +93,9 @@ export class PropertyClub {
       if (!p || this.t?.watch) return
       const option = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-act]') : null
       const a = option && p.choices[Number(option.dataset.act)]
-      if (this.panel === 'slot') {
+      if (this.aim >= 0) {
+        this.stage?.markers(this.aim, a?.op === 'card' && a.slot === this.aim ? a.target : -1)
+      } else if (this.panel === 'slot') {
         const target = a?.op === 'card' ? a.target : -1
         const card = p.hand[this.slot]
         this.stage?.markers(this.slot, [4, 11, 13, 14].includes(card) ? p.players[target]?.pos : target)
@@ -159,6 +163,8 @@ export class PropertyClub {
     )
       return
     const k = command(e, 'property')
+    // During targeting, let Tab and Space operate the accessible list, never roll a die.
+    if (this.aim >= 0 && (k === 'Tab' || k === 'Space')) return
     if (this.panel && !(k === 'KeyX' || (k === 'Tab' && this.holding))) return
     if (
       !['KeyX', 'KeyM'].includes(k) &&
@@ -193,7 +199,7 @@ export class PropertyClub {
     else if (k === 'Space') {
       const index = this.t?.play?.choices.findIndex((a) => a.op === 'roll') ?? -1
       if (index >= 0) this.act(index)
-    } else if (k.startsWith('Digit')) this.pickSlot(+k.slice(-1) - 1)
+    } else if (k.startsWith('Digit')) this.pickSlot(+k.slice(-1) - 1, true)
   }
   private note(s: string) {
     clearTimeout(this.alert)
@@ -250,6 +256,10 @@ export class PropertyClub {
     const t = this.t,
       p = t?.play
     if (!t || t.watch || !p || this.lock || !p.choices[index]) return
+    if (this.aim >= 0) {
+      const a = p.choices[index]
+      if (a.op !== 'card' || boardChoices(t, this.aim).get(a.target) !== index) return
+    }
     if (!confirmed && caution(p.choices[index], p, t.self)) {
       this.pending = index
       this.popup('confirm')
@@ -274,12 +284,14 @@ export class PropertyClub {
   }
   private hideUi() {
     if (this.page !== 'board') return
+    this.stopAiming()
     this.hidden = !this.hidden
     this.root.classList.toggle('st-clean', this.hidden)
+    this.stage?.targets(-1, this.owners && !this.hidden)
     if (this.hidden) this.note('按 ' + keyName('KeyH', 'property') + ' 或点右上角恢复界面')
   }
   private back() {
-    if (this.panel) {
+    if (this.panel || this.aim >= 0) {
       this.popup('')
       return
     }
@@ -304,10 +316,26 @@ export class PropertyClub {
     this.previous?.()
     this.home()
   }
-  private pickSlot(slot: number) {
-    if (this.t?.watch || this.t?.play?.hand?.[slot] === undefined) return
+  private pickSlot(slot: number, keyboard = false) {
+    if (this.lock || this.t?.watch || this.t?.play?.hand?.[slot] === undefined) return
+    if (this.aim === slot) {
+      this.stopAiming()
+      return
+    }
+    if (!this.hidden && this.stage && boardChoices(this.t, slot).size) {
+      this.aim = slot
+      this.render()
+      if (keyboard) this.body.querySelector<HTMLElement>('.st-aim summary')?.focus({ preventScroll: true })
+      return
+    }
     this.slot = slot
     this.popup('slot')
+  }
+  private stopAiming() {
+    if (this.aim < 0) return
+    this.aim = -1
+    this.root.classList.remove('st-aiming')
+    if (this.page === 'board' && this.t?.play && this.layout) this.render()
   }
   private click = (e: MouseEvent) => {
     const b = (e.target as Element).closest<HTMLButtonElement>('button')
@@ -337,10 +365,18 @@ export class PropertyClub {
       return
     }
     if (d.slot !== undefined) {
-      this.pickSlot(+d.slot)
+      this.pickSlot(+d.slot, e.detail === 0)
       return
     }
     switch (d.mj) {
+      case 'cancel-target':
+        this.stopAiming()
+        break
+      case 'owners':
+        this.owners = !this.owners
+        this.header()
+        this.stage?.targets(this.aim, this.owners)
+        break
       case 'accept-risk':
         if (this.panel === 'confirm') this.act(this.pending, true)
         break
@@ -461,6 +497,7 @@ export class PropertyClub {
     }
   }
   private popup(name: Panel): void {
+    this.stopAiming()
     if (this.panel === 'slot' && name !== 'slot') {
       this.stage?.markers()
       for (const el of this.body.querySelectorAll('.st-target')) el.classList.remove('st-target')
@@ -570,6 +607,12 @@ export class PropertyClub {
   }
   private inspect = (tile: number) => {
     if (this.page !== 'board' || this.panel || this.hidden) return
+    if (this.aim >= 0 && this.t) {
+      const choice = boardChoices(this.t, this.aim).get(tile)
+      if (choice !== undefined) this.act(choice)
+      else this.note('请点选金框目标')
+      return
+    }
     this.tile = tile
     this.popup('tile')
   }
@@ -583,6 +626,7 @@ export class PropertyClub {
   private header() {
     const t = this.t
     this.paint(this.top, ui.header(this.access.sound(), t, this.page === 'board'))
+    this.top.querySelector('[data-mj=owners]')?.setAttribute('aria-pressed', String(this.owners))
     // Keep the button that opened the dialog available for native focus restoration.
     if (this.page === 'board' && t?.play) {
       set(this.top, '.st-area small', `第 ${t.play.round} 轮`)
@@ -631,7 +675,14 @@ export class PropertyClub {
     }
     draw('.st-roster', ui.stats(t, p, this.people, this.pinned))
     draw('.st-deck', t.watch ? ui.galleryHand(t, p, this.pinned ?? p.actor) : ui.pocket(p))
-    draw('.st-command', ui.actions(t, p, b))
+    this.root.classList.toggle('st-aiming', this.aim >= 0)
+    for (const button of this.body.querySelectorAll<HTMLElement>('[data-slot]')) {
+      const selected = Number(button.dataset.slot) === this.aim
+      button.classList.toggle('aiming', selected)
+      button.setAttribute('aria-pressed', String(selected))
+    }
+    draw('.st-command', ui.actions(t, p, b, this.aim))
+    this.stage?.targets(this.aim, this.owners && !this.hidden)
     const msg = p.history
       .slice(-2)
       .map(([, s]) => escape(s).replace(/#([1-6])/g, (_a, n) => ui.flag(+n - 1) + ui.who(t, +n - 1)))
@@ -667,6 +718,8 @@ export class PropertyClub {
     )
   }
   private clearStage() {
+    this.aim = -1
+    this.root.classList.remove('st-aiming')
     this.generation++
     this.loading = false
     this.drawFail = false
@@ -698,6 +751,7 @@ export class PropertyClub {
         this.viewport.hidden = false
         this.stage = new EstateStage(this.host.graphics, b, this.viewport, this.inspect)
         this.stage.sync(this.t, this.people, this.pinned)
+        this.stage.targets(this.aim, this.owners)
         const msg = this.body.querySelector<HTMLElement>('.st-preparing')
         if (msg) msg.hidden = true
       })
@@ -761,6 +815,14 @@ export class PropertyClub {
     }
     const last = this.t
     const sameMatch = last?.key === m.key && last.number === m.number && !!last.watch === !!m.watch
+    if (
+      this.aim >= 0 &&
+      (!sameMatch ||
+        m.play?.step !== last?.play?.step ||
+        m.play?.hand[this.aim] !== last?.play?.hand[this.aim] ||
+        !boardChoices(m, this.aim).size)
+    )
+      this.stopAiming()
     if (!sameMatch || !!last.play !== !!m.play) {
       closeGuide('property')
       this.popup('')

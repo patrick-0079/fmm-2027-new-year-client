@@ -5,6 +5,7 @@ import { rank, roundName, wind, tableLabel, netPoints } from '../src/mahjong/pro
 import { createSettings, modePicker } from '../src/tables/panels.ts'
 import { menu, ready, scores, result, waiting } from '../src/mahjong/panels.ts'
 import { board, hint } from '../src/mahjong/table.ts'
+import { listen, waitPanel } from '../src/mahjong/hints.ts'
 
 function table(stake = 50000) {
   return {
@@ -30,6 +31,43 @@ test('mahjong: 37 distinct tile faces, red fives and dora wrap in each suit', ()
   }
   assert.deepEqual([34, 35, 36].map(face), [4, 13, 22])
   assert.deepEqual([8, 17, 26, 30, 33, 34, 35, 36].map(dora), [0, 9, 18, 27, 31, 5, 14, 23])
+})
+
+test('numbered suits have a matching corner rank and the red fives retain their marks', () => {
+  for (let i = 0; i < 37; i++) {
+    const rank = tile(i).match(/font-family="Arial,sans-serif"[^>]*>(\d)<\/text>/)?.[1]
+    assert.equal(rank, face(i) < 27 ? String((face(i) % 9) + 1) : undefined)
+    if (face(i) > 18 && face(i) < 27) assert.equal(tile(i).match(/M-5-12Q/g)?.length, (face(i) % 9) + 1)
+    assert.equal(tile(i).includes('M53 3l7 7'), i >= 34)
+  }
+})
+
+test('compact waits keep the warning visible, opening reveals all hand information', () => {
+  assert.equal(listen([], null, false), '')
+  const waits = [
+    [10, 1, 4],
+    [32, 2, 6],
+  ]
+  const closed = listen(waits, null, false)
+  assert.match(closed, /aria-expanded="false".*听 2 种.*舍牌振听.*id="mj-wait-info" hidden/s)
+  const open = listen(waits, 32, true)
+  assert.match(open, /aria-expanded="true".*当前无役.*present.*仅自摸.*宝牌不能单独作役/s)
+  assert.doesNotMatch(open, /id="mj-wait-info" hidden/)
+  for (const [mask, warning] of [
+    [0, '当前无役'],
+    [8, '同巡振听'],
+    [16, '立直振听'],
+  ])
+    assert(listen([[0, 2, mask]], null, false).includes('<em>' + warning + '</em>'))
+})
+
+test('the wide discard preview groups results without dropping a face or changing waits', () => {
+  const waits = Array.from({ length: 9 }, (_, i) => [i, i % 5, [3, 2, 0][i % 3]])
+  const unchanged = structuredClone(waits)
+  const html = waitPanel(waits, '打九索', null, true)
+  assert.match(html, /听 9 种.*可荣和.*仅自摸.*当前无役/s)
+  for (const [id, n] of waits) assert(html.includes(tile(id) + n + '</span>'))
+  assert.deepEqual(waits, unchanged)
 })
 
 test('mahjong: room, rejoin and between-hand controls require a complete lineup', () => {

@@ -3,27 +3,31 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { launch, watch, output } from '../../tests/browser-support.mjs'
 import { driver } from './driver.mjs'
-import { waitPanel } from '../src/mahjong/hints.ts'
+import { listen } from '../src/mahjong/hints.ts'
 
 async function checkWaitLayout(page) {
   // Exercise a wide wait without depending on the random opening hand.
-  const panel = waitPanel(
+  const panel = listen(
     Array.from({ length: 9 }, (_, i) => [i, 2, 3]),
-    '听牌'
+    null,
+    true
   )
   const original = page.viewportSize()
   for (const viewport of [original, { width: 844, height: 390 }, { width: 1024, height: 768 }]) {
     await page.setViewportSize(viewport)
     const fits = await page.locator('.mahjong .mj-felt').evaluate((felt, html) => {
-      const example = document.createElement('div')
-      example.className = 'mj-listen'
-      example.innerHTML = html
+      const template = document.createElement('template')
+      template.innerHTML = html
+      const example = template.content.firstElementChild
       felt.append(example)
       const wait = example.getBoundingClientRect()
       const above = felt.querySelector('.mj-person.side3').getBoundingClientRect()
       const below = felt.querySelector('.mj-person.side0').getBoundingClientRect()
+      const rows = example.querySelectorAll('.mj-insight b').length
+      const button = example.querySelector('[data-mj=waits]')
+      const fits = button.scrollWidth <= button.clientWidth + 1
       example.remove()
-      return wait.height > 0 && wait.top > above.bottom && wait.bottom < below.top
+      return fits && rows === 9 && wait.height > 0 && wait.top > above.bottom && wait.bottom < below.top
     }, panel)
     assert(fits, 'waits must leave both scores readable at width ' + viewport.width)
   }
@@ -198,6 +202,14 @@ export async function checkTable(kind) {
       await wait(() => clients.every((c) => c.table.play.landlord === 0))
       await page.locator(pocket).nth(19).waitFor()
       assert.equal(await page.locator(pocket).count(), 20)
+      const counter = page.locator('[data-dd=recorder]')
+      assert.equal(await counter.getAttribute('aria-expanded'), 'false')
+      await counter.click()
+      assert.equal(await counter.getAttribute('aria-expanded'), 'true')
+      assert(await page.locator('.dd-ledger').isVisible())
+      await capture('counter')
+      await counter.click()
+      assert(!(await page.locator('.dd-ledger').isVisible()))
       await delay(720)
       const first = await page.locator(pocket).first().boundingBox()
       const last = await page.locator(pocket).nth(5).boundingBox()

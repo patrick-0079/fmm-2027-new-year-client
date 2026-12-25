@@ -30,8 +30,13 @@ export class Landscape {
   private readonly label = clock()
   private readonly walker = snowman(0xe94c72, 0x674f98)
   private readonly routes = new T.InstancedMesh(
-    new T.RingGeometry(1.12, 1.31, 4, 1, Math.PI / 4).rotateX(-Math.PI / 2),
+    new T.RingGeometry(1.08, 1.36, 4, 1, Math.PI / 4).rotateX(-Math.PI / 2),
     new T.MeshBasicMaterial({ toneMapped: false, side: T.DoubleSide }),
+    56
+  )
+  private readonly rims = new T.InstancedMesh(
+    new T.RingGeometry(0.98, 1.46, 4, 1, Math.PI / 4).rotateX(-Math.PI / 2),
+    new T.MeshBasicMaterial({ color: 0x31203d, toneMapped: false, side: T.DoubleSide }),
     56
   )
   private readonly arrow = new T.Mesh(
@@ -57,9 +62,11 @@ export class Landscape {
     this.arrow.rotation.x = -Math.PI * 0.5
     this.arrow.visible = false
     scene.add(this.sky, this.ground, this.glow, this.label.tag, ...this.fan, this.arrow)
-    this.routes.frustumCulled = false
-    this.routes.count = 0
-    scene.add(this.routes)
+    for (const mesh of [this.rims, this.routes]) {
+      mesh.frustumCulled = false
+      mesh.count = 0
+      scene.add(mesh)
+    }
     this.scenery = [...scene.children]
     this.fx = new Sparkles(scene, b.map)
     this.walker.scale.setScalar(0.395)
@@ -121,15 +128,18 @@ export class Landscape {
       })
     }
     if (slot >= 0)
-      for (const k of markTargets(p, slot).squares) colors.set(k, k === focus ? 0xffef92 : 0x8cf8df)
+      for (const k of markTargets(p, slot).squares) colors.set(k, k === focus ? 0xffffff : 0xffd047)
     const mat = new T.Matrix4(),
       ink = new T.Color()
-    this.routes.count = 0
+    this.routes.count = this.rims.count = 0
     for (const [k, c] of colors) {
       const n = this.routes.count++
-      this.routes.setMatrixAt(n, mat.makeTranslation(...square(this.b.tiles[k], 0.359).toArray()))
+      const { x, z } = square(this.b.tiles[k])
+      this.routes.setMatrixAt(n, mat.makeTranslation(x, 0.359, z))
+      this.rims.setMatrixAt(this.rims.count++, mat.makeTranslation(x, 0.338, z))
       this.routes.setColorAt(n, ink.setHex(c))
     }
+    this.rims.instanceMatrix.needsUpdate = true
     this.routes.instanceMatrix.needsUpdate = true
     if (this.routes.instanceColor) this.routes.instanceColor.needsUpdate = true
   }

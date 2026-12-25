@@ -141,8 +141,9 @@ function store(b: Blocks, x: number, z: number, scale: number, level: number, co
 export function parcelModel(level: number, owner: number, lien: boolean) {
   const b = new Blocks(),
     color = lien ? 0x697089 : colors[owner]
-  b.box(0, 0.022, 0, 1.77, 0.046, 1.77, color)
-  b.box(0, 0.052, 0, 1.55, 0.02, 1.55, lien ? 0x9da1b8 : 0xffedc5)
+  b.box(0, 0.016, 0, 1.99, 0.032, 1.99, 0x272346)
+  b.box(0, 0.022, 0, 1.84, 0.046, 1.84, color)
+  b.box(0, 0.052, 0, 1.44, 0.02, 1.44, lien ? 0x9da1b8 : 0xffedc5)
   if (level) store(b, -0.12, -0.09, 0.84, level, color, 0.061)
   else {
     b.box(-0.21, 0.078, 0, 0.87, 0.041, 1.23, 0x8cca89)
