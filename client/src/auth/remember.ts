@@ -110,5 +110,5 @@ export function rememberedLogin(
       })
     }
   }
-  return { prepare, restore, clearFields }
+  return { prepare, restore, clearFields, settled: () => pending }
 }
