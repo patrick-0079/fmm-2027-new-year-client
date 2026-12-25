@@ -1,9 +1,10 @@
 import { zoneKeys } from '../src/rules.ts'
 import type { PackIndex } from '../src/pack-format.ts'
 
+const site = process.env.FMM_SITE_ORIGIN || 'https://garden.example.invalid'
 export const sites = {
-  main: 'https://garden.example.invalid',
-  preview: 'https://preview.garden.example.invalid',
+  main: site,
+  preview: process.env.FMM_PREVIEW_ORIGIN || 'https://preview.' + new URL(site).hostname,
 }
 export function checkChannel(value: string) {
   if (value !== 'main' && value !== 'preview') throw Error('无效资源通道')

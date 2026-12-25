@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { configPath, siteConfig } from '../scripts/site.mjs'
 import { zoneKeys } from '../src/rules.ts'
 import { releaseFiles, sites } from '../scripts/pack-policy.ts'
 import { publish, verifyPublic, waitForRelease } from '../scripts/publish-worker.mjs'
@@ -39,8 +39,8 @@ function setup(channel = 'main') {
       assert.deepEqual(
         command,
         channel === 'preview'
-          ? ['preview', '--config', 'wrangler.preview.jsonc', '--name', 'preview']
-          : ['deploy', '--config', 'wrangler.jsonc']
+          ? ['preview', '--config', configPath(channel), '--name', 'preview']
+          : ['deploy', '--config', configPath(channel)]
       )
     },
     verify: async () => events.push('verify'),
@@ -61,13 +61,16 @@ function setup(channel = 'main') {
   return { index, files, events, args, web, download, headers }
 }
 test('同一 Worker 在正式域名启用原生预览，两个发布命令读取独立构建目录', async () => {
-  const config = async (file) => JSON.parse(await readFile(new URL('../' + file, import.meta.url), 'utf8'))
-  const main = await config('wrangler.jsonc')
-  const preview = await config('wrangler.preview.jsonc')
-  assert.equal(main.name, 'fmm-2027-new-year')
+  const site = 'https://garden.example.invalid'
+  const main = siteConfig('main', site, 'garden')
+  const preview = siteConfig('preview', 'https://preview.garden.example.invalid', 'garden')
+  assert.equal(main.name, 'garden')
+  assert.throws(() => siteConfig('main', 'http://invalid', 'garden'))
+  assert.throws(() => siteConfig('main', site + '/path', 'garden'))
+  assert.throws(() => siteConfig('main', site, ''))
   assert.equal(preview.name, main.name)
-  assert.equal(main.assets.directory, './tmp/workers/main')
-  assert.equal(preview.assets.directory, './tmp/workers/preview')
+  assert.equal(main.assets.directory, '../workers/main')
+  assert.equal(preview.assets.directory, '../workers/preview')
   assert.equal(main.workers_dev, false)
   assert.equal(main.preview_urls, false)
   assert.equal(main.routes.length, 1)
@@ -75,8 +78,7 @@ test('同一 Worker 在正式域名启用原生预览，两个发布命令读取
   assert.equal(domain.custom_domain, true)
   assert.equal(domain.previews_enabled, true)
   assert.notEqual(domain.enabled, false)
-  assert.equal(sites.main, 'https://' + domain.pattern)
-  assert.equal(sites.preview, 'https://preview.' + domain.pattern)
+  assert.equal(site, 'https://' + domain.pattern)
   assert.ok(preview.previews)
   assert.equal(preview.routes, undefined)
   assert.equal(preview.route, undefined)

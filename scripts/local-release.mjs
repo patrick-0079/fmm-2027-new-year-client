@@ -18,9 +18,7 @@ export function releaseHead(branch, read = git) {
   if (!/^[0-9a-f]{40}$/.test(head) || remote !== head + '\t' + ref)
     throw Error('本地提交与 GitHub 不一致，请先核对并推送 ' + branch)
   const files = read('status', '--porcelain=v1', '-z', '--untracked-files=all').split('\0')
-  // Untracked artwork and exported reports are outside the build inputs.
-  if (files.some((file) => file && !/^\?\? (doc\/|output\/pdf\/)/.test(file)))
-    throw Error('存在尚未提交的改动，请检查 git status')
+  if (files.some(Boolean)) throw Error('存在尚未提交的改动，请检查 git status')
   return head
 }
 
