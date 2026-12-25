@@ -27,6 +27,7 @@ for (const key of zoneKeys) {
   assert.equal(file, index.channel + '-' + key + '-' + hash + '.pack')
   const packed = await readFile(join(site, 'packs', file))
   assert.equal(packed.length, size)
+  assert.equal(packed[9], 3, '资源包的 gzip 平台标记未统一')
   assert.equal(digest(packed), hash)
   const data = gunzipSync(packed)
   assert.equal(data.length, raw)

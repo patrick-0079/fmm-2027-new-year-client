@@ -20,6 +20,9 @@ export default defineConfig(({ command, mode }) => {
       const baked = zone === 'meadow' ? undefined : { lamps: build.lights, ...shadows(build.bricks, zone) }
       const raw = encode(zone, { bricks: build.bricks, baked })
       const compressed = gzipSync(raw, { level: 6 })
+      // Keep the gzip OS field identical to the Linux builds already in browser caches.
+      // Node writes a different byte on Windows, changing every pack and JS hash.
+      compressed[9] = 3
       const hash = createHash('sha256').update(compressed).digest('hex')
       const file = channel + '-' + zone + '-' + hash + '.pack'
       index.packs[zone] = { file, hash, size: compressed.byteLength, raw: raw.byteLength }
