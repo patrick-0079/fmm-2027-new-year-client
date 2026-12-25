@@ -220,7 +220,8 @@ export async function start(options: RuntimeOptions = {}) {
   function resize() {
     game.resize()
     const touch = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0
-    const phone = touch && Math.min(screen.width, screen.height) < 550
+    const handheld = getHost()?.screen?.handheld
+    const phone = touch && !handheld && Math.min(screen.width, screen.height) < 550
     kind = deviceNotice(innerWidth, innerHeight, touch, phone)
     if (!kind) {
       dismissed = ''
@@ -229,7 +230,10 @@ export async function start(options: RuntimeOptions = {}) {
     }
     const [title, text] = {
       phone: ['建议用电脑或平板打开', '手机屏幕较小，换用电脑或横屏平板能看到更完整的花园。'],
-      rotate: ['建议横屏体验', '把平板横过来，能看到更宽的花园。'],
+      rotate: [
+        '建议横屏体验',
+        handheld ? '开启自动旋转，把设备横过来游玩。' : '把平板横过来，能看到更宽的花园。',
+      ],
       narrow: ['窗口偏窄', '请把窗口拉宽一些，建议接近 16 ∶ 9。'],
       wide: ['窗口偏宽', '请增加窗口高度，或稍微收窄窗口。'],
     }[kind as 'phone' | 'rotate' | 'narrow' | 'wide']
