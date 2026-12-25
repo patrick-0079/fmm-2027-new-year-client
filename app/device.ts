@@ -130,7 +130,12 @@ export async function device(action: (event: DeviceEvent) => void) {
       return {
         scope,
         activity: { suspended: () => info.suspended, changed: (fn) => activeListeners.add(fn) },
-        screen: { fullscreen: () => info.fullscreen, toggle, changed: (fn) => screenListeners.add(fn) },
+        screen: {
+          handheld: info.runtime === 'android',
+          fullscreen: () => info.fullscreen,
+          toggle,
+          changed: (fn) => screenListeners.add(fn),
+        },
         savePhoto: port
           ? async (photo, name) => {
               const command: SystemCommand = { action: 'photo', name, value: await encode(photo) }

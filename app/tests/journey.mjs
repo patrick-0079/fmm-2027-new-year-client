@@ -56,7 +56,7 @@ export async function accountCount(page) {
       })
   )
 }
-export async function journey(page, platform, { offlineOnly = false, two = false } = {}) {
+export async function journey(page, platform, { offlineOnly = false, two = false, onSolo, onOnline } = {}) {
   page.setDefaultTimeout(22000)
   const api = process.env.FMM_API_ORIGIN || 'http://127.0.0.1:15790'
   const { FMM_TEST_A, FMM_PASS_A, FMM_TEST_B, FMM_PASS_B } = process.env
@@ -83,6 +83,7 @@ export async function journey(page, platform, { offlineOnly = false, two = false
   )
   await page.evaluate(() => localStorage.setItem('fufu2027.profile.solo.test', 'untouched'))
   await shot(page, platform + '-solo')
+  await onSolo?.(page)
   await returnHome(page)
   console.log('PASS offline game, no server traffic and clean return')
   if (offlineOnly) return
@@ -99,6 +100,7 @@ export async function journey(page, platform, { offlineOnly = false, two = false
   await page.waitForTimeout(1600)
   assert.equal(await accountCount(page), 1)
   await shot(page, platform + '-online')
+  await onOnline?.(page)
   assert.equal(await page.evaluate(() => localStorage.getItem('fufu2027.profile.solo.test')), 'untouched')
   assert(
     await page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('fufu2027.profile.room_')))
