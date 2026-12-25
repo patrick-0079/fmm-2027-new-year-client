@@ -1,0 +1,156 @@
+import { _electron as electron } from 'playwright'
+import assert from 'node:assert/strict'
+import { mkdtemp, readFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { directEnvironment, watch } from '../../tests/browser-support.mjs'
+import { journey, shot, getHome, choose } from '../../app/tests/journey.mjs'
+
+const packaged = process.argv.includes('--packaged')
+const path =
+  process.env.FMM_WINDOWS_DIR ||
+  (packaged ? (await readFile('artifacts/windows/latest.txt', 'utf8')).trim() : '')
+const executablePath = packaged
+  ? join(path, 'FMM Garden.exe')
+  : resolve('desktop/node_modules/electron/dist/electron.exe')
+const data = await mkdtemp(join(tmpdir(), 'garden-electron-'))
+const env = directEnvironment()
+for (const key of Object.keys(env))
+  if (key.startsWith('FMM_') || key === 'ELECTRON_RUN_AS_NODE') delete env[key]
+const tag = packaged ? 'packaged' : 'windows'
+const online = !!process.env.FMM_TEST_A
+let instance, page
+async function open() {
+  const args = [
+    '--user-data-dir=' + data,
+    '--no-proxy-server',
+    '--enable-unsafe-swiftshader',
+    '--ignore-gpu-blocklist',
+  ]
+  if (!packaged) args.push(resolve('desktop'))
+  instance = await electron.launch({ executablePath, args, env, timeout: 35000 })
+  instance.on('console', (msg) => {
+    if (msg.type() === 'error' && !msg.text().includes('不支持该操作'))
+      console.error('Electron runtime error')
+  })
+  page = await instance.firstWindow({ timeout: 25000 })
+  page.on('pageerror', (e) => console.log('page error', e.name, e.message.slice(0, 100)))
+  const errors = watch(page)
+  await getHome(page)
+  assert.equal(page.url(), 'https://app.fmm.invalid/index.html')
+  const state = await instance.evaluate(({ app, BrowserWindow }) => {
+    const view = BrowserWindow.getAllWindows()[0].webContents
+    const p = view.getLastWebPreferences()
+    return [app.getPath('userData'), p.contextIsolation, p.nodeIntegration, p.sandbox, app.isPackaged]
+  })
+  assert.equal(resolve(state[0]), resolve(data))
+  assert.deepEqual(state.slice(1), [true, false, true, packaged])
+  assert(await page.evaluate(() => !window.require && !window.process && !!window.fmmNative))
+  assert(
+    await page.evaluate(async () => {
+      try {
+        await window.fmmNative.request({ action: 'unknown' })
+        return false
+      } catch {
+        return true
+      }
+    })
+  )
+  const roundtrip = await page.evaluate(async () => {
+    const input = crypto.randomUUID()
+    const sealed = await window.fmmNative.request({ action: 'protect', value: input })
+    return (
+      sealed !== input && (await window.fmmNative.request({ action: 'unprotect', value: sealed })) === input
+    )
+  })
+  assert(roundtrip)
+  console.log('PASS isolated profile, sandbox, IPC allowlist and system protection')
+  return errors
+}
+
+async function quit() {
+  await page.click('#exit-app')
+  await page.waitForSelector('#welcome-confirm[open]')
+  const exit = instance.waitForEvent('close', { timeout: 15000 })
+  await page.click('#confirm-yes', { noWaitAfter: true }).catch(() => {})
+  await exit
+  instance = undefined
+}
+try {
+  const errors = await open()
+  const photoPath = join(data, 'sample.png')
+  await instance.evaluate(({ dialog }, path) => {
+    const ask = dialog.showSaveDialog
+    dialog.showSaveDialog = async () => {
+      dialog.showSaveDialog = ask
+      return { filePath: path, canceled: false }
+    }
+  }, photoPath)
+  const png = await page.evaluate(async () => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 10
+    const value = canvas.toDataURL().split(',')[1]
+    const saved = await window.fmmNative.request({ action: 'photo', value, name: '花园.png' })
+    return saved === 'true' ? value : ''
+  })
+  assert(png)
+  assert.equal((await readFile(photoPath)).toString('base64'), png)
+  console.log('PASS system photo export to isolated temporary path')
+  await instance.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close())
+  await page.waitForSelector('#welcome-confirm[open]')
+  await page.click('#confirm-no')
+  await page.click('#window-mode')
+  await page.waitForSelector('#window-mode[aria-label="退出全屏"]')
+  await instance.evaluate(({ BrowserWindow }) => {
+    const frame = BrowserWindow.getAllWindows()[0]
+    frame.focus()
+    const view = frame.webContents
+    view.sendInputEvent({ type: 'keyDown', keyCode: 'F11' })
+    view.sendInputEvent({ type: 'keyUp', keyCode: 'F11' })
+  })
+  await page.waitForSelector('#window-mode[aria-label="进入全屏"]')
+  await page.evaluate(() => {
+    window.systemEvents = []
+    window.fmmNative.listen((name) => window.systemEvents.push(name))
+  })
+  await instance.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()[0].minimize()
+  })
+  await page.waitForTimeout(300)
+  await instance.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()[0].restore()
+  })
+  await page.waitForFunction(
+    () => window.systemEvents.includes('pause') && window.systemEvents.includes('resume')
+  )
+  await instance.evaluate(({ powerMonitor }) => {
+    powerMonitor.emit('suspend')
+    powerMonitor.emit('resume')
+  })
+  await page.waitForFunction(
+    () =>
+      window.systemEvents.filter((x) => x === 'pause').length >= 2 && window.systemEvents.at(-1) === 'resume'
+  )
+  await journey(page, tag, { offlineOnly: !online, two: !!process.env.FMM_TEST_B })
+  assert.deepEqual(errors, [])
+  await quit()
+  if (online) {
+    await open()
+    await choose(page, '花园')
+    await choose(page, process.env.FMM_TEST_A)
+    await page.waitForSelector('#room-remember:checked')
+    assert((await page.inputValue('[name=password]')) === process.env.FMM_PASS_A)
+    await page.click('#room-forget')
+    await page.waitForSelector('#room-forget', { state: 'hidden' })
+    await page.click('#room-back')
+    await getHome(page)
+    await quit()
+    console.log('PASS encrypted record survives process restart and can be cleared')
+  }
+  console.log('PASS full screen, restore and exit', tag)
+} catch (error) {
+  if (page && !page.isClosed()) await shot(page, tag + '-failure').catch(() => {})
+  throw error
+} finally {
+  await instance?.evaluate(({ app }) => app.exit(0)).catch(() => {})
+}

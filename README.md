@@ -1,8 +1,22 @@
-# 芙芙的跨年夜 · 应用客户端
+# 芙芙的跨年夜 · Windows 客户端
 
 离线逛花园，或与朋友在自建服务器相聚。启动页可以管理多个服务器和账号。存档、设置和相册按游玩模式隔离，四款联机小游戏复用网页版的共享核心。
 
-## 运行应用
+## Windows 上运行
+
+在 Windows x64 上安装 Node.js 24.12+，用 PowerShell 进入本仓库根目录。
+
+```powershell
+npm ci
+npm run setup:win
+npm run build:win
+$dir = (Get-Content artifacts/windows/latest.txt -Raw).Trim()
+& (Join-Path $dir 'FMM Garden.exe')
+```
+
+F11 切换全屏，Alt + 左箭头返回，O 打开游戏设置。保留完整程序目录。自建服务的来源白名单需加入 `https://app.fmm.invalid`。详见 [Windows 构建、数据与系统验证](desktop/README.md)。
+
+## 浏览器预览应用层
 
 安装 Node.js 24.12+，在项目根目录执行 `npm ci` 和 `npm run dev:app`。在本机浏览器打开 `http://127.0.0.1:4394`。使用 `npm run build:app` 构建离线资源。详见[连接服务器、账号管理与应用测试](app/README.md)。
 

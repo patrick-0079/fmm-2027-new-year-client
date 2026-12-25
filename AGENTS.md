@@ -23,3 +23,7 @@
 跨仓库合并时，逐文件比较 protocol/，执行 test:server 并用同一服务端重新运行双人浏览器回归。需要更新测试样本时从独立服务端同步，避免编译阶段访问兄弟仓库。上游合并后同时验证独立单机和联机产物。
 
 应用层另读 [app/AGENTS.md](app/AGENTS.md)。仅从 multiplayer-app 向原生分支合入共享界面与存储变更。原生代码与平台测试分别位于 desktop/ 和 android/。
+
+## Windows
+
+先读 [desktop/AGENTS.md](desktop/AGENTS.md)。除通用测试外，按[Windows 说明](desktop/README.md)运行 npm run setup:win、npm run build:win、npm run test:win 和 npm run test:win:package。更改凭据与登录行为时必须在一次性配置目录和回环服务上验证进程重启、手动登录和清除。使用完整便携目录测试，禁止使用开发服务器替代实际产物验证。
