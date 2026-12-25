@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { accountVault, serverList } from '../storage.ts'
+
+function memory() {
+  const rows = new Map()
+  return {
+    rows,
+    async read(id) {
+      return rows.get(id)
+    },
+    async write(row) {
+      rows.set(row.id, row)
+    },
+    async list(prefix) {
+      return [...rows.values()].filter((row) => row.id.startsWith(prefix))
+    },
+    async drop(prefix) {
+      for (const id of rows.keys()) if (id.startsWith(prefix)) rows.delete(id)
+    },
+  }
+}
+const first = 'https://first.invalid'
+const second = 'https://second.invalid'
+
+test('save after welcome only, canonical selection, distinct identities and deletion', async () => {
+  const db = memory(),
+    vault = accountVault(undefined, db)
+  const a = vault.select(first)
+  const commit = await a.prepare('Guest_A', 'synthetic-value')
+  assert.equal(db.rows.size, 0)
+  await commit()
+  await a.prepare('Guest_A', 'rejected')
+  assert.deepEqual(await (await vault.select(first + '/', 'guest_a').read()).open(), {
+    user: 'Guest_A',
+    secret: 'synthetic-value',
+  })
+  assert.equal(await vault.select(second, 'Guest_A').read(), undefined)
+  await (
+    await vault.select(first).prepare('Guest_B', 'another')
+  )()
+  await (
+    await vault.select(second).prepare('Guest_A', 'separate')
+  )()
+  assert.deepEqual(await vault.names(first), ['Guest_A', 'Guest_B'])
+  const row = [...db.rows.values()][0]
+  assert(!row.label.key.extractable)
+  assert(!row.password.key.extractable)
+  assert(!JSON.stringify([...db.rows]).includes('Guest_A'))
+  await a.forget()
+  assert.deepEqual(await vault.names(first), ['Guest_B'])
+  await vault.remove(first)
+  assert.deepEqual(await vault.names(first), [])
+  assert.deepEqual(await vault.names(second), ['Guest_A'])
+})
+
+test('device records cannot cross origins and an unavailable system key fails closed', async () => {
+  const db = memory(),
+    values = []
+  const port = {
+    async request({ action, value }) {
+      if (action === 'protect') {
+        values.push(value)
+        return String(values.length)
+      }
+      return values[Number(value) - 1]
+    },
+  }
+  const vault = accountVault(port, db)
+  for (const origin of [first, second]) await (await vault.select(origin).prepare('guest', 'private'))()
+  const [a, b] = db.rows.values()
+  assert(!JSON.stringify([...db.rows]).includes('private'))
+  b.password = a.password
+  await assert.rejects((await vault.select(second, 'guest').read()).open())
+  await assert.rejects((await accountVault(undefined, db).select(first, 'guest').read()).open())
+  const failing = accountVault(
+    {
+      request: async () => {
+        throw Error('locked')
+      },
+    },
+    db
+  )
+  await assert.rejects(failing.select(first).prepare('guest', 'private'))
+  assert.equal(db.rows.size, 2)
+})
+
+test('normalizing, renaming and removing a server only affects its own records', async () => {
+  let saved = '[]'
+  const db = memory(),
+    vault = accountVault(undefined, db)
+  const list = serverList({ getItem: () => saved, setItem: (_, v) => (saved = v) }, vault)
+  list.put({ origin: first + '/' })
+  list.put({ origin: 'https://FIRST.invalid:443', label: '  Snow  ' })
+  assert.deepEqual(list.all(), [{ origin: first, label: 'Snow' }])
+  assert.throws(() => list.put({ origin: 'http://remote.invalid' }))
+  assert.throws(() => list.put({ origin: first, label: 'x\u202ey' }))
+  list.put({ origin: second })
+  for (const origin of [first, second]) await (await vault.select(origin).prepare('guest', 'opaque'))()
+  await list.remove(first)
+  assert.equal(list.all().length, 1)
+  assert.equal(db.rows.size, 1)
+  assert.deepEqual(await vault.names(second), ['guest'])
+})
