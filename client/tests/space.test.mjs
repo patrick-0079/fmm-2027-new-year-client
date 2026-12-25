@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Track } from '../../src/core/tracking.ts'
 import { shift, transform } from '../src/space.ts'
-import { move, Decoder, crc32, command } from '../src/wire.ts'
+import { move, Decoder, crc32, command } from '../src/protocol/wire.ts'
 
 const origin = { x: 618_000_064, z: -530_000_128 }
 const p = { x: 1.125, z: -42.375, y: 6.25, grounded: true, crouching: false, yaw: -0.4 }

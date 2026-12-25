@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { encode } from '@msgpack/msgpack'
-import { apiValue, apiFrame, media, crc32, seal, checked } from '../src/binary.ts'
-import { Blocks } from '../src/packed.ts'
-import { Decoder, command, move } from '../src/wire.ts'
+import { apiValue, apiFrame, media, crc32, seal, checked } from '../src/protocol/binary.ts'
+import { Blocks } from '../src/protocol/packed.ts'
+import { Decoder, command, move } from '../src/protocol/wire.ts'
 
 function compressed(tag, raw, codes, old) {
   const head = Buffer.alloc(tag === 0x6a || tag === 0x6c ? 11 : 7)

@@ -21,8 +21,8 @@ const [bundle] = await build({
       load(id) {
         if (id === '\0' + entry)
           return `
-      export {Blocks} from '/client/src/packed.ts'
-      export {checked, seal} from '/client/src/binary.ts'
+      export {Blocks} from '/client/src/protocol/packed.ts'
+      export {checked, seal} from '/client/src/protocol/binary.ts'
     `
       },
     },

@@ -6,7 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { createServer } from 'vite'
 import { launch, output, watch } from '../../tests/browser-support.mjs'
 import { MIDNIGHT, SHOW } from '../../src/rules.ts'
-import { Decoder } from '../src/wire.ts'
+import { Decoder } from '../src/protocol/wire.ts'
 
 assert(process.env.FMM_REHEARSAL_PASSWORD)
 process.env.FMM_API_ORIGIN = 'http://127.0.0.1:15792'

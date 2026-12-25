@@ -8,7 +8,7 @@ import { preview } from 'vite'
 import { arrival, meadowHeight } from '../../src/wild.ts'
 import { launch, watch, output } from '../../tests/browser-support.mjs'
 import { driver } from './driver.mjs'
-import { Decoder } from '../src/wire.ts'
+import { Decoder } from '../src/protocol/wire.ts'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const outDir = join(root, 'tmp/workers/multiplayer')
 const backend = 'http://127.0.0.1:18954'

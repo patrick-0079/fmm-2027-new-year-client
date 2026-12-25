@@ -1,0 +1,28 @@
+[
+  {
+    "kind": "list",
+    "value": {
+      "type": "arcade",
+      "cmd": {
+        "op": "list",
+        "game": "mahjong",
+        "request": 37
+      }
+    },
+    "hex": "750025000000dd62c17d"
+  },
+  {
+    "kind": "action",
+    "value": {
+      "type": "mahjong",
+      "cmd": {
+        "key": 503,
+        "hand": 8,
+        "step": 12,
+        "op": "act",
+        "choice": 3
+      }
+    },
+    "hex": "7600f7010000080000000c0000000300066d33fe"
+  }
+]

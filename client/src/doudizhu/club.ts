@@ -1,3 +1,4 @@
+import { getHost, storageKey } from '../../../src/host.ts'
 import { TableClub, type TableAccess } from '../tables/club.ts'
 import { menu, waiting, scores, result } from './panels.ts'
 import { board, selection } from './table.ts'
@@ -20,7 +21,8 @@ export class DoudizhuClub extends TableClub<Table, Act> {
       waiting,
     })
     try {
-      this.counter = localStorage.getItem('winter.dd.recorder') === 'on'
+      this.counter =
+        localStorage.getItem(getHost() ? storageKey('winter.dd.recorder') : 'winter.dd.recorder') === 'on'
     } catch {
       /* private browsing */
     }
@@ -130,7 +132,10 @@ export class DoudizhuClub extends TableClub<Table, Act> {
     if (key === 'recorder') {
       this.counter = !this.counter
       try {
-        localStorage.setItem('winter.dd.recorder', this.counter ? 'on' : 'off')
+        localStorage.setItem(
+          getHost() ? storageKey('winter.dd.recorder') : 'winter.dd.recorder',
+          this.counter ? 'on' : 'off'
+        )
       } catch {
         /* session only */
       }

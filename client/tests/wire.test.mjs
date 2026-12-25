@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { command, crc32, Decoder, move } from '../src/wire.ts'
+import { command, crc32, Decoder, move } from '../src/protocol/wire.ts'
 
 function frame(full, ...records) {
   const bytes = Buffer.alloc(9 + records.length + 4)

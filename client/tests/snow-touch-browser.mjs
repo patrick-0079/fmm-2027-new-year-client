@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { setTimeout as wait } from 'node:timers/promises'
 import { launch, output, watch } from '../../tests/browser-support.mjs'
 import { fingers, tablet } from '../../tests/touch-actions.mjs'
-import { Decoder } from '../src/wire.ts'
+import { Decoder } from '../src/protocol/wire.ts'
 import { driver } from './driver.mjs'
 
 const { FMM_SITE, FMM_API_ORIGIN, FMM_TEST_A, FMM_PASS_A, FMM_TEST_B, FMM_PASS_B } = process.env

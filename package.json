@@ -57,8 +57,10 @@
     "build:offline": "tsc --noEmit && vite build --mode offline --outDir tmp/offline && node scripts/offline.mjs",
     "test:offline": "node tests/offline.mjs",
     "dev:multiplayer": "vite --config client/vite.config.ts --mode multiplayer --host 127.0.0.1 --port 4390 --strictPort",
-    "build:multiplayer": "tsc --noEmit -p client && vite build --config client/vite.config.ts --mode multiplayer && node client/worker.mjs build",
-    "test:multiplayer": "npm --prefix client test && node server/tools/catalog.mjs --check"
+    "build:multiplayer": "tsc --noEmit -p client && vite build --config client/vite.config.ts --mode multiplayer && node scripts/verify-packs.mjs --site=tmp/workers/multiplayer",
+    "test:multiplayer": "npm --prefix client test && node client/tools/catalog.mjs --check",
+    "test:server": "node scripts/test-server.mjs",
+    "test:client": "node client/tests/entry.mjs"
   },
   "dependencies": {
     "three": "0.187.0"

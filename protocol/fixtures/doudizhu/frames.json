@@ -1,0 +1,28 @@
+[
+  {
+    "kind": "list",
+    "value": {
+      "type": "arcade",
+      "cmd": {
+        "op": "list",
+        "game": "doudizhu",
+        "request": 37
+      }
+    },
+    "hex": "7501250000006d4ba140"
+  },
+  {
+    "kind": "action",
+    "value": {
+      "type": "doudizhu",
+      "cmd": {
+        "key": 503,
+        "hand": 8,
+        "step": 12,
+        "op": "bid",
+        "value": 2
+      }
+    },
+    "hex": "7602f7010000080000000c0000000285f4757e"
+  }
+]

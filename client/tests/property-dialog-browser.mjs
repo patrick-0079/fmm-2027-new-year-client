@@ -4,7 +4,7 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { launch, watch } from '../../tests/browser-support.mjs'
-import { Decoder } from '../src/wire.ts'
+import { Decoder } from '../src/protocol/wire.ts'
 
 const { FMM_SITE, FMM_API_ORIGIN, FMM_TEST_A, FMM_TEST_B, FMM_PASS_A } = process.env
 for (const source of [FMM_SITE, FMM_API_ORIGIN]) assert.equal(new URL(source).hostname, '127.0.0.1')

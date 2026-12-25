@@ -1,0 +1,28 @@
+[
+  {
+    "kind": "list",
+    "value": {
+      "type": "arcade",
+      "cmd": {
+        "op": "list",
+        "game": "property",
+        "request": 37
+      }
+    },
+    "hex": "750225000000bd310107"
+  },
+  {
+    "kind": "action",
+    "value": {
+      "type": "property",
+      "cmd": {
+        "key": 503,
+        "hand": 8,
+        "step": 12,
+        "op": "act",
+        "choice": 3
+      }
+    },
+    "hex": "7601f7010000080000000c0000000300eeb6c847"
+  }
+]

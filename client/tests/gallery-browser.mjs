@@ -5,8 +5,8 @@ import { mkdir } from 'node:fs/promises'
 import { setTimeout as wait } from 'node:timers/promises'
 import { launch, watch } from '../../tests/browser-support.mjs'
 import { driver } from './driver.mjs'
-import { Decoder } from '../src/wire.ts'
-import { checkGallery } from '../../server/tests/arcade-gallery.mjs'
+import { Decoder } from '../src/protocol/wire.ts'
+import { checkGallery } from './arcade-gallery.mjs'
 
 const { FMM_SITE, FMM_API_ORIGIN, FMM_TEST_A, FMM_PASS_A } = process.env
 for (const source of [FMM_SITE, FMM_API_ORIGIN]) {

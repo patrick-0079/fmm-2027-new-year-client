@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { launch, watch } from '../../tests/browser-support.mjs'
-import { checked, media } from '../src/binary.ts'
-import { Decoder } from '../src/wire.ts'
+import { checked, media } from '../src/protocol/binary.ts'
+import { Decoder } from '../src/protocol/wire.ts'
 const { FMM_SITE, FMM_TEST_A, FMM_TEST_B, FMM_PASS_A, FMM_PASS_B } = process.env
 assert(FMM_SITE && ['127.0.0.1', 'localhost'].includes(new URL(FMM_SITE).hostname))
 assert(FMM_TEST_A && FMM_TEST_B && FMM_PASS_A && FMM_PASS_B && FMM_TEST_A !== FMM_TEST_B)

@@ -1,4 +1,4 @@
-import physics from '../../../server/src/room/snow/rink.json' with { type: 'json' }
+import physics from '../../../protocol/fixtures/snow/rink.json' with { type: 'json' }
 
 export const maps = physics.maps
 // One live match per session. Switch geometry and prediction together

@@ -1,0 +1,92 @@
+{
+  "transport": {
+    "http": "application/octet-stream",
+    "socket": "/ws",
+    "order": "little-endian",
+    "trailer": "CRC-32/ISO-HDLC",
+    "maxInput": 24576,
+    "maxApiInput": 2048,
+    "maxApiOutput": 4096
+  },
+  "games": [
+    "mahjong",
+    "doudizhu",
+    "property",
+    "snow"
+  ],
+  "types": {
+    "0x40-43": "pose",
+    "0x44-47": "meadowPose",
+    "0x51": "positions",
+    "0x52": "meadowPositions",
+    "0x54": "positionDelta",
+    "0x55": "volley",
+    "0x56": "meadowDelta",
+    "0x58-5b": "compactPositions",
+    "0x60": "messagePack",
+    "0x61": "poseAndCommand",
+    "0x62": "dress",
+    "0x63": "picture",
+    "0x68-6c": "compression",
+    "0x71": "snowInput",
+    "0x72": "snowSnapshot",
+    "0x73": "ping",
+    "0x74": "players",
+    "0x75": "arcadeList",
+    "0x76": "tableAction",
+    "0x77": "launch",
+    "0x78": "pong",
+    "0x79": "unchangedList"
+  },
+  "requests": [
+    "arcade",
+    "roomInvite",
+    "mahjong",
+    "property",
+    "doudizhu",
+    "snow",
+    "players",
+    "ping",
+    "art",
+    "go",
+    "rename",
+    "find"
+  ],
+  "fields": {
+    "pose": [
+      "flags:u8",
+      "x:i24",
+      "z:i24",
+      "y:i24",
+      "yaw:i24"
+    ],
+    "meadowPose": [
+      "flags:u8",
+      "x:f64",
+      "z:f64",
+      "y:i24",
+      "yaw:i24"
+    ],
+    "snowInput": [
+      "tag:u8",
+      "key:u32",
+      "seq:u16",
+      "flags:u8",
+      "yaw:i16",
+      "pitch:i16"
+    ],
+    "tableAction": [
+      "tag:u8",
+      "op:u8",
+      "key:u32",
+      "hand:u32",
+      "step:u32",
+      "payload:bytes"
+    ],
+    "arcadeList": [
+      "tag:u8",
+      "game:u8",
+      "request:u32"
+    ]
+  }
+}

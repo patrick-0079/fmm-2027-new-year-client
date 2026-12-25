@@ -1,4 +1,11 @@
 {
   "extends": "../tsconfig.json",
-  "include": ["src", "vite.config.ts", "../src"]
+  "include": [
+    "src",
+    "vite.config.ts",
+    "../src"
+  ],
+  "compilerOptions": {
+    "resolveJsonModule": true
+  }
 }

@@ -7,7 +7,7 @@ import { placeSign } from '../src/property/labels.ts'
 import { overview } from '../src/snow/audience.ts'
 import { maps } from '../src/snow/layout.ts'
 import { spectate, viewerBar } from '../src/arcade/spectate.ts'
-import { checkGallery } from '../../server/tests/arcade-gallery.mjs'
+import { checkGallery } from './arcade-gallery.mjs'
 
 const seats = Array.from({ length: 4 }, (_, i) => ({
   name: i ? '冬青' + i : '雪<foo>&"夜',

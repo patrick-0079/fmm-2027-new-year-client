@@ -1,8 +1,8 @@
 // Run on synthetic fixture pairs emitted by packed::tests::browser_vectors.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { Blocks } from '../src/packed.ts'
-import { checked } from '../src/binary.ts'
+import { Blocks } from '../src/protocol/packed.ts'
+import { checked } from '../src/protocol/binary.ts'
 
 const data = readFileSync(process.argv[2])
 let cursor = 0,

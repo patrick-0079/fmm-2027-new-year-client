@@ -1,0 +1,25 @@
+[
+  {
+    "kind": "list",
+    "value": {
+      "type": "arcade",
+      "cmd": {
+        "op": "list",
+        "game": "snow",
+        "request": 37
+      }
+    },
+    "hex": "7503250000000d18613a"
+  },
+  {
+    "kind": "snowInput",
+    "value": [
+      503,
+      8,
+      1,
+      0.25,
+      -0.5
+    ],
+    "hex": "71f7010000080001c40978ec816a2b3d"
+  }
+]

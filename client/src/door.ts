@@ -1,9 +1,10 @@
 import { command, textInput } from '../../src/bindings.ts'
 import backdrop from './login-garden.jpg'
 import { paint } from '../../src/icons.ts'
-import { probe } from './api.ts'
+import { probe } from './network/version.ts'
+import type { MultiplayerPlatform } from './platform/contracts.ts'
 import type { Monitor } from './monitor.ts'
-import { rememberedLogin } from './remember.ts'
+import { rememberedLogin } from './auth/remember.ts'
 
 export type SaveLogin = (notify: (text: string) => void) => void
 type Actions = {
@@ -12,7 +13,7 @@ type Actions = {
   cancel: () => void
 }
 
-export function createDoor(stats: Monitor, actions: Actions) {
+export function createDoor(stats: Monitor, platform: MultiplayerPlatform, actions: Actions) {
   const scene = document.createElement('div')
   scene.id = 'lobby-scene'
   scene.style.setProperty('--garden-photo', 'url("' + backdrop + '")')
@@ -42,11 +43,12 @@ export function createDoor(stats: Monitor, actions: Actions) {
   const account = el<HTMLInputElement>('[name=account]')
   const password = el<HTMLInputElement>('[name=password]')
   const nickname = el<HTMLInputElement>('[name=nickname]')
-  const saved = rememberedLogin(form, account, password)
+  const saved = rememberedLogin(form, account, password, platform.credentials)
   const error = el('#room-error')
   const status = el('#room-state')
   let checking: AbortController | undefined
   let editing = false
+  let compatible = false
 
   function message(text: string) {
     error.hidden = !text
@@ -77,14 +79,22 @@ export function createDoor(stats: Monitor, actions: Actions) {
     checking?.abort()
     checking = new AbortController()
     const { signal } = checking
+    compatible = false
     state('正在连接…')
     message(text)
     submit.disabled = true
     submit.textContent = '正在连接…'
-    const [ok, closed] = await Promise.all([probe(signal), closing])
+    const [result, closed] = await Promise.all([probe(platform.server.origin, signal), closing])
     if (signal.aborted) return
-    if (ok === 'outdated') return problem('联机版本已更新，请刷新页面。', true)
-    if (!ok) return problem('暂时无法连接服务器，请检查网络后重试。')
+    if (result.status === 'outdated' || result.status === 'catalog') {
+      const reason = result.status === 'outdated' ? '通信协议不兼容' : '游戏数据版本不一致'
+      return problem(
+        reason + (platform.home ? '，请更新客户端或更换服务器。' : '，请刷新页面或联系管理员。'),
+        !platform.home
+      )
+    }
+    if (result.status !== 'ready') return problem('暂时无法连接服务器，请检查网络后重试。')
+    compatible = true
     ready(closed ? text : '已在本机退出，服务器暂未确认注销。')
   }
   function open(rename: boolean) {
@@ -94,8 +104,16 @@ export function createDoor(stats: Monitor, actions: Actions) {
     el('#room-title').textContent = rename ? '修改昵称' : '芙芙的跨年夜'
     el('#room-sub').textContent = rename
       ? '昵称可用 1–12 个汉字、字母或数字，请勿填写 QQ 号。'
-      : '使用分配给你的游戏账号登录。'
-    el('#room-cancel').hidden = el('#room-back').hidden = !rename
+      : platform.home
+        ? platform.server.origin
+        : '使用分配给你的游戏账号登录。'
+    el('#room-cancel').hidden = !rename
+    el('#room-back').hidden = !rename && !platform.home
+    el('#room-back').setAttribute('aria-label', rename ? '关闭' : '返回启动页')
+    if (platform.home) {
+      account.autocomplete = 'off'
+      password.autocomplete = 'off'
+    }
     fields.hidden = fields.disabled = rename
     el('#room-rename').hidden = nickname.disabled = !rename
     document.exitPointerLock?.()
@@ -134,6 +152,7 @@ export function createDoor(stats: Monitor, actions: Actions) {
   }
   const cancel = () => {
     if (editing) actions.cancel()
+    else platform.home?.()
   }
   el('#room-back').onclick = el('#room-cancel').onclick = cancel
   // Some browsers can force-close on repeated Escape even when cancel was prevented.
@@ -169,6 +188,7 @@ export function createDoor(stats: Monitor, actions: Actions) {
       }
       return
     }
+    if (!compatible) return
     const user = account.value.trim()
     if (!/^[A-Za-z0-9_]{3,24}$/.test(user)) return message('请输入分配给你的游戏账号。')
     state('联机登录中')

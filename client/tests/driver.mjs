@@ -1,9 +1,10 @@
+import { protocol } from '../src/network/version.ts'
 // Node-only test client. No credentials are logged or written to files.
-import { apiFrame, apiValue, media } from '../src/binary.ts'
+import { apiFrame, apiValue, media } from '../src/protocol/binary.ts'
 import { once } from 'node:events'
 import { WebSocket } from 'ws'
-import { loginProof } from '../src/channel.ts'
-import { Decoder, command, move } from '../src/wire.ts'
+import { loginProof } from '../src/auth/channel.ts'
+import { Decoder, command, move } from '../src/protocol/wire.ts'
 
 export function driver(backend, origin) {
   async function call(
@@ -40,7 +41,7 @@ export function driver(backend, origin) {
     return (await post('ticket', {}, token)).ticket
   }
   function dial(key, from = origin) {
-    return new WebSocket(backend.replace(/^http/, 'ws') + '/ws', ['fmm-v5', 'ticket.' + key], {
+    return new WebSocket(backend.replace(/^http/, 'ws') + '/ws', [protocol, 'ticket.' + key], {
       origin: from,
       handshakeTimeout: 5000,
     })

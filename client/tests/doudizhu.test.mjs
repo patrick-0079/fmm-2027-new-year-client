@@ -68,7 +68,7 @@ test('doudizhu: every printed card has a unique accessible label and independent
   }
 })
 test('doudizhu: recognises every rules fixture shared with Rust regardless of card order', () => {
-  const file = new URL('../../server/src/room/doudizhu/fixtures.json', import.meta.url)
+  const file = new URL('../../protocol/fixtures/doudizhu/rules.json', import.meta.url)
   const seen = new Set()
   for (const [faces, expected] of JSON.parse(readFileSync(file, 'utf8'))) {
     const h = ids(faces),

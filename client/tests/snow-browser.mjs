@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { preview } from 'vite'
 import { launch, watch, output } from '../../tests/browser-support.mjs'
-import { Decoder } from '../src/wire.ts'
+import { Decoder } from '../src/protocol/wire.ts'
 import { driver } from './driver.mjs'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const outDir = join(root, 'tmp/workers/multiplayer')
@@ -16,7 +16,7 @@ const localChecks =
   (process.env.FMM_FULL_SERIES === '1' &&
     new URL(FMM_SITE).hostname === '127.0.0.1' &&
     new URL(process.env.FMM_API_ORIGIN).hostname === '127.0.0.1')
-const { maps } = JSON.parse(readFileSync(join(root, 'server/src/room/snow/rink.json'), 'utf8'))
+const { maps } = JSON.parse(readFileSync(join(root, 'protocol/fixtures/snow/rink.json'), 'utf8'))
 const actors = [],
   extras = []
 let server, browser

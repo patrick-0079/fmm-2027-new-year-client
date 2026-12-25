@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { nextDelay, reconnectBudget, terminalMessage } from '../src/reconnect.ts'
+import { nextDelay, reconnectBudget, terminalMessage } from '../src/session/reconnect.ts'
 import { ServiceState } from '../src/reliability.ts'
 
 test('connection budget, jitter, retry-after and terminal close reasons', () => {

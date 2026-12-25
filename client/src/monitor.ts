@@ -1,5 +1,5 @@
 import { command, isRebinding, keyName, onBindings, textInput } from '../../src/bindings.ts'
-import type { PictureCache } from './art.ts'
+import type { PictureCache } from './protocol/art.ts'
 import type { Hooks } from '../../src/hooks.ts'
 
 const size = (n: number) => (n >= 1024 ? (n / 1024).toFixed(1) + ' KiB' : Math.round(n) + ' B')

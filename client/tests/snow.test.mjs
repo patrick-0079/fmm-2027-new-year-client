@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { rink, maps, selectMap } from '../src/snow/layout.ts'
 import { teamSizes } from '../src/snow/protocol.ts'
-import { Decoder, crc32, snowInput } from '../src/wire.ts'
+import { Decoder, crc32, snowInput } from '../src/protocol/wire.ts'
 import { Prediction, aim, arc, bound, height, origin, solid, step, velocity } from '../src/snow/motion.ts'
 
 const near = (a, b) => assert(Math.abs(a - b) < 1e-6, a + ' != ' + b)

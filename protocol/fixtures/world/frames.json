@@ -1,0 +1,23 @@
+[
+  {
+    "kind": "move",
+    "value": {
+      "x": 1.25,
+      "y": -0.25,
+      "z": 3.5,
+      "yaw": 0.5,
+      "grounded": true,
+      "crouching": false
+    },
+    "hex": "42e20400ac0d0006ffff50c300e3601411"
+  },
+  {
+    "kind": "pong",
+    "value": {
+      "type": "pong",
+      "ts": 43,
+      "at": 1700000000000
+    },
+    "hex": "782b0000000068e5cf8b010000293a2f28"
+  }
+]

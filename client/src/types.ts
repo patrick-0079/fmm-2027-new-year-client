@@ -1,4 +1,4 @@
-import type { Picture } from './art.ts'
+import type { Picture } from './protocol/art.ts'
 import type { ActorUpdate, Profile, Mark, RoomEvent } from '../../src/hooks.ts'
 import type { LandZone } from '../../src/rules.ts'
 export type Other = ActorUpdate & { id: number; name: string; art: number[]; starlight: boolean }

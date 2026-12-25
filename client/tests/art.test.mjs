@@ -9,9 +9,9 @@ import {
   separate,
   readBlocks,
   restoreOwn,
-} from '../src/art.ts'
+} from '../src/protocol/art.ts'
 import { Cooldown } from '../src/cooldown.ts'
-import { Decoder, command, move, crc32 } from '../src/wire.ts'
+import { Decoder, command, move, crc32 } from '../src/protocol/wire.ts'
 import { surfaces } from '../../src/fabrics.ts'
 
 const sample = (n) =>

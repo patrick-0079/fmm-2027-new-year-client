@@ -1,3 +1,4 @@
+import { getHost, storageKey } from '../../../src/host.ts'
 import { command } from '../../../src/bindings.ts'
 import { games, type GameId } from '../games/catalog.ts'
 import { icon } from '../tables/panels.ts'
@@ -14,7 +15,11 @@ export function closeGuide(id?: GameId) {
 export function firstVisit(game: GameId) {
   if (seen.has(game) || opened || document.querySelector('dialog[open]')) return
   try {
-    if (localStorage.getItem('winter.guide.1.' + game) === 'read') return
+    if (
+      localStorage.getItem(getHost() ? storageKey('winter.guide.1.' + game) : 'winter.guide.1.' + game) ===
+      'read'
+    )
+      return
   } catch {
     /* local session */
   }
@@ -40,7 +45,10 @@ export function showBook(game: GameId, clock?: () => string, onReturn?: () => vo
     if (first && remember) {
       seen.add(game)
       try {
-        localStorage.setItem('winter.guide.1.' + game, 'read')
+        localStorage.setItem(
+          getHost() ? storageKey('winter.guide.1.' + game) : 'winter.guide.1.' + game,
+          'read'
+        )
       } catch {
         /* session only */
       }

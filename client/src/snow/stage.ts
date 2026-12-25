@@ -1,6 +1,6 @@
 import { Nameplates } from '../tags.ts'
 import * as T from 'three'
-import { snowInput } from '../wire.ts'
+import { snowInput } from '../protocol/wire.ts'
 import type { Dress } from '../../../src/hooks.ts'
 import type { Access } from './club.ts'
 import { Audience } from './audience.ts'

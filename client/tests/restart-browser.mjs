@@ -8,7 +8,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { preview } from 'vite'
 import { launch, watch } from '../../tests/browser-support.mjs'
 import { driver } from './driver.mjs'
-import { Decoder } from '../src/wire.ts'
+import { Decoder } from '../src/protocol/wire.ts'
 
 const { FMM_TEST_RESTART_ID: id, FMM_PASS_A, FMM_PASS_B } = process.env
 assert(/^[a-f0-9]{64}$/.test(id))

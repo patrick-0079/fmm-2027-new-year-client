@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { setTimeout as wait } from 'node:timers/promises'
 import { launch, watch, output } from '../../tests/browser-support.mjs'
 import { join } from 'node:path'
-import { Decoder } from '../src/wire.ts'
+import { Decoder } from '../src/protocol/wire.ts'
 import { decode } from '@msgpack/msgpack'
 
 const { FMM_TEST_A, FMM_PASS_A, FMM_TEST_B, FMM_PASS_B, FMM_TEST_C, FMM_PASS_C, FMM_SITE } = process.env
