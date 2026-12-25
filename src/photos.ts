@@ -1,3 +1,4 @@
+import { getHost } from './host.ts'
 import { hints, onBindings, titleFor } from './bindings.ts'
 import type { Game } from './game.ts'
 import { Album, type Photo } from './album.ts'
@@ -169,13 +170,30 @@ export function cameraUI(game: Game, actions: Actions) {
   download.onclick = () => {
     if (!url || !selected) return
     clearConfirm()
-    const link = document.createElement('a')
-    link.download =
+    const filename =
       '芙芙的跨年夜-' +
       selected.location +
       '-' +
       selected.time.replaceAll(':', '-').replace('T', '_') +
       '.png'
+    const save = getHost()?.savePhoto
+    if (save) {
+      const current = selected
+      download.disabled = true
+      void save(current.blob, filename)
+        .then((saved) => {
+          if (selected === current) message.textContent = saved ? '已导出这张照片。' : '已取消导出。'
+        })
+        .catch(() => {
+          if (selected === current) message.textContent = '照片导出失败，请检查可用空间。'
+        })
+        .finally(() => {
+          if (selected === current) download.disabled = false
+        })
+      return
+    }
+    const link = document.createElement('a')
+    link.download = filename
     link.href = url
     document.body.append(link)
     link.click()

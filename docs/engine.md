@@ -244,3 +244,7 @@ scene.apply(result.changes)
 `npm run test:newyear` 用两份浏览器客户端验证挂鞭、取消、确认、点火、碰撞释放和灯笼款式，同时检查奶蛙、爪印、织星笔、仙女棒和手持年货。
 
 运行 `npm run test:collection` 检查两名玩家的收集和跨账号恢复，`npm run test:profiles` 检查专属角色和库存，`npm run test:shared` 检查支架与投掷者区分。运行 `npm run test:core` 检查核心模块的无浏览器依赖、判定、座位、个人数据边界和重放。执行 `npm run release` 后，`npm run test:entry` 会通过正式版公开接口和键盘实测九个礼盒的连续跳跃、三次穿环和三处对焦，核对 `challenge` 顺序，示例见 [entry.mjs](../tests/entry.mjs)。运行 `npm run test:room` 可查看 [双客户端接入示例](../tests/room.mjs)。测试使用内存里的 [判定夹具](../tests/room-fixture.ts)，正式页面不会加载它。
+
+## 嵌入式运行
+
+独立页面直接调用 `boot()`，沿用原有存档键和浏览器全屏、下载行为。宿主如需隔离数据，应在引擎读取设置前调用一次 `installHost`，传入稳定且不含身份信息的 `scope`。本地设置与照片使用相同命名空间。宿主可提供全屏切换、导出 PNG 和系统暂停信号。系统恢复不会解除游戏主动设置的暂停。切换存档时销毁当前文档，在新文档中重新接入，避免延迟写入进入另一份存档。
