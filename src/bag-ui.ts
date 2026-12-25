@@ -1,6 +1,7 @@
 import { hints, keyName, onBindings } from './bindings.ts'
 import type { Portrait } from './fitting.ts'
 import { byId } from './input.ts'
+import { bindPress } from './press.ts'
 import { paint, paintItem } from './icons.ts'
 import { save } from './journal.ts'
 import type { Game } from './game.ts'
@@ -44,10 +45,10 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     }
     parent.append(b)
     if (bar) {
-      b.onclick = () => {
+      bindPress(b, () => {
         select(i)
         byId('world').focus({ preventScroll: true })
-      }
+      })
       b.oncontextmenu = (e) => {
         e.preventDefault()
         select(i)
