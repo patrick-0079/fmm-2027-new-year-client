@@ -151,7 +151,7 @@ export async function start(options: RuntimeOptions = {}) {
     pending.set(id, request)
     return request
   }
-  const audio = new GardenSound()
+  const audio = new GardenSound(load('sound') !== 'off' && typeof AudioContext === 'function')
   game.toys.onSound = (cue, pan, v, remote) => audio.toy(cue, pan, v, remote)
   const stored = load('seed')
   const seed = stored ? Number(stored) : Math.floor(Math.random() * 4294967296)
@@ -223,6 +223,13 @@ export async function start(options: RuntimeOptions = {}) {
     speech = byId('speech'),
     tipBox = byId('tip')
   const sound = byId<HTMLButtonElement>('sound')
+  function showSound() {
+    const enabled = audio.enabled
+    titleFor(sound, enabled ? '关闭声音' : '开启声音', 'KeyM')
+    paint(sound.querySelector('i')!, enabled ? 'sound' : 'mute')
+    sound.setAttribute('aria-pressed', String(enabled))
+  }
+  showSound()
   const collapseTools = toolbar()
   const map = atlas(game)
   const value = (id: string) => byId<HTMLInputElement>(id)
@@ -681,9 +688,8 @@ export async function start(options: RuntimeOptions = {}) {
   function toggleSound() {
     try {
       const enabled = audio.toggle()
-      titleFor(sound, enabled ? '关闭声音' : '开启声音', 'KeyM')
-      paint(sound.querySelector('i')!, enabled ? 'sound' : 'mute')
-      sound.setAttribute('aria-pressed', String(enabled))
+      save('sound', enabled ? 'on' : 'off')
+      showSound()
       tip(enabled ? '已开启声音' : '声音已关闭')
     } catch {
       tip('未能启用声音，请重试')
@@ -1064,8 +1070,15 @@ export async function start(options: RuntimeOptions = {}) {
   }
   lifecycle?.changed(updateActivity)
   document.addEventListener('visibilitychange', updateActivity)
+  const unlock = (event: Event) => {
+    if (event.isTrusted && !document.hidden && !retired) audio.unlock()
+  }
+  // Do this synchronously while the browser still grants user activation.
+  for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click'])
+    window.addEventListener(type, unlock, { passive: true, capture: true })
   disposeRenderer = () => {
     locked = true
+    audio.release(true)
     cancelAnimationFrame(raf)
     raf = 0
     game.renderer.dispose()
@@ -1160,8 +1173,7 @@ export async function start(options: RuntimeOptions = {}) {
     console.error('[game ready]', error)
   }
   if (options.exposeHooks !== false) window.dispatchEvent(new CustomEvent('fmm:ready', { detail: hooks.api }))
-  if (paused || lifecycle?.suspended()) updateActivity()
-  else render(performance.now())
+  updateActivity()
   byId('boot').hidden = true
   hud.hidden = false
   if (!canSave) tip('本机存储不可用，收集进度可能无法保存')

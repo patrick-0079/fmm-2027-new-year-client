@@ -39,7 +39,6 @@ try {
     await press('e')
   }
   await p.waitForFunction(() => game.ready)
-  await press('m')
   await p.waitForFunction(() => audio.synth?.ctx.state === 'running')
   const download = p.waitForEvent('download', { timeout: 185000 })
   log = await p.evaluate(

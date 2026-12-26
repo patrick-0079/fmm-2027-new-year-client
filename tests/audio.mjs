@@ -36,7 +36,8 @@ try {
     }
     const sound = new GardenSound(),
       s = new Synth()
-    sound.synth = s
+    // OfflineAudioContext stays suspended until all cues have been scheduled.
+    Object.defineProperty(sound, 'audible', { value: s })
     s.levels(0, 0.7)
     let when = 0
     Object.defineProperty(s, 'now', {
