@@ -29,6 +29,15 @@ export function ridgeArea(x: number, y: number, z: number) {
   return '星灯山'
 }
 
+// World coordinates used by the pond mesh, its rim, and the mine map.
+export const mineLake = { x: 115, z: 38.4, rx: 4.78, rz: 3 }
+export const stationPath: [number, number][] = [
+  [109.46, 43],
+  [109.46, 36.5],
+  [112, 34.7],
+  [112, 30],
+]
+
 // [caption, x, z, yaw, pitch, floor]. These are also safe arrival points
 // for controllers and accessibility shortcuts. No point lies in a vehicle.
 export const ridgeMarks: [string, number, number, number, number, number][] = [
