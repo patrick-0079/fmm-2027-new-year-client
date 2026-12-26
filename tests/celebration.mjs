@@ -18,7 +18,8 @@ try {
   const errors = watch(page)
   await page.goto(server.resolvedUrls.local[0])
   await page.waitForFunction(() => window.game?.worldLoaded)
-  await page.keyboard.press('m')
+  assert.equal(await page.getAttribute('#sound', 'aria-pressed'), 'true')
+  await page.keyboard.press('ArrowUp')
   await page.waitForFunction(() => audio.synth?.ctx.state === 'running')
   await page.evaluate(
     ({ midnight, duration }) => {

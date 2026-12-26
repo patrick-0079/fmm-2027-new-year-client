@@ -1,4 +1,6 @@
 import type { Hooks, Pose, Finish, Unregister, GameCommand, Find, RoomEvent } from '../../../src/hooks.ts'
+import { isJourneyItem } from '../../../src/core/items.ts'
+import { PackSync } from './pack.ts'
 import { ServiceState, type ServiceUpdate } from '../reliability.ts'
 import { landZones, MIDNIGHT } from '../../../src/rules.ts'
 import { Nameplates } from '../tags.ts'
@@ -32,8 +34,8 @@ export type View = {
   roster: (name: string, online: number) => void
   renamed: (error?: string) => void
 }
-type FindQueue = Map<string, Find> & { epoch?: number }
-type Pending = { since: number; done: (result: Reply) => void }
+type FindQueue = Map<string, Find> & { epoch?: number; player?: number }
+type Pending = { since: number; layout: boolean; done: (result: Reply) => void }
 type Action = Parameters<Parameters<Hooks['handle']>[1]>[0]
 
 export class Room {
@@ -56,6 +58,7 @@ export class Room {
   private readonly decoder = new Decoder<ServerMessage>()
   private readonly off: Unregister[] = []
   private readonly finds: FindQueue
+  private readonly pack: PackSync
   private readonly retryFinds = new Map<string, number>()
   private nextFind = 0
   private seq = 0
@@ -96,7 +99,8 @@ export class Room {
     socket: WebSocket,
     stats: Monitor,
     view: View,
-    finds: FindQueue
+    finds: FindQueue,
+    pack = new PackSync()
   ) {
     this.api = api
     this.host = host
@@ -104,6 +108,7 @@ export class Room {
     this.stats = stats
     this.view = view
     this.finds = finds
+    this.pack = pack
     this.service = new ServiceState(stats, this.time)
   }
   timeSource() {
@@ -130,10 +135,11 @@ export class Room {
     return true
   }
   private request(value: object, done: (reply: Reply) => void, position?: Uint8Array) {
-    if (this.activity || !this.mounted || this.pending.size >= 96) return false
+    const layout = 'type' in value && value.type === 'pack'
+    if ((this.activity && !layout) || !this.mounted || this.pending.size >= 96) return false
     const seq = ++this.seq
     if (!this.send(command({ ...value, seq }, position, this.committed))) return false
-    this.pending.set(seq, { since: performance.now(), done })
+    this.pending.set(seq, { since: performance.now(), layout, done })
     return true
   }
   rename(name: string) {
@@ -149,10 +155,40 @@ export class Room {
       this.view.renamed(r.error)
     })
   }
+  private get commandsPending() {
+    for (const request of this.pending.values()) if (!request.layout) return true
+    return false
+  }
+  private capturePack = () => {
+    this.pack.capture(performance.now())
+    this.countUnsaved()
+  }
+  private countUnsaved() {
+    this.stats.unsaved = this.finds.size + Number(this.pack.pending)
+  }
+  private savePack(now: number, exiting = false) {
+    if (!this.mounted || !this.pack.pending || this.finds.size || this.service.saving || this.switching)
+      return
+    this.pack.flush(
+      now,
+      (message, reply) =>
+        this.request(message, (response) => {
+          reply(response)
+          this.countUnsaved()
+        }),
+      (message) => this.api.notify(message),
+      exiting
+    )
+  }
+  flushProgress() {
+    if (!this.mounted) return
+    this.capturePack()
+    this.savePack(performance.now(), true)
+  }
   private save = (find: Find) => {
     const key = find.category + '/' + find.id
     this.finds.set(key, find)
-    this.stats.unsaved = this.finds.size
+    this.countUnsaved()
     this.retryFinds.delete(key)
     const retry = () => this.retryFinds.set(key, performance.now() + 5000)
     const sent = this.request({ type: 'find', category: find.category, id: find.id }, (r) => {
@@ -166,10 +202,14 @@ export class Room {
   private confirmFind(key: string) {
     this.retryFinds.delete(key)
     this.finds.delete(key)
-    this.stats.unsaved = this.finds.size
+    this.countUnsaved()
+    if (!this.finds.size) this.flushHand()
   }
   private flushHand = () => {
     const hand = this.hand
+    // A freshly earned hand may arrive before its personal find receipt.
+    // Only advertise the latest selection once the server can verify it.
+    if (hand && isJourneyItem(hand.item) && this.finds.size) return
     this.hand = undefined
     if (hand && this.mounted && !this.activity) this.publish(hand)
   }
@@ -178,7 +218,7 @@ export class Room {
     // Only collapse replaceable selections within this synchronous turn.
     // An action or zone transition always flushes the held item first.
     if (m.type === 'held') {
-      if (!this.hand) queueMicrotask(this.flushHand)
+      queueMicrotask(this.flushHand)
       this.hand = m
       return
     }
@@ -319,6 +359,7 @@ export class Room {
         break
       }
     }
+    this.savePack(now)
     if (!this.arcade?.paused && !this.service.locked) {
       this.club?.pulse(now)
       this.invitations?.pulse(now)
@@ -385,13 +426,16 @@ export class Room {
     this.name = m.name
     this.self = m.id
     // Never replay a previous incarnation's progress after a server reset.
-    if (this.finds.epoch !== m.epoch) this.finds.clear()
-    else if (resume?.navigation) this.navigation = resume.navigation
+    if (this.finds.epoch !== m.epoch || this.finds.player !== m.id) {
+      this.finds.clear()
+      resume = undefined
+    } else if (resume?.navigation) this.navigation = resume.navigation
     this.finds.epoch = m.epoch
+    this.finds.player = m.id
     for (const [category, id] of m.pending ?? []) {
       this.finds.set(category + '/' + id, { type: 'collection', category, id } as Find)
     }
-    this.stats.unsaved = this.finds.size
+    this.countUnsaved()
     this.gates = itemGates(m.fireReady)
     this.outfit = new Cooldown(m.dressReady, 5000)
     // A pre-upgrade JSON design has no stored binary baseline.
@@ -501,7 +545,7 @@ export class Room {
         now: this.service.playTime,
         held: () => this.service.locked,
         send: (v) => this.send(v),
-        blocked: () => !!(this.switching || this.pending.size || document.querySelector('dialog[open]')),
+        blocked: () => !!(this.switching || this.commandsPending || document.querySelector('dialog[open]')),
       })
     const tableAccess: TableAccess = {
       invitations: this.invitations,
@@ -510,7 +554,7 @@ export class Room {
       send: (msg) => this.send(command(msg)),
       busy: () =>
         !!(this.activity || arcade.paused || this.host.busy() || document.querySelector('dialog[open]')),
-      pending: () => !!(this.switching || this.pending.size),
+      pending: () => !!(this.switching || this.commandsPending),
       notify: (msg) => a.notify(msg),
       enter: () => {
         const release = a.suspendInput()
@@ -550,13 +594,16 @@ export class Room {
         property: this.property,
       })
     }
-    if (!this.activity) {
-      this.flushPose()
-      this.change({ type: 'held', item: a.readSelf().hand })
-    }
     for (const find of this.finds.values()) {
       a.restoreCollection({ [find.category]: [find.id] })
       this.save(find)
+    }
+    this.pack.attach(a, m, performance.now())
+    this.countUnsaved()
+    this.off.push(a.on('inventory', this.capturePack))
+    if (!this.activity) {
+      this.flushPose()
+      this.change({ type: 'held', item: a.readSelf().hand })
     }
     this.roster()
     this.pingAt = -Infinity
@@ -855,6 +902,7 @@ export class Room {
     socket.onopen = socket.onmessage = socket.onclose = null
     if (socket.readyState < WebSocket.CLOSING) socket.close()
     clearInterval(this.timer)
+    if (this.mounted) this.pack.detach(performance.now())
     this.service.dispose()
     this.invitations?.dispose()
     this.invitations = undefined

@@ -327,6 +327,14 @@ export class DreamBook {
     this.announce(g, 0)
     return true
   }
+  // Returning to a bookmark never grants access to an unread chapter. Keep
+  // the same safe landing rules as the book on the table in the library.
+  readFromPack(g: Game) {
+    if (!this.progress.taken || this.busy || g.away || g.seated || g.rides.active || !g.grounded) return false
+    if (g.zone === 'dream') return this.open(g, 0)
+    this.origin = anchor(g)
+    return this.open(g, this.progress.page)
+  }
   act(g: Game, id: string) {
     if (id === 'dreamDismount' && this.riding) {
       this.finishRide(g, true)
@@ -345,7 +353,7 @@ export class DreamBook {
       this.onProgress?.('bookTaken')
       if (!p.taken) {
         this.remember({ taken: true })
-        return tell('拾到《雪国立体书》', '书脊里滑出一条红丝带。再打开一次，沿着它走进书里。')
+        return tell('拾到《雪国立体书》', '立体书已放进背包。再打开一次，沿着红丝带走进书里。')
       }
       this.origin = anchor(g)
       return this.open(g, 1)
@@ -424,7 +432,7 @@ export class DreamBook {
         id === 'dreamWheel' && !g.reduced
           ? '升到树顶时，天地会翻转。跳跃或互动可返回。'
           : id === 'dreamWhale'
-            ? '绕过倒悬的小镇就回到书屋。跳跃或互动可返回码头。'
+            ? '绕过倒悬的小镇就回到出发地。跳跃或互动可返回码头。'
             : '转动视角看风景，跳跃或互动可提前返回。'
       )
     }

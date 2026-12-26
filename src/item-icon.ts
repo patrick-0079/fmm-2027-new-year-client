@@ -1,7 +1,17 @@
 import { paint } from './icons.ts'
 import { Build, LIGHT } from './blocks.ts'
 import { heldModel } from './apparel.ts'
-import { describe, isSupply, isTrinket, isLantern, isRocket, isWand, type Item } from './core/items.ts'
+import {
+  describe,
+  isJourneyItem,
+  isSupply,
+  isTrinket,
+  isLantern,
+  isRocket,
+  isWand,
+  type Item,
+} from './core/items.ts'
+import { fableUses } from './fable-plan.ts'
 
 const size = 112
 const cache = new Map<Item, HTMLCanvasElement>()
@@ -19,7 +29,7 @@ function thumbnail(id: Item) {
   const pitch =
     id === 'wheel' || id === 'lotus'
       ? 0.825
-      : id === 'express' || id === 'salute'
+      : id === 'express' || id === 'salute' || id === 'keepsakeFish3'
         ? 0.54
         : isRocket(id)
           ? 0.122
@@ -119,6 +129,19 @@ function thumbnail(id: Item) {
     }
   }
   ctx.putImageData(output, 0, 0)
+  // The seven fireworks keep the silhouette of the original find. A small
+  // burst in the spare corner distinguishes them even on the touch belt.
+  if (Object.hasOwn(fableUses, id)) {
+    const rays = ['...#...', '.#...#.', '...#...', '#.###.#', '...#...', '.#...#.', '...#...']
+    for (const edge of [2, 0])
+      rays.forEach((row, j) => {
+        for (let i = 0; i < row.length; i++) {
+          if (row[i] !== '#') continue
+          ctx.fillStyle = edge ? '#67304b' : Math.abs(i - 3) + Math.abs(j - 3) <= 1 ? '#fff8e4' : '#ffd34d'
+          ctx.fillRect(size - 30 + 4 * i - edge, 2 + 4 * j - edge, 4 + 2 * edge, 4 + 2 * edge)
+        }
+      })
+  }
   cache.set(id, icon)
   return icon
 }
@@ -139,6 +162,6 @@ export function paintModel(el: Element, id: Item) {
 }
 
 export function paintItem(el: Element, id: Item) {
-  if ((isSupply(id) || isLantern(id) || isTrinket(id)) && paintModel(el, id)) return
+  if ((isSupply(id) || isLantern(id) || isTrinket(id) || isJourneyItem(id)) && paintModel(el, id)) return
   paint(el, describe(id)[2])
 }

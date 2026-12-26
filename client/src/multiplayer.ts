@@ -5,6 +5,7 @@ import type { Find, Hooks } from '../../src/hooks.ts'
 import { MIDNIGHT, SHOW } from '../../src/rules.ts'
 import { nextDelay, reconnectBudget, terminalMessage } from './session/reconnect.ts'
 import { Session, ApiError } from './network/api.ts'
+import { PackSync } from './session/pack.ts'
 import { Room, type Resume } from './session/room.ts'
 import { Monitor } from './monitor.ts'
 import { createDoor, type SaveLogin } from './door.ts'
@@ -40,6 +41,7 @@ export function multiplayer(platform: MultiplayerPlatform): GameHandle {
     reconnect.removeAttribute('data-compact')
   }
   const finds = new Map<string, Find>()
+  const pack = new PackSync()
   const stats = new Monitor()
   const invites = { allow: true }
   function startGame() {
@@ -162,7 +164,7 @@ export function multiplayer(platform: MultiplayerPlatform): GameHandle {
   saving.id = 'room-saving'
   saving.setAttribute('aria-labelledby', 'room-saving-title')
   saving.innerHTML = `<strong id="room-saving-title" aria-live="polite"></strong>
-    <p>收到确认后会自动退出。现在退出可能丢失刚收集的物品。</p>
+    <p>保存后会自动退出。现在退出可能丢失刚收集的物品或最近的快捷栏调整。</p>
     <div class="room-actions"><button type="button" autofocus>取消退出</button>
     <button type="button">仍然退出</button></div>`
   document.body.append(saving)
@@ -182,18 +184,25 @@ export function multiplayer(platform: MultiplayerPlatform): GameHandle {
     if (panel?.open) panel.close()
     signOut()
   }
+  function unsaved() {
+    if (pack.pending && finds.size) return '收集进度和背包布局尚未保存'
+    if (pack.pending) return '背包布局尚未保存'
+    return finds.size ? '还有 ' + finds.size + ' 项收集未确认保存' : ''
+  }
   force.onclick = finishExit
   reconnect.querySelector('button')!.onclick = leave.onclick = () => {
     if (saving.open) return
-    if (!finds.size) return finishExit()
+    room?.flushProgress()
+    if (!unsaved()) return finishExit()
     const current = session
     const title = saving.querySelector('strong')!
     force.disabled = true
     enableExit = window.setTimeout(() => (force.disabled = false), 1200)
     const check = () => {
       if (session !== current || !saving.open) return cancelExit()
-      if (!finds.size) return finishExit()
-      const text = '还有 ' + finds.size + ' 项收集未确认保存'
+      room?.flushProgress()
+      const text = unsaved()
+      if (!text) return finishExit()
       if (title.textContent !== text) title.textContent = text
     }
     saving.showModal()
@@ -238,6 +247,7 @@ export function multiplayer(platform: MultiplayerPlatform): GameHandle {
     stats.online = 0
     stats.reset()
     finds.clear()
+    pack.clear()
     stats.unsaved = 0
     invites.allow = true
     retry = 0
@@ -245,7 +255,7 @@ export function multiplayer(platform: MultiplayerPlatform): GameHandle {
     return old?.close()
   }
   function signOut(message = '') {
-    if (finds.size && message) message += ' 还有 ' + finds.size + ' 项收集未确认保存。'
+    if (message && unsaved()) message += ' ' + unsaved() + '。'
     const closing = stop()
     if (platform.home && starting) {
       door.hide()
@@ -365,7 +375,8 @@ export function multiplayer(platform: MultiplayerPlatform): GameHandle {
             }
           },
         },
-        finds
+        finds,
+        pack
       )
       room = active
       const lost = (code: number) => {

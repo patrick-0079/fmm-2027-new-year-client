@@ -1,6 +1,9 @@
 import { Wardrobe } from './closet.ts'
 import { collectibles, isStamp, readCollection, type Collection, type Collected } from './core/collection.ts'
 import { isSupply, describe, lanterns, trinkets } from './core/items.ts'
+import { isPackLayout, type PackLayout } from './core/items.ts'
+import { isJourneyItem, journeyOwned, type JourneyItem } from './core/journey-items.ts'
+import { Passport } from './core/passport.ts'
 import { type Profile, type Stock, validStock, readProfile } from './core/profile.ts'
 import { boxes, type Item, type Slot, isItem, SLOT_COUNT, BELT, secrets, type Secret } from './core/items.ts'
 export * from './core/items.ts'
@@ -17,6 +20,7 @@ export class Backpack {
   stamps = new Set<Collected<'stamps'>>()
   rewards = new Set<Collected<'rewards'>>()
   #stock: Stock = {}
+  #journey = new Set<JourneyItem>()
   private unmount?: () => void
   get temporary() {
     return !!this.unmount
@@ -25,6 +29,7 @@ export class Backpack {
     return this.wardrobe.permissions?.itemNames.get(id) ?? describe(id)[0]
   }
   allows(id: Item) {
+    if (isJourneyItem(id)) return this.#journey.has(id)
     return this.wardrobe.permissions?.canItem(id) ?? true
   }
   quantity(id: Item) {
@@ -47,7 +52,8 @@ export class Backpack {
     if (!next || this.unmount) return
     const stored = this.wardrobe.state,
       earned = [...this.wardrobe.earned],
-      stock = this.#stock
+      stock = this.#stock,
+      journey = this.#journey
     const slots = this.slots,
       selected = this.selected,
       seen = this.seen,
@@ -62,15 +68,23 @@ export class Backpack {
     this.stamps = fresh.stamps
     this.rewards = fresh.rewards
     this.#stock = next.stock
+    this.#journey = fresh.#journey
     this.wardrobe.load({ ...next.dress, favorites: fresh.wardrobe.state.favorites }, next.unlocks, next)
     this.slots = this.slots.map((id) => (id && !next.canItem(id) ? null : id))
     for (const id of next.items ?? []) this.add(id)
     this.restoreCollection(next.collection, materials)
+    if (next.collection.journey?.length) {
+      const passport = new Passport()
+      passport.restore({ version: 1, marks: next.collection.journey })
+      this.syncJourney(passport)
+    }
+    if (data.pack) this.arrange(data.pack)
     this.changed()
     const restore = () => {
       if (this.unmount !== restore) return
       this.unmount = undefined
       this.#stock = stock
+      this.#journey = journey
       this.slots = slots
       this.selected = selected
       this.seen = seen
@@ -98,7 +112,7 @@ export class Backpack {
     return this.hand === hand
   }
 
-  constructor(raw = '', materials = new Set<string>()) {
+  constructor(raw = '', materials = new Set<string>(), passport?: Passport) {
     let data: Partial<{
       slots: unknown[]
       selected: number
@@ -120,6 +134,10 @@ export class Backpack {
     const whole = materials.has('stone') && materials.has('ribbon') && materials.has('silver')
     this.wardrobe = new Wardrobe(data.wardrobe, this.seen.has('choir'))
     const owned = new Set<Item>(['camera', ...boxes, 'snowball', ...lanterns, ...trinkets])
+    if (passport) {
+      this.#journey = journeyOwned(passport)
+      for (const id of this.#journey) owned.add(id)
+    }
     if (whole) owned.add('moonbell')
     else for (const k of ['stone', 'ribbon', 'silver'] as const) if (materials.has(k)) owned.add(k)
     if (this.seen.has('echo')) owned.add('shell')
@@ -155,6 +173,41 @@ export class Backpack {
   }
   get hand() {
     return this.slots[this.selected]
+  }
+  layout(): PackLayout {
+    return { slots: this.slots.slice(), selected: this.selected }
+  }
+  // Apply a private arrangement to the items we actually own. Old snapshots
+  // may still have loose bell pieces or lack a recently earned souvenir.
+  arrange(layout: unknown) {
+    if (!isPackLayout(layout)) return false
+    const unplaced = new Set(this.slots.filter((id): id is Item => id !== null))
+    const slots = layout.slots.map((id) => (id && unplaced.delete(id) ? id : null))
+    for (const id of unplaced) {
+      let index = id === 'moonbell' && !slots[8] ? 8 : slots.indexOf(null, BELT)
+      if (index < 0) index = slots.indexOf(null)
+      if (index < 0) return false
+      slots[index] = id
+    }
+    if (this.selected !== layout.selected || slots.some((id, i) => this.slots[i] !== id)) {
+      this.slots = slots
+      this.selected = layout.selected
+      this.changed()
+    }
+    return true
+  }
+  syncJourney(passport: Passport) {
+    const owned = journeyOwned(passport)
+    for (const id of this.#journey) {
+      if (owned.has(id)) continue
+      const index = this.slots.indexOf(id)
+      if (index >= 0) {
+        this.slots[index] = null
+        this.changed()
+      }
+    }
+    this.#journey = owned
+    for (const id of owned) this.add(id)
   }
   encode() {
     return JSON.stringify({
