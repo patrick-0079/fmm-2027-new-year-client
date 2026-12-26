@@ -95,6 +95,23 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
   }
   const bar = Array.from({ length: BELT }, (_, i) => make(belt, i, true))
   for (let i = 0; i < SLOT_COUNT; i++) make(byId(i < BELT ? 'hotbar' : 'storage'), i)
+  // Remember the last visible size across wardrobe visits. A changed row
+  // height can put the selected item outside the grid at the same scrollTop.
+  let gridWidth = 0,
+    gridHeight = 0
+  const gridResize = new ResizeObserver(([entry]) => {
+    const { width, height } = entry.contentRect
+    if (!width || !height || (width === gridWidth && height === gridHeight)) return
+    gridWidth = width
+    gridHeight = height
+    if (index >= BELT) buttons[index].scrollIntoView({ block: 'nearest' })
+  })
+  gridResize.observe(storage)
+  // Space is handled on keydown. A recently tapped button can still be
+  // :active on keyup and synthesize a second click, dropping the item.
+  bag.addEventListener('keyup', (e) => {
+    if (e.code === 'Space' && buttons.includes(e.target as HTMLButtonElement)) e.preventDefault()
+  })
   function paintSlot(b: HTMLButtonElement, i: number) {
     const id = pack.slots[i]
     const equipped =
