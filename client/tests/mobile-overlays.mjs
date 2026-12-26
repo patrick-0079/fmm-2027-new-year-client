@@ -66,6 +66,7 @@ try {
       [
         [640, 360],
         [667, 375, 44, 0, 20, 20],
+        [844, 390],
         [844, 390, 44, 0, 44, 21],
         [896, 414, 44, 0, 44, 21],
         [412, 915, 0, 36, 0, 34],
@@ -148,6 +149,21 @@ try {
         '<aside class="ice-invite ice-glass" hidden><i></i><span><strong>北方花草的小伙伴</strong><small>邀你打一场 60 秒雪仗 · 12 秒</small></span><button data-ice="yes">接受</button><button data-ice="no">婉拒</button></aside>'
       )
       const duel = $('.ice-invite')
+      const pause = {
+        type: 'arcade',
+        op: 'pause',
+        start: 100,
+        resume: 50100,
+        until: 60100,
+        watch: false,
+        player: false,
+        choose: false,
+        answer: null,
+      }
+      window.resumeGames = () => {
+        arcade.accept({ type: 'arcade', op: 'live', start: pause.start, at: pause.resume })
+        return !arcade.paused && $('#arc-break').hidden && !$('#arc-vote').open
+      }
       window.scan = async ([width, height, left = 0, top = 0, right = 0, bottom = 0], touch = true) => {
         document.body.classList.toggle('touch', touch)
         $('#jump').hidden = $('#joystick').hidden = !touch
@@ -247,11 +263,31 @@ try {
           '#room-invites,#room-invites [data-invite="close"],#room-invites li:first-child button'
         )
         invites.reset()
-        arcade.accept({ op: 'pause', start: 100, resume: 50100, watch: true, player: false, choose: false })
-        inspect('pause', '#arc-break,#arc-break button,#watch-sky')
-        arcade.accept({ op: 'live', start: 100 })
+        const banner = $('#arc-break')
+        const vote = $('#arc-vote')
+        arcade.accept({ ...pause, watch: true })
+        if (banner.hidden || !banner.querySelector('[data-arc=stop]') || vote.open) faults.push('spectator')
+        inspect('spectator', '#arc-break,#arc-break button,#watch-sky')
+        window.resumeGames()
+        arcade.accept({ ...pause, player: true })
+        if (banner.hidden || banner.querySelector('button') || sky.parentElement !== document.body)
+          faults.push('seated player')
+        arcade.accept({ ...pause, player: true, choose: true })
+        if (!vote.open || !banner.hidden) faults.push('missing vote')
+        arcade.accept({ ...pause, player: true, choose: true, answer: true })
+        if (vote.open || banner.hidden) faults.push('vote confirmation')
+        if (!window.resumeGames()) faults.push('resume')
+
+        // Everyone receives the pause, including visitors with no game or spectator seat.
+        arcade.accept(pause)
+        if (!arcade.paused || !banner.hidden || vote.open || sky.parentElement !== $('#hud'))
+          faults.push('visitor pause')
         document.body.classList.add('photographing')
         $('#viewfinder').hidden = false
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+        inspect('visitor', '#watch-sky,#topbar button,#camera-bar button')
+        $('#games-open').click()
+        if ($('#games-menu').open || $('#arc-toast').hidden) faults.push('visitor game entry during pause')
         window.lastClicked = undefined
         return faults
       }
@@ -262,10 +298,15 @@ try {
       const faults = await page.evaluate((s) => window.scan(s, devicePixelRatio !== 1), size)
       assert.deepEqual(faults, [], '' + size + ' DPR ' + dpr + ' ' + faults.join(', '))
       if (dpr !== 1) {
+        if (await page.isVisible('#bag')) {
+          await page.tap('#bag')
+          assert.equal(await page.evaluate(() => window.lastClicked), 'bag')
+        }
         const { x, y, width: w, height: h } = await page.locator('#watch-sky').boundingBox()
         await page.touchscreen.tap(x + w / 2, y + h / 2)
         assert.equal(await page.evaluate(() => window.lastClicked), 'watch-sky')
       }
+      assert(await page.evaluate(() => window.resumeGames()))
       await page.evaluate(() => {
         document.body.classList.remove('photographing')
         document.querySelector('#viewfinder').hidden = true
