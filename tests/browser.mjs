@@ -420,6 +420,19 @@ try {
   }
   const from = await slot(7),
     to = await slot(25)
+  const slots = () => tablet.evaluate(() => game.pack.slots)
+  const packed = await slots()
+  for (const keys of [['y', 'x'], ['x']]) {
+    await send('touchStart', [from])
+    await send('touchMove', [to])
+    await tablet.waitForSelector('#drag-item:visible')
+    for (const key of keys) await tablet.keyboard.press(key)
+    await tablet.waitForSelector('#backpack:visible')
+    assert(await tablet.isHidden('#drag-item'))
+    assert.equal(await tablet.locator('#backpack .dragging, #backpack .target').count(), 0)
+    await send('touchEnd', [])
+    assert.deepEqual(await slots(), packed)
+  }
   await send('touchStart', [from])
   await send('touchMove', [to])
   await send('touchEnd', [])
