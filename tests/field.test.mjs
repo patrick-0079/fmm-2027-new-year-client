@@ -8,7 +8,7 @@ import { construct } from '../src/world.ts'
 import { lightUniforms } from '../src/lighting.ts'
 import { Game } from '../src/game.ts'
 import { encode, decode } from '../src/pack-format.ts'
-import { irradiance } from '../src/probes.ts'
+import { grids, irradiance } from '../src/probes.ts'
 import { pieces } from '../src/bell.ts'
 import { heightAt, collider } from '../src/rules.ts'
 
@@ -16,8 +16,8 @@ const kit = construct('meadow').build.bricks
 test('compact light tables reconstruct the original volume and reject broken headers and layers', () => {
   const lamps = construct('garden').build.lights
   assert.ok(lamps.length > 10)
-  const occupancy = new Uint8Array(384 * 112 * 448)
-  const contact = new Uint8Array(768 * 896 * 2)
+  const occupancy = new Uint8Array(grids.garden.occupancyBytes)
+  const contact = new Uint8Array(grids.garden.contactBytes)
   occupancy[12345] = 5
   contact[contact.length - 1] = 133
   const { buffer } = encode('garden', { bricks: kit.slice(0, 1), baked: { lamps, occupancy, contact } })

@@ -93,11 +93,9 @@ export function fir(p: Part, h: number, detail = 1, collide = false) {
 }
 function landscape(p: Part) {
   p.box(-0.5, -0.296, -9.89, 32.9, 0.48, 48.48, 0x9cb6e8, SNOW)
-  for (let j = -3; j <= 3; j++) if (j !== 0) fir(p.at(j * 5.431, -0.11, -40.1), 4.331 + p.rnd() * 2.963)
   for (const [x, z, h] of [
     [-14.87, -6.146, 5.672],
-    [-14, -27.7, 8],
-    [-14.87, -22.821, 5.74],
+    [-15.91, -25.7, 5.2],
     [12.1, -28.67, 7],
     [11.58, -32.67, 4.55],
     [13.798, -24.117, 5.19],
@@ -107,7 +105,7 @@ function landscape(p: Part) {
     [8, 12.5, 4],
     [23.407, -4.3, 4.166],
     [23.365, -14.473, 5.13],
-    [-10.37, -31.5, 5.2],
+    [-14.92, -36.5, 5.2],
   ]) {
     fir(p.at(x, 0, z), h, 1, true)
   }
@@ -164,7 +162,6 @@ function paving(p: Part) {
   }
   p.light(0, 2.46, 1, 8.824, 2.4)
   p.light(0, 2.42, 10.6, 5.327, 0.7)
-  for (const i of [-1, 1]) fir(p.at(i * 4.87, -0.2, -42.841), 4.6)
   for (let side of [-1, 1]) {
     for (let j = 0; j < 12; j++) {
       if (j === 6 || j === 7 || (side < 0 && j <= 3)) continue
@@ -260,10 +257,6 @@ function sides(p: Part) {
   fence(p.at(2.3, 0, 14.38), 13.5)
   fence(p.at(-17, 0, -34, -R), 36.94)
   fence(p.at(-17, 0, 7.05, -R), 7.35)
-  fence(p.at(-17, 0, -34), 7.8)
-  fence(p.at(9.2, 0, -34), 6.55)
-  fence(p.at(-9.2, 0, -38.4), 18.4)
-  p.box(0, -0.169, -36.523, 18.542, 0.32, 4.33, snow, SNOW)
   // Frame the garden from the entrance without hiding the clock's leading hour digit.
   const halfSpan = 6.96,
     lineZ = 6.62,
@@ -271,7 +264,6 @@ function sides(p: Part) {
     lampSpan = 4.14,
     lampHeight = 4.473
   for (const side of [-1, 1]) {
-    fence(p.at(side * 9.2, 0, -38.4, -R), 4.405)
     luckyKnot(entrance.at(side * 2.191, 2.31, -0.686, Math.PI), 0.618)
     luckyKnot(entrance.at(side * 2.191, 2.31, 0.7), 0.618)
     garland(p.at(side * 7.133, 0.855, 14.252, Math.PI), 8.993)
@@ -286,16 +278,17 @@ function sides(p: Part) {
   // Keep the five lanterns in place so the same aim still hooks a strand of firecrackers.
   lanternLine(p.at(-lampSpan, lampHeight, lineZ), lampSpan * 2, 5, 0.798, 0.606)
   for (const i of [-1, 1]) {
-    for (const j of [0, 1, 2]) {
-      const x = i * (8.17 + j * 3.6)
-      const q = p.at(x, 0, -21.66)
-      q.box(0, 1.724, 0, 0.217, 3.448, 0.217, pine, BEAM)
-      q.block(0, 0, 0.283, 0.283, 3.48)
-      q.box(0, 3.494, 0, 0.36, 0.13, 0.36, oak)
-      q.box(0, 3.599, 0, 0.28, 0.085, 0.28, snow, SNOW)
-      if (j !== 2) festoon(q.at(0, 3.32, 0, i < 0 ? Math.PI : 0), 3.6, 5, 0.53)
-      if (j === 1) waylight(q.at(0.63, 0, 0.66), 0.85)
-    }
+    if (i > 0)
+      for (const j of [0, 1, 2]) {
+        const x = i * (8.17 + j * 3.6)
+        const q = p.at(x, 0, -21.66)
+        q.box(0, 1.724, 0, 0.217, 3.448, 0.217, pine, BEAM)
+        q.block(0, 0, 0.283, 0.283, 3.48)
+        q.box(0, 3.494, 0, 0.36, 0.13, 0.36, oak)
+        q.box(0, 3.599, 0, 0.28, 0.085, 0.28, snow, SNOW)
+        if (j !== 2) festoon(q.at(0, 3.32, 0, i < 0 ? Math.PI : 0), 3.6, 5, 0.53)
+        if (j === 1) waylight(q.at(0.63, 0, 0.66), 0.85)
+      }
     for (const j of [0, 1, 2]) {
       if (i > 0 && j === 0) continue
       const q = p.at(i * 14.45, 0, -4.77 + j * 6.47)
@@ -308,7 +301,7 @@ function sides(p: Part) {
   bench(p.at(-12.85, 0, 0.711, 0.72), 'west')
   bench(p.at(10.174, 0, -20.501, -0.13), 'north')
   bench(p.at(-7.72, 0, 9.712, 2.59), 'arch')
-  cafe(p.at(-10.597, 0, -19.401), 'Garden')
+  cafe(p.at(-13.53, 0, -16.42, 0.24), 'Garden')
   for (const [x, z] of [
     [-12, 6.577],
     [-6, 11.44],

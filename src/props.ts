@@ -200,7 +200,7 @@ export function pennants(p: Part, width: number, n: number) {
 }
 
 export function fence(p: Part, length: number, collide = true) {
-  const n = Math.round(length / 2.75),
+  const n = Math.max(1, Math.round(length / 2.75)),
     step = length / n
   p.box(length / 2, 0.67, 0, length, 0.158, 0.137, cream, WOOD)
   p.box(length / 2, 0.216, 0, length, 0.132, 0.137, cream, WOOD)

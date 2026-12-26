@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { directEnvironment, watch } from '../../tests/browser-support.mjs'
 import { journey, shot, getHome, choose, takePhoto } from '../../app/tests/journey.mjs'
+import version from '../../protocol/version.json' with { type: 'json' }
+import { zoneKeys } from '../../src/rules.ts'
 
 const packaged = process.argv.includes('--packaged')
 const path =
@@ -93,8 +95,70 @@ async function quit() {
   console.log('PASS confirmed exit, window and process (ms)', closed, exited)
   instance = undefined
 }
+
+async function checkLicenses() {
+  const documents = [
+    ['LICENSE', 'LICENSE-game.txt'],
+    ['tmp/app/third-party-licenses.md', 'LICENSES-game-components.md'],
+    ['public/starbay-script-OFL.txt', 'starbay-script-OFL.txt'],
+    ['public/starbay-round-OFL.txt', 'starbay-round-OFL.txt'],
+  ]
+  const expected = []
+  for (const [source, name] of documents) {
+    const text = await readFile(source, 'utf8')
+    assert(text.trim(), name)
+    if (packaged) assert((await readFile(join(path, name), 'utf8')) === text, name)
+    expected.push(text.replaceAll('\r\n', '\n').trim())
+  }
+  await page.click('#about-app')
+  assert((await page.innerText('#welcome-about strong')).endsWith(version.protocol))
+  await page.click('#welcome-about summary')
+  await page.waitForFunction(
+    (size) => document.querySelector('#welcome-about pre').textContent.length >= size,
+    expected.join('').length
+  )
+  const notices = (await page.textContent('#welcome-about pre')).replaceAll('\r\n', '\n')
+  expected.forEach((text, i) => assert(notices.includes(text), documents[i][1]))
+  await page.click('#welcome-about button')
+  console.log('PASS protocol, game and component notices, both offline font licenses')
+}
+
+async function checkWorld(view) {
+  const fonts = await view.evaluate(async () => {
+    await document.fonts.ready
+    return Object.fromEntries([...document.fonts].map((f) => [f.family.replace(/^"|"$/g, ''), f.status]))
+  })
+  for (const name of ['Starbay Script', 'Starbay Round']) assert.equal(fonts[name], 'loaded', name)
+  const packs = await view.evaluate(async () => (await (await fetch('./game-packs.json')).json()).packs)
+  assert.deepEqual(Object.keys(packs).sort(), [...zoneKeys].sort())
+  // Only the game's loader writes packs to CacheStorage, after verifying size and SHA-256.
+  await view.waitForFunction(
+    async (files) => {
+      const all = await Promise.all((await caches.keys()).map(async (key) => (await caches.open(key)).keys()))
+      const urls = new Set(all.flat().map((r) => r.url))
+      return files.every((file) => urls.has(new URL('./packs/' + file, location.href).href))
+    },
+    Object.values(packs).map((p) => p.file),
+    { polling: 350, timeout: 45000 }
+  )
+  await view.keyboard.press('g')
+  await view.waitForSelector('#atlas-view:visible')
+  await view.selectOption('#atlas-area', { label: '迎新小镇' })
+  await view.selectOption('#atlas-site', { label: '相册书屋' })
+  await view.waitForFunction(() => document.querySelector('#atlas-name').innerText === '相册书屋')
+  await view.keyboard.press('x')
+  await view.waitForSelector('#atlas-view', { state: 'hidden' })
+  await view.keyboard.press('End')
+  await view.waitForSelector('#passport:visible')
+  assert.equal(await view.locator('#pass-items button').count(), 3)
+  await view.keyboard.press('End')
+  await view.waitForSelector('#passport', { state: 'hidden' })
+  console.log('PASS two local fonts,', zoneKeys.length, 'verified world packs, atlas and passport')
+}
+
 try {
   const errors = await open()
+  await checkLicenses()
   const photoPath = join(data, 'sample.png')
   await instance.evaluate(({ dialog }, path) => {
     const ask = dialog.showSaveDialog
@@ -163,6 +227,7 @@ try {
     offlineOnly: !online,
     two: !!process.env.FMM_TEST_B,
     async onSolo(view) {
+      await checkWorld(view)
       const dimensions = await takePhoto(view)
       const added = (await readdir(album)).filter((file) => !sameName.includes(file))
       assert.equal(added.length, 1)

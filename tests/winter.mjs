@@ -20,7 +20,7 @@ try {
     await p.screenshot({ path: output + 'winter-' + id + '.jpg', quality: 92, ...extra })
   }
   const ready = async () => {
-    await p.waitForFunction(() => window.game?.sources.size === 5)
+    await p.waitForFunction(() => window.game?.worldLoaded)
     await p.waitForSelector('#hud:visible')
   }
   await p.goto(server.resolvedUrls.local[0])

@@ -117,9 +117,9 @@ try {
     assert.ok(!(await page.evaluate(() => window.game || window.audio)))
     console.log('PASS 默认发布版无调试入口或全局变量，URL 参数和 F3 无法开启。换装、无限物品、快照及重载成功')
   } else {
-    await waitText('stats', '5/5')
+    await waitText('stats', '8/8')
     const before = await stats.innerText()
-    assert.ok(/5\/5\s+(?:站内包|缓存)/.test(before), before)
+    assert.ok(/8\/8\s+(?:站内包|缓存)/.test(before), before)
     await page.click('[data-h="22"]')
     await waitText('time', '22:')
     await warp('小屋二楼')
@@ -191,8 +191,8 @@ try {
     await key('F3')
     await waitText('stats', 'XYZ')
     assert.deepEqual(await position(), [8, 0, 12.5])
-    await page.waitForFunction(() => document.getElementById('stats').innerText.includes('5/5'))
-    assert.match(await stats.innerText(), /5\/5\s+(?:站内包|缓存)/)
+    await page.waitForFunction(() => document.getElementById('stats').innerText.includes('8/8'))
+    assert.match(await stats.innerText(), /8\/8\s+(?:站内包|缓存)/)
     console.log('PASS 发布版零点画面、重载存档和再次进入')
   }
   assert.deepEqual(styles, [])

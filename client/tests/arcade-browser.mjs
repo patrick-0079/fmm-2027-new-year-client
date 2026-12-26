@@ -29,7 +29,7 @@ function checkApi(response) {
   const req = response.request()
   if (!new URL(response.url()).pathname.startsWith('/api/') || req.method() === 'OPTIONS') return
   if (req.method() === 'HEAD') {
-    assert.equal(response.headers()['x-fmm-protocol'], 'fmm-v5')
+    assert.equal(response.headers()['x-fmm-protocol'], 'fmm-v6')
     return
   }
   assert.equal(response.headers()['content-type'], media)

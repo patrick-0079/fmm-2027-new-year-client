@@ -182,7 +182,8 @@ function showVisitor(api, id) {
 | `apply(id, result, at?)` | 显示其他角色的结果并应用场景变化。不会再次触发 `command`、`handle` 或 `own`，也不会给本地玩家发奖励。返回是否应用成功。 |
 | `remove(id)`、`clearPeers()` | 移除一个或全部外部角色，释放相应座位和显示资源。 |
 | `setInterpolation(ms)` | 设置远端显示缓冲，默认 70 毫秒，可取 0 至 250。只影响显示。 |
-| `districts()` | 已加载区域 ID 数组。主地图包括 `garden, town, courage, hill`，花海为 `meadow`。 |
+| `districts()` | 已加载区域 ID 数组。主地图包括 `garden, town, courage, hill, ridge, tide, dream`，花海为 `meadow`。 |
+| `readResumePose()` | 与 `readPose()` 对应，移动设施和书中乘具改用登乘前的落脚点，供本人的会话恢复。 |
 | `catalog()` | 已加载的主地图互动点 `actions`、座位 `seats` 和可命中目标 ID `impacts`，另有三个小游戏的点位 `challenges`、每类动作的默认分流 `routing`、物品 `items`、可限量道具 `supplies`、`lanterns`、`trinkets`、`launchers`、`hangable` 和 `tendables` 五类道具 ID 列表、套装 `suits`、袖章数 `badgeCount` 和个人收集目录 `collectibles`。 |
 | `readScene(zone)` | 单个主地图区域的共享状态数组。每项为 `{key, count, at}`。 |
 | `setScene(zone, marks)` | 用整份状态替换一个区域的共享记录，保留个人记录，不重放通知、音效或奖励。允许在该区域开始渲染前调用。 |
@@ -190,7 +191,7 @@ function showVisitor(api, id) {
 
 角色 ID 支持非空字符串或安全整数。请保证同一角色使用同一个标识。传入其他角色的每个动作结果一次即可。`apply` 不推断两次相同动作是重试还是玩家真的连续操作了两次。外部来源的去重、顺序和重放策略由调用方决定。
 
-姿态字段为 `{x, y, z, yaw, grounded, crouching}`。长度以世界单位计，Y 轴朝上，位置是脚底。朝向单位为弧度，0 朝向 −Z，正方向转向 −X。坐下时姿态保留起身位置，人物由座位编号定位。地图编辑使用分区局部坐标，公开互动点和座位都是主地图世界坐标。交互物的 `angle` 是模型角度，和角色的 `yaw` 用途不同。
+姿态字段为 `{x, y, z, yaw, grounded, crouching}`。长度以世界单位计，Y 轴朝上，位置是脚底。朝向单位为弧度，0 朝向 −Z，正方向转向 −X。固定座位保留起身位置，人物由座位编号定位。移动设施保留站台的座位编号，实时发送乘客位置。地图编辑使用分区局部坐标，公开互动点和座位都是主地图世界坐标。交互物的 `angle` 是模型角度，和角色的 `yaw` 用途不同。
 
 ## 场景结果与规则
 

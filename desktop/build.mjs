@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import checksums from 'electron/checksums.json' with { type: 'json' }
 import pkg from './package.json' with { type: 'json' }
 import client from '../client/package.json' with { type: 'json' }
+import { fontNotices } from './policy.cjs'
 
 assert.equal(process.platform, 'win32', '在 Windows 上构建')
 assert.equal(pkg.version, client.version, '请先核对游戏与外壳版本')
@@ -56,6 +57,7 @@ for (const file of [
   'assets',
   'packs',
   'third-party-licenses.md',
+  ...fontNotices,
 ])
   await cp(join(root, 'tmp/app', file), join(dir, 'site', file), { recursive: true })
 const [result] = await packager({
@@ -83,5 +85,6 @@ const [result] = await packager({
 })
 await copyFile(join(root, 'LICENSE'), join(result, 'LICENSE-game.txt'))
 await copyFile(join(root, 'tmp/app/third-party-licenses.md'), join(result, 'LICENSES-game-components.md'))
+for (const file of fontNotices) await copyFile(join(root, 'tmp/app', file), join(result, file))
 await writeFile(join(output, 'latest.txt'), result + '\n')
 console.log('Windows x64', join(result, 'FMM Garden.exe'))

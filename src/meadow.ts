@@ -2,6 +2,7 @@ import { slotsFor, type Seat } from './core/seats.ts'
 import { Timeline } from './core/timeline.ts'
 import * as T from 'three'
 import { Build, batch, type Action } from './blocks.ts'
+import { BloomGardens } from './bloom-gardens.ts'
 import { Motion } from './district.ts'
 import { camp, hearth } from './camp.ts'
 import { color3, halos, type Brick, type Uniforms, tint } from './lighting.ts'
@@ -64,6 +65,7 @@ export class Meadow {
   ox = 0
   oz = 0
   revision = 0
+  private gardens: BloomGardens
   private shelter = new Build()
   private seats = new Map<string, Seat>()
   seat(key: string) {
@@ -90,7 +92,9 @@ export class Meadow {
     const model = this.models[CAMP]
     model.position.set(hearth.x, 0, hearth.z)
     this.campsite.add(model, halos(fixed.flares, u))
-    this.scene.add(this.campsite)
+    this.gardens = new BloomGardens(u, this.field, timeline, seed)
+    this.gardens.group.add(this.campsite)
+    this.scene.add(this.gardens.group)
     this.scene.visible = false
   }
   guestModel(id: number) {
@@ -280,7 +284,7 @@ export class Meadow {
     }
     this.build.blocks.length = 0
     this.build.actions.length = 0
-    this.campsite.position.set(-this.ox, 0, -this.oz)
+    this.gardens.link(this.build, this.ox, this.oz, (cx + 0.5) * SIDE, (cz + 0.5) * SIDE)
     this.u.uCamp.value.set(hearth.x - this.ox, 1, hearth.z - this.oz)
     if (Math.abs(cx) <= r + 1 && Math.abs(cz) <= r + 1) {
       for (const a of this.shelter.actions)
@@ -302,6 +306,7 @@ export class Meadow {
   }
   update(p: T.Vector3, t: number, dt: number, hour: number, day: number, slow: boolean) {
     this.motion.update(t, dt, p.x, p.z, hour, day, slow)
+    this.gardens.update(p.x + this.ox, p.z + this.oz, t, dt, hour, day, slow, this.u.uReach.value)
     const c = this.u.uCamp.value
     this.campsite.visible = Math.hypot(c.x - p.x, c.z - p.z) < this.u.uReach.value + 5
     const f = slow ? 0 : t

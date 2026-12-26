@@ -3,7 +3,33 @@ import type { Rocket } from './items.ts'
 
 // World positions, in parade order. Opposite sides of the street light in pairs.
 // No per-client RNG or network event is needed to join the show halfway through.
-const sites: Record<LandZone, [number, number, number][]> = {
+const sites: Record<LandZone, [number, number, number, number?][]> = {
+  ridge: [
+    [68, 84, 0.63],
+    [68, 88, 2.45],
+    [74, 87, 2.38],
+    [79, 84, -0.55],
+    [79, 88, -2.56],
+    [60, 62, 0.09],
+    [68, 62, 0.2],
+    [72, 63, -0.21],
+  ],
+  // The book has paper tableaux, never a physical ignition inside a page.
+  dream: [],
+  tide: [
+    [-20, 128, 1.59],
+    [-29.8, 128, -1.5],
+    [-16.74, 134.31, -1.17],
+    [21, 130, 1.22],
+    [25, 138, -1.58],
+    [31, 152, 0.47],
+    [25, 160, -1.51],
+    [54, 142.32, -1.21],
+    [85.62, 136.08, 2.59, 19],
+    [101.5, 132.8, -2.36, 19],
+    [84.54, 171.11, 2.73, 19],
+    [105, 170, -2.59, 19],
+  ],
   garden: [
     [-6.6, -13.8, 0.77],
     [6.6, -13.8, -0.76],
@@ -16,9 +42,13 @@ const sites: Record<LandZone, [number, number, number][]> = {
     [3.55, 11.07, -2.15],
     [6.97, -10.517, -0.91],
     [15.08, 0.54, -1.02],
+    [-14, -39.2, 1.69],
+    [-6.1, -46, 0.411],
+    [5.94, -47.71, -0.433],
+    [11.45, -53.37, -1.41],
   ],
   town: [
-    [-3.996, 25.985, 1.3],
+    [-2.09, 25.985, 1.3],
     [3.996, 25.985, -1.3],
     [-4.594, 36.151, 1.32],
     [4.594, 36.151, -1.32],
@@ -35,10 +65,18 @@ const sites: Record<LandZone, [number, number, number][]> = {
     [-2.814, 70.145, 1.97],
     [2.814, 70.145, -1.97],
     [-8.526, 82.526, 2.53],
-    [8.526, 82.526, -2.53],
+    [9, 85, -2.53],
+    [-16, 113.8, 2.83],
+    [16, 113.8, -2.83],
+    [-10, 114.5, 2.95],
+    [10, 114.5, -2.95],
+    [-5, 115.7, 3.06],
+    [5, 115.7, -3.06],
+    [-19.74, 106.75, 0.93],
+    [19, 106, -1.81],
   ],
   courage: [
-    [27.317, -5.401, 0.32],
+    [27.052, -5.22, 0.32],
     [28.212, 2.417, 1.993],
     [35.158, -4.659, 0.434],
     [38.969, 4.895, 2.71],
@@ -49,12 +87,19 @@ const sites: Record<LandZone, [number, number, number][]> = {
     [59.998, -7.476, -0.83],
     [60.932, 10.679, -2.14],
     [42.187, 13.542, 2.35],
+    [71.86, 12.36, 2.41],
+    [79.8, 6.6, -0.92],
+    [77.54, -15.11, 0.372],
+    [89.69, 12.26, -1.91],
   ],
   hill: [
     [-39.01, -7.062, 0.644],
     [-31.292, -6.354, -0.51],
     [-28.17, 7.06, 1.979],
     [-38.042, 7.016, -1.763],
+    [-51, -12, 1.17],
+    [-51, 8, 2.016],
+    [-60, 14, 2.711],
   ],
 }
 export const links = 10
@@ -62,12 +107,13 @@ export const linkStep = 0.147
 export const linkBase = 0.485
 export const linkPitch = 0.102
 export const stations = (Object.keys(sites) as LandZone[]).flatMap((zone) =>
-  sites[zone].map(([x, z, yaw], index) => {
+  sites[zone].map(([x, z, yaw, y = 0], index) => {
     const row = zone === 'town' || zone === 'garden' ? Math.floor(index / 2) : index
     const t = (row % 6) * 9.47 + Math.floor(row / 6) * 0.318 + (index % 2) * 0.108
     return {
       zone,
       x,
+      y,
       z,
       yaw,
       c: Math.cos(yaw),
@@ -92,7 +138,7 @@ export const charges = stations
       site,
       t: site.t + linkStep * i,
       side: i % 2 === 0 ? -1 : 1,
-      y: linkBase + linkPitch * i,
+      y: site.y + linkBase + linkPitch * i,
     }))
   )
   .sort((a, b) => a.t - b.t)
@@ -109,11 +155,30 @@ export interface Feature {
   seed: number
 }
 export const greetingTime = 44.09
-export const greetings = [
+export type Gallery = { px: number; pz: number; py?: number; x: number; y: number; z: number; scale: number }
+// Each audience has its own sight line. Raised platforms use a different
+// tilt, so the words remain upright even from the airship's deck.
+export const galleries: Gallery[] = [
+  { px: 0, pz: 105, x: 0, y: 30, z: 153, scale: 3.35 },
+  { px: -38, pz: 85, x: -70, y: 33, z: 119, scale: 3.06 },
+  { px: 88, pz: 80, x: 94, y: 41, z: 119, scale: 3.36 },
+  { px: 106, pz: 41, py: 15, x: 144, y: 44, z: 43, scale: 3.02 },
+  { px: 93, pz: 156, py: 19, x: 93, y: 47, z: 202, scale: 3.48 },
+  { px: 25, pz: 163, x: 26, y: 33, z: 207, scale: 3.25 },
+  { px: -26, pz: 141, x: -35, y: 36, z: 184, scale: 3.18 },
+  { px: 87, pz: -8, py: 6, x: 94, y: 32, z: -49, scale: 3.08 },
+  { px: -61, pz: -11, py: 9, x: -86, y: 36, z: -54, scale: 3.23 },
+  { px: -3, pz: -51, x: -5, y: 34, z: -92, scale: 3.24 },
+  { px: -86, pz: 183, py: 9, x: -86, y: 29, z: 145, scale: 2.86 },
+  { px: -86, pz: 246, py: 12, x: -86, y: 37, z: 206, scale: 2.98 },
+  { px: -86, pz: 301, py: 7, x: -86, y: 28, z: 264, scale: 2.96 },
+]
+export const greetings: Gallery[] = [
   { px: 8, pz: 5, x: 20, y: 31, z: -44, scale: 3.39 },
   { px: 0, pz: 45, x: 0, y: 37, z: 88, scale: 3.21 },
   { px: -35, pz: 5, x: -36, y: 31, z: -41, scale: 2.98 },
   { px: 47, pz: 4, x: 55, y: 30, z: -39, scale: 3.05 },
+  ...galleries,
 ]
 function program() {
   const list: Feature[] = []
@@ -126,10 +191,11 @@ function program() {
     y: number,
     z: number,
     scale: number,
-    line: ReadonlyArray<[number, Rocket]>
+    line: ReadonlyArray<[number, Rocket]>,
+    py = 0
   ) {
     const yaw = Math.atan2(px - x, pz - z),
-      tilt = Math.atan2(y - 2, Math.hypot(x - px, z - pz))
+      tilt = Math.atan2(y - 2 - py, Math.hypot(x - px, z - pz))
     for (const [t, id] of line) list.push({ id, t, x, y, z, yaw, tilt, scale, seed: 274 + list.length * 37 })
   }
   // Midnight, starlit sea, lucky gifts, galaxy, greeting and gold curtain.
@@ -232,6 +298,37 @@ function program() {
     [50.97, 'comet'],
     [56.64, 'willow'],
   ])
+  const themes: Rocket[][] = [
+    ['bluewhale', 'medusa', 'saturn', 'comet', 'willow'],
+    ['chime', 'airmail', 'lucky', 'nebula', 'sakura'],
+    ['peony', 'butterfly', 'frost', 'saturn', 'chime'],
+    ['comet', 'saturn', 'nebula', 'bluewhale', 'peony'],
+  ]
+  for (const [i, box] of galleries.entries()) {
+    const { px, pz, x, y, z, scale, py } = box
+    const [a, b, c, d, e] = themes[[0, 1, 2, 3, 3, 0, 0, 2, 3, 1, 1, 2, 0][i]]
+    stage(
+      px,
+      pz,
+      x,
+      y,
+      z,
+      scale,
+      [
+        [0, 'digits'],
+        [3.07, a],
+        [8.47, b],
+        [14.26, c],
+        [20.92, d],
+        [26.93, e],
+        [32.76, a],
+        [38.96, c],
+        [51.93, b],
+        [56.54, 'digits'],
+      ],
+      py
+    )
+  }
   return list.sort((a, b) => a.t - b.t)
 }
 export const features = program()
@@ -310,6 +407,24 @@ function schedule() {
     add(SHOW - 3.02, 20 + side * 22.75, 21.81, -33, 9.21, gold)
     add(SHOW - 2.86, side * 31.25, 23.19, 69, 8.28, gold)
     add(SHOW - 2.97, -34 + side * 15, 21, -35, 8.39, side === 1 ? pink : ice)
+  }
+  // Side blooms keep the main silhouette and the four greeting glyphs clear.
+  for (const [i, box] of galleries.entries()) {
+    const { x, z, y, px, pz } = box
+    const angle = Math.atan2(px - x, pz - z)
+    const palette = [gold, ice, mint, lilac, pink]
+    for (let j = 0; j < 19; j++) {
+      const t = 0.43 + j * 3.063 + (i % 3) * 0.19
+      const side = j % 2 ? 1 : -1
+      const spread = 14.3 + rnd() * 6
+      const sx = x + Math.cos(angle) * side * spread
+      const sz = z - Math.sin(angle) * side * spread
+      const h = y - 10.4 + rnd() * 5
+      add(t, sx, h, sz, 5.5 + rnd() * 2.7, palette[(i + j) % 5], j % 7 === 4)
+    }
+    for (const d of [-1, 1]) {
+      add(56.84, x + 18 * d * Math.cos(angle), y - 9, z - 18 * d * Math.sin(angle), 8.6, gold)
+    }
   }
   return list
 }

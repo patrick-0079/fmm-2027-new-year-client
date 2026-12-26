@@ -2,6 +2,7 @@ const { extname, join, resolve, sep } = require('node:path')
 const { readFile } = require('node:fs/promises')
 const origin = 'https://app.fmm.invalid'
 const entry = origin + '/index.html'
+const fontNotices = ['starbay-script-OFL.txt', 'starbay-round-OFL.txt']
 const types = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -12,6 +13,8 @@ const types = {
   '.jpg': 'image/jpeg',
   '.png': 'image/png',
   '.pack': 'application/octet-stream',
+  '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8',
   '.wasm': 'application/wasm',
   '.md': 'text/plain; charset=utf-8',
 }
@@ -19,6 +22,7 @@ const csp = [
   "default-src 'self'",
   "script-src 'self' 'wasm-unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
+  "font-src 'self'",
   "img-src 'self' data: blob:",
   "media-src 'self' data: blob:",
   "worker-src 'self' blob:",
@@ -34,7 +38,10 @@ function assetPath(folder, source) {
   const url = new URL(source)
   if (url.origin !== origin || url.username || url.password || url.search || url.hash) return
   const path = url.pathname
-  if (
+  if (extname(path) === '.woff2' && !path.startsWith('/assets/')) return
+  if (extname(path) === '.txt') {
+    if (!fontNotices.includes(path.slice(1))) return
+  } else if (
     !/^\/(?:index\.html|star\.svg|game-packs\.json|third-party-licenses\.md|(?:assets|packs)\/[a-zA-Z0-9_.-]+)$/.test(
       path
     )
@@ -125,4 +132,4 @@ function png(command) {
   }
 }
 
-module.exports = { origin, entry, assetPath, gameRequest, relayHeaders, resource, png }
+module.exports = { origin, entry, fontNotices, assetPath, gameRequest, relayHeaders, resource, png }

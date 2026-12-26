@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
+import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { test } from 'node:test'
-import { resolve } from 'node:path'
-import { assetPath, origin, entry, gameRequest, relayHeaders, png } from '../policy.cjs'
+import { join, resolve } from 'node:path'
+import { assetPath, origin, entry, gameRequest, relayHeaders, resource, png } from '../policy.cjs'
 
 test('serve only the packaged document, licensed assets and world packs', () => {
   const root = resolve('tmp/app')
@@ -14,9 +16,39 @@ test('serve only the packaged document, licensed assets and world packs', () => 
     '/assets/%2fetc.js',
     '/index.html?x=1',
     '/assets/data.log',
+    '/starbay-script-OFL.txt?extra',
+    '/starbay-other-OFL.txt',
+    '/assets/starbay-round-OFL.txt',
+    '/packs/notes.txt',
+    '/packs/round.woff2',
+    '/assets/script.woff',
+    '/script.woff2',
   ])
     assert(!assetPath(root, origin + path))
   assert(!assetPath(root, 'https://foreign.invalid/index.html'))
+})
+
+test('bundle local WOFF2 fonts and expose only their OFL texts as plain text', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'garden-fonts-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  await mkdir(join(dir, 'assets'))
+  for (const font of ['script', 'round']) {
+    const path = 'assets/' + font + '-hash.woff2'
+    await copyFile(resolve('src/fonts', font + '.woff2'), join(dir, path))
+    const url = origin + '/' + path
+    const response = await resource(dir, new Request(url))
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get('content-type'), 'font/woff2')
+    assert.equal(response.headers.get('x-content-type-options'), 'nosniff')
+    assert.match(response.headers.get('content-security-policy'), /; font-src 'self';/)
+    assert.equal(Buffer.from(await response.arrayBuffer()).toString('ascii', 0, 4), 'wOF2')
+    assert.equal((await resource(dir, new Request(url, { method: 'POST' }))).status, 404)
+    const notice = new Request(origin + '/starbay-' + font + '-OFL.txt')
+    const text = await resource(resolve('public'), notice)
+    assert.equal(text.status, 200)
+    assert.equal(text.headers.get('content-type'), 'text/plain; charset=utf-8')
+    assert.match(await text.text(), /SIL OPEN FONT LICENSE Version 1\.1/i)
+  }
 })
 
 test('restrict requests to the game endpoints, never accept insecure remote transport', () => {

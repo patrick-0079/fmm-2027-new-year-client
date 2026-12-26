@@ -9,7 +9,8 @@ import { ensemble } from '../wardrobe.ts'
 import { Track } from '../core/tracking.ts'
 import type { Player, Pose, RoomEvent, Dress } from '../core/events.ts'
 import type { Game } from '../game.ts'
-import { zoneAt } from '../rules.ts'
+import { zoneAt, samePage } from '../rules.ts'
+import { isRide, type GuestRide } from '../rides.ts'
 
 type Rig = ReturnType<typeof player>
 const initial = ensemble('berry')
@@ -35,6 +36,7 @@ class Visitor {
 // Allocated only if an integration actually supplies another player. Keep
 // histories small, reuse rigs and avoid rebuilding clothing on pose updates.
 export class Visitors {
+  private passengers: GuestRide[] = []
   private projected = new T.Vector3()
   private viewProjection = new T.Matrix4()
   private active = new Map<number, Visitor>()
@@ -88,6 +90,7 @@ export class Visitors {
     if (e.type === 'gesture' && e.kind !== 'swing') guest.clip = { kind: e.kind, at: now }
     else if (
       e.type === 'gesture' ||
+      e.type === 'fable' ||
       e.type === 'launch' ||
       e.type === 'sit' ||
       e.type === 'use' ||
@@ -97,6 +100,7 @@ export class Visitors {
     if (e.type === 'interact' || (e.type === 'gesture' && e.kind === 'wave')) guest.wave = now
     if (
       e.type === 'launch' ||
+      e.type === 'fable' ||
       e.type === 'tend' ||
       e.type === 'use' ||
       (e.type === 'gesture' && e.kind === 'swing')
@@ -148,7 +152,14 @@ export class Visitors {
   }
   project(actor: number) {
     const q = this.active.get(actor)
-    if (!q?.shown || this.g.privateMeadow || q.distance > 32 * 32) return
+    if (
+      !q?.shown ||
+      q.rig?.root.visible === false ||
+      this.g.gala?.active ||
+      this.g.privateMeadow ||
+      q.distance > 32 * 32
+    )
+      return
     const v = this.projected.copy(q.rig?.root.position ?? q.track.point)
     const key = this.g.session.roster.get(actor)?.seat
     const seat = key && this.g.play.seat(key)
@@ -166,11 +177,13 @@ export class Visitors {
     const list = this.visible,
       roster = g.session.roster
     list.length = 0
+    this.passengers.length = 0
+    if (g.rides) g.rides.guests = this.passengers
     for (const q of this.active.values()) {
       const p = roster.get(q.actor)
       q.shown = false
       const point = p?.visible && !g.privateMeadow ? q.track.sample(time - delay, dt) : undefined
-      if (!point) {
+      if (!point || (!g.away && !samePage(point, g.pos))) {
         this.release(q)
         continue
       }
@@ -238,12 +251,20 @@ export class Visitors {
     // A photographer can hide their own first-person rig, never the guests.
     root.visible = true
     root.name = 'visitor-' + q.actor
-    if (seat) {
+    if (seat && !isRide(seat.id)) {
       root.position.set(seat.x, seat.y - seatOffset(q.shape), seat.z)
       root.rotation.y = seat.heading
     } else {
       root.position.set(point.x, point.y, point.z)
       root.rotation.y = point.yaw + Math.PI
+      if (seat)
+        this.passengers.push({
+          id: seat.id,
+          x: point.x,
+          y: point.y + seatOffset(q.shape),
+          z: point.z,
+          heading: root.rotation.y,
+        })
     }
     q.lag += dt
     if (!rig.posed && !seat && q.distance > 12 * 12 && q.drawn && q.lag < 1 / (g.lightMode ? 15 : 24)) return
@@ -276,7 +297,19 @@ export class Visitors {
       q.clip,
       time
     )
-    if (spark && q.distance < 27 * 27) g.details.guestSpark(rig.wand, left, (q.trail ??= new SparklerTrail()))
+    // A visitor can walk into the lens, especially at shared arrival points.
+    // Hide just their model locally, leaving the passenger and pose in sync.
+    const lens = (g.tripod.viewing ? g.tripod.lens : g.camera).position
+    const dy = lens.y - root.position.y
+    const radius = Math.max(0.33, q.shape.radius + 0.1)
+    if (
+      dy > -0.08 &&
+      dy < q.shape.height + 0.16 &&
+      (lens.x - root.position.x) ** 2 + (lens.z - root.position.z) ** 2 < radius ** 2
+    )
+      root.visible = false
+    if (root.visible && spark && q.distance < 27 * 27)
+      g.details.guestSpark(rig.wand, left, (q.trail ??= new SparklerTrail()))
     rig.wreath.visible = look.crown
     rig.starClip.visible = look.pin === 'clip'
     rig.flowers.visible = !rig.posed && bouquet && !spark && !hand

@@ -16,7 +16,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1136, height: 660 } })
   const errors = watch(page)
   await page.goto(server.resolvedUrls.local[0])
-  await page.waitForFunction(() => window.game?.sources.size === 5)
+  await page.waitForFunction(() => window.game?.worldLoaded)
   await page.evaluate(() => {
     game.clock.set(Date.parse('2026-12-31T22:13:52+08:00'), Date.now())
     game.clock.pause(true, Date.now())

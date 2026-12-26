@@ -20,7 +20,7 @@ try {
   const errors = watch(p)
   await p.addInitScript(() => localStorage.setItem('fufu2027.seed', '2027'))
   await p.goto(server.resolvedUrls.local[0])
-  await p.waitForFunction(() => window.game?.sources.size === 5)
+  await p.waitForFunction(() => window.game?.worldLoaded)
   const report = await p.evaluate(
     async ({ midnight, points }) => {
       const rows = []

@@ -26,8 +26,12 @@ test('all interactions and debug markers have walkable approaches in one continu
   assert.deepEqual(routes.inaccessible, [])
   assert.deepEqual([...routes.missed], [])
   for (const [x, z] of [
-    [-34, 27],
-    [34, 27],
+    [-34, 19],
+    [34, 19],
+    [62, 19],
+    [56, 42],
+    [56, 86],
+    [56, 108],
     [0, 18],
     [18.4, -8.4],
     [-20, 5],
@@ -49,7 +53,9 @@ test('pack data, locally generated terrain and their interaction coordinates agr
     assert.equal(origPoint(zone), zone)
   }
   function origPoint(zone) {
-    const { x, z } = globalPoint(zone, 0, 0)
+    const [u, v] =
+      zone === 'ridge' ? [71, 86] : zone === 'dream' ? [-86, 172] : zone === 'tide' ? [23, 125] : [0, 0]
+    const { x, z } = globalPoint(zone, u, v)
     return zoneAt(x, z)
   }
 })

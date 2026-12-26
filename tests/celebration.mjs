@@ -17,7 +17,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
   const errors = watch(page)
   await page.goto(server.resolvedUrls.local[0])
-  await page.waitForFunction(() => window.game?.sources.size === 5)
+  await page.waitForFunction(() => window.game?.worldLoaded)
   await page.keyboard.press('m')
   await page.waitForFunction(() => audio.synth?.ctx.state === 'running')
   await page.evaluate(
