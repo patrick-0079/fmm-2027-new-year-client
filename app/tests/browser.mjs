@@ -111,7 +111,86 @@ async function testPhotoDestination(runtime) {
   await page.close()
   console.log('PASS', runtime, 'automatic photo, local failure, manual recovery and game-only deletion')
 }
+async function testAndroidServers() {
+  page = await browser.newPage({ viewport: { width: 812, height: 375 }, hasTouch: true, isMobile: true })
+  const errors = watch(page)
+  await page.addInitScript(() => {
+    window.fmmNative = {
+      listen: () => () => {},
+      async request({ action }) {
+        if (action === 'info') return JSON.stringify({ runtime: 'android', version: '1.0.0' })
+        throw Error('Unexpected command')
+      },
+    }
+  })
+  await page.goto(server.resolvedUrls.local[0])
+  const first = 'https://first.invalid'
+  const other = 'https://other.invalid'
+  const key = 'fmm.launcher.servers.1'
+  const legacy = JSON.stringify([{ origin: first, label: '原列表' }])
+  await page.evaluate(([k, v]) => localStorage.setItem(k, v), [key, legacy])
+  const rows = page.locator('.welcome-row')
+  const reopen = async (n) => {
+    await page.reload()
+    await getHome(page)
+    await page.click('#choose-online')
+    await page.waitForSelector('.welcome-row:nth-child(' + n + ')')
+    assert.equal(await rows.count(), n)
+  }
+  await reopen(1)
+  assert.match(await rows.innerText(), /原列表/)
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (...args) {
+      const req = put.apply(this, args)
+      if (this.name === 'servers') {
+        window.durable = this.transaction.durability
+        IDBObjectStore.prototype.put = put
+        this.transaction.abort()
+      }
+      return req
+    }
+  })
+  await addServer(page, other, '第二间')
+  await page.waitForSelector('#welcome-status')
+  assert.match(await page.innerText('#welcome-status'), /无法保存/)
+  assert(await page.isVisible('#server-form'))
+  assert.equal(await page.evaluate(() => window.durable), 'strict')
+  assert.equal(await page.evaluate((k) => localStorage.getItem(k), key), legacy)
+  await page.click('#server-form button')
+  await page.waitForSelector('#welcome-list .welcome-action')
+  assert.equal(await page.evaluate((k) => localStorage.getItem(k), key), null)
+  await reopen(2)
+  assert.match(await rows.first().innerText(), /第二间/)
+  assert.match(await rows.last().innerText(), /原列表/)
+  await rows.first().locator('.welcome-remove').click()
+  await page.click('#confirm-yes')
+  await page.waitForFunction(() => document.querySelectorAll('.welcome-row').length === 1)
+  await reopen(1)
+  assert.match(await rows.innerText(), /原列表/)
+  await page.click('#welcome-back')
+  await page.evaluate(() => {
+    const open = IDBFactory.prototype.open
+    IDBFactory.prototype.open = function (name, ...args) {
+      if (name === 'fmm-device-servers') throw new DOMException('unavailable', 'SecurityError')
+      return open.call(this, name, ...args)
+    }
+  })
+  await page.click('#choose-online')
+  await page.waitForSelector('#server-form')
+  assert.match(await page.innerText('#welcome-status'), /不会保存/)
+  await addServer(page, other, '临时')
+  await page.waitForSelector('#welcome-list .welcome-action')
+  await reopen(1)
+  assert.match(await rows.innerText(), /原列表/)
+  assert.deepEqual(errors, [])
+  await page.close()
+  console.log(
+    'PASS Android durable server list, migration, aborted write, retry, removal and temporary login'
+  )
+}
 try {
+  await testAndroidServers()
   await testPhotoDestination('android')
   await testPhotoDestination('windows')
   for (const [width, height] of [

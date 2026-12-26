@@ -222,10 +222,21 @@ try {
     await keyboard.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
     await page.click('#enter-room')
     await page.waitForSelector('#room-rename input:focus')
+    assert.match(await page.innerText('#room-sub'), /连续 5 位数字/)
     await page.setViewportSize({ width: 866, height: 151 })
-    await page.fill('#room-rename input', '!!')
-    await page.press('#room-rename input', 'Enter')
-    await page.waitForSelector('#room-error')
+    for (const [input, hint] of [
+      ['', /输入昵称/],
+      ['   ', /输入昵称/],
+      ['花'.repeat(13), /最多 12/],
+      ['雪12345', /连续 5 位数字/],
+      ['!!', /不支持的字符/],
+    ]) {
+      await page.fill('#room-rename input', input)
+      await page.press('#room-rename input', 'Enter')
+      await page.waitForSelector('#room-error')
+      assert.match(await page.innerText('#room-error'), hint)
+      assert(await page.isEnabled('#room-submit'))
+    }
     assert(await page.isHidden('#screen-shape'))
     await aboveKeyboard(page, '#room-rename input, #room-error, #room-submit, #room-cancel')
     await page.setViewportSize({ width: 568, height: 83 })
