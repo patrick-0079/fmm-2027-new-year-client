@@ -74,6 +74,7 @@ export function passportUI(g: Game, root: HTMLElement, onClose: () => void, noti
   const tabs = new Map<Trinket, HTMLButtonElement>()
   const buttons = new Map<Goal, HTMLButtonElement>()
   let chapter = chapters[0]
+  const pages = new WeakMap<object, Chapter>()
   let chosen: Goal
   let visible = false,
     revision = -1
@@ -295,6 +296,10 @@ export function passportUI(g: Game, root: HTMLElement, onClose: () => void, noti
     )
   }
   return {
+    switchProfile(from: object, to: object) {
+      pages.set(from, chapter)
+      chapter = pages.get(to) ?? chapters[0]
+    },
     show() {
       panel.classList.add('passport-mode')
       if (!tabs.size) makeTabs()

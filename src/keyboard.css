@@ -25,6 +25,7 @@
     top: calc(max(var(--edge), env(safe-area-inset-top)) + 112px);
   }
 }
+#watch-sky:where(:not([hidden])) ~ #tip,
 #hud #notice {
   top: calc(max(var(--edge), env(safe-area-inset-top)) + 112px);
 }

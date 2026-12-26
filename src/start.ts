@@ -174,6 +174,9 @@ export async function start(options: RuntimeOptions = {}) {
   let bookmark = game.dreamBook.revision,
     passRevision = game.passport.revision === previousRevision ? -1 : previousRevision
   game.dreamBook.reconcile(game)
+  const solo = {}
+  const displays = new WeakMap<object, { hidden: boolean; hintEnd: number }>()
+  let viewer = solo
   const hooks = createHooks(
     game,
     (blocked) => {
@@ -181,7 +184,7 @@ export async function start(options: RuntimeOptions = {}) {
       controls.overlay(blocked)
     },
     tip,
-    () => {
+    (next = solo) => {
       photos.cancel()
       trip++
       transitioning = false
@@ -189,7 +192,18 @@ export async function start(options: RuntimeOptions = {}) {
       controls.clearMotion()
       // A fitting-room draft can never cross account boundaries.
       returnFromCloset = ''
-      if (panel.open) close()
+      returnToOptions = false
+      if (isRebinding()) resetRecording()
+      leavePanel()
+      displays.set(viewer, { hidden: hud.hidden === true, hintEnd })
+      const display = displays.get(next)
+      hud.hidden = display?.hidden ?? false
+      hintEnd = display?.hintEnd ?? game.time + 18
+      clearTimeout(restoreTimer)
+      hudNotice.hidden = true
+      map.switchProfile(viewer, next)
+      passport.switchProfile(viewer, next)
+      viewer = next
       byId('hand-label').hidden = true
       speech.hidden = tipBox.hidden = true
       displayBell()
@@ -420,6 +434,16 @@ export async function start(options: RuntimeOptions = {}) {
     tipBox.hidden = speech.hidden = true
   })
   let returnFromCloset = ''
+  // An external logout button can close the native dialog before releasing
+  // the profile. End the game's menu pause even if the dialog is gone.
+  let menuActive = false
+  function leavePanel() {
+    if (!menuActive) return
+    menuActive = false
+    passport.hide()
+    if (panel.open) panel.close()
+    game.session.note({ type: 'menu', page: null })
+  }
   const goesToSettings = () => !byId('bindings').hidden || (!byId('key-page').hidden && returnToOptions)
   const close = () => {
     if (!byId('wardrobe').hidden && returnFromCloset) {
@@ -434,9 +458,7 @@ export async function start(options: RuntimeOptions = {}) {
       open('options')
       return
     }
-    passport.hide()
-    panel.close()
-    game.session.note({ type: 'menu', page: null })
+    leavePanel()
     canvas.focus({ preventScroll: true })
     controls.resume()
   }
@@ -574,6 +596,7 @@ export async function start(options: RuntimeOptions = {}) {
     if (section === 'map-page') map.open()
     if (section === 'photo-page') void photos.load()
     focusPage(byId(section))
+    menuActive = true
     game.session.note({ type: 'menu', page: section })
   }
   let mailbox: Action | undefined
