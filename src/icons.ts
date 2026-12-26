@@ -1,5 +1,5 @@
 import { paintModel } from './item-icon.ts'
-import { isSupply, isLantern, isTrinket } from './core/items.ts'
+import { isJourneyItem, isSupply, isLantern, isTrinket } from './core/items.ts'
 import { type Item, describe } from './inventory.ts'
 const shapes: Record<string, string[]> = {
   passport: [
@@ -731,6 +731,7 @@ export function paintItem(el: Element, id: Item) {
   paint(el, describe(id)[2])
 }
 export function paint(el: Element, name: string, swatch = palette) {
+  if (isJourneyItem(name) && paintModel(el, name)) return
   const rows = shapes[name] ?? shapes.heart
   let code = ''
   rows.forEach((row, y) => {

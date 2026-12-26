@@ -388,7 +388,9 @@ export class Game {
     this.trinkets = new Trinkets(this.scene, this.actorUniforms)
     this.charms = new Charms(this.scene, this.actorUniforms)
     this.passport.onRecord = (id) => this.session.note({ type: 'collection', category: 'journey', id })
-    this.dreamBook.onProgress = (id) => this.passport.collect(id)
+    this.dreamBook.onProgress = (id) => {
+      if (this.passport.collect(id)) this.pack.syncJourney(this.passport)
+    }
     this.play = new Play(this)
     this.play.catalog.add(districtIndex('garden', this.land.actions, this.land.blocks))
     this.tripod = new Tripod(this.scene, this.actorUniforms)

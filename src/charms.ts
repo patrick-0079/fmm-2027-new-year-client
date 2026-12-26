@@ -89,7 +89,18 @@ const partSize: Record<string, number> = {
   keepsakeHare1: 0.65,
   keepsakeFish1: 0.629,
 }
+// These acts perform in the world. When held, their physical model already
+// supplies the icon. The other acts need a live dial, track or viewfinder.
+const worldOnly = new Set([
+  'keepsakeHare1',
+  'keepsakeHare2',
+  'keepsakeKite2',
+  'keepsakeFish1',
+  'keepsakeFish2',
+  'keepsakeWhale2',
+])
 class Act {
+  private usedWith: Game['pack']['hand'] = null
   id: string
   root = new T.Group()
   palm = new T.Group()
@@ -127,14 +138,7 @@ class Act {
       return mesh
     }
     this.sparks = new Sparks(material)
-    const worldSparks = [
-      'keepsakeHare1',
-      'keepsakeHare2',
-      'keepsakeKite2',
-      'keepsakeFish2',
-      'keepsakeWhale2',
-    ].includes(id)
-    ;(worldSparks ? this.root : this.palm).add(this.sparks.mesh)
+    ;(worldOnly.has(id) ? this.root : this.palm).add(this.sparks.mesh)
     switch (id) {
       case 'keepsakeHare1':
         for (const col of [pink, blue, berry]) piece((p) => snowBun(p, col), true)
@@ -210,6 +214,7 @@ class Act {
   }
 
   play(g: Game) {
+    this.usedWith = g.pack.hand
     const first = this.taps === 0
     this.taps++
     this.elapsed = 0
@@ -321,7 +326,14 @@ class Act {
     // Opposite the larger wearable toys. Both the coin-sized tool and its
     // active controls use ordinary world depth, with no overlay in photos.
     const camera = g.camera
-    this.palm.visible = !(g.takingPhoto || g.tripod.viewing || g.hideActor || g.pack.hand === 'camera')
+    this.palm.visible = !(
+      g.takingPhoto ||
+      g.tripod.viewing ||
+      g.hideActor ||
+      g.pack.hand === 'camera' ||
+      g.pack.hand !== this.usedWith ||
+      (this.usedWith === this.id && worldOnly.has(this.id))
+    )
     if (!this.palm.visible) return
     const fov = Math.tan((camera.fov * Math.PI) / 360) / camera.zoom
     const axis = this.vector.set(Math.min(0.494, fov * camera.aspect * 0.59), fov * 0.179, -1)

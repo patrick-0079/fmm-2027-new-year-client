@@ -1,6 +1,7 @@
 import type { Game } from './game.ts'
 import { chapters, type Trinket, type Chapter } from './core/passport.ts'
-import { keyName } from './bindings.ts'
+import { isKeepsake } from './keepsake-plan.ts'
+import type { JourneyItem } from './core/journey-items.ts'
 import { keepsakeUse } from './souvenirs.ts'
 import { craftToy } from './workshop.ts'
 import { postcard, prizeIcon, souvenirIcon } from './passport-art.ts'
@@ -14,7 +15,12 @@ function art() {
   return canvas
 }
 
-export function passportUI(g: Game, root: HTMLElement, onClose: () => void, notify: (s: string) => void) {
+export function passportUI(
+  g: Game,
+  root: HTMLElement,
+  onClose: () => void,
+  showItem: (id: JourneyItem) => void
+) {
   const panel = root.closest('dialog')!
   root.innerHTML = `
     <div id="pass-rail">
@@ -23,7 +29,7 @@ export function passportUI(g: Game, root: HTMLElement, onClose: () => void, noti
         <span>玩具 <strong></strong></span>
       </div>
       <div id="pass-tabs" role="tablist" aria-label="游园册分区"></div>
-      <button type="button" id="pass-parade" aria-label="召唤星鲸巡游" hidden>
+      <button type="button" id="pass-parade" aria-label="在背包中查看星鲸巡游" hidden>
         <canvas aria-hidden="true"></canvas><span>星鲸巡游</span>
       </button>
     </div>
@@ -49,7 +55,7 @@ export function passportUI(g: Game, root: HTMLElement, onClose: () => void, noti
       <div id="pass-prize">
         <canvas aria-hidden="true"></canvas>
         <div><strong></strong><p></p></div>
-        <button type="button" aria-pressed="false"></button>
+        <button type="button"></button>
       </div>
     </div>`
   const at = <T extends HTMLElement = HTMLElement>(selector: string) => root.querySelector<T>(selector)!
@@ -60,8 +66,7 @@ export function passportUI(g: Game, root: HTMLElement, onClose: () => void, noti
   const parade = at<HTMLButtonElement>('#pass-parade')
   parade.onclick = () => {
     if (!g.passport.complete) return
-    onClose()
-    document.getElementById('parade-wish')!.click()
+    showItem('parade')
   }
   const equip = at<HTMLButtonElement>('#pass-prize button')
   const use = at('#pass-use'),
@@ -99,9 +104,8 @@ export function passportUI(g: Game, root: HTMLElement, onClose: () => void, noti
     use.hidden = !playable
     unpin.hidden = !pinned
     if (playable) {
-      const repeat = document.body.classList.contains('touch') ? '点常用按钮' : '按 ' + keyName('PageUp')
-      play.textContent = pinned ? '使用' : '使用并设为常用'
-      play.title = '使用' + goal.name + '，之后可' + repeat + '再用'
+      play.textContent = '在背包查看'
+      play.title = '在背包中查看' + goal.name
       play.setAttribute('aria-label', play.title)
     }
   }
@@ -151,7 +155,7 @@ export function passportUI(g: Game, root: HTMLElement, onClose: () => void, noti
         prizeIcon(at<HTMLCanvasElement>('#pass-parade canvas'), 'whale')
         parade.dataset.painted = '1'
       }
-      parade.title = '召唤星鲸巡游，回到游戏后也可按 ' + keyName('PageDown')
+      parade.title = '在背包中查看星鲸巡游'
     }
     const unlocked = pass.unlocked(chapter.id)
     const ready = pass.ready(chapter.id)
@@ -187,15 +191,13 @@ export function passportUI(g: Game, root: HTMLElement, onClose: () => void, noti
       if (goal.kind === 'challenge') b.querySelector('small')!.textContent = done ? '✓' : step
     }
     detail(chosen)
-    const wearing = pass.equipped === chapter.id
     const remaining = chapter.goals.length - pass.progress(chapter.id)
     at('#pass-prize strong').textContent = chapter.reward
     at('#pass-prize p').textContent = ready
       ? chapter.description
       : '收齐这页的纪念品并完成挑战，就能合成这件玩具。'
     equip.disabled = !ready
-    equip.setAttribute('aria-pressed', String(wearing))
-    equip.textContent = !ready ? '还差 ' + remaining + ' 项' : !unlocked ? '合成' : wearing ? '取下' : '佩戴'
+    equip.textContent = !ready ? '还差 ' + remaining + ' 项' : !unlocked ? '合成' : '看背包'
   }
   function turn(next: Chapter) {
     chapter = next
@@ -259,9 +261,7 @@ export function passportUI(g: Game, root: HTMLElement, onClose: () => void, noti
     tabs.get(chapter.id)!.focus()
   }
   play.onclick = () => {
-    if (chosen.kind !== 'find' || !g.passport.pin(chosen.id)) return
-    onClose()
-    g.useSouvenir()
+    if (isKeepsake(chosen.id) && g.passport.collected.has(chosen.id)) showItem(chosen.id)
   }
   unpin.onclick = () => {
     if (chosen.id !== g.passport.pinned || !g.passport.pin(null)) return
@@ -282,18 +282,7 @@ export function passportUI(g: Game, root: HTMLElement, onClose: () => void, noti
       })
       return
     }
-    const puttingOn = pass.equipped !== chapter.id
-    if (!pass.equip(puttingOn ? chapter.id : null)) return
-    update()
-    if (!puttingOn) return
-    onClose()
-    notify(
-      '已佩戴' +
-        chapter.reward +
-        '，' +
-        (document.body.classList.contains('touch') ? '点玩具按钮' : '按 ' + keyName('Quote')) +
-        '来玩。'
-    )
+    showItem(`craft.${chapter.id}`)
   }
   return {
     switchProfile(from: object, to: object) {
