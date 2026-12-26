@@ -14,8 +14,8 @@ export function accessory(p: Part, suit: Suit, piece: 'head' | 'back') {
   if (suit === 'berry') {
     if (piece === 'head')
       for (let j = -4; j <= 4; j++) {
-        const y = 0.368 - 0.024 * Math.max(0, Math.abs(j) - 1) ** 1.55
-        p.box(j * 0.078, y, -0.018, 0.081, 0.072, 0.214, 0xfff6e6, panel.head)
+        const y = 0.376 - 0.024 * Math.max(0, Math.abs(j) - 1) ** 1.55
+        p.box(j * 0.078, y, -0.018, 0.078, 0.072, 0.214, 0xfff6e6, panel.head)
         p.box(j * 0.078, y + 0.013, -0.017, 0.056, 0.073, 0.232, j % 2 ? cream : 0xfff6e6, SOFT)
       }
     return
@@ -32,7 +32,7 @@ export function accessory(p: Part, suit: Suit, piece: 'head' | 'back') {
       p.box(0.173, 0.427, -0.236, 0.236, 0.144, 0.224, trim, SOFT)
       p.box(0.251, 0.332, -0.349, 0.199, 0.176, 0.268, trim, SOFT)
       p.box(-0.13, 0.096, -0.486, 0.193, 0.192, 0.026, trim, SOFT)
-      p.box(-0.068, 0.014, -0.485, 0.134, 0.097, 0.024, trim, SOFT)
+      p.box(-0.068, 0.014, -0.49, 0.134, 0.097, 0.024, trim, SOFT)
       p.box(0, 0.269, 0.39, 0.303, 0.143, 0.121, lining, SOFT)
       p.box(0, 0.214, 0.387, 0.211, 0.067, 0.118, lining, SOFT)
       for (const k of [-1, 1]) {
@@ -55,7 +55,7 @@ export function accessory(p: Part, suit: Suit, piece: 'head' | 'back') {
         p.box(0.348 * k, 0.268, -0.038, 0.065, 0.203, 0.152, trim)
         p.box(0.401 * k, 0.025, 0.021, 0.13, 0.283, 0.235, fabric, panel.head)
         p.box(0.47 * k, 0.024, 0.021, 0.025, 0.165, 0.159, lining, SOFT)
-        p.box(0.258 * k, 0.468, -0.041, 0.197, 0.183, 0.142, fabric, panel.head)
+        p.box(0.258 * k, 0.468, -0.041, 0.197, 0.183, 0.158, fabric, panel.head)
         p.cube(0.258 * k, 0.471, 0.037, 0.093, trim, SOFT)
       }
     }
@@ -76,8 +76,9 @@ export function accessory(p: Part, suit: Suit, piece: 'head' | 'back') {
         [0.311, 0.082, 0.03],
         [0.119, 0.248, 0.025],
       ]) {
-        p.glyph(['.#.#.', '#####', '.###.', '#####', '.#.#.'], x, y, 0.394, size, 0.038, lining, panel.head)
-        p.cube(x, y, 0.424, size * 1.61, gold)
+        const z = size === 0.044 ? 0.394 : 0.404
+        p.glyph(['.#.#.', '#####', '.###.', '#####', '.#.#.'], x, y, z, size, 0.038, lining, panel.head)
+        p.cube(x, y, z + 0.03, size * 1.61, gold)
       }
       for (let i = 0; i < 3; i++) p.cube(0.34, 0.021 - i * 0.052, 0.348, 0.041, i === 2 ? gold : trim)
     }
@@ -89,8 +90,8 @@ export function accessory(p: Part, suit: Suit, piece: 'head' | 'back') {
       p.glyph(star, 0, 0.368, 0.395, 0.028, 0.048, gold, LIGHT)
     }
     if (suit === 'citrus') {
-      p.box(0, 0.301, -0.034, 0.809, 0.172, 0.772, trim, SOFT)
-      p.box(0.066, 0.382, -0.043, 0.856, 0.129, 0.754, fabric, panel.head)
+      p.box(0, 0.301, -0.039, 0.809, 0.172, 0.796, trim, SOFT)
+      p.box(0.066, 0.382, -0.057, 0.856, 0.129, 0.779, fabric, panel.head)
       p.box(0.084, 0.484, -0.051, 0.617, 0.086, 0.604, fabric, panel.head)
       p.cube(0.101, 0.547, -0.059, 0.096, hem)
       p.box(0.187, 0.592, -0.041, 0.157, 0.063, 0.095, 0x78b850, LEAF)
@@ -112,7 +113,7 @@ export function accessory(p: Part, suit: Suit, piece: 'head' | 'back') {
       const rabbit = suit === 'bunny'
       const color = rabbit ? snow : fabric
       p.box(0, 0.298, -0.052, 0.813, 0.28, 0.859, color, panel.head)
-      p.box(0, 0.084, -0.411, 0.857, 0.496, 0.141, color, panel.head)
+      p.box(0, 0.084, -0.422, 0.857, 0.496, 0.141, color, panel.head)
       p.box(0, 0.385, 0.007, 0.692, 0.16, 0.708, color, panel.head)
       p.box(0, 0.257, 0.355, 0.757, 0.122, 0.124, lining, SOFT)
       for (const k of [-1, 1]) {
@@ -133,11 +134,12 @@ export function accessory(p: Part, suit: Suit, piece: 'head' | 'back') {
               0.013,
               0.241 - j * 0.047,
               0.093,
-              0.206,
+              0.206 - j * 0.012,
               j === 3 ? trim : fabric,
               j === 3 ? SOFT : panel.head
             )
-            if (j < 3) p.box(x, 0.455 + j * 0.082, 0.118, 0.145 - j * 0.044, 0.087, 0.024, 0xffb49a)
+            if (j < 3)
+              p.box(x, 0.455 + j * 0.082, 0.118 - j * 0.006, 0.145 - j * 0.055, 0.087, 0.024, 0xffb49a)
           }
         }
       }
@@ -148,7 +150,7 @@ export function accessory(p: Part, suit: Suit, piece: 'head' | 'back') {
       p.box(0, 0.265, 0.315, 0.775, 0.072, 0.426, hem, SOFT)
       p.box(0, 0.346, 0, 0.886, 0.044, 0.853, lining)
       p.cube(0, 0.525, -0.021, 0.112, gold)
-      p.box(-0.223, 0.344, 0.426, 0.166, 0.115, 0.04, cream)
+      p.box(-0.223, 0.344, 0.426, 0.166, 0.105, 0.04, cream)
       p.glyph(heart, -0.223, 0.345, 0.451, 0.013, 0.021, trim)
     }
     if (suit === 'nova') {
@@ -183,7 +185,7 @@ export function accessory(p: Part, suit: Suit, piece: 'head' | 'back') {
           i === 0 ? lining : fabric,
           i === 0 ? SOFT : panel.head
         )
-        p.box(0, 0.25 + i * 0.13, 0, w * 0.736, 0.14, w, i === 1 ? trim : fabric, SOFT)
+        p.box(0, 0.253 + i * 0.133, 0, w * 0.736, 0.14, w, i === 1 ? trim : fabric, SOFT)
       }
       for (const k of [-1, 1]) {
         for (let i = 0; i < 3; i++) {
@@ -227,7 +229,7 @@ export function accessory(p: Part, suit: Suit, piece: 'head' | 'back') {
   if (suit === 'sailor') {
     p.box(0, 0.844, -0.238, 0.193, 0.315, 0.168, 0x6cb4de, panel.back)
     p.box(0, 1.041, -0.219, 0.091, 0.139, 0.098, 0x93cded, SOFT)
-    p.cube(0, 1.109, -0.219, 0.089, 0xba8053, WOOD)
+    p.cube(0, 1.109, -0.219, 0.108, 0xba8053, WOOD)
     p.box(0, 0.862, -0.329, 0.17, 0.132, 0.032, fabric)
     p.glyph(heart, 0, 0.863, -0.36, 0.021, 0.047, trim)
   }
@@ -242,14 +244,16 @@ export function accessory(p: Part, suit: Suit, piece: 'head' | 'back') {
   }
   if (suit === 'spring') {
     p.box(0, 0.874, -0.17, 0.282, 0.296, 0.065, fabric, panel.back)
-    p.box(0, 0.88, -0.204, 0.306, 0.103, 0.054, hem, SOFT)
-    p.glyph(heart, 0, 0.894, -0.242, 0.033, 0.048, gold)
+    p.box(0, 0.88, -0.204, 0.306, 0.115, 0.054, hem, SOFT)
+    p.glyph(heart, 0, 0.899, -0.242, 0.033, 0.048, gold)
     for (const k of [-1, 1]) p.box(k * 0.096, 0.673, -0.166, 0.047, 0.158, 0.054, trim)
   }
   if (suit === 'forest') {
     for (let i = 0; i < 9; i++)
-      for (const side of [-1, 1])
-        p.box(0.19 - i * 0.047, 1.209 - i * 0.052, side * 0.16, 0.073, 0.073, 0.045, trim, SOFT)
+      for (const side of [-1, 1]) {
+        const depth = 0.167 + Math.abs(4 - i) * 0.005
+        p.box(0.19 - i * 0.047, 1.209 - i * 0.052, side * depth, 0.084, 0.073, 0.045, trim, SOFT)
+      }
     p.box(-0.112, 0.806, -0.268, 0.313, 0.289, 0.176, 0x824932, panel.back)
     p.box(-0.112, 0.866, -0.368, 0.331, 0.109, 0.051, 0xce7c42, WOOD)
     p.cube(-0.108, 0.819, -0.411, 0.062, gold)
@@ -268,7 +272,7 @@ export function accessory(p: Part, suit: Suit, piece: 'head' | 'back') {
         i === 5 ? SOFT : panel.back
       )
       for (const k of [-1, 1])
-        p.box(k * (0.209 + i * 0.012), 1.111 - i * 0.114, -0.219 - i * 0.033, 0.024, 0.129, 0.024, lining)
+        p.box(k * (0.211 + i * 0.013), 1.111 - i * 0.114, -0.219 - i * 0.033, 0.024, 0.129, 0.024, lining)
     }
     if (suit === 'aurora')
       for (let j = -3; j <= 3; j++) {

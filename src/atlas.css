@@ -259,11 +259,13 @@
   margin-top: 50px;
 }
 .photographing #atlas-guide,
+#hud[inert] #atlas-guide,
 #trail-cue:not([hidden]) ~ #atlas-guide,
 #ski-score:not([hidden]) ~ #atlas-guide {
   display: none;
 }
 @media (max-width: 800px) {
+  #watch-sky:not([hidden]) ~ #atlas-guide,
   #tip:not([hidden]) ~ #atlas-guide,
   #notice:not([hidden]) ~ #atlas-guide {
     display: none;

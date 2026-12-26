@@ -156,10 +156,49 @@ export function multiplayer(platform: MultiplayerPlatform): GameHandle {
   document.body.append(reconnect)
   reconnect.setAttribute('closedby', 'none')
   reconnect.oncancel = (e) => e.preventDefault()
-  reconnect.querySelector('button')!.onclick = leave.onclick = () => {
+  // Do not drop a pickup between the interaction and its save receipt. The
+  // pending queue lives only for this login, including a short reconnect.
+  const saving = document.createElement('dialog')
+  saving.id = 'room-saving'
+  saving.setAttribute('aria-labelledby', 'room-saving-title')
+  saving.innerHTML = `<strong id="room-saving-title" aria-live="polite"></strong>
+    <p>收到确认后会自动退出。现在退出可能丢失刚收集的物品。</p>
+    <div class="room-actions"><button type="button" autofocus>取消退出</button>
+    <button type="button">仍然退出</button></div>`
+  document.body.append(saving)
+  const [stay, force] = saving.querySelectorAll('button')
+  let checking = 0,
+    enableExit = 0
+  const cancelExit = () => {
+    clearInterval(checking)
+    clearTimeout(enableExit)
+    if (saving.open) saving.close()
+  }
+  stay.onclick = cancelExit
+  saving.oncancel = cancelExit
+  function finishExit() {
+    cancelExit()
     const panel = document.querySelector<HTMLDialogElement>('#panel')
     if (panel?.open) panel.close()
     signOut()
+  }
+  force.onclick = finishExit
+  reconnect.querySelector('button')!.onclick = leave.onclick = () => {
+    if (saving.open) return
+    if (!finds.size) return finishExit()
+    const current = session
+    const title = saving.querySelector('strong')!
+    force.disabled = true
+    enableExit = window.setTimeout(() => (force.disabled = false), 1200)
+    const check = () => {
+      if (session !== current || !saving.open) return cancelExit()
+      if (!finds.size) return finishExit()
+      const text = '还有 ' + finds.size + ' 项收集未确认保存'
+      if (title.textContent !== text) title.textContent = text
+    }
+    saving.showModal()
+    check()
+    checking = window.setInterval(check, 100)
   }
   button.onclick = () => {
     if (!room?.ready) return
@@ -181,6 +220,7 @@ export function multiplayer(platform: MultiplayerPlatform): GameHandle {
     document.getElementById('world')?.focus({ preventScroll: true })
   }
   function stop() {
+    cancelExit()
     clearTimeout(timer)
     clearTimeout(waiting)
     const old = session
@@ -198,12 +238,14 @@ export function multiplayer(platform: MultiplayerPlatform): GameHandle {
     stats.online = 0
     stats.reset()
     finds.clear()
+    stats.unsaved = 0
     invites.allow = true
     retry = 0
     restore = undefined
     return old?.close()
   }
   function signOut(message = '') {
+    if (finds.size && message) message += ' 还有 ' + finds.size + ' 项收集未确认保存。'
     const closing = stop()
     if (platform.home && starting) {
       door.hide()
@@ -222,6 +264,7 @@ export function multiplayer(platform: MultiplayerPlatform): GameHandle {
   }
   function disconnected(current: Session, code: number, suggested = 0) {
     if (current !== session) return
+    if (!reconnect.open) cancelExit()
     clearTimeout(waiting)
     clearTimeout(timer)
     stats.code = code
@@ -370,6 +413,10 @@ export function multiplayer(platform: MultiplayerPlatform): GameHandle {
   screenNotice(() => api?.suspendInput())
   return {
     back() {
+      if (saving.open) {
+        cancelExit()
+        return true
+      }
       if (stats.dismiss() || door.back()) return true
       return !reconnect.open && !!room?.back()
     },
