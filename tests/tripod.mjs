@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { createServer } from 'vite'
-import { launch, watch, output } from './browser-support.mjs'
+import { checkCameraLayout, launch, watch, output } from './browser-support.mjs'
 const live = process.env.SITE_URL
 const server = live
   ? null
@@ -61,8 +61,11 @@ try {
     assert.equal(await button.getAttribute('aria-keyshortcuts'), code)
     assert.equal(await button.innerText(), '')
   }
+  await page.setViewportSize({ width: 960, height: 540 })
   await key('u')
   await page.waitForSelector('#tripod[aria-pressed=true]')
+  await checkCameraLayout(page, '#tip')
+  await page.setViewportSize({ width: 1280, height: 720 })
   await shot('framing')
   assert.equal(await page.locator('#timer,#cancel-capture').count(), 0)
   await key('n', '=', '=')
@@ -94,6 +97,9 @@ try {
   await page.mouse.click(640, 360)
   await page.evaluate(() => document.exitPointerLock?.())
   await visible('last-shot')
+  await page.setViewportSize({ width: 640, height: 320 })
+  await checkCameraLayout(page, '#last-shot')
+  await page.setViewportSize({ width: 1280, height: 720 })
   await key('k')
   await visible('photo')
   assert.match(await page.innerText('#photo-count'), /1 *\/ *1/)
