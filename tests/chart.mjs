@@ -80,7 +80,24 @@ try {
   await snap('town')
   await site('相册书屋')
   await snap('book')
+  // A slow rendering frame must never expose a bare close button or the
+  // last route between selecting a guide and closing the map.
+  await page.evaluate(() => {
+    document.getElementById('atlas-follow').addEventListener(
+      'click',
+      () => {
+        const guide = document.getElementById('atlas-guide')
+        window.firstGuide = [
+          guide.hidden,
+          guide.querySelector('strong').textContent,
+          guide.querySelector('span').textContent.length > 0,
+        ]
+      },
+      { once: true }
+    )
+  })
   await page.click('#atlas-follow')
+  assert.deepEqual(await page.evaluate(() => window.firstGuide), [false, '相册书屋', true])
   await close()
   await page.waitForSelector('#atlas-guide:visible')
   assert.match(await page.innerText('#atlas-guide'), /相册书屋/)
