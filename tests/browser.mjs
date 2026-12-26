@@ -337,6 +337,45 @@ try {
   await click('card-close')
   console.log('PASS 本机贺卡取消、投递、重载和重读')
   assert.equal(await page.evaluate(() => game.pack.stamps.size), 12)
+  // A lantern pole used to hide the leading hour digit from the spawn camera.
+  await page.evaluate(async () => {
+    const { CINEMA, cameraLimit } = await import('/src/rules.ts')
+    const { clockFace } = await import('/src/cinema.ts')
+    const { width, height, digitCenter, digitHeight, digitWidth } = clockFace
+    const middle = clockFace.y + (0.5 - digitCenter) * height
+    const { preset } = await import('/src/avatar-models.ts')
+    const c = Math.cos(CINEMA.angle),
+      s = Math.sin(CINEMA.angle)
+    for (const form of [
+      { ...preset('mugi'), stature: 95, head: 107 },
+      preset('mugi'),
+      preset(),
+      preset('lumi'),
+      { ...preset('lumi'), stature: 105, head: 93 },
+    ]) {
+      const problem = game.tryDress({ ...game.wardrobe.state, form })
+      if (problem) throw Error(problem)
+      for (const first of [false, true]) {
+        game.first = first
+        game.home()
+        game.present(0, Date.now())
+        const { x, y, z } = game.camera.position
+        // Sample across the entire digit band, stopping just before the screen's own collider.
+        for (let i = -30; i <= 30; i++) {
+          const u = (width * digitWidth * i) / 60
+          const dx = CINEMA.x + c * u + s * clockFace.z - x
+          const dz = CINEMA.z - s * u + c * clockFace.z - z
+          for (const edge of [-0.5, 0, 0.5]) {
+            const dy = middle + edge * height * digitHeight - y
+            const d = Math.hypot(dx, dy, dz)
+            const hit = cameraLimit(x, y, z, dx / d, dy / d, dz / d, d - 0.48, game.build.blocks, 'aim')
+            if (hit < d - 0.48) throw Error('跨年钟遮挡 ' + [form.model, form.stature, first, i, edge])
+          }
+        }
+      }
+    }
+  })
+  console.log('PASS 花拱门五种身高的第一和第三人称均能看到完整跨年钟数字')
   assert.deepEqual(errors, [])
   await page.close()
 
