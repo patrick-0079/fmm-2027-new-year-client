@@ -4,7 +4,7 @@
 
 ## 构建与启动
 
-推荐 Windows 11 x64、支持 WebGL 2 的显卡和 Node.js 24.12+。在仓库根目录执行以下命令。首次安装会下载 Electron 运行时。
+推荐 Windows 11 x64、支持 WebGL 2 的显卡和 Node.js 24.12+。在仓库根目录执行以下命令。首次安装会下载 Electron 运行时。后续打包时，脚本使用锁定版本的 Electron 包自带的 SHA-256 校验和核对运行时压缩包。缓存完整时可离线打包。
 
 ```powershell
 npm ci

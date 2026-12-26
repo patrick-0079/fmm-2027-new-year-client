@@ -4,11 +4,18 @@ import { cp, copyFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promi
 import { resolve, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
+import checksums from 'electron/checksums.json' with { type: 'json' }
 import pkg from './package.json' with { type: 'json' }
 import client from '../client/package.json' with { type: 'json' }
 
 assert.equal(process.platform, 'win32', '在 Windows 上构建')
 assert.equal(pkg.version, client.version, '请先核对游戏与外壳版本')
+const electronVersion = pkg.devDependencies.electron
+assert.match(
+  checksums[`electron-v${electronVersion}-win32-x64.zip`] ?? '',
+  /^[a-f0-9]{64}$/i,
+  '请重新执行 npm run setup:win'
+)
 const root = fileURLToPath(new URL('../', import.meta.url))
 const output = resolve(root, 'artifacts/windows')
 await mkdir(output, { recursive: true })
@@ -60,7 +67,9 @@ const [result] = await packager({
   executableName: 'FMM Garden',
   appVersion: version,
   buildVersion: version,
-  electronVersion: pkg.devDependencies.electron,
+  electronVersion,
+  // Use the same checksums as the locked Electron installer, even when offline.
+  download: { checksums },
   asar: true,
   prune: false,
   overwrite: false,
