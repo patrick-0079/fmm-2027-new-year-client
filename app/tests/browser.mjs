@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { preview } from 'vite'
 import { launch, watch } from '../../tests/browser-support.mjs'
-import { addServer, journey, shot, getHome } from './journey.mjs'
+import { addServer, choose, enter, journey, shot, getHome } from './journey.mjs'
 
 const server = await preview({
   configFile: false,
@@ -252,6 +252,95 @@ async function testAndroidServers() {
     'PASS Android durable server list, migration, aborted write, retry, removal and temporary login'
   )
 }
+// Delay only this page's game replies, leaving the actual loopback server and
+// its private save path in place. No player data is copied into the test log.
+async function testPendingExit() {
+  const api = process.env.FMM_API_ORIGIN || 'http://127.0.0.1:15790'
+  assert.equal(new URL(api).hostname, '127.0.0.1')
+  page = await browser.newPage({ viewport: { width: 1024, height: 600 }, hasTouch: true })
+  const errors = watch(page)
+  await page.addInitScript(() => {
+    window.exits = 0
+    window.fmmNative = {
+      listen(notify) {
+        window.deviceEvent = notify
+        return () => {}
+      },
+      async request({ action }) {
+        if (action === 'info') return JSON.stringify({ runtime: 'windows', version: '1.0.0' })
+        if (action !== 'exit') throw Error('Unexpected device call')
+        window.exits++
+        return 'true'
+      },
+    }
+    let delayed
+    window.hold = () => (delayed = [])
+    window.release = () => {
+      const queue = delayed
+      delayed = undefined
+      for (const play of queue) play()
+    }
+    window.WebSocket = class extends WebSocket {
+      constructor(...args) {
+        super(...args)
+        this.addEventListener('message', (event) => {
+          if (!delayed) return
+          event.stopImmediatePropagation()
+          delayed.push(() => this.dispatchEvent(new MessageEvent('message', { data: event.data })))
+        })
+      }
+    }
+  })
+  const login = async () => {
+    await page.click('#welcome-list .welcome-action')
+    await enter(page, process.env.FMM_TEST_A, process.env.FMM_PASS_A)
+  }
+  const hotbar = page.locator('#belt [aria-pressed=true]')
+  const select = async () => {
+    const slot = (Number(await hotbar.getAttribute('data-slot')) + 1) % 8
+    await page.evaluate(() => window.hold())
+    await page.tap('#belt [data-slot="' + slot + '"]')
+    await page.waitForSelector('#belt [data-slot="' + slot + '"][aria-pressed=true]')
+    return String(slot)
+  }
+  const waiting = '#room-saving[open]'
+  await page.goto(server.resolvedUrls.local[0])
+  await page.click('#choose-online')
+  await addServer(page, api, '回环')
+  await login()
+  const target = await select()
+  await page.click('#menu')
+  await page.click('#return-home')
+  await page.click('#confirm-yes')
+  await page.waitForSelector(waiting)
+  assert.match(await page.innerText('#room-saving-title'), /背包/)
+  await page.evaluate(() => window.deviceEvent('back'))
+  await page.waitForSelector(waiting, { state: 'hidden' })
+  assert(await page.isVisible('#return-home'))
+  await page.click('#return-home')
+  await page.click('#confirm-yes')
+  await page.waitForSelector(waiting)
+  await page.evaluate(() => window.release())
+  await getHome(page)
+  await choose(page, '回环')
+  await login()
+  assert.equal(await hotbar.getAttribute('data-slot'), target)
+  await select()
+  await page.evaluate(() => window.deviceEvent('quit'))
+  await page.click('#confirm-yes')
+  await page.waitForSelector(waiting)
+  await page.evaluate(() => window.deviceEvent('quit'))
+  assert(await page.isHidden('#welcome-confirm'))
+  // The app's normal teardown timeout is 3.5 seconds. It must not start here.
+  await page.waitForTimeout(3700)
+  assert(await page.isVisible(waiting))
+  assert.equal(await page.evaluate(() => window.exits), 0)
+  await page.evaluate(() => window.release())
+  await page.waitForFunction(() => window.exits === 1)
+  assert.deepEqual(errors, [])
+  await page.close()
+  console.log('PASS hotbar save before Home, cancel by Back, sign-in, delayed receipt and one native quit')
+}
 try {
   await testUnreadableServers('android')
   await testUnreadableServers('windows')
@@ -325,6 +414,10 @@ try {
   await page.goto(server.resolvedUrls.local[0])
   await journey(page, 'browser', { two: true, offlineOnly: !process.env.FMM_TEST_A })
   assert.deepEqual(errors, [])
+  if (process.env.FMM_TEST_A) {
+    await page.close()
+    await testPendingExit()
+  }
 } catch (e) {
   if (page && !page.isClosed()) await shot(page, 'failed-browser')
   throw e
