@@ -142,6 +142,7 @@ i[data-icon] {
   visibility: hidden;
 }
 #sky-count {
+  pointer-events: none;
   position: absolute;
   inset: 0;
   display: grid;
@@ -192,7 +193,7 @@ i[data-icon] {
   content: '✦';
   color: #ffba75;
 }
-#hud.overlook #watch-sky {
+#watch-sky[aria-pressed='true'] {
   top: auto;
   bottom: calc(15px + env(safe-area-inset-bottom, 0px));
 }
@@ -205,7 +206,7 @@ i[data-icon] {
     padding: 6px 12px;
   }
 }
-#hud.overlook #watch-sky:hover {
+#watch-sky[aria-pressed='true']:hover {
   color: #fff;
 }
 #hud.turning > :not(#notice),
