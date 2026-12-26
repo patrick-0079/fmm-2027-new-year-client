@@ -71,7 +71,10 @@ const site = await createServer({
           stand: hooks.correctPose,
           progress: () => hooks.readCollection().journey ?? [],
           peer: (id: number) => hooks.readPeer(id)?.pose,
-          pending: () => stats.unsaved
+          pending: () => stats.unsaved,
+          pack: () => hooks.readPack(),
+          hand: (id: number) => hooks.readPeer(id)?.hand,
+          disconnect: () => room.socket.close(4010)
         } })`
           )
       },
@@ -111,7 +114,9 @@ async function player() {
         }
         for (const peer of m.peers ?? (m.type === 'join' ? [m.peer] : [])) {
           if (
-            ['profile', 'collection', 'journey', 'account', 'token'].some((key) => Object.hasOwn(peer, key))
+            ['profile', 'collection', 'journey', 'pack', 'slots', 'selected', 'account', 'token'].some(
+              (key) => Object.hasOwn(peer, key)
+            )
           )
             record.invalid = 'private fields in public peer'
         }
@@ -232,11 +237,32 @@ async function coast(a, b) {
     )
   }
 }
+async function equip({ page }, id, key) {
+  await page.bringToFront()
+  await page.keyboard.press('b')
+  await page.click('#bag-journey')
+  await page.click('#storage [data-item="' + id + '"]')
+  await page.keyboard.press(key)
+  await page.keyboard.press('x')
+  await page.waitForSelector('#panel', { state: 'hidden' })
+  await page.keyboard.press(key)
+  await frame(page)
+  await page.waitForFunction(
+    ([id, key]) => {
+      const bag = starbay.pack()
+      return !starbay.pending() && bag.selected === Number(key) - 1 && bag.slots[bag.selected] === id
+    },
+    [id, key]
+  )
+}
+const packOf = ({ page }) => page.evaluate(() => starbay.pack())
 async function launchFable(from, to, id) {
   stage = '双向烟花 ' + id
   await from.page.bringToFront()
   assert(await from.page.evaluate((id) => game.passport.pinned === id, id))
-  await from.page.keyboard.press('PageUp')
+  await to.page.waitForFunction(([actor, item]) => starbay.hand(actor) === item, [from.actor, id])
+  assert.equal((await packOf(to)).slots.includes(id), false)
+  await from.page.keyboard.press('q')
   const shows = await Promise.all(
     [
       [from, 'ownFable'],
@@ -296,12 +322,37 @@ try {
   console.log('PASS 舞台幕布两端同步，只有操作方盖章，室内灯影不广播')
   stage = '海边互见'
   await coast(a, b)
+  await equip(a, rabbit, '2')
+  await equip(b, whale, '4')
   await launchFable(a, b, rabbit)
   await launchFable(b, a, whale)
   await verify(a, [rabbit, 'bayCurtain'])
   await verify(b, [whale])
   console.log('PASS 海边双向复播，服务端回执、远端事件与两端可见的烟花位置一致')
 
+  assert.equal((await packOf(a)).slots.includes(whale), false)
+  assert.equal((await packOf(b)).slots.includes(rabbit), false)
+  stage = '保存前断线'
+  const counts = a.welcomes.length
+  const again = a.page.waitForEvent('websocket', { predicate: (s) => new URL(s.url()).pathname === '/ws' })
+  await a.page.bringToFront()
+  // Close within the debounce window. This can also happen before an
+  // inventory frame. The new selection must follow this login only.
+  await a.page.keyboard.press('5')
+  const desired = await a.page.evaluate(() => {
+    const value = starbay.pack()
+    starbay.disconnect()
+    return value
+  })
+  assert.equal(desired.selected, 4)
+  await again
+  await a.page.waitForFunction(
+    () => game.pack.temporary && game.syncWorldTime && starbay.pack().selected === 4 && !starbay.pending()
+  )
+  assert.equal(a.welcomes.length, counts + 1)
+  assert.deepEqual(await packOf(a), desired)
+  assert.equal((await packOf(b)).selected, 3)
+  console.log('PASS 快捷栏手持双向可见，烟花不赠道具，未确认的选择断线后只恢复给本人')
   await interact(b, rabbit)
   await verify(a, [rabbit, 'bayCurtain'])
   await verify(b, [whale, rabbit])
@@ -326,6 +377,12 @@ try {
   await bookmark(a, 2, true)
   console.log('PASS 同一件藏品各拾取一次，两人同时在书里，折纸与页码互相独立')
 
+  const firstBag = await packOf(a),
+    secondBag = await packOf(b)
+  assert.equal(firstBag.selected, 4)
+  assert.equal(secondBag.selected, 3)
+  assert.equal(firstBag.slots.length, 99)
+  assert.equal(secondBag.slots.length, 99)
   stage = '离线退出与同设备轮换'
   // Cut off the first client without a logout, leaving its last confirmed
   // bookmark on the server. Only the second browser is used from here on.
@@ -333,6 +390,7 @@ try {
   await a.page.close()
   await logout(b)
   await login(b, 0, first)
+  assert.deepEqual(await packOf(b), firstBag)
   await bookmark(b, 2, true)
   await enter(b)
   await bookmark(b, 2, true)
@@ -340,6 +398,7 @@ try {
   await b.page.waitForFunction(() => game.location === '树梢乐园' && !game.dreamBook.busy)
   await logout(b)
   await login(b, 1, second)
+  assert.deepEqual(await packOf(b), secondBag)
   await bookmark(b, 1, false)
   await enter(b)
   await bookmark(b, 1, false)
@@ -367,9 +426,11 @@ try {
   await b.page.waitForSelector('#room-state[data-ready]')
   assert(!(await prompt.isVisible()))
   await login(b, 1, [...second, 'paperStairs'])
+  assert.deepEqual(await packOf(b), secondBag)
   await bookmark(b, 1, true)
   await logout(b)
   await login(b, 0, first)
+  assert.deepEqual(await packOf(b), firstBag)
   await bookmark(b, 2, true)
   await logout(b)
   console.log('PASS 收集回执延迟可取消退出，确认后自动退出，换号与重登均独立')
