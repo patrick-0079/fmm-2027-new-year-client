@@ -64,8 +64,11 @@ async function checkKeycap(page, selector, key) {
   assert.equal(await btn.getAttribute('aria-keyshortcuts'), key)
   assert.equal(await btn.locator('kbd').innerText(), key)
   assert((await btn.getAttribute('title')).includes(key))
-  const button = await btn.boundingBox(),
-    cap = await btn.locator('kbd').boundingBox()
+  // Compare both rectangles in one frame, even while a new invitation
+  // or the countdown moves the whole stack.
+  const [button, cap] = await btn.evaluate((el) =>
+    [el, el.querySelector('kbd')].map((node) => node.getBoundingClientRect().toJSON())
+  )
   assert(cap.x > button.x + button.width / 2 && cap.x + cap.width <= button.x + button.width)
   assert(
     cap.y + cap.height / 2 > button.y + button.height / 2 && cap.y + cap.height <= button.y + button.height
