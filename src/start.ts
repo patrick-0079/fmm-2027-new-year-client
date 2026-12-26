@@ -60,6 +60,7 @@ export type ActivityHost = {
   graphics: Pick<Game, 'renderer' | 'u' | 'lightEffects' | 'effectLevel' | 'reduced'>
   sound: Pick<GardenSound, 'enabled' | 'toy' | 'action'>
   setPaused: (paused: boolean) => void
+  intermission: (enabled: boolean) => void
   toggleSound: () => void
   sensitivity: () => number
   busy: () => boolean
@@ -845,6 +846,7 @@ export async function start(options: RuntimeOptions = {}) {
       else if (byId('backpack').hidden || !pockets.cancelHold()) close()
       return true
     }
+    if (game.gala.active && !game.gala.blocked(game)) return dismissOverlay()
     if (transitioning || game.play.inputBlocked) return false
     if (dismissOverlay()) return true
     if (game.pack.hand !== 'camera') return false
@@ -1034,6 +1036,20 @@ export async function start(options: RuntimeOptions = {}) {
         if (paused === value) return
         paused = value
         updateActivity()
+      },
+      intermission(enabled) {
+        if (enabled === !!game.gala.intermission) return
+        // The entire HUD is inert during a game. Move only the invitation
+        // and countdown outside it, never unlock a seat, movement or items.
+        if (enabled) {
+          game.gala.intermission = () => !paused && !locked && !activity && hooks.onlyLock()
+          document.body.append(balcony, finale)
+        } else {
+          game.gala.intermission = undefined
+          game.gala.close()
+          balcony.hidden = finale.hidden = true
+          hud.prepend(balcony, finale)
+        }
       },
       toggleSound,
       sensitivity: () => value('sensitivity').valueAsNumber / 10,
