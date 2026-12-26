@@ -75,6 +75,20 @@ export function hints(text: string, scope = 'play') {
     }
   )
 }
+// In-world instructions follow the active controls. Keep the keyboard guide
+// and the binding editor independent of the last input device.
+export function playHints(text: string, scope = 'play') {
+  if (!document.body.classList.contains('touch')) return hints(text, scope)
+  return text
+    .replaceAll('按数字键或滚轮选中物品', '点快捷栏选中物品')
+    .replaceAll('按 Q 拍照', '点「拍」拍照')
+    .replace(/按 Q(?: 或(?:点按)?右键)?|右键(?:或| \/ ) ?Q/g, '点「用」')
+    .replace(/按 E|用?左键(?:或| \/ ) ?E/g, '点互动按钮')
+    .replaceAll('按 U 架起相机', '点相机里的支架按钮')
+    .replaceAll('按 V', '点视角按钮')
+    .replaceAll('按 B', '点背包按钮')
+    .replaceAll('按 G', '点地图按钮')
+}
 export function titleFor(button: HTMLElement, name: string, code: string, scope = 'play') {
   button.dataset.actionName = name
   const shortcut = keyName(code, scope)

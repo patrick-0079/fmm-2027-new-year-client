@@ -2,7 +2,7 @@ import { parcels } from './core/trials.ts'
 import { getHost } from './host.ts'
 import { emotes, type Emote } from './core/emotes.ts'
 import { FrameLimit } from './core/effect-load.ts'
-import { setupBindings, hints, isRebinding, keyName, titleFor, onBindings } from './bindings.ts'
+import { setupBindings, playHints, isRebinding, keyName, titleFor, onBindings } from './bindings.ts'
 import { trialHud } from './presentation/trial-hud.ts'
 import { createHooks, type Hooks } from './hooks.ts'
 import { stationItem } from './core/profile.ts'
@@ -205,7 +205,7 @@ export async function start(options: RuntimeOptions = {}) {
     // Count repeated messages even when the toast itself is still visible.
     tipRevision++
     const now = performance.now()
-    msg = hints(msg, 'camera')
+    msg = playHints(msg, 'camera')
     if (now - lastTip < 430 && !tipBox.hidden && tipBox.textContent === msg) return
     lastTip = now
     clearTimeout(tipTimer)
@@ -216,7 +216,7 @@ export async function start(options: RuntimeOptions = {}) {
   function say(name: string, text: string, icon: string) {
     speech.hidden = false
     speech.querySelector('strong')!.textContent = name
-    speech.querySelector('p')!.textContent = hints(text, 'camera')
+    speech.querySelector('p')!.textContent = playHints(text, 'camera')
     paint(speech.querySelector('i')!, icon)
     clearTimeout(speechTimer)
     speechTimer = window.setTimeout(() => (speech.hidden = true), 6350)
@@ -752,7 +752,7 @@ export async function start(options: RuntimeOptions = {}) {
       const label = site.clear
         ? (site.mount === 'wall' ? '挂在墙上' : '挂在下方') + ' · 右键 / Q'
         : '空间不足，换个挂点'
-      const instruction = hints(label)
+      const instruction = playHints(label)
       if (hint.textContent !== instruction) hint.textContent = instruction
       hint.classList.toggle('blocked', !site.clear)
     }

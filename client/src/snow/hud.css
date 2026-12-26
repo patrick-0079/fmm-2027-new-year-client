@@ -773,7 +773,15 @@
   background: #080f2beb;
   pointer-events: none;
 }
-.ice-battle:not(.ice-tracking) .ice-actions button[data-shortcut]:is(:hover, :focus-visible)::before {
+.ice-touch .ice-actions button[data-shortcut] i {
+  transform: none;
+}
+.ice-touch .ice-actions button[data-shortcut]::after {
+  content: none;
+}
+.ice-battle:not(.ice-tracking, .ice-touch)
+  .ice-actions
+  button[data-shortcut]:is(:hover, :focus-visible)::before {
   content: attr(data-action-name) '（' attr(data-shortcut) '）';
   position: absolute;
   top: calc(100% + 10px);

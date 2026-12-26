@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { preview } from 'vite'
 import { launch, watch } from '../../tests/browser-support.mjs'
-import { journey, shot, getHome } from './journey.mjs'
+import { addServer, journey, shot, getHome } from './journey.mjs'
 
 const server = await preview({
   configFile: false,
@@ -52,6 +52,32 @@ try {
         }
       }
       await shot(page, 'server-keyboard')
+      await page.setViewportSize({ width, height })
+      const origin = new URL(server.resolvedUrls.local[0]).origin
+      await page.route('**/api/login', (route) => route.fulfill({ status: 503 }))
+      await addServer(page, origin, '本机测试')
+      await page.click('#welcome-list .welcome-action')
+      await page.waitForSelector('#room-error')
+      await page.focus('#room-login [name=account]')
+      await page.setViewportSize({ width: 568, height: 151 })
+      assert.equal(await page.innerText('#room-sub'), origin)
+      for (const selector of [
+        '#room-sub',
+        '#room-login input',
+        '#room-back',
+        '#room-submit',
+        '#room-error',
+      ]) {
+        for (const el of await page.locator(selector).all()) {
+          const box = await el.boundingBox()
+          assert(box && box.y >= 0 && box.y + box.height <= 151, selector + ' covered by keyboard')
+        }
+      }
+      const submit = await page.locator('#room-submit').boundingBox()
+      const back = await page.locator('#room-back').boundingBox()
+      assert(submit.y + submit.height <= back.y, 'login overlaps the Back button')
+      await page.tap('#room-back')
+      await getHome(page)
     }
     await page.close()
   }

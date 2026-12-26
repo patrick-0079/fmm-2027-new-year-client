@@ -258,6 +258,7 @@
 #photo-empty:not([hidden]) ~ #photo-message {
   text-align: center;
 }
+.touch #photo-empty .photo-keys,
 .touch #camera-bar kbd,
 .touch #last-shot kbd {
   display: none;
@@ -325,5 +326,21 @@
   }
   #photo-tools #photo-pager button {
     width: 31px;
+  }
+}
+@media (max-height: 450px) and (min-width: 550px) {
+  #panel.photo-mode {
+    max-height: 96dvh;
+    padding: 8px 12px;
+  }
+  #photo-empty {
+    padding-block: 8px;
+    margin-block: 7px;
+    line-height: 1.5;
+    gap: 7px;
+  }
+  #photo-empty i {
+    width: 48px;
+    height: 40px;
   }
 }

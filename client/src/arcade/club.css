@@ -509,6 +509,39 @@
   }
 }
 
+@media (orientation: landscape) and (max-height: 280px) {
+  #arc-rooms[open] {
+    grid-template-areas: 'heading search' 'filters filters' 'list list';
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-columns: 1fr auto;
+    padding: 9px 14px;
+  }
+  #arc-rooms .arc-heading > i,
+  #arc-rooms .arc-heading small {
+    display: none;
+  }
+  #arc-rooms .arc-heading h2 {
+    font-size: 16px;
+    white-space: nowrap;
+  }
+  #arc-rooms .arc-heading .mj-tool {
+    inset: 9px 14px auto auto;
+    height: 40px;
+    width: 40px;
+  }
+  .arc-search {
+    margin-right: 50px;
+  }
+  #arc-rooms .arc-search :is(button, input) {
+    min-height: 40px;
+    font-size: 14px;
+  }
+  #arc-rooms .arc-search input {
+    width: min(31vw, 180px);
+    font-size: 16px;
+  }
+}
+
 /* The spectator bar lives outside the game layers so the games never
    borrow seat zero or the active player's controls. */
 #arc-watch,

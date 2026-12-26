@@ -321,6 +321,41 @@
   outline-color: var(--gold);
   background: #090d28;
 }
+/* Leave room for the number pad without shrinking the buttons with vh. */
+@media (orientation: landscape) and (max-height: 340px) {
+  .mj .mj-welcome:has(.mj-join) {
+    left: 50%;
+    top: calc(50% + 14px);
+    transform: translate(-50%, -50%);
+    width: min(600px, 94vw);
+    font-size: 14px;
+  }
+  .mj .mj-welcome:has(.mj-join) :is(h1, .mj-subhead) {
+    display: none;
+  }
+  .mj .mj-menu:has(.mj-join) {
+    width: 100%;
+  }
+  .mj-join {
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    gap: 6px 9px;
+    padding: 8px 12px 12px;
+  }
+  .mj-join label {
+    grid-column: 1 / -1;
+  }
+  .mj-join input {
+    min-width: 0;
+    height: 44px;
+    font-size: 20px;
+    padding: 4px;
+  }
+  .mj .mj-join button {
+    min-height: 44px;
+    font-size: 14px;
+    padding: 6px 10px;
+  }
+}
 .mj-back-note {
   color: var(--cream);
 }

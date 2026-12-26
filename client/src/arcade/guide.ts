@@ -30,8 +30,10 @@ export function showBook(game: GameId, clock?: () => string, onReturn?: () => vo
   if (opened) return
   const root = document.createElement('dialog')
   const owner = games.find((g) => g.id === game)!
-  const chapters = book(game)
-  const slides = lessons(game)
+  const arena = game === 'snow' ? document.querySelector('.ice-battle:not([hidden])') : null
+  const touch = arena ? arena.classList.contains('ice-touch') : document.body.classList.contains('touch')
+  const chapters = book(game, touch)
+  const slides = lessons(game, touch)
   const signal = new AbortController()
   const scope = game === 'snow' ? (clock ? 'fight' : 'lobby') : game
   root.className = 'winter-book'
@@ -79,7 +81,7 @@ export function showBook(game: GameId, clock?: () => string, onReturn?: () => vo
     root.dataset.view = tutorial ? 'lesson' : 'guide'
     root.innerHTML = `<div class="wb-box">
    <div class="wb-head"><i></i><h2 id="wb-title">${owner.name}</h2><span>${tutorial ? '新手教学' : '游戏手册'}</span><output hidden></output>
-    <button class="wb-x" type="button" data-wb="close" title="关闭 · ${key('KeyX', game)}" aria-label="关闭手册">${icon('close')}</button>
+    <button class="wb-x" type="button" data-wb="close" title="${touch ? '关闭' : '关闭 · ' + key('KeyX', game)}" aria-label="关闭手册">${icon('close')}</button>
    </div>
    ${
      tutorial

@@ -227,7 +227,36 @@ export async function checkTable(kind) {
       await page.click('[data-dd=play]')
       await wait(() => clients.every((c) => c.table.play.recent.length === 1))
       await page.waitForSelector('.dd-trick')
-    } else await checkWaitLayout(page)
+    } else {
+      // The browser does not always deal first. Let the other three seats
+      // discard and decline calls until this seat has a legal discard.
+      const tile = page.locator('.mj-pocket[data-choice]').first()
+      const pass = page.locator('.mj-call.pass')
+      const deadline = Date.now() + 10000
+      while (!(await tile.isVisible())) {
+        assert(Date.now() < deadline, 'waiting for the browser seat to discard')
+        for (const c of clients) {
+          const t = c.table,
+            play = t.play
+          if (!play || play.step === c.step) continue
+          const choice = play.choices.findIndex((a) => a.kind === 'pass' || a.kind === 'discard')
+          if (choice < 0) continue
+          c.step = play.step
+          order(c, { op: 'act', key: t.key, hand: t.number, step: play.step, choice })
+        }
+        if (await pass.isVisible()) await pass.click()
+        await delay(60)
+      }
+      await tile.evaluate((button) => {
+        button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }))
+        button.click()
+      })
+      await page.waitForSelector('.mj-pocket.selected')
+      await page.keyboard.press('x')
+      assert(!(await page.isVisible('.mj-pocket.selected')))
+      assert(!(await button('leave').isVisible()))
+      await checkWaitLayout(page)
+    }
     await page.keyboard.down('Tab')
     await page.waitForSelector('.mj-standing')
     assert.equal(await page.locator('.mj-standing>div').count(), count)

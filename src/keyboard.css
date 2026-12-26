@@ -541,6 +541,7 @@ body.photographing #hud #tip {
 .touch #back kbd,
 .touch #panel .menu-actions kbd,
 .touch #panel #inspect kbd,
+.touch #panel #emote-page kbd,
 .touch #panel #portrait small:not(.touch-guide),
 .touch #panel .pocket-title small:has(kbd),
 .touch #panel #choose-stamp kbd,
@@ -589,6 +590,32 @@ body.photographing #trail-cue {
 
 body.photographing #hud #last-shot {
   top: calc(max(var(--edge), env(safe-area-inset-top)) + 167px);
+}
+@media (min-width: 550px) and (max-height: 540px) {
+  body.touch.photographing #hud #last-shot {
+    top: calc(max(var(--edge), env(safe-area-inset-top)) + 56px);
+    left: auto;
+    right: max(var(--edge), env(safe-area-inset-right));
+    width: clamp(96px, 14vw, 125px);
+  }
+  body.touch.photographing:has(#last-shot:not([hidden])) #trail-cue {
+    top: calc(max(var(--edge), env(safe-area-inset-top)) + 163px);
+  }
+}
+@media (min-width: 550px) and (max-height: 390px) {
+  .touch #hud #camera-bar,
+  body.touch.photographing #hud #last-shot {
+    top: calc(max(var(--edge), env(safe-area-inset-top)) + 46px);
+  }
+  .touch #hud #camera-guide {
+    top: calc(max(var(--edge), env(safe-area-inset-top)) + 94px);
+    padding: 4px 7px;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+  .touch #hud #last-shot img {
+    max-height: 12dvh;
+  }
 }
 @media (max-width: 460px) {
   body.photographing #hud #last-shot {
@@ -639,6 +666,84 @@ body.photographing #hud #last-shot {
   padding: 2px;
   font-size: 11px;
   min-width: 16px;
+}
+@media (min-width: 550px) and (max-height: 550px) and (orientation: landscape) {
+  #panel.settings-mode {
+    width: min(872px, 96vw);
+    max-height: 96dvh;
+    padding: 8px 12px;
+  }
+  #panel.settings-mode .date {
+    margin: 2px 0 6px;
+    line-height: 1.45;
+  }
+  #options .tuning {
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-columns: minmax(0, 1.14fr) minmax(0, 1fr);
+    grid-template-rows: repeat(4, minmax(35px, auto));
+    column-gap: clamp(12px, 3vw, 28px);
+    padding: 5px 10px;
+  }
+  #options .tuning h3 {
+    align-self: center;
+    margin: 0;
+  }
+  #options .setting-keys {
+    grid-area: 5 / 1 / 6 / -1;
+    padding-top: 6px;
+  }
+  #options .tuning .setting {
+    gap: 5px;
+  }
+  #options .tune-group button {
+    padding-inline: clamp(6px, 1.25vw, 13px);
+  }
+  #options :is(.key-help, .touch-guide) {
+    margin: 7px 0;
+  }
+  #panel #options .menu-actions {
+    gap: 6px;
+  }
+  #panel #options .menu-actions button {
+    min-height: 40px;
+    padding-inline: 7px;
+    font-size: 14px;
+  }
+}
+@media (min-width: 550px) and (max-height: 340px) {
+  #panel.settings-mode {
+    padding-block: 4px;
+  }
+  #options .touch-guide {
+    margin: 3px 0;
+  }
+  #options .tune-group {
+    padding-block: 2px;
+  }
+}
+@media (min-width: 550px) and (max-width: 710px) and (max-height: 550px) {
+  #options .tuning .setting,
+  #options .tune-group button {
+    font-size: 13px;
+  }
+  #options .tune-group button {
+    padding-inline: 6px;
+  }
+  #panel #options .menu-actions i {
+    display: none;
+  }
+}
+@media (max-height: 370px) and (min-width: 461px) {
+  #panel.emote-mode {
+    padding: 12px;
+  }
+  #emote-page {
+    margin-top: 9px;
+  }
+  #emote-page button {
+    min-height: 30dvh;
+  }
 }
 @media (max-width: 460px) {
   #panel.emote-mode {
