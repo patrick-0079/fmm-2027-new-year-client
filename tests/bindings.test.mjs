@@ -54,3 +54,19 @@ test('legacy End shortcuts survive the passport upgrade and reset restores the n
   keys.reset()
   assert.equal(keys.command('End'), 'End')
 })
+
+test('existing bag and wave keys survive both new defaults, including a second save', () => {
+  const keys = new Keymap(defaults, { wave: 'End', bag: 'Quote', camera: 'Backslash' })
+  for (const current of [keys, new Keymap(defaults, keys.saved())]) {
+    assert.equal(current.command('Quote'), 'KeyB')
+    assert.equal(current.command('Quote', 'backpack'), 'KeyB')
+    assert.equal(current.command('End'), 'KeyF')
+    assert.equal(current.command('Backslash'), 'KeyP')
+    assert.equal(current.command('F8'), 'End')
+    assert.equal(current.command('KeyB'), 'Quote')
+    assert.equal(current.code('Quote'), 'KeyB')
+  }
+  keys.reset()
+  assert.equal(keys.command('Quote'), 'Quote')
+  assert.equal(keys.command('KeyB'), 'KeyB')
+})

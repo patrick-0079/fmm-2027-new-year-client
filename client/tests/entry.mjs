@@ -124,14 +124,17 @@ try {
   const site = server.resolvedUrls.local[0]
   const display = { width: 866, height: 412 }
   const mobile = await browser.newPage({ hasTouch: true, viewport: display, screen: display })
+  const earlyWorld = []
   await mobile.route('**/*', (route) => {
     const url = new URL(route.request().url())
+    if (/\/(?:three|landscape|start)-[^/]+\.js$|\.pack$/.test(url.pathname)) earlyWorld.push(url.pathname)
     return url.origin === new URL(site).origin || url.hostname === '127.0.0.1'
       ? route.continue()
       : route.abort()
   })
   await mobile.goto(site)
   await mobile.waitForSelector('#room-state[data-ready]')
+  assert.deepEqual(earlyWorld, [], '登录前不应下载三维引擎或场景')
   await mobile.focus('[name=account]')
   const emulation = await mobile.context().newCDPSession(mobile)
   await emulation.send('Emulation.setDeviceMetricsOverride', {
