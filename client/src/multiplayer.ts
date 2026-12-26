@@ -50,6 +50,8 @@ export function multiplayer(platform: MultiplayerPlatform): GameHandle {
             boot({
               exposeHooks: false,
               startPaused: true,
+              // The room owns the screen warning. A CSS-only hide would still consume Back.
+              showDeviceNotice: false,
               ready(hooks, activityHost) {
                 host = activityHost
                 api = hooks
@@ -365,7 +367,6 @@ export function multiplayer(platform: MultiplayerPlatform): GameHandle {
     if (e.persisted) location.reload()
   })
   door.show()
-  document.body.classList.add('room-landscape')
   screenNotice(() => api?.suspendInput())
   return {
     back() {
