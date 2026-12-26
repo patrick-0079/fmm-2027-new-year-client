@@ -23,6 +23,11 @@ export const hudBindings: Record<string, string> = {
   pictures: 'KeyK',
   sound: 'KeyM',
   map: 'KeyG',
+  'open-passport': 'End',
+  'play-trinket': 'Quote',
+  'use-keepsake': 'PageUp',
+  'parade-wish': 'PageDown',
+  'watch-sky': 'Insert',
   menu: 'KeyO',
   'show-emotes': 'Period',
 
@@ -91,6 +96,11 @@ const guide: [string, string, GuideScope, GuideRow[]][] = [
     [
       ['B', '旅行背包'],
       ['G', '散步地图'],
+      ['End', '游园册与收集线索'],
+      ["'", '逗一逗纪念玩具'],
+      ['PageUp', '重复使用常用藏品'],
+      ['PageDown', '合成七件玩具后召唤巡游'],
+      ['Insert', '倒数或烟花演出中切换观景镜头'],
       ['月光铃', '拿在手里按 Q 往返花海'],
       ['P', '拿起或收起相机'],
       ['T', '自拍或切换支架取景'],
@@ -248,7 +258,10 @@ export function initKeycaps() {
 export function focusNext(root: HTMLElement, backward: boolean) {
   const items = [
     ...root.querySelectorAll<HTMLElement>('button,input,textarea,select,summary,[tabindex]'),
-  ].filter((el) => el.tabIndex >= 0 && !el.matches(':disabled') && el.getClientRects().length)
+  ].filter(
+    (el) =>
+      el.tabIndex >= 0 && !el.closest('[inert]') && !el.matches(':disabled') && el.getClientRects().length
+  )
   if (!items.length) return
   const i = items.indexOf(document.activeElement as HTMLElement)
   const next = backward ? (i <= 0 ? items.length - 1 : i - 1) : (i + 1) % items.length
@@ -261,6 +274,7 @@ export function focusPage(section: HTMLElement) {
   if (section.id === 'key-page') showGuide(document.body.classList.contains('touch'))
   const selector: Record<string, string> = {
     'emote-page': 'button',
+    passport: 'button[aria-selected=true], button[aria-current=true]',
     options: '#quality [aria-pressed=true]',
     bindings: '[data-bind]',
     backpack: '.slot.picked',
@@ -316,6 +330,7 @@ const closeKeys: Record<string, string> = {
 
   'key-page': 'Slash',
   'map-page': 'KeyG',
+  passport: 'End',
   wardrobe: 'KeyY',
   'photo-page': 'KeyK',
 

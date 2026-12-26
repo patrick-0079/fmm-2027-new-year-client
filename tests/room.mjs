@@ -54,7 +54,7 @@ try {
       })
     })
     await page.goto(server.resolvedUrls.local[0])
-    await page.waitForFunction(() => window.game?.sources.size === 5 && window.out?.length >= 2, null, {
+    await page.waitForFunction(() => window.game?.worldLoaded && window.out?.length >= 2, null, {
       timeout: 50000,
     })
     const clockCheck = await page.evaluate(() => {

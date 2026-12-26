@@ -5,6 +5,8 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { choose, getHome, journey, accountCount, takePhoto } from '../../app/tests/journey.mjs'
 import { watch } from '../../tests/browser-support.mjs'
+import spec from '../../protocol/version.json' with { type: 'json' }
+import { zoneKeys } from '../../src/rules.ts'
 
 const serial = process.env.ANDROID_SERIAL || ''
 const port = Number(process.env.ANDROID_ADB_SERVER_PORT || 5037)
@@ -76,6 +78,40 @@ async function message(action, options = {}) {
     { action, options }
   )
 }
+// Bring up the Android IME with a real tap, before entering any credentials.
+// Insets should shrink the WebView and Back should close only the keyboard.
+async function softKeyboard() {
+  await page.click('#choose-online')
+  await page.waitForSelector('#add-server:visible, #server-form:visible')
+  if (await page.isVisible('#add-server')) await page.click('#add-server')
+  const field = page.locator('#server-form [name=origin]')
+  await field.scrollIntoViewIfNeeded()
+  const height = await page.evaluate(() => innerHeight)
+  const { x, y, width, height: h } = await field.boundingBox()
+  const cdp = await page.context().newCDPSession(page)
+  try {
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: x + width / 2, y: y + h / 2, id: 0 }],
+    })
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await page.waitForFunction(
+      (h) => document.activeElement?.getAttribute('name') === 'origin' && innerHeight < h - 30,
+      height
+    )
+    await page.keyboard.insertText('http://127.0.0.1')
+    assert.equal(await field.inputValue(), 'http://127.0.0.1')
+    await back()
+    await page.waitForFunction((h) => innerHeight >= h - 1, height)
+    assert(await field.isVisible())
+    await back()
+    if (await page.isVisible('#add-server')) await back()
+    await getHome(page)
+  } finally {
+    await cdp.detach()
+  }
+  console.log('PASS Android keyboard insets, URL entry and Back without submitting the form')
+}
 async function native() {
   const info = JSON.parse(await message('info'))
   assert(info.runtime === 'android' && info.fullscreen && !info.suspended)
@@ -98,6 +134,19 @@ async function native() {
   await page.click('#window-mode')
   await page.waitForSelector('#window-mode[aria-label="退出全屏"]')
   await page.click('#about-app')
+  assert((await page.innerText('#welcome-about strong')).includes(spec.protocol))
+  await page.click('#welcome-about summary')
+  await page.waitForFunction(() => {
+    const text = document.querySelector('#welcome-about pre')?.textContent ?? ''
+    return (
+      text.includes('LXGW') &&
+      text.includes('Cyano Hao') &&
+      text.includes('Apache License') &&
+      text.includes('MITNC') &&
+      (text.match(/SIL Open Font License, Version 1\.1/g) ?? []).length >= 2
+    )
+  })
+  console.log('PASS Android offline licenses for both typefaces and bundled components, ' + spec.protocol)
   await back()
   await page.waitForSelector('#welcome-about', { state: 'hidden' })
   await page.evaluate(() => {
@@ -111,6 +160,66 @@ async function native() {
     () => window.gardenEvents?.includes('pause') && window.gardenEvents.includes('resume')
   )
   console.log('PASS Android Keystore, album export, system Back, full screen, pause and resume')
+}
+async function starbay(view) {
+  await view.waitForFunction(() =>
+    ['Starbay Script', 'Starbay Round'].every((family) =>
+      [...document.fonts].some((face) => face.family === family && face.status === 'loaded')
+    )
+  )
+  const result = await view.evaluate(async () => {
+    const index = await fetch('./game-packs.json')
+    const { packs } = await index.json()
+    const verified = []
+    for (const [zone, entry] of Object.entries(packs)) {
+      const asset = await fetch('./packs/' + entry.file)
+      const bytes = await asset.arrayBuffer()
+      const sum = await crypto.subtle.digest('SHA-256', bytes)
+      const hash = [...new Uint8Array(sum)].map((n) => n.toString(16).padStart(2, '0')).join('')
+      if (
+        asset.ok &&
+        asset.headers.get('content-type') === 'application/octet-stream' &&
+        bytes.byteLength === entry.size &&
+        hash === entry.hash
+      )
+        verified.push(zone)
+    }
+    return { verified, policy: index.headers.get('content-security-policy') }
+  })
+  assert.deepEqual(result.verified.sort(), [...zoneKeys].sort())
+  assert(result.policy?.includes("font-src 'self';"))
+  const tool = async (id) => {
+    if (!(await view.isVisible(id))) await view.click('#more-tools')
+    await view.click(id)
+  }
+  // A previous smoke test may have saved the camera in hand. Its finder
+  // intentionally hides the route cue until the camera is put away.
+  if (await view.isVisible('#camera-bar')) {
+    await tool('#equip-camera')
+    await view.waitForSelector('#camera-bar', { state: 'hidden' })
+  }
+  await tool('#map')
+  await view.waitForSelector('#atlas-view')
+  await view.selectOption('#atlas-site', { label: '相册书屋' })
+  await view.waitForFunction(() => document.querySelector('#atlas-name')?.textContent === '相册书屋')
+  await view.click('#atlas-follow')
+  await view.waitForSelector('#atlas-fit')
+  await view.click('#atlas-fit')
+  await shot(view, 'android-atlas')
+  await back()
+  await view.waitForSelector('#atlas-guide')
+  await view.click('#atlas-guide button')
+  await tool('#open-passport')
+  await view.click('#pass-whale')
+  await view.click('[data-goal="keepsakeWhale3"]')
+  assert.match(await view.innerText('#pass-group'), /梦境之书/)
+  assert.match(await view.innerText('[data-goal="keepsakeWhale3"][aria-pressed="true"]'), /螺纹珍珠/)
+  assert((await view.innerText('#pass-clue span')).length > 4)
+  assert(await view.locator('#panel').evaluate((panel) => panel.scrollWidth <= panel.clientWidth + 1))
+  await shot(view, 'android-passport')
+  await back()
+  await view.waitForSelector('#passport', { state: 'hidden' })
+  console.log('PASS bundled Starbay fonts, ' + result.verified.length + ' verified packs, atlas and passport')
 }
 function gardenPhotos() {
   return adb(
@@ -130,6 +239,7 @@ async function touchGame(view) {
   await view.waitForSelector('#joystick')
   await view.waitForSelector('#jump')
   assert(await view.isHidden('#notice'))
+  await starbay(view)
   const cdp = await view.context().newCDPSession(view)
   const stick = await view.locator('#joystick').boundingBox()
   const jump = await view.locator('#jump').boundingBox()
@@ -185,6 +295,7 @@ try {
   await page.waitForFunction(() => innerWidth > innerHeight)
   await page.waitForTimeout(800)
   await native()
+  await softKeyboard()
   await journey(page, 'android', {
     offlineOnly: !online,
     two: !!process.env.FMM_TEST_B,

@@ -17,12 +17,12 @@ try {
   })
   await page.goto(new URL('../artifacts/fmm-offline.html', import.meta.url).href)
   await page.waitForSelector('#hud:visible')
-  await page.waitForFunction(() => window.gamePort?.districts().length === 5)
+  await page.waitForFunction(() => window.gamePort?.districts().length === 8)
   await page.keyboard.press('F3')
   assert.equal(await page.locator('#debug,#debug-open,#enter-room,#room-login').count(), 0)
   assert.deepEqual(attempts, [])
   assert.deepEqual(errors, [])
-  console.log('离线文件启动成功，五个区域就绪，无网络访问')
+  console.log('离线文件启动成功，八个区域就绪，无网络访问')
 } finally {
   await browser.close()
 }

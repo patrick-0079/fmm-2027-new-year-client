@@ -211,8 +211,8 @@ async function landscape(page) {
 
 async function postcard(page) {
   await page.reload()
-  await page.waitForFunction(() => window.game?.sources.size === 5)
-  await page.evaluate(() => game.teleport(24, 60.75, -Math.PI / 2))
+  await page.waitForFunction(() => window.game?.worldLoaded)
+  await page.evaluate(() => game.teleport(15.6, 27.6, -0.5094, -0.106, 0.0695))
   await page.waitForFunction(() => game.near()?.id === 'post')
   await page.tap('#action')
   await page.waitForSelector('#mailbox')
@@ -272,7 +272,7 @@ async function world() {
     const page = await browser.newPage(tablet)
     const errors = watch(page)
     await page.goto(server.resolvedUrls.local[0])
-    await page.waitForFunction(() => window.game?.sources.size === 5)
+    await page.waitForFunction(() => window.game?.worldLoaded)
     const keycap = () => page.locator('#bag').evaluate((b) => getComputedStyle(b, '::after').content)
     assert.equal(await keycap(), 'none')
     await page.evaluate(() => {

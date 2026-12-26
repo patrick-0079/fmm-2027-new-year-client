@@ -46,7 +46,7 @@ try {
   const visible = (id) => p.waitForSelector('#' + id + ':visible')
   const ready = async () => {
     await p.waitForSelector('#hud:visible', { timeout: 60000 })
-    if (!live) await p.waitForFunction(() => window.game?.sources.size === 5, null, { timeout: 40000 })
+    if (!live) await p.waitForFunction(() => window.game?.worldLoaded, null, { timeout: 40000 })
     await frame()
   }
   const response = await p.goto(url, { timeout: 60000 })

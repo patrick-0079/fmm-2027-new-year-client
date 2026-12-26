@@ -18,7 +18,8 @@ const { districts, seats } = layout()
 const map = new Catalog(districts)
 const wire = (data) => JSON.parse(JSON.stringify(data))
 const action = (target, zone = map.zones.get(target) ?? 'town', type = 'interact') => ({ type, target, zone })
-const poseAt = ({ x, y, z }) => ({ x, y: Math.max(0, y - 0.75), z, grounded: true, crouching: false, yaw: 0 })
+// Floors below sea level have negative world coordinates.
+const poseAt = ({ x, y, z }) => ({ x, y: y - 0.75, z, grounded: true, crouching: false, yaw: 0 })
 
 test('the simulation dependency graph contains no DOM, WebGL, network, or client entry points', () => {
   const seen = new Set()
@@ -48,7 +49,7 @@ test('all mainland actions, impact boxes and camp objects have an explicit repli
       assert.notEqual(scope, 'unknown', a.id)
       assert.equal(!!readCommand(action(a.id)), scope === 'scene', a.id)
       if (scope === 'scene') {
-        assert.ok(map.allows(action(a.id), poseAt(a)))
+        assert.ok(map.allows(action(a.id), poseAt(a)), a.id)
         assert.equal(map.allows(action(a.id), { ...a, y: a.y - 5 }), false)
       }
     }
@@ -192,7 +193,15 @@ test('private state, credentials, album and custom outfit favorites stay off the
   assert.equal(sent.length, 0)
   assert.equal(seen.length, 11)
   assert.ok(seen.every((m) => m.scope === 'private'))
-  assert.deepEqual(s.snapshot().scenes, { garden: [], town: [], courage: [], hill: [] })
+  assert.deepEqual(s.snapshot().scenes, {
+    garden: [],
+    town: [],
+    courage: [],
+    hill: [],
+    ridge: [],
+    dream: [],
+    tide: [],
+  })
   const host = new Session()
   assert.equal(s.restore(wire(host.snapshot())), 'applied')
   assert.equal(stampFor(s.scenes.town), 0)

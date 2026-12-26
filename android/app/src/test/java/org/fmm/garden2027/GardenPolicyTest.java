@@ -26,6 +26,18 @@ public final class GardenPolicyTest {
             assertFalse(url, GardenPolicy.isGameRequest(url, "POST"));
     }
 
+    @Test public void fontsAndLicensesStayOnThePackagedOrigin() {
+        assertTrue(GardenPolicy.CSP.contains("font-src 'self';"));
+        assertEquals("font/woff2", GardenPolicy.mimeType("assets/round-ab12.woff2"));
+        assertEquals("font/woff2", GardenPolicy.mimeType("assets/script-a_B4.woff2"));
+        assertEquals("text/plain", GardenPolicy.mimeType("starbay-round-OFL.txt"));
+        assertEquals("text/plain", GardenPolicy.mimeType("starbay-script-OFL.txt"));
+        assertEquals("text/plain", GardenPolicy.mimeType("third-party-licenses.md"));
+        for (String name : new String[]{"script.woff2", "packs/script.woff2", "assets/script.ttf",
+                "assets/OFL.txt", "starbay-OFL.txt", "starbay-round-OFL.txt?raw", "assets/../script.woff2"})
+            assertNull(name, GardenPolicy.mimeType(name));
+    }
+
     @Test public void safePhotoNames() {
         byte[] data = new byte[40];
         byte[] signature = {(byte) 0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10};

@@ -2,6 +2,23 @@ import type { Clip } from './core/emotes.ts'
 import { EffectLoad } from './core/effect-load.ts'
 import { StarTrail, Stargazing } from './core/trials.ts'
 import { Play } from './play.ts'
+import { Rides, isRide, type RidePose } from './rides.ts'
+import { ridgeArea } from './ridge-layout.ts'
+import { bindRides } from './ridge.ts'
+import { bayLandmarks } from './bay-plan.ts'
+import { dreamNames, dreamChapter } from './dream-layout.ts'
+import { DreamBook } from './dream-play.ts'
+import { Gala } from './gala.ts'
+import { Passport } from './core/passport.ts'
+import { Trinkets } from './trinkets.ts'
+import { Charms } from './charms.ts'
+import { FableFireworks } from './fable-fireworks.ts'
+import type { Fable } from './core/fable.ts'
+import { valleyName } from './valley-plan.ts'
+import { roofAt } from './shelter.ts'
+import { tideName } from './tide-plan.ts'
+import { skyName, skyRescue, onSky } from './sky-plan.ts'
+import { grids } from './probes.ts'
 import { Session } from './core/session.ts'
 import { districtIndex } from './core/catalog.ts'
 import { movePlayer, shouldStand, type PrepareMovement, type Controls } from './core/movement.ts'
@@ -69,6 +86,44 @@ import {
 } from './rules.ts'
 
 export class Game {
+  readonly rides = new Rides()
+  readonly dreamBook = new DreamBook()
+  readonly gala = new Gala()
+  readonly passport = new Passport()
+  readonly trinkets: Trinkets
+  readonly charms: Charms
+  private ownFable?: FableFireworks
+  private guestFable?: FableFireworks
+  fableNotice: (text: string) => void = () => {}
+  private get fables() {
+    return (this.ownFable ??= new FableFireworks(this.scene, this.u))
+  }
+  lightFable(id: string) {
+    if (!this.passport.collected.has(id)) return
+    const plan = this.fables.plan(this, id)
+    if (typeof plan === 'string') this.fableNotice(plan)
+    else if (!this.session.dispatch(plan)) this.fableNotice('等上一朵烟花升空再试试')
+  }
+  showFable(plan: Fable, self: boolean, age: number) {
+    if (this.away || this.zone === 'dream' || age >= 5.12) return
+    if (self) {
+      const msg = this.fables.replay(this, plan, age)
+      if (msg) this.fableNotice(msg)
+    } else if (!this.indoors && Math.hypot(plan.center.x - this.pos.x, plan.center.z - this.pos.z) < 68) {
+      this.guestFable ??= new FableFireworks(this.scene, this.u)
+      this.guestFable.replay(this, plan, age)
+    }
+  }
+  clearKeepsakes() {
+    this.gala?.close()
+    this.charms?.clear()
+    this.ownFable?.clear()
+    this.guestFable?.clear()
+  }
+  useSouvenir: () => void = () => {}
+  celebrationAge = Infinity
+  private readonly pages: T.Group[] = []
+  expeditionNotice: (title: string, detail: string) => void = () => {}
   readonly session: Session
   readonly trail = new StarTrail()
   readonly focus = new Stargazing()
@@ -151,6 +206,9 @@ export class Game {
   u!: Uniforms
   clockView = beijing(Date.now())
   sources = new Map<Zone, PackSource>()
+  get worldLoaded() {
+    return this.sources.size === landZones.length + 1
+  }
   get source() {
     return this.sources.get(this.zone) ?? '载入中'
   }
@@ -178,6 +236,7 @@ export class Game {
 
   modelProblem(form: Form, shape = bodyFor(form)) {
     if (sameForm(form, this.wardrobe.state.form)) return ''
+    if (this.rides?.active) return '下车后再调整体型吧'
     const blocks = this.obstacles()
     const { x, y, z } = this.seated ? this.standAt : this.pos
     if (!fitsHull(x, z, y, blocks, shape, !this.seated && this.crouching))
@@ -254,13 +313,20 @@ export class Game {
     if (this.first && !this.selfie) this.yaw = p.yaw
     return true
   }
+  // Coordinate jumps default to the street or deck above a submerged
+  // floor. Visits to cellars and higher galleries provide a level.
+  private landing(x: number, z: number) {
+    const ground = heightAt(x, z)
+    if (ground >= 0) return ground
+    return support(x, z, 0, ground, this.nearby(x, z), 0.226, this.body.radius)
+  }
   canStand(x: number, z: number) {
     if (this.away)
       return Math.abs(x) < Number.MAX_SAFE_INTEGER / 32 && Math.abs(z) < Number.MAX_SAFE_INTEGER / 32
     if (!onMap(x, z)) return false
     this.addDistrict(zoneAt(x, z))
     const pp = { x, z }
-    move(pp, 0, 0, heightAt(x, z), this.build.blocks, this.body.height, 0.102, this.body.radius)
+    move(pp, 0, 0, this.landing(x, z), this.build.blocks, this.body.height, 0.102, this.body.radius)
     return Math.hypot(x - pp.x, z - pp.z) < 0.02
   }
   get wreath() {
@@ -324,6 +390,10 @@ export class Game {
     this.effects = night(this.scene, this.u)
     this.actorUniforms = { ...this.u }
     this.toys = new Toys(this.scene, this.actorUniforms)
+    this.trinkets = new Trinkets(this.scene, this.actorUniforms)
+    this.charms = new Charms(this.scene, this.actorUniforms)
+    this.passport.onRecord = (id) => this.session.note({ type: 'collection', category: 'journey', id })
+    this.dreamBook.onProgress = (p) => this.passport.dream(p)
     this.play = new Play(this)
     this.play.catalog.add(districtIndex('garden', this.land.actions, this.land.blocks))
     this.tripod = new Tripod(this.scene, this.actorUniforms)
@@ -349,8 +419,22 @@ export class Game {
     scene.updateMatrixWorld()
     this.scene.add(scene)
     if (zone === 'town') motion.state.trail = this.trail
+    if (zone === 'ridge' || zone === 'hill' || zone === 'tide') bindRides(motion, this.rides, this.hero?.root)
     motion.pieces = this.pieces
+    motion.state.collected = this.passport.collected
     motion.init(u)
+    if (zone === 'dream') {
+      // Group after all static and animated meshes exist. Scene-owned sky
+      // effects stay global, and retain control of their own visibility.
+      for (const child of [...scene.children]) {
+        const z = child.userData.pageZ ?? child.position.z
+        if (z < 140) continue
+        const i = dreamChapter(z) - 1
+        const group = (this.pages[i] ??= new T.Group())
+        group.add(child)
+      }
+      for (const group of this.pages) if (group) scene.add(group)
+    }
     if (zone === 'garden') {
       this.u = u
       this.screens = screens
@@ -358,6 +442,7 @@ export class Game {
     } else {
       u.uTime = this.u.uTime
       u.uFlash = this.u.uFlash
+      u.uSea = this.u.uSea
       u.uDim = this.u.uDim
       u.uWand = this.u.uWand
       u.uLantern = this.u.uLantern
@@ -380,6 +465,7 @@ export class Game {
         districtIndex(zone, this.land.actions.slice(actionStart), this.land.blocks.slice(boxStart))
       )
     this.districts.set(zone, { scene, u, motion, detail: build.detail })
+    if (zone === 'dream' || zone === 'town') this.dreamBook.bind(this)
     this.session.note({ type: 'district', zone })
   }
   go(zone: Zone, x = 0, z = zone === 'garden' ? 11.09 : 12.171, yaw = 0, pitch = -0.106, level?: number) {
@@ -441,8 +527,28 @@ export class Game {
   }
   leaveSeat() {
     if (!this.seated) return
-    this.pos.copy(this.standAt)
+    const dock = this.rides?.stop()
+    if (dock) {
+      this.pos.set(dock.x, dock.y, dock.z)
+      this.renderedY = dock.y
+      this.halt()
+      this.vy = 0
+      this.grounded = true
+    } else this.pos.copy(this.standAt)
     this.seated = null
+  }
+  private followRide(p: RidePose, board = false) {
+    const old = this.heading
+    this.heading = p.heading
+    this.pos.set(p.x, p.y - seatOffset(this.body), p.z)
+    this.renderedY = this.pos.y
+    if (board) {
+      this.yaw = p.heading - Math.PI
+      this.pitch = clamp(p.pitch, -0.78, 0.65)
+    } else if (this.rides.active !== 'ridgeBumper' && !this.reduced) {
+      // Follow bends without overwriting the passenger's free look.
+      this.yaw += Math.atan2(Math.sin(p.heading - old), Math.cos(p.heading - old))
+    }
   }
   sit(action: Action) {
     this.standAt.copy(this.pos)
@@ -453,6 +559,13 @@ export class Game {
     this.grounded = true
     this.crouching = false
     this.velocity.set(0, 0)
+    if (isRide(action.id)) {
+      this.tripod.clear()
+      this.rides.clock = this.session.time / 1000
+      const slot = 'key' in action ? Number(String(action.key).split('/').pop()) : 0
+      if (this.rides.start(action.id, slot) && this.rides.current) this.followRide(this.rides.current, true)
+      return
+    }
     this.heading = seatHeading(action)
     if (resting(action.id)) {
       this.yaw = action.angle
@@ -469,6 +582,7 @@ export class Game {
     }
   }
   travel(trial = false) {
+    if (!this.away && this.zone === 'dream') return false
     if (!this.away && !trial && !this.ready) return false
     this.stand()
     this.addDistrict('meadow')
@@ -510,29 +624,45 @@ export class Game {
     if (this.away) this.teleport(arrival.x, arrival.z, 0, -0.105)
   }
   home() {
+    if (this.zone === 'dream') {
+      this.dreamBook.exit(this)
+      return
+    }
     this.go('garden')
     this.session.note({ type: 'respawn', zone: this.zone })
   }
   teleport(x: number, z: number, yaw = 0, pitch = -0.106, level?: number) {
+    this.dreamBook?.beforeTeleport(this)
     this.stand()
     this.emote = undefined
     this.play?.resetTrials()
     this.details?.clear()
+    this.clearKeepsakes?.()
     this.toys?.clear()
     this.tripod?.clear()
     this.takingPhoto = false
     this.wonders?.clear()
-    const y = this.away
-      ? this.field!.floor(x - this.field!.ox, z - this.field!.oz)
-      : (level ?? heightAt(x, z))
+    const y =
+      level ?? (this.away ? this.field!.floor(x - this.field!.ox, z - this.field!.oz) : this.landing(x, z))
     this.pos.set(x, y, z)
     if (this.away) {
       const f = this.field!
       this.pos.x -= f.ox
       this.pos.z -= f.oz
       f.stream(this.pos, this.lightMode)
-      move(this.pos, 0, 0, y, this.build.blocks, this.body.height, 0.002, this.body.radius)
-      this.pos.y = f.floor(this.pos.x, this.pos.z)
+      const landing = () =>
+        support(
+          this.pos.x,
+          this.pos.z,
+          y,
+          f.floor(this.pos.x, this.pos.z),
+          this.build.blocks,
+          0.226,
+          this.body.radius
+        )
+      this.pos.y = landing()
+      move(this.pos, 0, 0, this.pos.y, this.build.blocks, this.body.height, 0.002, this.body.radius)
+      this.pos.y = landing()
     }
     this.yaw = yaw
     this.pitch = pitch
@@ -547,16 +677,29 @@ export class Game {
     this.velocity.set(0, 0)
   }
   get indoors() {
-    return this.zone === 'garden' && inHouse(this.pos.x, this.pos.z)
+    if (this.away || this.zone === 'dream') return false
+    const { x, y, z } = this.pos
+    return y < -0.35 || (this.zone === 'garden' && inHouse(x, z) && y < 17) || roofAt(x, z) > y + 1.8
   }
   get location() {
     const { x, z } = this.pos
     if (this.away && Math.hypot(this.worldX - hearth.x, this.worldZ - hearth.z) < 7.87) return '花海营地'
     if (this.zone === 'town' && Math.abs(x) < 5.7 && Math.abs(z - origins.town.z + TOWER.z) < 5.7)
       return this.pos.y > TOWER.deck - 0.33 ? '钟楼观景台' : '迎新钟楼'
-    if (this.zone === 'town') return shopAt(-x, origins.town.z - z)?.[4] ?? zones.town
+    if (this.zone === 'town')
+      return (
+        shopAt(-x, origins.town.z - z)?.[4] ??
+        bayLandmarks.find(([, a, b]) => Math.hypot(x - a, z - b) < 11)?.[0] ??
+        zones.town
+      )
+    if (this.zone === 'ridge') return ridgeArea(x, this.pos.y, z)
+    if (this.rides?.active === 'skyShip') return '云帆巡航'
+    if (this.zone === 'tide') return skyName(x, this.pos.y, z) ?? tideName(x, this.pos.y, z)
+    if (this.zone === 'dream') return dreamNames[dreamChapter(z)]
+    const valley = !this.away && valleyName(x, this.pos.y, z)
+    if (valley) return valley
     if (this.zone !== 'garden') return zones[this.zone]
-    if (this.indoors) {
+    if (inHouse(x, z) && this.indoors) {
       if (this.pos.y >= FLOOR + THIRD - 0.3) return '小屋三楼'
       return this.pos.y >= FLOOR + LOFT - 0.3 ? '小屋二楼' : '晚安小屋'
     }
@@ -570,6 +713,8 @@ export class Game {
   }
   near() {
     if (this.seated) return this.seated
+    if (this.dreamBook?.riding) return this.dreamBook.dismountAction
+    if (this.dreamBook?.busy) return
     const { x, z } = this.pos
     const found = nearestAction(
       this.build.actions,
@@ -578,7 +723,7 @@ export class Game {
       this.away,
       this.pieces,
       this.watchAction,
-      this.pack?.temporary ? this.play.hideStation : undefined
+      this.play?.hideStation
     )
     this.watchAction = found?.id ?? ''
     return found
@@ -596,6 +741,12 @@ export class Game {
   }
   simulate(dt: number, input: Controls, now: number, prepare?: PrepareMovement) {
     this.time += dt
+    if (
+      this.gala.active &&
+      (shouldStand(input) || input.crouch || Math.abs(input.lookX) + Math.abs(input.lookY) > 0.002)
+    )
+      this.gala.close()
+    this.celebrationAge += dt
     this.tripod.updateGuests(this)
     this.pet = Math.max(0, this.pet - dt)
     this.punch = Math.max(0, this.punch - dt)
@@ -619,31 +770,49 @@ export class Game {
       this.addDistrict(zoneAt(p.x, p.z + margin))
     }
     if (!this.away) this.beforeMove?.(input, dt)
-    if ((this.seated || this.cancelSeat) && shouldStand(input)) {
+    const riding = this.rides.active
+    if ((this.seated || this.cancelSeat) && (riding ? input.jump : shouldStand(input))) {
       this.cancelSeat?.()
       if (this.seated) this.stand()
     }
     const fixed = this.nearby(p.x, p.z)
     const b = this.obstacles(fixed)
-    movePlayer(
-      this,
-      this.body,
-      input,
-      dt,
-      b,
-      this.tripod.viewing ? this.tripod.yaw : this.yaw,
-      this.yaw,
-      this.first,
-      this.privateMeadow ? undefined : prepare
-    )
+    this.rides.clock = this.syncWorldTime ? now / 1000 : this.time
+    if (this.rides.active) {
+      const cars =
+        this.rides.active === 'ridgeBumper'
+          ? this.rides.guests.filter((p) => p.id === 'ridgeBumper')
+          : undefined
+      const pose = this.rides.update(dt, input, this.yaw, cars)
+      if (pose?.done) {
+        this.passport.ride(this.rides.active, this.rides.ski.score)
+        this.stand()
+      } else if (pose) this.followRide(pose)
+    } else if (!riding && !this.dreamBook.step(this, input, dt))
+      movePlayer(
+        this,
+        this.body,
+        input,
+        dt,
+        b,
+        this.tripod.viewing ? this.tripod.yaw : this.yaw,
+        this.yaw,
+        this.first,
+        this.privateMeadow ? undefined : prepare
+      )
     if (this.away) this.field!.stream(p, this.lightMode)
+    else if (!this.rides.active && p.y < -1.12 && onSky(p.x, p.z)) {
+      const landing = skyRescue(p.x, p.z)
+      this.teleport(landing.x, landing.z, this.yaw, -0.1, landing.y)
+      this.expeditionNotice('浮鲸空港', '云帆把你送回了最近的停靠点。')
+    }
     this.session.tick(this.syncWorldTime ? now : this.time * 1000)
     this.play.festival(festivalFrame(this.clock.now(now)).seconds)
     this.play.sync()
     this.play.advance(dt)
     this.wonders.simulate(this, dt)
     this.toys.simulate(this, dt)
-    return b
+    return riding ? this.obstacles(this.nearby(p.x, p.z)) : b
   }
   present(dt: number, now: number, b = this.obstacles(this.nearby(this.pos.x, this.pos.z))) {
     const p = this.pos,
@@ -654,7 +823,8 @@ export class Game {
     const ambient = this.session.time / 1000
     this.crouchBlend +=
       (Number(this.crouching) - this.crouchBlend) * (this.reduced ? 1 : 1 - Math.exp(-23 * dt))
-    this.renderedY += (p.y - this.renderedY) * (1 - Math.exp(-(this.grounded ? 22 : 47) * dt))
+    if (this.dreamBook.riding) this.renderedY = p.y
+    else this.renderedY += (p.y - this.renderedY) * (1 - Math.exp(-(this.grounded ? 22 : 47) * dt))
     const y = this.renderedY
     this.hero.root.position.set(p.x, y, p.z)
     if (this.pack.hand !== 'camera') this.selfie = false
@@ -731,7 +901,11 @@ export class Game {
     )
     let reach = 0
     if (!this.eyeMode) {
-      const ideal = (this.selfie ? 2.82 : room ? 4.38 : 5.17 - 2.45 * smooth(0.45, 1.04, this.pitch)) * scale
+      const ideal =
+        (this.selfie
+          ? 2.82
+          : (this.dreamBook.cameraReach ?? (room ? 4.38 : 5.17 - 2.45 * smooth(0.45, 1.04, this.pitch)))) *
+        scale
       reach = cameraLimit(p.x, pivot, p.z, back.x, back.y, back.z, ideal, this.build.blocks)
       for (const dynamic of [this.toys.blocks, this.tripod.blocks, this.tripod.otherBlocks]) {
         if (dynamic.length) reach = cameraLimit(p.x, pivot, p.z, back.x, back.y, back.z, reach, dynamic)
@@ -817,13 +991,38 @@ export class Game {
     this.u.uDay.value = day
     this.u.uDusk.value = dusk
     this.u.uHour.value = hour
+    const balcony = this.gala.frame(this, frame.seconds)
+    const display = balcony ?? lens
+    const vantage = display.position
+    const viewer = balcony ? vantage : p
+    this.u.uSea.value = !this.away && vantage.z > 115 && vantage.x >= -50 ? smooth(0.4, 1.7, -vantage.y) : 0
+    const inBook = this.zone === 'dream'
+    if (inBook) this.pages.forEach((page, i) => (page.visible = i === dreamChapter(p.z) - 1))
+    const illumination =
+      frame.seconds >= 12 && frame.seconds < 46
+        ? frame.seconds - 12
+        : Math.min(this.session.scenes.ridge.age('ridgeIllumination'), this.celebrationAge)
     for (const [zone, d] of this.districts) {
+      if (zone === 'meadow') continue
       const o = origins[zone]
-      const x = (p.x - o.x) * o.d,
-        z = (p.z - o.z) * o.d
-      d.scene.visible = !this.away && (Math.hypot(x, z) < 68 || zone === 'garden')
+      const x = (viewer.x - o.x) * o.d,
+        z = (viewer.z - o.z) * o.d
+      const { left, back, width, depth } = grids[zone]
+      const distance = Math.hypot(
+        Math.max(0, left - x, x - left - width),
+        Math.max(0, back - z, z - back - depth)
+      )
+      const cruise =
+        zone === 'tide' &&
+        (this.rides.active === 'skyShip' || this.rides.guests.some((a) => a.id === 'skyShip'))
+      d.scene.visible =
+        !this.away &&
+        (zone === 'dream') === inBook &&
+        (cruise || distance < (this.lightMode ? 74 : 108) || zone === 'garden')
       if (d.scene.visible) {
-        detailAt(d.detail, x, z, this.quality === 'low')
+        d.motion.state.wall = current
+        d.motion.state.illumination = illumination
+        detailAt(d.detail, (vantage.x - o.x) * o.d, (vantage.z - o.z) * o.d, this.lightMode, vantage.y)
         d.motion.update(ambient, dt, x, z, hour, day, this.reduced)
       }
     }
@@ -833,7 +1032,9 @@ export class Game {
       this.renderer.domElement.height,
       this.quality === 'low',
       this.reduced,
-      this.effectLevel
+      this.effectLevel,
+      inBook,
+      viewer
     )
     if (this.away) {
       this.u.uSun.value
@@ -843,8 +1044,14 @@ export class Game {
       this.sunlight.invalidate()
     } else this.sunlight.update(this.renderer, this.scene, this.u, p, this.districts.size, this.compact)
     this.beforeRender?.(dt)
+    this.dreamBook.present(this)
+    this.trinkets.update(this, this.passport.equipped, dt)
+    this.charms.update(this, dt)
+    this.ownFable?.update(this, dt)
+    this.guestFable?.update(this, dt)
+    this.gala.animate(this, frame.seconds, display)
     this.details.update(this, dt, ambient)
-    this.renderer.render(this.scene, throughLens ? this.tripod.lens : cam)
+    this.renderer.render(this.scene, display)
     return frame
   }
 }

@@ -1,4 +1,5 @@
 import type { Action } from './core/seats.ts'
+import { dreamChapter } from './dream-layout.ts'
 export type { Action } from './core/seats.ts'
 import * as T from 'three'
 import { type Box, type LandZone, collider, seeded } from './rules.ts'
@@ -52,26 +53,35 @@ export class Build {
   finish(scene: T.Scene, zone: LandZone = 'garden', baked?: Baked, compact = false) {
     const uniforms = lightUniforms(baked ?? bake(this.bricks, this.lights, zone), zone, compact)
     const material = blockMaterial(uniforms)
-    const chunks = partition(this.bricks)
-    for (const { list, flat } of chunks.values()) {
-      if (!flat) list.sort((a, b) => importance(b) - importance(a))
+    for (const { type, bands } of partition(this.bricks, zone).values()) {
+      // Each instance belongs to exactly one buffer, including large buildings
+      // and the ground that must remain visible from the sky.
+      const list = bands.length === 1 ? bands[0] : bands.flat()
       const mesh = batch(list, material)
-      if (flat) {
-        mesh.geometry.setIndex(groundFace.clone())
-      } else {
+      mesh.matrixAutoUpdate = false
+      if (zone === 'dream') mesh.userData.pageZ = list[0].z
+      if (type === 'floor') mesh.geometry.setIndex(groundFace.clone())
+      else {
         mesh.layers.enable(1)
-        const counts = [
-          list.length,
-          ...[0.13, 0.247, 0.401].map((n) => {
-            const index = list.findIndex((b) => importance(b) < n)
-            return index < 0 ? list.length : index
-          }),
-        ]
-        this.detail.push({ geometry: mesh.geometry, counts, box: mesh.geometry.boundingBox! })
+        if (type === 'detail') {
+          const counts = [list.length]
+          for (let i = limits.length; i > 0; i--) {
+            counts.push(counts[counts.length - 1] - (bands[i]?.length ?? 0))
+          }
+          this.detail.push({ mesh, geometry: mesh.geometry, counts, box: mesh.geometry.boundingBox! })
+        }
       }
       scene.add(mesh)
     }
-    scene.add(halos(this.flares, uniforms))
+    if (zone === 'dream') {
+      for (const i of [1, 2, 3]) {
+        const lights = this.flares.filter((f) => dreamChapter(f.z) === i)
+        if (!lights.length) continue
+        const glow = halos(lights, uniforms)
+        glow.userData.pageZ = lights[0].z
+        scene.add(glow)
+      }
+    } else scene.add(halos(this.flares, uniforms))
     this.bricks.length = 0
     return uniforms
   }
@@ -216,22 +226,29 @@ export class Part {
 
 const cube = new T.BoxGeometry(1, 1, 1)
 const groundFace = new T.BufferAttribute(cube.index!.array.slice(12, 18), 1)
-export type Chunk = { geometry: T.InstancedBufferGeometry; counts: number[]; box: T.Box3 }
-function importance(b: Brick) {
-  // Keep light pixels at a distance. Thinner petals and trim fade into the
-  // fog first. Prefixes of a single buffer avoid allocating replacement LODs.
-  return b.kind >= NEON && b.kind <= STAR ? 1 : Math.max(b.w, b.h, b.d)
+export type Chunk = {
+  mesh: T.Mesh<T.InstancedBufferGeometry>
+  geometry: T.InstancedBufferGeometry
+  counts: number[]
+  box: T.Box3
 }
-export function detailAt(chunks: Chunk[], x: number, z: number, low: boolean) {
+const limits = [17 ** 2, 30 ** 2, 43 ** 2, 56 ** 2, 72 ** 2]
+export function detailAt(chunks: Chunk[], x: number, z: number, low: boolean, y = 0) {
+  const scale = low ? 1.64 : 1
   for (const {
+    mesh,
     geometry,
     counts,
     box: { min, max },
   } of chunks) {
     const dx = Math.max(0, x - max.x, min.x - x),
-      dz = Math.max(0, z - max.z, min.z - z)
-    const d2 = (dx * dx + dz * dz) * (low ? 1.84 : 1)
-    geometry.instanceCount = counts[d2 < 17 * 17 ? 0 : d2 < 30 * 30 ? 1 : d2 < 46 * 46 ? 2 : 3]
+      dz = Math.max(0, z - max.z, min.z - z),
+      dy = Math.max(0, y - max.y, min.y - y)
+    const d2 = (dx * dx + dy * dy + dz * dz) * scale
+    let level = 0
+    while (level < limits.length && d2 >= limits[level]) level++
+    geometry.instanceCount = counts[level]
+    mesh.visible = counts[level] > 0
   }
 }
 export function batch(bricks: Brick[], material: T.Material) {
@@ -267,24 +284,53 @@ export function batch(bricks: Brick[], material: T.Material) {
   return new T.Mesh(g, material)
 }
 
-function partition(boxes: Brick[]) {
-  const chunks = new Map<number, { list: Brick[]; flat: boolean }>()
+type BatchType = 'floor' | 'landmark' | 'detail'
+function detailBand(weight: number) {
+  if (weight >= 0.36) return 1
+  if (weight >= 0.13) return 2
+  if (weight >= 0.049) return 3
+  if (weight >= 0.014) return 4
+  return 5
+}
+
+function partition(boxes: Brick[], zone: LandZone) {
+  const chunks = new Map<number, { type: BatchType; bands: Brick[][] }>()
   for (const b of boxes) {
+    const { w, h, d } = b
     const flat =
-      b.y < 0 &&
-      b.y + b.h / 2 < 0.04 &&
-      b.y + b.h / 2 >= -0.05 &&
-      Math.min(b.w, b.d) > 0.322 &&
-      Math.max(b.w, b.d) < 2.2
-    const size = flat ? 21 : Math.max(Math.abs(b.x), Math.abs(b.z)) > 30 ? 32 : 9
-    const key =
-      Math.floor(b.x / size) + Math.floor(b.z / size) * 100 + (size === 32 ? 10000 : flat ? 20000 : 0)
-    let group = chunks.get(key)
-    if (!group) {
-      group = { list: [], flat }
-      chunks.set(key, group)
+      b.y < 0 && b.y + h / 2 < 0.04 && b.y + h / 2 >= -0.05 && Math.min(w, d) > 0.322 && Math.max(w, d) < 2.2
+    // A long hairline and a wall have the same length but very different
+    // screen footprints. Rank by largest face and keep lanterns for longer.
+    const area = Math.max(w * d, w * h, h * d)
+    const lit = b.kind >= NEON && b.kind <= STAR
+    const span = Math.max(w, h, d)
+    const weight = lit
+      ? Math.max(area >= 0.015 ? 0.36 : 0.135, area * 8)
+      : span > 1.1 && area >= 0.068
+        ? Math.max(area, 0.13)
+        : area
+    // Keep stepped support trusses, standing columns and continuous decks.
+    const permanent =
+      weight >= 0.74 ||
+      span >= 4.8 ||
+      w * d >= 0.52 ||
+      (h > 1.5 && Math.min(w, d) >= 0.12) ||
+      (b.kind === WOOD && Math.min(w, h, d) >= 0.35)
+    // Only one small book page is ever drawn. Its landmarks share one
+    // buffer with the details instead of costing an extra draw per cell.
+    const type = flat ? 'floor' : permanent && zone !== 'dream' ? 'landmark' : 'detail'
+    const size = type !== 'detail' ? 36 : zone === 'dream' ? 16 : zone === 'garden' ? 10 : 15
+    const page = zone === 'dream' ? dreamChapter(b.z) : 0
+    const layer = flat ? 0 : type === 'landmark' ? 1 : 2
+    const key = Math.floor(b.x / size) + Math.floor(b.z / size) * 128 + (page * 3 + layer) * 16384
+    let chunk = chunks.get(key)
+    if (!chunk) {
+      chunk = { type, bands: [] }
+      chunks.set(key, chunk)
     }
-    group.list.push(b)
+    const rank = flat || permanent ? 0 : detailBand(weight)
+    const group = (chunk.bands[rank] ??= [])
+    group.push(b)
   }
   return chunks
 }

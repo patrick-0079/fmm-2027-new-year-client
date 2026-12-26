@@ -11,7 +11,7 @@ final class GardenPolicy {
     static final int MAX_IMAGE = 16 * 1024 * 1024;
     static final int MAX_MESSAGE = 23 * 1024 * 1024;
     static final String CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; "
-            + "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+            + "style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; "
             + "media-src 'self' data: blob:; worker-src 'self' blob:; "
             + "connect-src 'self' https: wss: http://localhost:* ws://localhost:* "
             + "http://127.0.0.1:* ws://127.0.0.1:*; base-uri 'none'; object-src 'none'; "
@@ -28,7 +28,10 @@ final class GardenPolicy {
             Map.entry("pack", "application/octet-stream"));
 
     static String mimeType(String path) {
+        if ("starbay-script-OFL.txt".equals(path) || "starbay-round-OFL.txt".equals(path))
+            return "text/plain";
         if (path == null || !PATH.matcher(path).matches()) return null;
+        if (path.endsWith(".woff2")) return path.startsWith("assets/") ? "font/woff2" : null;
         return TYPES.get(path.substring(path.lastIndexOf('.') + 1));
     }
 

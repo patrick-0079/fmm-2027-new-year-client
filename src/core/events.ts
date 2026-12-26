@@ -2,9 +2,13 @@ import { isEmote, type Emote } from './emotes.ts'
 import { buds, type Challenge } from './trials.ts'
 import type { Find } from './collection.ts'
 import { targets } from './hoops.ts'
+import { balloons } from '../ridge-events.ts'
+import { tideActivities } from '../tide-plan.ts'
+import { skyActivities } from '../sky-plan.ts'
 import { readForm, type Form } from '../avatar-models.ts'
 import { readLook, type Appearance, type Unlock } from '../wardrobe.ts'
 import { landZones, onMap, type LandZone, type Zone } from '../rules.ts'
+import { type Fable, readFable } from './fable.ts'
 import {
   isItem,
   isSupply,
@@ -51,6 +55,7 @@ export type Player = Readonly<{
   tripod?: Stand | null
 }>
 export type PlayCommand =
+  | Fable
   | { type: 'gesture'; kind: Emote | 'swing' }
   | { type: 'held'; item: Slot }
   | { type: 'presence'; visible: boolean }
@@ -170,7 +175,7 @@ export function sceneKey(key: string) {
   return (
     actionScope(key) === 'scene' ||
     buds.some((b) => key === b.key) ||
-    ['hoopsWin', 'bloom', 'drumWin', 'lotusFlow'].includes(key)
+    ['hoopsWin', 'bloom', 'drumWin', 'lotusFlow', 'ridgeIllumination', 'ridgePerfect'].includes(key)
   )
 }
 export function validMark(row: Mark) {
@@ -186,6 +191,8 @@ export function readCommand(raw: unknown): GameCommand | undefined {
   const m = raw as GameCommand
   const { type } = m
   switch (type) {
+    case 'fable':
+      return readFable(m)
     case 'tripod':
       if (m.stand === null || validStand(m.stand)) return { type, stand: m.stand && copyStand(m.stand) }
       break
@@ -195,7 +202,15 @@ export function readCommand(raw: unknown): GameCommand | undefined {
       break
     case 'interact':
     case 'impact':
-      if (type === 'interact' && targets.includes(m.target)) return
+      if (type === 'interact' && (targets.includes(m.target) || balloons.includes(m.target))) return
+      if (typeof m.target === 'string' && (m.zone === 'ridge') !== m.target.startsWith('ridge')) return
+      if (m.zone === 'dream') return
+      if (
+        typeof m.target === 'string' &&
+        (m.zone === 'tide') !==
+          (Object.hasOwn(tideActivities, m.target) || Object.hasOwn(skyActivities, m.target))
+      )
+        return
       if (
         landZones.includes(m.zone as LandZone) &&
         typeof m.target === 'string' &&

@@ -22,7 +22,7 @@ try {
   const p = await browser.newPage({ viewport: { width: 1280, height: 720 } })
   const errors = watch(p)
   await p.goto(server.resolvedUrls.local[0])
-  await p.waitForFunction(() => window.game?.sources.size === 5, null, { timeout: 25000 })
+  await p.waitForFunction(() => window.game?.worldLoaded, null, { timeout: 25000 })
   await p.evaluate(() => {
     game.quality = 'low'
     game.resize()

@@ -40,7 +40,7 @@ try {
       await page.goto(server.resolvedUrls.local[0])
       await page.waitForSelector('#hud:visible,#reload:visible', { timeout: 25000 })
       assert.ok(await page.isVisible('#hud'), await page.textContent('#loading'))
-      await page.waitForFunction(() => window.game?.sources.size === 5)
+      await page.waitForFunction(() => window.game?.worldLoaded)
       await page.keyboard.press('z')
       assert.match(await page.innerText('#tip'), /全屏/)
       await page.mouse.click(488, 301)

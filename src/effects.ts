@@ -317,7 +317,7 @@ export class Details {
       this.originZ = oz
     }
     const movement = p.distanceTo(this.lastPos)
-    const snow = surface(g.worldX, g.worldZ, g.away) === 'snow'
+    const snow = surface(g.worldX, g.worldZ, g.away, g.pos.y) === 'snow'
     if (!g.reduced && !g.hideActor && g.grounded && !g.seated && snow && movement < 1.13) {
       this.footDistance += Math.min(g.speed * dt, movement)
       if (this.footDistance > 1.079) {
@@ -464,7 +464,7 @@ export class Details {
     }
     if (!g.reduced) {
       this.reactions(g.time)
-      if (g.indoors && g.effectLevel !== 2) {
+      if (g.indoors && g.zone === 'garden' && g.effectLevel !== 2) {
         for (const s of [-1, 1])
           for (let j = 0; j < 8; j++) {
             const a = (ambient * 0.461 + j * 0.125) % 1

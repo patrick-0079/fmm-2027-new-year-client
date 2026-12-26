@@ -24,9 +24,11 @@ android {
 }
 
 def gameFiles = file('../../tmp/app')
+def fontNotices = ['starbay-script-OFL.txt', 'starbay-round-OFL.txt']
 def packagedGame = tasks.register('packageGame', Sync) {
     from(gameFiles) {
         include 'index.html', 'star.svg', 'game-packs.json', 'third-party-licenses.md', 'assets/*', 'packs/*'
+        include fontNotices
         exclude '**/*.map'
     }
     from('../../LICENSE')
@@ -40,8 +42,13 @@ def packagedGame = tasks.register('packageGame', Sync) {
     }
     into layout.buildDirectory.dir('generated/game')
     doFirst {
-        for (String name : ['index.html', 'game-packs.json', 'third-party-licenses.md', 'assets', 'packs']) {
+        for (String name : ['index.html', 'game-packs.json', 'third-party-licenses.md', 'assets', 'packs'] + fontNotices) {
             if (!new File(gameFiles, name).exists()) throw new GradleException('Run npm run build:app first.')
+        }
+        def assets = new File(gameFiles, 'assets').listFiles()
+        for (String family : ['script', 'round']) {
+            if (!assets.any { it.name.startsWith(family + '-') && it.name.endsWith('.woff2') && it.length() > 0 })
+                throw new GradleException("Missing Starbay ${family} font.")
         }
     }
 }

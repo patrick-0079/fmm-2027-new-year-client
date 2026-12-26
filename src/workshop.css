@@ -1,0 +1,167 @@
+#star-workshop {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  background: radial-gradient(ellipse at 50% 38%, #3b526a 0, #273358 42%, #1b203f 90%);
+  border-radius: 16px;
+  padding: 12px 10px;
+  overflow: auto;
+  text-align: center;
+  display: grid;
+  align-items: center;
+  grid-template-rows: max-content minmax(52px, 1fr) max-content max-content max-content;
+  gap: 10px;
+  color: #fff4e2;
+}
+#star-workshop small {
+  color: #ffdd99;
+  font-size: 13px;
+  letter-spacing: 0.18em;
+}
+#star-workshop h3 {
+  margin: 2px 0;
+  font-size: 23px;
+  letter-spacing: 0.08em;
+  color: #fff3de;
+  justify-content: center;
+}
+#star-workshop canvas {
+  image-rendering: pixelated;
+}
+.craft-result {
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+}
+.craft-result canvas {
+  height: 100%;
+  max-height: 160px;
+  transition: opacity 0.28s;
+}
+#star-workshop.complete .craft-result canvas {
+  filter: drop-shadow(0 0 9px #ffc169aa);
+}
+.craft-line {
+  line-height: 1.5;
+  font-size: 15px;
+  color: #ffda95;
+}
+.craft-dials,
+.craft-actions {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: clamp(8px, 3vw, 30px);
+}
+#star-workshop .craft-dials button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 4px;
+  border: 0;
+  background: none;
+  color: #fff1cc;
+  box-shadow: none;
+  font-size: 14px;
+}
+.craft-dials span {
+  display: grid;
+  place-items: center;
+  position: relative;
+  margin: 10px 0 0;
+  width: clamp(60px, min(21vw, 14vh), 108px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #1f2945;
+  border: 2px solid #d09d68;
+  box-shadow:
+    inset 0 0 0 5px #6d4d52,
+    0 3px 0 #151b34;
+}
+.craft-dials span:after {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  border: 6px solid transparent;
+  border-top-color: #ffe592;
+}
+.craft-dials span canvas {
+  width: 68%;
+  height: 68%;
+}
+#star-workshop .craft-dials i {
+  position: absolute;
+  display: flex;
+  inset: -12px;
+  border-radius: 50%;
+  width: auto;
+  height: auto;
+  align-items: start;
+  justify-content: center;
+  transform: rotate(var(--dial));
+  transition: transform 0.25s;
+  font: normal 24px/1 sans-serif;
+  color: #ffcc70;
+  text-shadow: 0 1px 4px #b6523b;
+}
+#star-workshop .craft-dials [aria-pressed='true'] span {
+  background: #305664;
+  border-color: #ffe4a4;
+  box-shadow:
+    inset 0 0 0 4px #8e805e,
+    0 0 12px #ffd65991;
+}
+#star-workshop .craft-dials [aria-pressed='true'] i {
+  color: #fff8bd;
+}
+#star-workshop .craft-actions button {
+  min-height: 40px;
+  padding: 7px 13px;
+  font-size: 15px;
+  border-radius: 12px;
+}
+#star-workshop .craft-actions button:first-child {
+  background: #374369;
+  color: #e9eaff;
+  border: 1px solid #8e98bf;
+}
+#star-workshop .craft-actions button:disabled {
+  opacity: 0.49;
+  filter: saturate(0.42);
+}
+@media (max-height: 530px) and (min-width: 540px) {
+  #star-workshop {
+    grid-template-columns: 1fr 2fr;
+    grid-template-rows: auto auto auto;
+    gap: 4px;
+    padding: 6px 12px;
+  }
+  .craft-heading {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .craft-result {
+    grid-column: 1;
+    grid-row: 2/4;
+    display: grid;
+    place-items: center;
+  }
+  .craft-result canvas {
+    height: 100%;
+    max-height: 24vh;
+  }
+  .craft-line {
+    font-size: 13px;
+  }
+  .craft-dials span {
+    width: min(18vh, 83px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #star-workshop .craft-dials i,
+  .craft-result canvas {
+    transition: none;
+  }
+}

@@ -73,7 +73,7 @@ export class Room {
   private switching = 0
   private arrivingUntil = 0
   resume(): Resume | undefined {
-    const pose = this.api.readPose(),
+    const pose = this.api.readResumePose(),
       origin = this.api.meadowOrigin()
     if (pose) return { pose: shift(pose, origin, 1), meadow: !!origin }
   }

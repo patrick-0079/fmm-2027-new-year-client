@@ -110,7 +110,8 @@ test('the cottage has a solid third floor below the vaulted ceiling, stepped dor
   assert.ok(landing(garden, 0, HOUSE_Z - 6.476) > 17.18)
   assert.ok(landing(garden, 0, HOUSE_Z + 0.965) > 16.48)
   assert.ok(landing(garden, -4.68, HOUSE_Z - 6.211) > 17.56)
-  assert.ok(ceiling(1.76, HOUSE_Z - 6.476, FLOOR + THIRD, garden, 0.02) > 15.96)
+  assert.ok(ceiling(1.76, HOUSE_Z - 6.476, FLOOR + THIRD, garden, 0.02) > FLOOR + THIRD + 3.5)
+  assert.ok(ceiling(1.76, HOUSE_Z - 6.476, 13.66, garden, 0.02) > 15.96)
   const fixed = new Build()
   fixed.skipGeometry = true
   camp(new Motion(fixed, new T.Scene()), fixed.root.at(-tentOffset.x, 0, -tentOffset.z))

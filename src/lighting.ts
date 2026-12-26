@@ -2,6 +2,7 @@ import * as T from 'three'
 import { clamp, seeded, HOUSE_Z, FLOOR, THIRD, LOFT, TOWER, origins, type LandZone } from './rules.ts'
 
 import { irradiance, grids, type Lamp } from './probes.ts'
+import { roofCoordinates, roofWidth, roofDepth, roofHeights } from './shelter.ts'
 export type { Lamp } from './probes.ts'
 export type Brick = {
   x: number
@@ -37,13 +38,13 @@ function volume(data: Uint8Array, zone: LandZone, single = false) {
 // A second, finer occupancy grid gives short-range contact shadows to the
 // many thousands of small static blocks without per-light shadow maps.
 function occupancy(boxes: Brick[], zone: LandZone) {
-  const { width, height, depth, left, back, density: k } = grids[zone]
+  const { width, height, depth, left, back, bottom, density: k } = grids[zone]
   const w = width * k,
     h = height * k,
     d = depth * k
   const grid = new Uint8Array(w * h * d)
   for (const b of boxes) {
-    if (b.y + b.h * 0.5 < 0.05 || b.w * b.h * b.d < 0.00045 || (b.kind >= 7 && b.kind <= 9)) continue
+    if (b.y + b.h * 0.5 < bottom + 0.05 || b.w * b.h * b.d < 0.00045 || (b.kind >= 7 && b.kind <= 9)) continue
     const c = Math.cos(b.angle),
       s = Math.sin(b.angle)
     const dx = b.w * 0.5 * k,
@@ -52,8 +53,8 @@ function occupancy(boxes: Brick[], zone: LandZone) {
       ez = Math.abs(dz * c) + Math.abs(dx * s)
     const cx = (b.x - left) * k - 0.5,
       cz = (b.z - back) * k - 0.5
-    const lo = Math.max(0, Math.ceil((b.y - b.h * 0.5) * k - 0.5)),
-      hi = Math.min(h, (b.y + b.h * 0.5) * k - 0.5)
+    const lo = Math.max(0, Math.ceil((b.y - bottom - b.h * 0.5) * k - 0.5)),
+      hi = Math.min(h, (b.y - bottom + b.h * 0.5) * k - 0.5)
     for (let z = Math.max(0, Math.ceil(cz - ez)); z < Math.min(d, cz + ez); z++) {
       for (let x = Math.max(0, Math.ceil(cx - ex)); x < Math.min(w, cx + ex); x++) {
         if (Math.abs((x - cx) * c - (z - cz) * s) > dx || Math.abs((x - cx) * s + (z - cz) * c) > dz) continue
@@ -144,8 +145,17 @@ export function bake(boxes: Brick[], lights: Lamp[], zone: LandZone) {
   return { light: irradiance(lights, zone), ...shadows(boxes, zone) }
 }
 export type Baked = ReturnType<typeof bake>
+let cover: T.DataTexture | undefined
+function roofTexture() {
+  if (!cover) {
+    cover = new T.DataTexture(roofHeights(), roofWidth, roofDepth, T.RedFormat)
+    cover.minFilter = cover.magFilter = T.LinearFilter
+    cover.needsUpdate = true
+  }
+  return cover
+}
 export function lightUniforms(data: Baked, zone: LandZone, compact = false) {
-  const { width, height, depth, left, back } = grids[zone]
+  const { width, height, depth, left, back, bottom } = grids[zone]
   const contact = new T.DataTexture(data.contact, width * 16, depth * 16 * grids[zone].floors, T.RedFormat)
   contact.minFilter = contact.magFilter = T.LinearFilter
   contact.needsUpdate = true
@@ -155,6 +165,7 @@ export function lightUniforms(data: Baked, zone: LandZone, compact = false) {
   ao.needsUpdate = true
   return {
     uLight: { value: volume(data.light, zone) },
+    uRoof: { value: roofTexture() },
     uOcclusion: { value: ao },
     uNoise: { value: noise() },
     uFlash: { value: new T.Vector3() },
@@ -169,8 +180,9 @@ export function lightUniforms(data: Baked, zone: LandZone, compact = false) {
     uShift: { value: new T.Vector2() },
     uReach: { value: 40 },
     uMeadow: { value: 0 },
+    uSea: { value: 0 },
     uAurora: { value: 0 },
-    uGridStart: { value: new T.Vector3(left, 0, back) },
+    uGridStart: { value: new T.Vector3(left, bottom, back) },
     uGridSize: { value: new T.Vector3(width, height, depth) },
     uOrigin: { value: new T.Vector3(0, 0, 1) },
     uDay: { value: 0 },
@@ -194,7 +206,19 @@ export function tint(n: number, f: number) {
 }
 
 export const fogGLSL = `
+  uniform float uSea;
   vec3 mist(vec3 c,float dist){
+    if(uSea>0.){
+      // Shape the light on the seabed with slow interference fringes.
+      // All actors and static blocks use the same world-space phase.
+      vec3 tide=mix(vec3(.025,.275,.419),vec3(.044,.501,.648),uDay)+uFlash*.073;
+      float ripples=sin(vP.x*1.64+vP.z*.99+sin(vP.z*2.+uTime*.73)+uTime*.62)
+                   +sin(vP.z*1.74-vP.x*.58+vP.y*.87-uTime*.58);
+      float light=smoothstep(1.39,1.97,ripples)*.129*(1.-smoothstep(10.,26.,dist));
+      vec3 close=c*vec3(.958,1.078,1.114)+vec3(.016,.048,.073)+light*vec3(.47,1.,.93);
+      float fog=smoothstep(2.,41.,dist)*.94+.055*smoothstep(11.,36.,dist);
+      return mix(c,mix(close,tide,fog),uSea);
+    }
     return mix(c,mix(vec3(.123,.218,.492),vec3(.674,.814,.96),uDay)+uFlash*.18+uDusk*vec3(.225,.026,.007), smoothstep(14.,76.,dist)*.952);
   }
 `
@@ -220,6 +244,7 @@ export function blockMaterial(uniforms: Uniforms, actor = false) {
       }`,
     fragmentShader: `
       uniform sampler3D uLight,uOcclusion;
+      uniform sampler2D uRoof;
       uniform highp sampler2DShadow uDepth;
       uniform mat4 uShadowMatrix;
       uniform vec3 uSun;
@@ -321,7 +346,7 @@ export function blockMaterial(uniforms: Uniforms, actor = false) {
         vec4 lamp=texture(uLight,grid+dir*.09);
         bool outside=uMeadow>.5||any(lessThan(grid,vec3(0.,-.025,0.))) || any(greaterThan(grid,vec3(1.)));
         if(outside) lamp.a=0.;
-        float warmth=lamp.a*4.*(.59+.58*dot(localNormal,lamp.rgb*2.-1.));
+        float warmth=lamp.a*4.*(.65+.48*dot(localNormal,lamp.rgb*2.-1.));
         // A grazing light brings out the bronze bell above the street lanterns.
         if (uMeadow<.5 && abs(uOrigin.y-${origins.town.z.toFixed(2)})<.1 && p.y>7.9){
           vec3 source=vec3(1.98*sign(local.x+.00001),11.74,${(TOWER.z + 1.19).toFixed(2)})-local;
@@ -350,6 +375,8 @@ export function blockMaterial(uniforms: Uniforms, actor = false) {
         }
         float houseZ=${HOUSE_Z.toFixed(2)}-p.z;
 float room=(1.-uMeadow)*uCottage*(1.-smoothstep(7.42,7.82,abs(p.x)))*smoothstep(-.2,.35,houseZ)*(1.-smoothstep(12.53,13.,houseZ))*(1.-smoothstep(${(9.11 + THIRD - LOFT).toFixed(2)},${(10.37 + THIRD - LOFT).toFixed(2)},p.y));
+        float cover = texture2D(uRoof,${roofCoordinates}).r*31.875;
+        room=max(room,(1.-uMeadow)*mix(smoothstep(.12,1.,cover-p.y),1.,1.-smoothstep(-.51,-.12,p.y)));
         vec3 moon=normalize(vec3(-.47,.89,-.27));
         float sun=dot(n,moon);
         vec3 ambient=vec3(.294,.333,.551)+vec3(.148,.181,.214)*sun;
@@ -358,7 +385,7 @@ float room=(1.-uMeadow)*uCottage*(1.-smoothstep(7.42,7.82,abs(p.x)))*smoothstep(
         ambient=mix(ambient,vec3(.704,.723,.811)+solar*vec3(.227,.184,.104),uDay);
         ambient+=vec3(.192,.069,.031)*uDusk*(.69+.31*solar);
         ambient-=mix(vec3(.069,.093,.105),vec3(.221,.181,.114),uDay)*shade;
-        ambient=mix(ambient,vec3(.554,.453,.435)+vec3(.129,.142,.132)*sun+uDay*.164,room);
+        ambient=mix(ambient,vec3(.638,.566,.572)+vec3(.118,.128,.111)*sun+uDay*.139,room);
         float bounce=(1.-exp(-warmth*.97))*(1.-uDay*(.79-room*.42));
         vec3 gold=vec3(.692,.395,.105);
         vec3 lit=ambient+gold*bounce*(kind==6?.544:1.)*(1.-room*.194);
@@ -391,7 +418,7 @@ ao*=1.-texture2D(uContact,footprint).r*(1.-smoothstep(.08,.21,abs(p.y-floorHeigh
             ao*=1.-falloff*(1.-room)*(1.-shade)*(.084+.137*uDay);
           }
         #endif
-        col*=ao;
+        col*=mix(ao,1.,room*.32);
         gl_FragColor=vec4(mist(col,dist),1.);
       }`,
   })

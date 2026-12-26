@@ -26,7 +26,7 @@ try {
     await key(code)
   }
   await p.goto(server.resolvedUrls.local[0])
-  await p.waitForFunction(() => window.game?.sources.size === 5)
+  await p.waitForFunction(() => window.game?.worldLoaded)
   await p.hover('#bag')
   assert.match(await p.innerText('#tool-tip'), /背包（B）/)
   assert.equal(await p.getAttribute('#bag', 'data-shortcut'), 'B')
