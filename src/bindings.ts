@@ -1,8 +1,11 @@
 import { defaults, Keymap, label, physicalKey, type Binding } from './core/bindings.ts'
+import { getHost } from './host.ts'
 import { load, save } from './journal.ts'
 import './bindings.css'
 
 function restore(actions: Binding[]) {
+  if (getHost()?.savePhoto)
+    actions = actions.map((action) => (action.id === 'download' ? { ...action, name: '导出照片' } : action))
   try {
     return new Keymap(actions, JSON.parse(load('controls', '{}')))
   } catch {

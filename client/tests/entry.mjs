@@ -30,14 +30,20 @@ async function aboveKeyboard(page, selectors, minHeight = 0) {
   }
 }
 
+async function tap(page, input, selector) {
+  const target = page.locator(selector)
+  await target.waitFor({ state: 'visible' })
+  const r = await target.boundingBox()
+  await input.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x: r.x + r.width / 2, y: r.y + r.height / 2 }],
+  })
+  await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+}
+
 async function roomCodes(page, input) {
   for (const game of ['mahjong', 'doudizhu', 'property', 'snow']) {
-    const r = await page.locator('#games-open').boundingBox()
-    await input.send('Input.dispatchTouchEvent', {
-      type: 'touchStart',
-      touchPoints: [{ x: r.x + r.width / 2, y: r.y + r.height / 2 }],
-    })
-    await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await tap(page, input, '#games-open')
     await page.click('.game-choice[data-game=' + game + ']')
     const snow = game === 'snow'
     const section = snow ? '.frost-lobby' : '.mj.' + game
@@ -220,6 +226,22 @@ try {
     console.log('PASS player list by tap or held Tab, read-only status and dismissal')
     const keyboard = await page.context().newCDPSession(page)
     await keyboard.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
+    await page.setViewportSize(display)
+    await tap(page, keyboard, '#menu')
+    await tap(page, keyboard, '#guide')
+    await page.waitForSelector('#guide-scroll')
+    assert.equal(await page.locator('#touch-groups > div:visible').count(), 9)
+    const help = await page.innerText('#key-page')
+    for (const text of ['网络状态', '房间号', '花灯雀舍', '花火斗地主', '星愿大富翁', '雪球对战', '下载 PNG'])
+      assert(help.includes(text), text)
+    assert.doesNotMatch(help, /鼠标|左键|滚轮|按住 Tab|F3/)
+    await tap(page, keyboard, '#guide-switch')
+    await page.waitForSelector('#room-help')
+    assert.match(await page.innerText('#room-help'), /全服玩家[\s\S]*网络面板/)
+    await tap(page, keyboard, '#guide-return')
+    await page.waitForSelector('#panel', { state: 'hidden' })
+    await page.setViewportSize({ width: 1280, height: 720 })
+    console.log('PASS online touch guide, all four games and keyboard switch on a hybrid display')
     await page.click('#enter-room')
     await page.waitForSelector('#room-rename input:focus')
     assert.match(await page.innerText('#room-sub'), /连续 5 位数字/)
