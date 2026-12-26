@@ -84,6 +84,69 @@ export async function capture() {
     await still('greeting', '新年快乐', '爱心广场 · 星空贺词', '跨年的第 48 秒，星星在大屏上方写下四个字。')
     await view(['garden', 8.97, 3.784, -0.23, 0.335], { first: true, clean: true, time: 57.88 })
     await still('finale', '金柳迎新', '爱心广场 · 尾声', '一分钟的焰火接近尾声，金色的柳枝从夜空垂下。')
+    await view(['town', 0, 0.4, -Math.PI, 0.11], { first: true, clean: true, time: 26.95, hud: true })
+    // The previous shot was later in the show. Wait until the new frame has
+    // reached the active district before selecting its viewing platform.
+    await wait(
+      (time) =>
+        game.motion.state.wall === time && game.grounded && !document.querySelector('#watch-sky').hidden,
+      MIDNIGHT + 26950
+    )
+    await key('Insert')
+    await wait(() => game.gala.active)
+    await still(
+      'whale-flight',
+      '星鲸飞过钟楼',
+      '星湾小镇 · 零点观景',
+      '倒数十秒起按 Insert 或点烟花观景。离开观景时，角色还站在原来的位置。'
+    )
+    await key('x')
+    await wait(() => !game.gala.active)
+    for (const [id, mark, title, place, caption] of [
+      ['pantry', '岁末储藏室', '果酱与暖灯', '晚安小屋 · 地下', '顺着木梯下去，灯光照着一整墙果酱。'],
+      ['canal', '运河夜市', '沿河逛夜市', '星湾小镇 · 运河', '顺着花灯去找摊位，试试热气腾腾的年夜小吃。'],
+      ['theatre', '白鲸大剧院', '请开幕', '星湾小镇 · 剧院', '在台前拉开帷幕，再上楼换到包厢看一场演出。'],
+      ['bay', '海湾广场', '海边的新年', '星湾小镇 · 广场', '站在喷泉旁回望小镇，约朋友来拍一张合照。'],
+      ['cavern', '地下灯河', '沿灯河往下', '勇气谷 · 瀑布下', '沿着水面上的灯走，石窟深处还藏着莲台。'],
+      [
+        'park',
+        '星轨游乐园',
+        '星轨游乐园',
+        '星灯山 · 山脚',
+        '坐上摩天轮看灯，再乘过山车穿行山谷。按 E 可以提前下车。',
+      ],
+      ['mine', '流光水晶洞', '矿洞里的光', '旧矿场 · 水晶洞', '坐矿车深入矿洞，转动棱镜让光路接通。'],
+      ['sea', '玻璃海廊', '在海底散步', '潮汐湾 · 海面下', '沿玻璃海廊穿过鱼群，再去看珊瑚和水母。'],
+      ['sky', '浮鲸空港', '从云上启航', '潮汐湾 · 云岛', '爬上登云长阶，在空港乘坐飞艇。'],
+      [
+        'story',
+        '灯火小屋',
+        '跳进一本书',
+        '相册书屋 · 立体书',
+        '靠近立体书按两次 E，先捡起来，再翻开第一页。',
+      ],
+      [
+        'paper',
+        '树梢乐园',
+        '纸上的树梢',
+        '梦境之书 · 第二章',
+        '把信纸折成台阶，爬到树梢找一颗星星。红书签会记住这一页。',
+      ],
+    ]) {
+      await view(mark, { first: true, clean: true, time: -2500 })
+      await still(id, title, place, caption)
+    }
+    await view('海湾广场', { hud: true })
+    await key('End')
+    await p.waitForSelector('#passport:visible')
+    await still(
+      'passport',
+      '星湾游园册',
+      '随身物品 · 合成',
+      '每章集齐三件藏品，完成三项挑战。转动铜环对齐三颗星，就能亲手装好一件玩具。'
+    )
+    await key('x')
+    await p.waitForSelector('#passport', { state: 'hidden' })
     await view('花拱门', { hud: true })
     await still(
       'entry',

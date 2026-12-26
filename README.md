@@ -56,6 +56,7 @@ npm run dev
 | `npm test` | 核心规则、输入、场景、资源与发布检查 |
 | `npm run build` | 生成 `dist/`，含八个同源资源包、两份字体子集和依赖许可 |
 | `npm run test:starbay` | 验证寻路、书中三章、换档、游园册、合成与跨年观景 |
+| `npm run test:touch` | 验证多指移动、背包拖放、取景、贺卡和触控后切回鼠标 |
 | `npm run preview` | 在本机查看生产构建 |
 | `npm run test:release` | 用浏览器验证正式版交互和调试隔离 |
 | `npm run test:offline` | 对已生成的离线文件禁网启动并检查八个区域 |

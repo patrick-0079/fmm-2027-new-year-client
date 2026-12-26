@@ -27,6 +27,23 @@ try {
       const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
       const info = game.renderer.info
       const memory = () => ({ ...info.memory, programs: info.programs.length })
+      // A rotating cabin may enter the frustum for the first time much later
+      // than the fairground loads. Count the first draw of existing district
+      // geometry separately from allocations made by each new visit.
+      const drawn = new WeakSet()
+      const render = game.renderer.renderBufferDirect
+      game.renderer.renderBufferDirect = function (camera, scene, geometry, ...args) {
+        drawn.add(geometry)
+        return render.call(this, camera, scene, geometry, ...args)
+      }
+      function districtGeometry() {
+        const found = new Set()
+        for (const { scene } of game.districts.values())
+          scene.traverse((object) => {
+            if (object.geometry) found.add(object.geometry)
+          })
+        return found
+      }
       const clock = (t) => {
         game.clock.set(midnight + t, Date.now())
         game.clock.pause(true, Date.now())
@@ -63,17 +80,20 @@ try {
         quality(q)
         for (const [name, ...coordinates] of points) {
           game.go(...coordinates)
-          clock(name === '大屏观赏位' ? 1680 : -7200000)
+          clock(name === '大屏观赏位' ? 1680 : name === '海湾广场' ? 41300 : -7200000)
           await take(name)
         }
-        game.travel(true)
+        // Leave the book first. Page travel deliberately blocks meadow portals.
+        game.go('garden')
+        if (!game.travel(true) || !game.away) throw Error('没有进入花海')
         await take('花海营地')
-        game.travel()
+        if (!game.travel() || game.away) throw Error('没有离开花海')
       }
       // Revisit the same set of equipment and streamed districts repeatedly.
       // Static shader/mesh caches may warm once, but must then plateau.
       game.home()
       const checkpoints = []
+      const original = [...districtGeometry()]
       const suits = [...document.querySelectorAll('#ensemble-list [data-choice]')]
         .map((b) => b.dataset.choice)
         .filter((id) => game.wardrobe.has(id))
@@ -96,41 +116,76 @@ try {
           game.swing()
           await frame()
         }
-        game.travel(true)
+        if (!game.travel(true) || !game.away) throw Error('花海重访失败')
         for (let j = 0; j < 10; j++) {
           game.teleport(75012 + j * 16, 31773, 0.38, -0.11)
           await frame()
         }
-        game.travel()
-        game.home()
+        if (!game.travel() || game.away) throw Error('花海返程失败')
+        for (const [, ...coordinates] of points) {
+          game.go(...coordinates)
+          await frame()
+        }
+        game.go('garden')
         game.pack.select(0)
         await frame()
         await frame()
-        checkpoints.push(memory())
+        const live = districtGeometry()
+        const warmed = original.filter((g) => live.has(g) && drawn.has(g)).length
+        const stats = memory()
+        checkpoints.push({
+          ...stats,
+          district: live.size,
+          warmed,
+          dynamic: stats.geometries - warmed,
+        })
       }
+      game.renderer.renderBufferDirect = render
       return { rows, checkpoints, remaining: game.field.tiles.size, dresses: suits.length * 6 }
     },
     {
       midnight: MIDNIGHT,
-      points: marks.filter((m) => ['花拱门', '大屏观赏位', '小镇入口', '月窗', '古树全景'].includes(m[0])),
+      points: marks.filter(([name]) =>
+        [
+          '花拱门',
+          '大屏观赏位',
+          '月窗',
+          '岁末储藏室',
+          '小镇入口',
+          '白鲸大剧院',
+          '海湾广场',
+          '古树全景',
+          '地下灯河',
+          '风车山脊',
+          '星环摩天轮',
+          '流光水晶洞',
+          '玻璃海廊',
+          '晨钟云岛',
+          '灯火小屋',
+          '树梢乐园',
+          '倒悬鲸海',
+        ].includes(name)
+      ),
     }
   )
   console.table(report.rows)
   console.table(report.checkpoints)
   await writeFile('artifacts/frame-check.json', JSON.stringify(report, null, 2))
   assert.deepEqual(errors, [])
+  assert.equal(report.rows.length, 36)
   assert.ok(report.rows.every((row) => row.calls > 5 && row.triangles > 5000))
   assert.equal(report.remaining, 0)
   const start = report.checkpoints[1],
     end = report.checkpoints.at(-1)
-  assert.ok(end.geometries <= start.geometries + 2)
+  assert.equal(end.district, start.district)
+  assert.ok(end.dynamic <= start.dynamic + 2)
   assert.ok(end.textures <= start.textures + 1)
   assert.ok(end.programs <= start.programs + 1)
   assert.ok(report.dresses >= 66)
   console.log(
     'PASS 连续换装和变更体型',
     report.dresses,
-    '次、快捷栏 108 次、花海往返 6 次、跨区 60 次，检查 GPU 资源回收'
+    '次、快捷栏 108 次、花海往返 6 次、跨区 60 次、重访 17 处地标各 6 次，检查 GPU 资源回收'
   )
 } finally {
   await browser?.close()
