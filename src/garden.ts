@@ -173,7 +173,8 @@ function paving(p: Part) {
         z = 1 + 5.57 * Math.cos(a)
       const q = p.at(x, 0, z, side * a)
       q.solid(0, 0.035, 0, 1.11, 0.15, 0.255, cream)
-      if ([0, 3, 8, 11].includes(j)) waylight(q.at(0, 0.105, 0.043), 0.935)
+      // Keep the nearest lamp below the smallest avatar's view of the hour digits.
+      if ([0, 3, 8, 11].includes(j)) waylight(q.at(0, 0.105, 0.043), j === 0 ? 0.835 : 0.935)
       else if (j !== 5) blossoms(q.at(0, 0, 0.358), 1.08, 1.123)
     }
     for (const z of [9.08, 12.51]) {
@@ -250,6 +251,9 @@ function crossing(p: Part) {
 
 function sides(p: Part) {
   arch(p.at(0, 0, 14.164))
+  // Tall avatars have a longer camera boom. Keep it just inside the garden's
+  // rear edge so the flowers frame the clock instead of covering it.
+  p.block(0, 16.01, 4.9, 0.12, 5, -0.2, true, false)
 
   fence(p.at(-17, 0, 14.38), 14.7)
   fence(p.at(2.3, 0, 14.38), 13.5)
@@ -259,19 +263,23 @@ function sides(p: Part) {
   fence(p.at(9.2, 0, -34), 6.55)
   fence(p.at(-9.2, 0, -38.4), 18.4)
   p.box(0, -0.169, -36.523, 18.542, 0.32, 4.33, snow, SNOW)
+  // Frame the garden from the entrance without hiding the clock's leading hour digit.
+  const halfSpan = 6.96,
+    lineZ = 6.62,
+    lineHeight = 5.65
   for (const side of [-1, 1]) {
     fence(p.at(side * 9.2, 0, -38.4, -R), 4.405)
     luckyKnot(p.at(side * 2.191, 2.31, 13.478, Math.PI), 0.618)
     luckyKnot(p.at(side * 2.191, 2.31, 14.864), 0.618)
     garland(p.at(side * 7.133, 0.855, 14.252, Math.PI), 8.993)
-    const pole = p.at(side * 4.14, 0, 6.62)
-    pole.solid(0, 2.273, 0, 0.194, 4.548, 0.192, walnut, BEAM)
+    const pole = p.at(side * halfSpan, 0, lineZ)
+    pole.solid(0, lineHeight / 2, 0, 0.194, lineHeight, 0.192, walnut, BEAM)
     pole.solid(0, 0.327, 0, 0.448, 0.656, 0.448, pine, WOOD)
-    pole.box(0, 4.51, 0, 0.345, 0.181, 0.359, gold)
-    pole.cube(0, 4.754, 0, 0.317, cream, LIGHT)
-    pole.box(0, 4.954, 0, 0.41, 0.092, 0.421, snow, SNOW)
+    pole.box(0, lineHeight + 0.037, 0, 0.345, 0.181, 0.359, gold)
+    pole.cube(0, lineHeight + 0.281, 0, 0.317, cream, LIGHT)
+    pole.box(0, lineHeight + 0.481, 0, 0.41, 0.092, 0.421, snow, SNOW)
   }
-  lanternLine(p.at(-4.14, 4.473, 6.62), 8.28, 5, 0.798, 0.606)
+  lanternLine(p.at(-halfSpan, lineHeight, lineZ), halfSpan * 2, 5, 0.798, 1.6)
   for (const i of [-1, 1]) {
     for (const j of [0, 1, 2]) {
       const x = i * (8.17 + j * 3.6)
