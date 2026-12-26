@@ -159,6 +159,44 @@ try {
       base64 += btoa(String.fromCharCode(...bytes.subarray(i, i + 32766)))
     return { metrics, peak, base64, rate, knockHeights }
   })
+  // Simulate a footstep scheduled before a 67 ms main-thread stall. On
+  // Android, assigning gain.value here would insert a new event *inside*
+  // that footstep's envelope and make Web Audio throw during the game loop.
+  const lateStep = await p.evaluate(async () => {
+    const { Synth } = await import('/src/synth.ts')
+    const ctx = new OfflineAudioContext(2, 24000, 48000)
+    window.AudioContext = class {
+      constructor() {
+        return ctx
+      }
+    }
+    const s = new Synth()
+    const paused = ctx.suspend(0.137)
+    const audio = ctx.startRendering()
+    await paused
+    const create = ctx.createGain.bind(ctx)
+    ctx.createGain = () => {
+      const node = create()
+      // Some engines clamp past times, so also check the schedule itself.
+      const value = Object.getOwnPropertyDescriptor(AudioParam.prototype, 'value')
+      Object.defineProperty(node.gain, 'value', {
+        get: value.get,
+        set() {
+          throw Error('gain.value would insert an event inside the running envelope')
+        },
+      })
+      return node
+    }
+    Object.defineProperty(s, 'now', { value: ctx.currentTime - 0.067 })
+    try {
+      s.brush(316, 0.191, 0.087, 0, 0, 0.733, 0.302)
+    } finally {
+      await ctx.resume()
+    }
+    const samples = (await audio).getChannelData(0)
+    return samples.slice(6800, 14900).some((v) => Math.abs(v) > 0.001)
+  })
+  assert.ok(lateStep, 'a delayed stone footstep should remain audible without interrupting the game loop')
   const m = result.metrics
   console.table(
     Object.fromEntries(

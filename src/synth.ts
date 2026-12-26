@@ -150,7 +150,9 @@ export class Synth {
       const phase = t < rise ? t / rise : (1 - t) / (1 - rise)
       curve[i] = volume * (0.5 - 0.5 * Math.cos(Math.PI * phase))
     }
-    amp.gain.value = 0
+    // The source starts with the curve, whose first value is zero. A
+    // separate gain.value write is timed at *now*, which on a busy frame
+    // may be inside this curve and make Web Audio reject the whole event.
     amp.gain.setValueCurveAtTime(curve, at, duration)
     source.connect(filter).connect(shade).connect(amp)
     this.channel(amp, pan, 'fx')
