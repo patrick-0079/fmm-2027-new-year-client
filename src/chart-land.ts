@@ -3,6 +3,7 @@ import { globalPoint, BRIDGE, HOUSE_Z, seeded } from './rules.ts'
 import { pineBridges, pineStream } from './valley-plan.ts'
 import { shopData } from './surfaces.ts'
 import { trackPose } from './rides.ts'
+import { mineLake, stationPath } from './ridge-layout.ts'
 import type { Ink, Pair } from './chart-ink.ts'
 
 function track(id: Parameters<typeof trackPose>[0], start = 0) {
@@ -578,17 +579,29 @@ export function drawMine(q: Ink) {
   ] as const) {
     rect(x, 44.76, w, 20.75, color, 0.81)
   }
-  rect(115.3, 43.5, 10.6, 11.33, '#3279a0', 4)
-  for (let j = 0; j < 3; j++) ring(115, 43.5, 2.04 + 1.11 * j, 0.19, '#7ee6fb')
   rect(82, 48, 3.53, 31.731, '#332f60', 0.512)
   rail(track('ridgeTrain'))
-  line(ink, 3.81, [70, 43], [114, 43], [112, 43], [112, 30], [117, 30])
-  line('#b598ae', 3.02, [70, 43], [114, 43], [112, 43], [112, 30], [117, 30])
+  line(ink, 1.14, ...stationPath)
+  line('#b598ae', 0.82, ...stationPath)
+  line(ink, 3.1, [70, 43], [120, 43])
+  line('#b598ae', 2.61, [70, 43], [120, 43])
+  trail(stationPath, '#b8f2ff', 0.25, 0.49)
+  const { x, z, rx, rz } = mineLake
+  q.c.save()
+  q.c.translate(x, z)
+  q.c.scale(1, rz / rx)
+  dot(0, 0, rx + 0.27, ink)
+  dot(0, 0, rx - 0.15, '#26649a')
+  ring(0, 0, rx - 0.61, 0.18, '#80dfed')
+  q.c.restore()
+  q.whale(x - 0.55, z + 0.35, 0.51)
+  rect(x, z + 3.23, 3.58, 1.86, '#a25b3f', 0.21)
+  rect(x, z + 3.23, 3.22, 1.51, gold, 0.13)
   for (const x of [93, 107]) bridge(x, 43, false, 4.38, 3.08)
   trail(
     [
       [70, 43],
-      [114, 43],
+      [119.7, 43],
     ],
     cream,
     0.317,
@@ -611,7 +624,7 @@ export function drawMine(q: Ink) {
     [102.658, 36.39],
     [99.11, 53],
     [109.861, 47.43],
-    [118.67, 39.61],
+    [119.72, 40.06],
   ]) {
     crystal(x - 0.845, z + 0.21, 0.948, '#6bc6ef')
     crystal(x + 0.194, z, 1.426, '#b580ef')
