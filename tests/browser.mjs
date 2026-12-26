@@ -418,8 +418,6 @@ try {
     const b = await tablet.locator('#backpack [data-slot="' + i + '"]').boundingBox()
     return { id: 0, x: b.x + b.width / 2, y: b.y + b.height / 2 }
   }
-  const from = await slot(7),
-    to = await slot(25)
   const slots = () => tablet.evaluate(() => game.pack.slots)
   const checkBagTab = async () => {
     const picked = tablet.locator('#backpack .slot.picked:focus')
@@ -430,6 +428,30 @@ try {
     assert.equal(await picked.count(), 1)
   }
   const packed = await slots()
+  // A captured drag can end with a delayed click on the source or with
+  // a double click when the player just selected the item before dragging.
+  for (const [source, target, clickCount] of [
+    [4, 5, 1],
+    [5, 4, 2],
+  ]) {
+    const a = await slot(source),
+      b = await slot(target)
+    await tablet.mouse.click(a.x, a.y)
+    await tablet.mouse.down({ clickCount })
+    await tablet.mouse.move(b.x, b.y, { steps: 4 })
+    await tablet.waitForSelector('#drag-item:visible')
+    await tablet.mouse.up({ clickCount })
+    if (clickCount === 1) {
+      await tablet.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)))
+      await tablet.locator('#hotbar [data-slot="4"]').dispatchEvent('click', { detail: 1 })
+    }
+    assert(await tablet.isVisible('#backpack'))
+    assert.equal((await slots())[target], packed[4])
+    await checkBagTab()
+  }
+  assert.deepEqual(await slots(), packed)
+  const from = await slot(7),
+    to = await slot(25)
   for (const keys of [['y', 'x'], ['x']]) {
     await send('touchStart', [from])
     await send('touchMove', [to])
