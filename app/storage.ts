@@ -92,22 +92,33 @@ function indexedStore(name: 'accounts' | 'servers') {
 export async function androidServerList(accounts: Accounts): Promise<ServerList> {
   const request = indexedStore('servers')
   const row = await request(false, (store) => store.get(serverKey))
+  if (row !== undefined && typeof row?.value !== 'string') throw Error('无法读取服务器列表。')
   let value: string | null = row === undefined ? localStorage.getItem(serverKey) : row.value
-  return serverList(
+  const forgetLegacy = () => {
+    try {
+      localStorage.removeItem(serverKey)
+    } catch {
+      // The committed list also takes precedence if legacy storage is unavailable.
+    }
+  }
+  const list = serverList(
     {
       getItem: () => value,
       async setItem(id, next) {
         await request(true, (store) => store.put({ id, value: next }))
         value = next
-        try {
-          localStorage.removeItem(id)
-        } catch {
-          // The committed list takes precedence even if legacy storage is unavailable.
-        }
+        forgetLegacy()
       },
     },
     accounts
   )
+  // A force stop can interrupt removal of the old copy even after the IDB
+  // commit. Check that the new records are readable before retrying cleanup.
+  if (row !== undefined) {
+    list.all()
+    forgetLegacy()
+  }
+  return list
 }
 
 export function indexedRecords(): RecordStore {

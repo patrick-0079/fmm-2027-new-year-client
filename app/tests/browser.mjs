@@ -160,7 +160,10 @@ async function testAndroidServers() {
   await page.click('#server-form button')
   await page.waitForSelector('#welcome-list .welcome-action')
   assert.equal(await page.evaluate((k) => localStorage.getItem(k), key), null)
+  // Reproduce an immediate force stop before WebView flushed the removal.
+  await page.evaluate(([k, v]) => localStorage.setItem(k, v), [key, legacy])
   await reopen(2)
+  assert.equal(await page.evaluate((k) => localStorage.getItem(k), key), null)
   assert.match(await rows.first().innerText(), /第二间/)
   assert.match(await rows.last().innerText(), /原列表/)
   await rows.first().locator('.welcome-remove').click()
