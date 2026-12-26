@@ -43,6 +43,16 @@ async function open() {
   assert.equal(page.url(), 'https://appassets.androidplatform.net/index.html')
   assert.match(await page.innerText('#welcome-version'), /Android/)
   assert(
+    await page.evaluate(() =>
+      performance
+        .getEntriesByType('resource')
+        .every(
+          (entry) => !/\/(?:three|landscape|start)-[^/]+\.js$|\.pack$/.test(new URL(entry.name).pathname)
+        )
+    ),
+    'The launcher must not load the 3D world before a mode is chosen'
+  )
+  assert(
     await page.evaluate(
       () => isSecureContext && navigator.maxTouchPoints > 0 && !!window.FmmSystem && !window.fmmNative
     )
@@ -194,9 +204,9 @@ async function starbay(view) {
   }
   // A previous smoke test may have saved the camera in hand. Its finder
   // intentionally hides the route cue until the camera is put away.
-  if (await view.isVisible('#camera-bar')) {
+  if (await view.evaluate(() => document.body.classList.contains('photographing'))) {
     await tool('#equip-camera')
-    await view.waitForSelector('#camera-bar', { state: 'hidden' })
+    await view.waitForFunction(() => !document.body.classList.contains('photographing'))
   }
   await tool('#map')
   await view.waitForSelector('#atlas-view')
