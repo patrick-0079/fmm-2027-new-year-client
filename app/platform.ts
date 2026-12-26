@@ -35,7 +35,7 @@ export interface Device {
 
 export interface ServerList {
   all(): ServerTarget[]
-  put(server: ServerTarget): ServerTarget
+  put(server: ServerTarget): Promise<ServerTarget>
   remove(origin: string): Promise<void>
 }
 

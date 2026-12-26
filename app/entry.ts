@@ -6,7 +6,7 @@ import { canonicalOrigin } from '../client/src/network/target.ts'
 import type { GameHandle, ServerTarget } from '../client/src/platform/contracts.ts'
 import { device } from './device.ts'
 import { layout, listRow, button } from './layout.ts'
-import { serverList, accountVault } from './storage.ts'
+import { serverList, androidServerList, accountVault } from './storage.ts'
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 async function start() {
@@ -17,7 +17,7 @@ async function start() {
   })
   const { root, about, confirm } = layout(system.info)
   const vault = accountVault(port)
-  const servers = serverList(
+  let servers = serverList(
     {
       getItem: (key) => localStorage.getItem(key),
       setItem: (key, value) => localStorage.setItem(key, value),
@@ -36,6 +36,8 @@ async function start() {
   const status = el('welcome-status')
   let section: 'home' | 'servers' | 'form' | 'accounts' = 'home'
   let editing = false,
+    temporaryServer = false,
+    saving = false,
     fromList = false,
     busy = false,
     leaving = false,
@@ -132,6 +134,7 @@ async function start() {
       about.close()
       return
     }
+    if (saving) return
     if (busy) {
       const notice = document.querySelector<HTMLButtonElement>('#screen-shape[open] button')
       if (notice && !notice.hidden) return notice.click()
@@ -153,7 +156,48 @@ async function start() {
     origin.readOnly = editing
     label.value = item?.label ?? ''
     origin.value = item?.origin ?? ''
-    form.querySelector('button')!.textContent = editing ? '保存名称' : '保存服务器'
+    form.querySelector('button')!.textContent = temporaryServer
+      ? '临时使用'
+      : editing
+        ? '保存名称'
+        : '保存服务器'
+    if (temporaryServer) message('本机列表暂不可用。本次仍可登录，服务器地址不会保存。')
+  }
+  async function chooseOnline() {
+    if (system.info.runtime !== 'android') return showServers()
+    const id = show('servers', '我的服务器')
+    plus.hidden = true
+    try {
+      const stored = await androidServerList(vault)
+      if (revision !== id) return
+      servers = stored
+      temporaryServer = false
+    } catch {
+      if (revision !== id) return
+      // Leave inaccessible records untouched, including any unmigrated list.
+      temporaryServer = true
+      servers = serverList({ getItem: () => null, setItem: () => {} }, vault)
+    }
+    showServers()
+  }
+  async function saveList<T>(action: () => Promise<T>, done: (value: T) => void, failure?: string) {
+    if (saving) return
+    saving = panel.inert = true
+    let result: T
+    try {
+      result = await action()
+    } catch (err) {
+      message(
+        failure ??
+          (err instanceof Error && !(err instanceof DOMException)
+            ? err.message
+            : '无法保存，请检查本机存储权限。')
+      )
+      return
+    } finally {
+      saving = panel.inert = false
+    }
+    done(result)
   }
   function showServers() {
     show('servers', '我的服务器')
@@ -184,11 +228,8 @@ async function start() {
               '移除服务器？',
               entry.origin + ' 的本机登录记录也会清除，服务器上的角色和存档不受影响。',
               '移除',
-              () => {
-                void servers
-                  .remove(entry.origin)
-                  .then(showServers, () => message('未能清除本机记录，请重试。'))
-              }
+              () =>
+                void saveList(() => servers.remove(entry.origin), showServers, '未能清除本机记录，请重试。')
             )
           },
           'welcome-remove'
@@ -274,25 +315,23 @@ async function start() {
   }
   form.onsubmit = (e) => {
     e.preventDefault()
-    try {
-      const address = canonicalOrigin(origin.value)
-      if (port && address.startsWith('http://[::1]'))
-        throw Error('请使用 http://127.0.0.1 或 http://localhost 进行本机调试。')
-      if (!editing && servers.all().some((s) => s.origin === address)) throw Error('服务器已经在列表中。')
-      const entry = servers.put({ origin: address, label: label.value })
-      if (editing) showServers()
-      else void accounts(entry)
-    } catch (err) {
-      message(
-        err instanceof Error && !(err instanceof DOMException)
-          ? err.message
-          : '无法保存，请检查本机存储权限。'
-      )
-    }
+    void saveList(
+      () => {
+        const address = canonicalOrigin(origin.value)
+        if (port && address.startsWith('http://[::1]'))
+          throw Error('请使用 http://127.0.0.1 或 http://localhost 进行本机调试。')
+        if (!editing && servers.all().some((s) => s.origin === address)) throw Error('服务器已经在列表中。')
+        return servers.put({ origin: address, label: label.value })
+      },
+      (entry) => {
+        if (editing) showServers()
+        else void accounts(entry)
+      }
+    )
   }
   el('welcome-back').onclick = back
   el('choose-solo').onclick = () => void play()
-  el('choose-online').onclick = showServers
+  el('choose-online').onclick = () => void chooseOnline()
   el('window-mode').onclick = () => void toggle().catch(() => message('当前窗口无法切换全屏。'))
   el('exit-app').onclick = askQuit
   el('about-app').onclick = () => about.showModal()

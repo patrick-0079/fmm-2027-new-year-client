@@ -6,7 +6,12 @@ import { profileScope } from '../client/src/platform/profile.ts'
 const serverKey = 'fmm.launcher.servers.1'
 const userPattern = /^[A-Za-z0-9_]{3,24}$/
 
-export function serverList(storage: Pick<Storage, 'getItem' | 'setItem'>, accounts: Accounts): ServerList {
+type ListStorage = {
+  getItem(key: string): string | null
+  setItem(key: string, value: string): void | Promise<void>
+}
+
+export function serverList(storage: ListStorage, accounts: Accounts): ServerList {
   function validate(server: ServerTarget) {
     const origin = canonicalOrigin(server.origin)
     if (['https://app.fmm.invalid', 'https://appassets.androidplatform.net'].includes(origin))
@@ -28,17 +33,17 @@ export function serverList(storage: Pick<Storage, 'getItem' | 'setItem'>, accoun
   const save = (servers: ServerTarget[]) => storage.setItem(serverKey, JSON.stringify(servers))
   return {
     all,
-    put(server) {
+    async put(server) {
       const item = validate(server)
       const others = all().filter((s) => s.origin !== item.origin)
       if (others.length >= 32) throw Error('最多保存 32 个服务器。')
-      save([item, ...others])
+      await save([item, ...others])
       return item
     },
     async remove(origin) {
       origin = canonicalOrigin(origin)
       await accounts.remove(origin)
-      save(all().filter((s) => s.origin !== origin))
+      await save(all().filter((s) => s.origin !== origin))
     },
   }
 }
@@ -52,26 +57,61 @@ export interface RecordStore {
   drop(prefix: string): Promise<void>
 }
 
-export function indexedRecords(): RecordStore {
-  async function request<T>(write: boolean, action: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+function indexedStore(name: 'accounts' | 'servers') {
+  return async function request<T>(
+    write: boolean,
+    action: (store: IDBObjectStore) => IDBRequest<T>
+  ): Promise<T> {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const req = indexedDB.open('fmm-device-accounts', 1)
-      req.onupgradeneeded = () => req.result.createObjectStore('accounts', { keyPath: 'id' })
+      const req = indexedDB.open('fmm-device-' + name, 1)
+      req.onupgradeneeded = () => req.result.createObjectStore(name, { keyPath: 'id' })
       req.onsuccess = () => resolve(req.result)
       req.onerror = () => reject(req.error)
       req.onblocked = () => reject(Error('请关闭其他游戏窗口。'))
     })
     try {
       return await new Promise<T>((resolve, reject) => {
-        const tx = db.transaction('accounts', write ? 'readwrite' : 'readonly')
-        const result = action(tx.objectStore('accounts'))
+        const tx = db.transaction(
+          name,
+          write ? 'readwrite' : 'readonly',
+          write && name === 'servers' ? { durability: 'strict' } : undefined
+        )
+        const result = action(tx.objectStore(name))
         tx.oncomplete = () => resolve(result.result)
-        tx.onabort = () => reject(tx.error)
+        tx.onabort = () => reject(tx.error ?? new DOMException('保存已中止', 'AbortError'))
       })
     } finally {
       db.close()
     }
   }
+}
+
+// Android WebView may still have localStorage writes queued when its process
+// is stopped. Publish a changed list only after the IDB transaction commits.
+// Existing installations keep their old list until the first successful edit.
+export async function androidServerList(accounts: Accounts): Promise<ServerList> {
+  const request = indexedStore('servers')
+  const row = await request(false, (store) => store.get(serverKey))
+  let value: string | null = row === undefined ? localStorage.getItem(serverKey) : row.value
+  return serverList(
+    {
+      getItem: () => value,
+      async setItem(id, next) {
+        await request(true, (store) => store.put({ id, value: next }))
+        value = next
+        try {
+          localStorage.removeItem(id)
+        } catch {
+          // The committed list takes precedence even if legacy storage is unavailable.
+        }
+      },
+    },
+    accounts
+  )
+}
+
+export function indexedRecords(): RecordStore {
+  const request = indexedStore('accounts')
   const range = (prefix: string) => IDBKeyRange.bound(prefix, prefix + '\uffff')
   return {
     read: (id) => request(false, (store) => store.get(id)),
