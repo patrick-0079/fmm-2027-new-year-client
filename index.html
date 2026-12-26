@@ -210,6 +210,7 @@
       <div class="title">
         <i id="panel-icon" data-icon="firework"></i>
         <h2 id="panel-title">芙芙的跨年夜</h2>
+        <small id="guide-scroll" hidden>上下滑动查看</small>
         <button id="back" data-key="KeyX" aria-label="返回游戏"><i data-icon="close"></i></button>
       </div>
       <section id="options">
@@ -268,7 +269,11 @@
         <p class="touch-guide">左手推摇杆，右手拖动转向。选好道具，点「用」使用。</p>
         <div class="menu-actions">
           <button id="customize"><i data-icon="keys"></i>自定义键位</button>
-          <button id="guide" data-key="Slash"><i data-icon="keys"></i>按键指南</button>
+          <button id="guide" data-key="Slash">
+            <i data-icon="book"></i>
+            <span class="key-label">按键指南</span>
+            <span class="touch-label">触控指南</span>
+          </button>
           <button id="resume" class="accent" data-key="KeyX">继续散步</button>
         </div>
       </section>
@@ -285,10 +290,45 @@
         </div>
       </section>
       <section id="key-page" hidden>
-        <div id="key-groups"></div>
-        <p class="key-note" id="mouse-guide">左键或 E 互动，右键或 Q 使用物品。~ 切换鼠标。X 逐层返回。</p>
+        <div id="guide-body">
+          <div id="key-groups"></div>
+          <p class="key-note" id="mouse-guide">左键或 E 互动，右键或 Q 使用物品。~ 切换鼠标。X 逐层返回。</p>
+          <div id="touch-groups" hidden>
+            <div>
+              <h3><i data-icon="crouch"></i>移动与互动</h3>
+              <p>左手推摇杆移动，推到边缘快跑。右手拖动画面转向。</p>
+              <p>点上箭头跳跃，点「蹲」切换潜行。靠近物品后点互动按钮。</p>
+            </div>
+            <div>
+              <h3><i data-icon="bag"></i>背包与快捷栏</h3>
+              <p>点底部快捷格，点「用」使用手里的物品。</p>
+              <p>在背包里上下滑动找物品。选中物品后，点空格子移动它，或点「放入快捷栏」。</p>
+            </div>
+            <div>
+              <h3><i data-icon="lens"></i>拍照与自拍</h3>
+              <p>点相机，拖动画面取景。点 ＋ 或 − 变焦，点旋转箭头切换自拍。</p>
+              <p>点「拍」留下照片。点缩略图或相册按钮查看原图。</p>
+            </div>
+            <div>
+              <h3><i data-icon="gallery"></i>支架与相册</h3>
+              <p>点支架固定机位，用摇杆移动人物。点旋转箭头切换取景，点「拍」仍由支架拍摄。</p>
+              <p id="touch-photo-save">照片保存在浏览器里。需要另存时，在相册点「下载 PNG」。</p>
+            </div>
+            <div>
+              <h3><i data-icon="coat"></i>衣橱与自绘</h3>
+              <p>在衣橱点选穿搭，拖动人物旋转预览。</p>
+              <p>自绘时先选部位和颜色，再在画板上拖动。选「吸色」后点画板取色。</p>
+            </div>
+            <div>
+              <h3><i data-icon="map"></i>散步与邮局</h3>
+              <p>拖动地图平移，点 ＋ 或 − 缩放，点定位按钮回到自己。更多操作在顶部「…」里。</p>
+              <p>到邮局柜台写贺卡，点选邮票再点「投入邮筒」。点信封可重读。</p>
+            </div>
+          </div>
+        </div>
         <div class="menu-actions">
           <button id="guide-settings" data-key="KeyO">游戏设置</button>
+          <button id="guide-switch" type="button" hidden>触控指南</button>
           <button id="guide-return" class="accent" data-key="Slash">继续散步</button>
         </div>
       </section>
