@@ -478,7 +478,7 @@ body:has(#hand-label:not([hidden])) #hints {
     padding: 6px 10px;
   }
 }
-@media (max-width: 640px) {
+@media (max-width: 549px), (max-width: 640px) and (min-height: 511px) {
   #panel.bag-mode {
     max-height: 96dvh;
   }
@@ -513,6 +513,8 @@ body:has(#hand-label:not([hidden])) #hints {
   #inspect button {
     flex: 1;
   }
+}
+@media (max-width: 640px) {
   #panel .slots {
     gap: 2px;
     padding: 4px;
@@ -576,7 +578,24 @@ body:has(#hand-label:not([hidden])) #hints {
     top: 136px;
   }
 }
-@media (max-height: 640px) and (min-width: 641px) {
+@media (min-width: 550px) and (max-height: 460px) {
+  .touch #joystick {
+    left: max(12px, env(safe-area-inset-left));
+    bottom: 55px;
+    scale: 0.8;
+  }
+  .touch #crouch {
+    left: calc(max(12px, env(safe-area-inset-left)) + 131px);
+    bottom: 104px;
+  }
+  .touch :is(#use, #jump) {
+    bottom: 64px;
+  }
+  .touch #hud #action {
+    bottom: 135px;
+  }
+}
+@media (max-height: 640px) and (min-width: 550px) {
   #panel.bag-mode {
     padding: 12px 19px;
   }
@@ -601,5 +620,46 @@ body:has(#hand-label:not([hidden])) #hints {
   #panel .slots {
     gap: 4px;
     padding: 4px;
+  }
+}
+@media (max-height: 510px) and (min-width: 550px) {
+  #panel.bag-mode {
+    --bag-width: min(595px, 96vw, 170dvh);
+    padding: 5px 12px;
+    max-height: 96dvh;
+  }
+  #bag-layout {
+    margin: 4px 0;
+    gap: 10px;
+  }
+  #portrait {
+    padding-block: 6px;
+  }
+  #storage {
+    max-height: clamp(74px, 96dvh - 242px, 150px);
+    margin-bottom: 5px;
+  }
+  .pocket-title {
+    margin-bottom: 2px;
+    font-size: 14px;
+  }
+  #inspect {
+    flex-wrap: nowrap;
+    padding: 3px 0;
+    gap: 7px;
+  }
+  #inspect strong {
+    font-size: 14px;
+  }
+  #item-info {
+    min-height: 18px;
+    line-height: 1.35;
+  }
+  #panel.bag-mode #inspect > div {
+    min-width: 0;
+    flex: 1;
+  }
+  #panel.bag-mode #inspect button {
+    flex: none;
   }
 }

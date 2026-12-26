@@ -63,6 +63,55 @@ export async function fingers(page) {
   }
 }
 
+async function landscape(page) {
+  const tool = async (selector) => {
+    if (!(await page.isVisible(selector))) await page.tap('#more-tools')
+    await page.tap(selector)
+  }
+  await page.tap('#belt .slot:first-child')
+  for (const [width, height] of [
+    [866, 412],
+    [640, 320],
+    [568, 320],
+  ]) {
+    await page.setViewportSize({ width, height })
+    for (const [button, section] of [
+      ['#menu', '#options'],
+      ['#bag', '#backpack'],
+      ['#dress-up', '#wardrobe'],
+      ['#show-emotes', '#emote-page'],
+      ['#pictures', '#photo-empty'],
+    ]) {
+      await tool(button)
+      await page.waitForSelector(section)
+      const overflow = await page
+        .locator('#panel')
+        .evaluate((p) => Math.max(p.scrollWidth - p.clientWidth, p.scrollHeight - p.clientHeight))
+      assert(overflow <= 2, section + ' should fit at ' + width + '×' + height + ', overflow ' + overflow)
+      if (button === '#bag') assert.doesNotMatch(await page.innerText('#item-info'), /按 Y/)
+      if (button === '#show-emotes') assert.equal(await page.locator('#emote-page kbd:visible').count(), 0)
+      if (button === '#pictures') assert.doesNotMatch(await page.innerText(section), /按 P|左键/)
+      await page.tap('#back')
+    }
+  }
+  await tool('#equip-camera')
+  await page.waitForSelector('#shutter')
+  assert.doesNotMatch(await page.innerText('#camera-guide'), /滚轮|左键/)
+  await page.tap('#zoom-in')
+  await page.tap('#zoom-out')
+  assert.equal(await page.innerText('#zoom-level'), '1×')
+  await page.tap('#tripod')
+  await page.waitForSelector('#tripod[aria-pressed=true]')
+  assert.doesNotMatch(await page.innerText('#tip'), /方向键|WASD/)
+  await page.tap('#shutter')
+  await page.waitForSelector('#last-shot')
+  const shot = await page.locator('#last-shot').boundingBox()
+  const stick = await page.locator('#joystick').boundingBox()
+  assert(shot.x > stick.x + stick.width || shot.y + shot.height < stick.y, 'photo covers the joystick')
+  await page.tap('#last-shot')
+  await page.waitForSelector('#photo-sheet')
+}
+
 async function world() {
   const server = await createServer({
     mode: 'debug',
@@ -151,6 +200,7 @@ async function world() {
     await page.waitForFunction(() => !game.crouching && !game.lamp)
     await page.click('#belt [data-item="sakura"]')
     assert.equal(await page.evaluate(() => game.pack.hand), 'sakura', 'mouse still works after touch')
+    await landscape(page)
     assert.deepEqual(errors, [])
     console.log(
       'OK world touch: joystick, crouch, lantern, slots, camera, jump, independent release, cancel, single taps, mouse'

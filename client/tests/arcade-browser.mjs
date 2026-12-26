@@ -271,6 +271,7 @@ async function inMatchBook(p, g, watch) {
     assert(!/undefined|NaN/.test(await timer.innerText()))
   }
   await sheet.locator('nav [data-wb="1"]').click()
+  assert((await sheet.locator('.wb-article kbd').count()) > 0, 'desktop controls should show bound keys')
   await p.keyboard.press('x')
   await sheet.waitFor({ state: 'detached' })
   if (watch) assert(await p.isVisible(bar))

@@ -85,8 +85,9 @@ try {
   assert.deepEqual(lamps, [true, false])
   console.log('OK multiplayer touch: other client sees crouched movement + lantern on/off')
 
+  await page.tap('#games-open')
+  assert.equal(await page.locator('#games-menu .game-choice kbd:visible').count(), 0)
   for (const target of [
-    '#games-open',
     '#games-menu [data-game=snow]',
     '[data-mode=duel]',
     '[data-path=create]',
@@ -96,6 +97,12 @@ try {
   ])
     await page.tap(target)
   await page.waitForSelector('.ice-stick:visible')
+  assert.equal(
+    await page
+      .locator('.ice-actions [data-play=view]')
+      .evaluate((el) => getComputedStyle(el, '::after').content),
+    'none'
+  )
   const order = (op, data) => other.send({ type: 'snow', cmd: { op, ...data } })
   order('options', { allow: true, busy: false })
   order('join', { mode: 'duel', code: start.code })
