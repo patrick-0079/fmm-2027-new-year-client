@@ -328,6 +328,35 @@ function cabin(m: Motion) {
     )
 }
 
+// Local +z points to the waterfall at either end. Keep the banks below a
+// single step so both shallows stay walkable. No extra colliders or lights.
+function shallows(p: Part, width: number, depth: number) {
+  const half = width / 2
+  const colors = [0x586781, 0x7887a2, 0x506584, 0x617b91, 0x758e9d]
+  let n = 0
+  function stone(x: number, z: number, length: number, span: number, angle: number) {
+    const q = p.at(x, 0, z, angle)
+    const h = 0.103 + 0.014 * ((3 * n) % 5)
+    q.box(0, h / 2 - 0.02, 0, length, h + 0.04, span, colors[n % colors.length])
+    if (n % 3 === 1) q.box(-0.056, h, 0, length * 0.78, 0.066, span * 0.81, snow, SNOW)
+    n++
+  }
+  const end = (width - 1.04) / 5
+  for (let i = -2; i <= 2; i++) {
+    stone(i * end, 0.092 * Math.cos(i * 2), end + 0.163, 0.5 + 0.12 * Math.sin(i * 3.82), i * 0.075)
+  }
+  for (const s of [-1, 1]) {
+    stone(s * (half - 0.265), 0.25, 1.619, 0.91, -s * 0.77)
+    const count = Math.round(depth)
+    const size = (depth - 0.48) / count
+    for (let i = 0; i < count; i++) {
+      const k = i * 2.12 + s
+      const x = s * (half - 0.105 + 0.093 * Math.cos(k))
+      stone(x, 0.48 + (i + 0.5) * size, size + 0.16, 0.61 + 0.14 * Math.sin(k), R + 0.107 * Math.sin(k))
+    }
+  }
+}
+
 function suspension(m: Motion) {
   const p = m.b.root
   // Two abutments remain open below for the train and mountain tunnel.
@@ -361,19 +390,29 @@ function suspension(m: Motion) {
   // The cascade starts at the lip of the upper pond and falls behind
   // the rope bridge. Ripples are animated by the shared water shader.
   p.box(94, 8.801, 52.42, 5.09, 0.091, 6.49, 0x477893)
+  shallows(p.at(94, 8.8, 49.175), 5.09, 6.49)
+  for (let i = 0; i < 9; i++) {
+    const x = 94 + 1.62 * Math.cos(2.31 * i)
+    p.box(x, 8.847, 51.2 + 0.48 * i, 0.36 + 0.16 * Math.sin(i), 0.028, 0.069, 0x76c5db, CASCADE)
+  }
   p.block(93.96, 55.76, 5.09, 0.82, 8.8, 0)
   p.block(93.96, 56.12, 5.09, 0.61, 0.49, 0)
   for (let i = 0; i < 16; i++) {
     const x = 91.59 + 0.316 * i
     const d = 0.37 + p.rnd() * 0.42
-    p.box(x, 4.487, 55.754, 0.34, 8.84, d, 0x479fd4, CASCADE)
-    p.box(x, 0.269, 56.12, 0.39, 0.31 + p.rnd() * 0.38, 0.61, 0x79d7ff, CASCADE)
+    const crest = 8.886 + 0.021 * Math.sin(i * 2.3)
+    p.box(x, crest / 2, 55.754, 0.34, crest, d, 0x479fd4, CASCADE)
+    const spray = 0.32 + p.rnd() * 0.3
+    p.box(x, spray / 2 + 0.015, 56.107 + 0.077 * Math.cos(i * 2.4), 0.39, spray, 0.614, 0x79d7ff, CASCADE)
   }
-  p.box(94, 0.028, 57.46, 6.19, 0.11, 3.82, 0x4897ab)
+  p.box(94, 0, 57.46, 6.19, 0.11, 3.82, 0x4897ab)
+  shallows(p.at(94, 0, 59.37, Math.PI), 6.19, 3.82)
+  // Keep each streak in the water and embed its base below the surface.
+  // The same three draws per streak preserve the rest of the district.
   for (let j = 0; j < 24; j++) {
-    const x = 91 + p.rnd() * 6,
-      z = 56.65 + p.rnd() * 2.57
-    p.box(x, 0.097, z, 0.41 + p.rnd() * 0.38, 0.018, 0.095, 0xc1e8ef, NEON)
+    const x = 94 + ((j % 4) - 1.5) * 1.14 + (p.rnd() - 0.5) * 0.94,
+      z = 56.59 + (Math.floor(j / 4) + 0.9 * p.rnd()) * 0.361
+    p.box(x, 0.056, z, 0.183 + p.rnd() * 0.39, 0.033, 0.074, j % 3 ? 0xc1e8ef : 0x77c6d6, NEON)
   }
 }
 

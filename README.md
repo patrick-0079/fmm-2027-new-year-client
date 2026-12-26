@@ -6,6 +6,12 @@
 
 点背包里的「游园道具」，选一件藏品、玩具或奇异烟花。用「换位置」放进快捷栏，选中后点「用」。每个账号的快捷栏和选中位置也会单独保存。
 
+## 下载客户端
+
+[Android 10 及以上 · APK](https://github.com/patrick-0079/fmm-2027-new-year-client/releases/download/v2.0.0-main/FMM-Garden-2.0.0-android.apk)　·　[Windows x64 · MSI](https://github.com/patrick-0079/fmm-2027-new-year-client/releases/download/v2.0.0-main/FMM-Garden-2.0.0-windows-x64.msi)　·　[2.0.0 发布说明与 SHA-256 校验值](https://github.com/patrick-0079/fmm-2027-new-year-client/releases/tag/v2.0.0-main)
+
+安装后可直接选择「单机游玩」。多人同游时，向管理员获取 HTTPS 服务器地址和个人账号，在联机入口添加服务器。两个客户端都需要支持 WebGL 2。Android 包使用项目正式密钥签名，Windows 安装包未做代码签名，下载后请对照发布页校验文件。
+
 ## Android 上运行
 
 准备 Node.js 24.12+、JDK 21、Gradle 9.8.2 以及 Android SDK 36。在项目根目录构建调试版。
