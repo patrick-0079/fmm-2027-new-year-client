@@ -36,10 +36,12 @@ export async function takePhoto(page) {
   return dimensions
 }
 export async function addServer(page, target, label) {
+  await shown(page, '#add-server:visible, #server-form:visible')
   if (await page.isVisible('#add-server')) await page.click('#add-server')
   await page.fill('#server-form [name=name]', label)
   await page.fill('#server-form [name=origin]', target)
   await page.click('#server-form button')
+  await shown(page, '#welcome-panel:not([inert])')
 }
 export async function enter(page, name, pass, remember = false) {
   await shown(page, '#room-state[data-ready]')
