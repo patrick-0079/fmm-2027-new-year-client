@@ -133,14 +133,24 @@
 #hud #camera-bar {
   top: calc(max(env(safe-area-inset-top), var(--edge)) + 56px);
 }
-#hud #camera-guide {
+/* Camera feedback temporarily occupies the guide's space, away from the viewfinder. */
+body.photographing #hud:has(> #tip:not([hidden])) #camera-guide {
+  display: none;
+}
+#hud #camera-guide,
+body.photographing #hud #tip {
   top: calc(max(env(safe-area-inset-top), var(--edge)) + 108px);
+}
+body.photographing #hud #tip {
+  left: max(var(--edge), env(safe-area-inset-left));
+  transform: none;
+  max-width: min(460px, 90vw);
+  padding: 6px 12px;
+  font-size: 13px;
+  line-height: 1.5;
 }
 #hud #last-shot {
   top: calc(max(env(safe-area-inset-top), var(--edge)) + 159px);
-}
-body.photographing #hud #tip {
-  top: calc(var(--edge) + 156px);
 }
 body.photographing #hud #notice {
   top: calc(var(--edge) + 62px);
@@ -148,9 +158,6 @@ body.photographing #hud #notice {
 @media (max-width: 870px) {
   body.photographing #hud #notice {
     top: calc(var(--edge) + 152px);
-  }
-  body.photographing #hud #notice:not([hidden]) + #tip {
-    top: calc(var(--edge) + 288px);
   }
 }
 @media (max-width: 950px), (max-height: 600px) {
@@ -187,10 +194,12 @@ body.photographing #hud #notice {
   #hud #camera-bar {
     top: calc(var(--edge) + 43px);
   }
-  #hud #camera-guide {
-    top: calc(var(--edge) + 92px);
-    font-size: 11px;
-    padding: 5px 7px;
+  #hud #camera-guide,
+  body.photographing #hud #tip {
+    top: calc(max(var(--edge), env(safe-area-inset-top)) + 92px);
+    font-size: 12px;
+    padding: 4px 7px;
+    line-height: 1.33;
   }
   #hud #last-shot {
     top: calc(var(--edge) + 150px);
