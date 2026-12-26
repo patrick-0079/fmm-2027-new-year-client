@@ -208,6 +208,13 @@ try {
   await tablet.waitForSelector('#use:visible')
   await tablet.tap('#selfie')
   await tablet.waitForFunction(() => game.selfie && game.hero.root.visible)
+  // A busy mobile renderer can withhold toBlob until after the shot times out.
+  // The worker must capture the shutter frame and leave the render loop free.
+  await tablet.evaluate(() => {
+    document.getElementById('world').toBlob = () => {
+      throw Error('Main-thread encoding was used')
+    }
+  })
   await tablet.tap('#use')
   await tablet.waitForSelector('#last-shot:visible')
   await tablet.screenshot({ path: output + 'camera-tablet.jpg' })
@@ -220,6 +227,34 @@ try {
   await tablet.tap('#remove-photo')
   await tablet.tap('#remove-photo')
   await tablet.waitForSelector('#photo-empty:visible')
+  const snapshots = await tablet.evaluate(async () => {
+    const { capturePNG } = await import('/src/photo-encoder.ts')
+    const sample = document.createElement('canvas')
+    sample.width = sample.height = 4
+    const ctx = sample.getContext('2d')
+    ctx.fillStyle = 'red'
+    ctx.fillRect(0, 0, 4, 4)
+    const first = capturePNG(sample, true)
+    ctx.fillStyle = 'blue'
+    ctx.fillRect(0, 0, 4, 4)
+    // A platform without worker support must keep the existing PNG path.
+    const original = window.Worker
+    window.Worker = undefined
+    const second = capturePNG(sample, true)
+    window.Worker = original
+    const colors = []
+    for (const blob of await Promise.all([first, second])) {
+      const image = await createImageBitmap(blob)
+      ctx.drawImage(image, 0, 0)
+      image.close()
+      colors.push([...ctx.getImageData(0, 0, 1, 1).data])
+    }
+    return colors
+  })
+  assert.deepEqual(snapshots, [
+    [255, 0, 0, 255],
+    [0, 0, 255, 255],
+  ])
   assert.deepEqual(warnings, [])
   console.log('PASS 触控自拍及浏览器禁用存储后的照片预览、下载和删除')
 } finally {

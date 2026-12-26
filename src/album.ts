@@ -8,6 +8,8 @@ export type Photo = {
   width: number
   height: number
   blob: Blob
+  // Older photos and browser captures have no system copy status.
+  autoSaved?: boolean
 }
 function transaction<T>(mode: IDBTransactionMode, query: (store: IDBObjectStore) => IDBRequest<T>) {
   return new Promise<T>((resolve, reject) => {
