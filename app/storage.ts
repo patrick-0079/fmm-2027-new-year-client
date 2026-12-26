@@ -79,7 +79,7 @@ function indexedStore(name: 'accounts' | 'servers') {
         const tx = db.transaction(
           name,
           write ? 'readwrite' : 'readonly',
-          write && name === 'servers' ? { durability: 'strict' } : undefined
+          write ? { durability: 'strict' } : undefined
         )
         const result = action(tx.objectStore(name))
         tx.oncomplete = () => resolve(result.result)
@@ -92,7 +92,7 @@ function indexedStore(name: 'accounts' | 'servers') {
 }
 
 // Android WebView may still have localStorage writes queued when its process
-// is stopped. Publish a changed list only after the IDB transaction commits.
+// is stopped. Reopen after commit before retiring a previous, usable list.
 // Existing installations keep their old list until the first successful edit.
 export async function androidServerList(accounts: Accounts): Promise<ServerList> {
   const request = indexedStore('servers')
@@ -111,6 +111,8 @@ export async function androidServerList(accounts: Accounts): Promise<ServerList>
       getItem: () => value,
       async setItem(id, next) {
         await request(true, (store) => store.put({ id, value: next }))
+        const stored = await request(false, (store) => store.get(id))
+        if (stored?.value !== next) throw Error('未能确认本机服务器列表已保存，请重试。')
         value = next
         forgetLegacy()
       },
@@ -172,8 +174,11 @@ export function accountVault(port?: NativePort, records = indexedRecords()): Acc
     return user as string
   }
   async function remove(origin: string, user?: string) {
-    await records.drop(user === undefined ? await prefix(origin) : await identifier(origin, user))
+    const key = user === undefined ? await prefix(origin) : await identifier(origin, user)
+    await records.drop(key)
+    if (port && (await records.list(key)).length) throw Error('未能确认本机记录已清除。')
   }
+  const sameDeviceValue = (a: Cipher, b: Cipher) => 'device' in a && 'device' in b && a.device === b.device
   return {
     async names(origin) {
       const rows = await records.list(await prefix(origin))
@@ -210,6 +215,17 @@ export function accountVault(port?: NativePort, records = indexedRecords()): Acc
           const password = await seal(JSON.stringify([id, secret]))
           return async () => {
             await records.write({ id, label, password })
+            if (port) {
+              // Compare the sealed fields, never open a password to verify
+              // a write. A previous record for this account is not enough.
+              const saved = await records.read(id)
+              if (
+                saved?.id !== id ||
+                !sameDeviceValue(saved.label, label) ||
+                !sameDeviceValue(saved.password, password)
+              )
+                throw Error('未能确认本机登录记录已保存。')
+            }
             user = account
           }
         },
