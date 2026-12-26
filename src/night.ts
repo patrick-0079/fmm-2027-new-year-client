@@ -179,10 +179,72 @@ function weather(scene: T.Scene, u: Uniforms) {
   }
 }
 
-export function stream(scene: T.Scene, u: Uniforms, x = 18.2, z = -10, width = 4.61, depth = 57) {
-  const ocean = width > 100
+const seaLevel = -0.57,
+  archRadius = 2.192,
+  archBase = 2.131,
+  slopeRun = 0.34 / 0.2
+
+// On the ascent the camera can pass between the stair's stepped ceiling
+// boxes, especially next to a handrail. Keep the lens inside the arch,
+// allowing for its projecting ribs and the camera's near plane.
+export function galleryReach(p: T.Vector3, pivot: number, back: T.Vector3, reach: number) {
+  const x = p.x + 18
+  if (Math.abs(x) > archRadius || p.z < 137 || p.z > 181.2 || p.y > 1) return reach
+  const inside = (d: number) => {
+    const z = p.z + back.z * d
+    if (z < 137 || z > 181.2) return true
+    const h = pivot + back.y * d + Math.min(12, (z - 137) / slopeRun) - archBase
+    return (x + back.x * d) ** 2 + Math.max(0, h) ** 2 <= (archRadius - 0.25) ** 2
+  }
+  if (inside(reach)) return reach
+  let safe = 0
+  for (let i = 0; i < 10; i++) {
+    const d = (safe + reach) / 2
+    if (inside(d)) safe = d
+    else reach = d
+  }
+  return safe
+}
+
+// Cut the entrances out of the surface itself, for both sides of the sea.
+// The west arch descends 20 cm per 34 cm tread. At the waterline its roof
+// projects to a half ellipse made of the same twenty panels as tide-glass.
+function seaSurface() {
+  const vertices: number[] = []
+  function strip(l: number, r: number, near: number, far: number, rightNear = near) {
+    vertices.push(l, 0, near, l, 0, far, r, 0, rightNear, r, 0, rightNear, l, 0, far, r, 0, far)
+  }
+  const west = -18 - archRadius,
+    east = -18 + archRadius
+  strip(-304, west, 96, 386)
+  strip(west, east, 96, 137.4)
+  const roof = (angle: number) => 137 + (archBase + archRadius * Math.sin(angle) - seaLevel) * slopeRun
+  let x = west,
+    z = roof(0)
+  for (let i = 1; i <= 20; i++) {
+    const a = (i * Math.PI) / 20
+    const next = -18 - archRadius * Math.cos(a),
+      edge = roof(a)
+    strip(x, next, z, 386, edge)
+    x = next
+    z = edge
+  }
+  // The open east stair reaches the water between its brass rails.
+  // End the view through the sea directly under the third lintel.
+  strip(east, 13.2, 96, 386)
+  strip(13.2, 19.6, 96, 172 - 2.143)
+  strip(13.2, 19.6, 172 + 2.143, 386)
+  strip(19.6, 356, 96, 386)
+  return new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
+}
+
+export function stream(scene: T.Scene, u: Uniforms, zone: 'garden' | 'courage' | 'bay' = 'garden') {
+  const ocean = zone === 'bay'
+  // Both channels finish under the north quay at z=20. The garden creek
+  // begins in the pine hollow and meets the transverse stream at z=-50.4.
+  const [x, z, width, depth] = zone === 'garden' ? [18.12, -24.25, 4.72, 88.5] : [6, -2.25, 5.05, 44.5]
   const water = new T.Mesh(
-    new T.PlaneGeometry(width, depth),
+    ocean ? seaSurface() : new T.PlaneGeometry(width, depth).rotateX(-Math.PI / 2),
     new T.ShaderMaterial({
       defines: ocean ? { OCEAN: 1 } : {},
       side: ocean ? T.DoubleSide : T.FrontSide,
@@ -215,8 +277,6 @@ export function stream(scene: T.Scene, u: Uniforms, x = 18.2, z = -10, width = 4
       void main(){
         vec2 p=v.xz;
         #ifdef OCEAN
-        if ((abs(p.x+18.)<2.68 && p.y>136.9 && p.y<144.74) ||
-            (abs(p.y-172.)<2.61 && p.x>12.91 && p.x<20.17)) discard;
         if (!gl_FrontFacing) {
           vec2 d=p-cameraPosition.xz;
           float shaft=sin(p.x*1.13+uTime*.24+1.1*sin(p.y*.47+uTime*.38));
@@ -290,8 +350,8 @@ export function stream(scene: T.Scene, u: Uniforms, x = 18.2, z = -10, width = 4
       }`,
     })
   )
-  water.rotation.x = -Math.PI / 2
-  water.position.set(x, -0.161, z)
+  if (ocean) water.position.y = seaLevel
+  else water.position.set(x, -0.161, z)
   scene.add(water)
   return water
 }
@@ -467,8 +527,7 @@ function fireworks(scene: T.Scene, u: Uniforms) {
 export function night(scene: T.Scene, u: Uniforms) {
   sky(scene, u)
   const river = stream(scene, u)
-  const bay = stream(scene, u, 26, 241, 660, 290)
-  bay.position.y = -0.57
+  const bay = stream(scene, u, 'bay')
   const snow = weather(scene, u),
     show = fireworks(scene, u)
   return (

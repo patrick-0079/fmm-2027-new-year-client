@@ -176,7 +176,10 @@ test('solid boxes have a visible model or a resident at their location', (t) => 
     this.b.bricks.push(...extra.bricks)
   })
   for (const zone of [...landZones, 'meadow']) {
-    const { build } = construct(zone)
+    const { build, scene } = construct(zone)
+    // The lake's animated surface is a single mesh outside the voxel pack.
+    const lake = scene.getObjectByName('starLake')
+    lake?.updateMatrixWorld()
     const grid = new CollisionGrid()
     const shapes = build.bricks.map((v) =>
       collider(v.x, v.z, v.w, v.d, v.angle, v.y - v.h / 2, v.y + v.h / 2)
@@ -209,6 +212,10 @@ test('solid boxes have a visible model or a resident at their location', (t) => 
             visible = true
           if (visible) break samples
         }
+      if (!visible && lake) {
+        const ray = new T.Raycaster(new T.Vector3(b.x, b.hi, b.z), new T.Vector3(0, -1, 0), 0, b.hi - b.lo)
+        visible = ray.intersectObject(lake, false).some((hit) => hit.point.y > floor + 0.025)
+      }
       if (!visible) empties.push([b.x, b.z, b.lo, b.hi, b.w, b.d].map((v) => +v.toFixed(3)))
     }
     t.diagnostic(zone + ' checked ' + checked + ' solids against ' + shapes.length + ' voxels')

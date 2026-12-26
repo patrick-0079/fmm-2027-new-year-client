@@ -39,6 +39,7 @@ import {
   violet,
 } from './ridge-kit.ts'
 import { prisms } from './ridge-events.ts'
+import { mineLake } from './ridge-layout.ts'
 import { tint } from './lighting.ts'
 
 function adits(m: Motion) {
@@ -284,24 +285,41 @@ function prismCave(m: Motion) {
 // surface combines the star field, specular ripples and a submerged whale
 // silhouette. Its tail flexes about the peduncle as the whale swims by.
 function starLake(m: Motion) {
-  const p = m.b.root.at(115, 0, 38.86)
-  p.action('ridgeLake', '轻敲星湖水面', 0, 0.84, 3.31, 2.41)
-  p.box(0, 0.006, 0, 9.48, 0.065, 7.37, 0x152445)
-  for (let j = 0; j < 26; j++) {
-    const a = (tau * j) / 26
-    const x = Math.sin(a) * 4.78,
-      z = Math.cos(a) * 3.67
-    const q = p.at(x, 0, z, a)
-    if (z < 2.55 || Math.abs(x) > 1.81) {
-      q.box(0, 0.13, 0, 1.43, 0.278, 0.49, tint(rock, 0.71 + q.rnd() * 0.41))
-      if (j % 3 === 0) crystal(q, 0.57 + q.rnd() * 0.91, sky, true)
-    }
+  const { x, z, rx, rz } = mineLake
+  const p = m.b.root.at(x, 0, z)
+  // The tap target stays on the landing, in the same place as in the catalog.
+  m.b.root.action('ridgeLake', '轻敲星湖水面', x, 0.84, 42.17, 2.41)
+  // Mesh edges run through the middle of their matching stones. Start half
+  // a facet before the landing so the far shore and both banks are symmetric.
+  const sides = 26
+  const geometry = new T.CircleGeometry(1, sides, -R - Math.PI / sides)
+  geometry.scale(rx, rz, 1).rotateX(-R)
+  const edge = geometry.getAttribute('position')
+  for (let j = 2; j < sides - 1; j++) {
+    const ax = edge.getX(j + 1),
+      az = edge.getZ(j + 1)
+    const bx = edge.getX(j + 2),
+      bz = edge.getZ(j + 2)
+    const q = p.at((ax + bx) / 2, 0, (az + bz) / 2, Math.atan2(az - bz, bx - ax))
+    const width = Math.hypot(bx - ax, bz - az) + 0.11
+    q.box(0, 0.13, 0, width, 0.278, 0.49, tint(rock, 0.71 + q.rnd() * 0.41))
+    q.block(0, 0, width, 0.49, 1.61, 0, false)
+    if (j % 3 === 0) crystal(q.at(0, 0.266, 0), 0.57 + q.rnd() * 0.91, sky, true)
   }
-  p.box(0, 0.11, 3.71, 2.71, 0.22, 1.16, oak, WOOD)
-  // Warm mooring lights and a string of stars on the far bank frame
-  // the dark water without hiding the whale below it.
+  // The closed lake remains a barrier, with dry corners open for walking.
+  // Inscribed rectangles cover the interior up to the foot of the landing.
+  for (let j = 1; j <= 5; j++) {
+    const a = (R * j) / 7
+    const north = -rz * Math.sin(a)
+    const south = Math.min(2.3, -north)
+    p.block(0, (north + south) / 2, 2 * rx * Math.cos(a), south - north, 1.61, 0, false)
+  }
+  const dock = p.at(0, 0, 3.23)
+  dock.box(0, 0.1, 0, 3.58, 0.2, 1.86, walnut, WOOD)
+  dock.block(0, 0, 3.58, 1.86, 0.22, 0, false)
+  for (let i = -2; i <= 2; i++) dock.box(0, 0.207, i * 0.37, 3.48, 0.026, 0.356, i % 2 ? oak : 0xc57f4c, WOOD)
   for (const side of [-1, 1]) {
-    p.box(side * 1.211, 0.227, 3.71, 0.114, 0.041, 1.145, honey, LIGHT)
+    dock.box(side * 1.726, 0.213, 0, 0.115, 0.042, 1.86, honey, LIGHT)
     p.light(2.93 * side, 2.17, 0.52, 6.56, 3.73)
   }
   for (let i = -5; i <= 5; i++) {
@@ -322,8 +340,6 @@ function starLake(m: Motion) {
       LIGHT
     )
   }
-  p.block(0, 0, 8.85, 6.39, 1.61, 0, false)
-  const geometry = new T.PlaneGeometry(9.43, 7.32)
   const material = new T.ShaderMaterial({
     uniforms: { time: { value: 0 }, wave: { value: 0 }, spark: { value: 0 } },
     vertexShader: `
@@ -337,7 +353,8 @@ function starLake(m: Motion) {
       float oval(vec2 p,vec2 size){return 1.-smoothstep(.93,1.06,length(p/size));}
       void main(){
         vec2 p=coord-.5;
-        float d=length((p+vec2(0.,.42))*vec2(1.29,1.));
+        float shore=length(p)*2.;
+        float d=length((p+vec2(0.,.349))*vec2(${(rx / rz).toFixed(5)},1.));
         float ring=exp(-abs(d-wave*.36)*65.)*max(0.,1.-wave*.28);
         p.y+=.009*sin(p.x*55.+time*1.8)+.007*cos(p.y*78.+time*.92)+ring*.035;
         vec3 col=mix(vec3(.04,.12,.34),vec3(.21,.52,.71),smoothstep(.05,.65,length(p)));
@@ -355,13 +372,16 @@ function starLake(m: Motion) {
         float glow=step(.8,k)*(.65+.33*sin(time*2.+k*84.));
         float star=1.-smoothstep(.01,.074,length(fract(cell)-.5));
         col+=(glow*star+ring*.69)*vec3(.59,.91,1.);
-        col+=.035*sin(p.y*111.+time*1.17)+spark*vec3(.05,.14,.24);
+        float ripple=sin(p.y*111.+time*1.17+1.4*sin(p.x*23.+time*.57));
+        col+=.017*ripple+spark*vec3(.05,.14,.24);
+        col+=vec3(.03,.18,.17)*smoothstep(.69,.96,shore);
+        col*=1.-.37*smoothstep(.855,.967,shore);
         gl_FragColor=vec4(col,1.);
       }
     `,
   })
   const lake = new T.Mesh(geometry, material)
-  lake.rotation.x = -R
+  lake.name = 'starLake'
   lake.position.set(p.x, 0.055, p.z)
   m.scene.add(lake)
   m.updates.push((s) => {
