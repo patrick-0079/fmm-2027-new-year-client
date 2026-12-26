@@ -312,7 +312,7 @@ export class Hud {
     }
     node.append(table)
   }
-  private toggleQuit() {
+  toggleQuit() {
     if (this.result) {
       this.exit('quit')
       return

@@ -151,12 +151,13 @@ export function onlineGuide() {
 type Person = [number, string, string, string, number | null]
 export class Directory {
   private readonly root = document.createElement('aside')
+  private readonly trigger = document.getElementById('room-identity')!
   private readonly scroll: HTMLElement
   private readonly stop = new AbortController()
   private readonly self: number
   private refresh = 0
   private request: () => void
-  constructor(self: number, request: () => void) {
+  constructor(self: number, request: () => void, network: () => void) {
     this.self = self
     this.request = request
     const root = this.root
@@ -164,11 +165,39 @@ export class Directory {
     root.id = 'online-list'
     root.setAttribute('aria-label', '全服在线玩家')
     root.innerHTML =
-      '<h2><i></i>在线玩家 <span></span></h2><div class="online-scroll"><table><thead><tr><th>昵称</th><th>所在地图</th><th>状态</th><th>延迟</th></tr></thead><tbody></tbody></table></div><small></small>'
+      '<h2><i></i>在线玩家 <span></span><button type="button" id="online-network">网络状态</button><button type="button" id="online-close" aria-label="收起在线玩家">×</button></h2><div class="online-scroll"><table><thead><tr><th>昵称</th><th>所在地图</th><th>状态</th><th>延迟</th></tr></thead><tbody></tbody></table></div><small></small>'
     paint(root.querySelector('i')!, 'fox')
     this.scroll = root.querySelector('.online-scroll')!
     document.body.append(root)
     const signal = this.stop.signal
+    const status = root.querySelector<HTMLButtonElement>('#online-network')!
+    this.trigger.addEventListener(
+      'click',
+      (event) => {
+        if (this.dismiss() || this.blocked()) return
+        this.open(true)
+        if (!event.detail) status.focus()
+      },
+      { signal }
+    )
+    root.querySelector('#online-close')!.addEventListener('click', this.hide, { signal })
+    status.addEventListener(
+      'click',
+      () => {
+        this.hide()
+        network()
+      },
+      { signal }
+    )
+    window.addEventListener(
+      'pointerdown',
+      (event) => {
+        if (root.hidden || !root.hasAttribute('data-pinned')) return
+        const path = event.composedPath()
+        if (!path.includes(root) && !path.includes(this.trigger)) this.hide()
+      },
+      { signal, capture: true }
+    )
     window.addEventListener(
       'keydown',
       (e) => {
@@ -184,16 +213,11 @@ export class Directory {
           return
         const key = command(e)
         if (key === 'Tab') {
+          if (root.hasAttribute('data-pinned')) return
           e.preventDefault()
           e.stopImmediatePropagation()
           if (e.repeat || !root.hidden) return
-          root.hidden = false
-          this.scroll.scrollTop = 0
-          this.request()
-          this.refresh = window.setInterval(() => {
-            if (this.blocked()) this.hide()
-            else this.request()
-          }, 1200)
+          this.open(false)
         } else if (!root.hidden) {
           if (key === 'KeyX' || key === 'PageUp' || key === 'PageDown') {
             e.preventDefault()
@@ -209,7 +233,7 @@ export class Directory {
     window.addEventListener(
       'keyup',
       (e) => {
-        if (command(e) === 'Tab') this.hide()
+        if (command(e) === 'Tab' && !root.hasAttribute('data-pinned')) this.hide()
       },
       { signal, capture: true }
     )
@@ -240,9 +264,30 @@ export class Directory {
       !!document.querySelector('dialog[open]')
     )
   }
+  private open(pinned: boolean) {
+    this.root.toggleAttribute('data-pinned', pinned)
+    this.root.hidden = false
+    this.root.querySelector('small')!.textContent = '正在获取在线玩家…'
+    this.trigger.setAttribute('aria-expanded', 'true')
+    this.scroll.scrollTop = 0
+    this.request()
+    this.refresh = window.setInterval(() => {
+      if (this.blocked()) this.hide()
+      else this.request()
+    }, 1200)
+  }
+  dismiss() {
+    if (this.root.hidden) return false
+    this.hide()
+    return true
+  }
   private hide = () => {
+    if (this.root.hidden) return
     clearInterval(this.refresh)
+    if (this.root.contains(document.activeElement)) this.trigger.focus({ preventScroll: true })
     this.root.hidden = true
+    this.root.removeAttribute('data-pinned')
+    this.trigger.setAttribute('aria-expanded', 'false')
   }
   show(people: Person[]) {
     if (this.root.hidden) return
@@ -262,11 +307,12 @@ export class Directory {
       rows.append(row)
     }
     root.querySelector('tbody')!.replaceChildren(rows)
-    root.querySelector('small')!.textContent =
-      '松开 ' +
-      keyName('Tab') +
-      ' 收起' +
-      (this.scroll.scrollHeight > this.scroll.clientHeight ? '　·　滚轮或 PgUp / PgDn 翻看' : '')
+    root.querySelector('small')!.textContent = root.hasAttribute('data-pinned')
+      ? '点按在线人数或 × 收起'
+      : '松开 ' +
+        keyName('Tab') +
+        ' 收起' +
+        (this.scroll.scrollHeight > this.scroll.clientHeight ? '　·　滚轮或 PgUp / PgDn 翻看' : '')
   }
   dispose() {
     this.hide()

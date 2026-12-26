@@ -2,6 +2,9 @@
 // engine so an album, save or delayed callback can never switch owners.
 export type GameHost = {
   scope: string
+  native?: boolean
+  // Return false only when the host should handle navigation itself.
+  onBack?: (handle: () => boolean) => void
   savePhoto?: (photo: Blob, name: string) => Promise<boolean>
   screen?: {
     handheld?: boolean

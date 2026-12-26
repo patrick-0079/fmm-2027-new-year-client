@@ -303,6 +303,13 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     transfer(from, target)
     point(target)
   }
+  function cancelHold() {
+    if (heldSlot < 0) return false
+    const original = heldSlot
+    hold(-1)
+    point(original)
+    return true
+  }
   function keydown(code: string, e: KeyboardEvent) {
     if (code === 'PageUp' || code === 'PageDown') {
       const row = buttons[BELT * 2].offsetTop - buttons[BELT].offsetTop
@@ -312,12 +319,7 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
       return true
     }
     const slotEvent = e.target === document.body || buttons.includes(e.target as HTMLButtonElement)
-    if (heldSlot >= 0 && code === 'KeyX') {
-      const original = heldSlot
-      hold(-1)
-      point(original)
-      return true
-    }
+    if (code === 'KeyX') return cancelHold()
     if (code === 'KeyA' || code === 'KeyD') {
       portrait().rotate(code === 'KeyA' ? -1 : 1)
       return true
@@ -366,5 +368,5 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     return true
   }
   sync()
-  return { sync, select, open, keydown }
+  return { sync, select, open, keydown, cancelHold }
 }

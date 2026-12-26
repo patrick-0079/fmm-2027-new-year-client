@@ -290,7 +290,7 @@ export class PropertyClub {
     this.stage?.targets(-1, this.owners && !this.hidden)
     if (this.hidden) this.note('按 ' + keyName('KeyH', 'property') + ' 或点右上角恢复界面')
   }
-  private back() {
+  back() {
     if (this.panel || this.aim >= 0) {
       this.popup('')
       return

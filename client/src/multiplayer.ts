@@ -16,7 +16,9 @@ import { canonicalOrigin } from './network/target.ts'
 
 export function multiplayer(platform: MultiplayerPlatform): GameHandle {
   const origin = canonicalOrigin(platform.server.origin)
-  onlineKeys()
+  // A profile-aware host installs its storage namespace after authentication.
+  // Reading overrides at the login screen would silently use the web profile.
+  if (!platform.onAuthenticated) onlineKeys()
   let api: Hooks
   let host: import('../../src/start.ts').ActivityHost
   let starting: Promise<Hooks> | undefined
@@ -99,9 +101,13 @@ export function multiplayer(platform: MultiplayerPlatform): GameHandle {
   )
   button.innerHTML = '<i aria-hidden="true"></i>'
   paint(button.querySelector('i')!, 'fox')
-  const identity = document.createElement('div')
+  const identity = document.createElement('button')
+  identity.type = 'button'
   identity.id = 'room-identity'
   identity.className = 'glass'
+  identity.title = '查看在线玩家与网络状态'
+  identity.setAttribute('aria-controls', 'online-list')
+  identity.setAttribute('aria-expanded', 'false')
   identity.innerHTML = '<strong></strong><small hidden></small>'
   document.querySelector('#topbar .place')!.after(identity)
   const title = identity.querySelector('strong')!,
@@ -126,7 +132,11 @@ export function multiplayer(platform: MultiplayerPlatform): GameHandle {
         .login(user, password)
         .then(async () => {
           if (session !== current) return
-          await platform.onAuthenticated?.(user)
+          if (platform.onAuthenticated) {
+            await platform.onAuthenticated(user)
+            if (session !== current) return
+            onlineKeys()
+          }
           await connect(current, save)
         })
         .catch((error) => loginFailed(current, error))
@@ -181,6 +191,8 @@ export function multiplayer(platform: MultiplayerPlatform): GameHandle {
     button.removeAttribute('data-online')
     leave.hidden = count.hidden = true
     title.textContent = count.textContent = ''
+    identity.removeAttribute('aria-label')
+    stats.dismiss()
     stats.online = 0
     stats.reset()
     finds.clear()
@@ -297,6 +309,7 @@ export function multiplayer(platform: MultiplayerPlatform): GameHandle {
             renameLabel()
             button.dataset.online = 'true'
             count.textContent = n + ' 人在线'
+            identity.setAttribute('aria-label', name + '，' + n + ' 人在线，查看在线玩家')
             count.hidden = leave.hidden = false
           },
           renamed(reason) {
@@ -355,6 +368,10 @@ export function multiplayer(platform: MultiplayerPlatform): GameHandle {
   document.body.classList.add('room-landscape')
   screenNotice(() => api?.suspendInput())
   return {
+    back() {
+      if (stats.dismiss() || door.back()) return true
+      return !reconnect.open && !!room?.back()
+    },
     async stop() {
       door.hide()
       await Promise.all([stop(), door.settled()])
