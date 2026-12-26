@@ -12,6 +12,8 @@
 
 安装后可直接选择「单机游玩」。多人同游时，向管理员获取 HTTPS 服务器地址和个人账号，在联机入口添加服务器。两个客户端都需要支持 WebGL 2。Android 包使用项目正式密钥签名，Windows 安装包未做代码签名，下载后请对照发布页校验文件。
 
+建议屏幕分辨率达到 1280 × 720。低于 720p 时，游戏会提示一次，关闭后可以继续游玩，部分界面可能显示不全。
+
 ## 从这里开始
 
 先按照[服务端说明](https://github.com/patrick-0079/fmm-2027-new-year-server#readme)启动回环服务，再在项目根目录执行 `npm ci`、`npm run dev:multiplayer`。用浏览器打开 `http://127.0.0.1:4390` 登录。`npm run build:multiplayer` 生成联机网页。账号存储、完整验证、配置和手动发布见[网页手册](web/README.md)，跨仓库验证见[联机开发手册](client/README.md)。
