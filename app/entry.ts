@@ -81,7 +81,7 @@ async function start() {
     return id
   }
   function question(heading: string, detail: string, action: string, accept: () => void) {
-    if (confirm.open) return
+    if (leaving || confirm.open || document.querySelector('#room-saving[open]')) return
     el('confirm-title').textContent = heading
     confirm.querySelector('p')!.textContent = detail
     const yes = el('confirm-yes')
@@ -93,11 +93,16 @@ async function start() {
     confirm.showModal()
     el('confirm-no').focus()
   }
+  function requestExit(quit: boolean) {
+    const proceed = () => void leave('', quit)
+    if (game?.requestExit) game.requestExit(proceed)
+    else proceed()
+  }
   function askQuit() {
-    question('退出游戏？', '结束当前游玩并关闭应用。', '退出', () => void leave('', true))
+    question('退出游戏？', '结束当前游玩并关闭应用。', '退出', () => requestExit(true))
   }
   function askHome() {
-    question('返回启动页？', '当前游戏会关闭。联机角色将退出登录。', '返回启动页', () => void leave())
+    question('返回启动页？', '当前游戏会关闭。联机角色将退出登录。', '返回启动页', () => requestExit(false))
   }
   async function leave(notice = '', quit = false) {
     if (leaving) return
