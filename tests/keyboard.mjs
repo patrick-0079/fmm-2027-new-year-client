@@ -300,6 +300,17 @@ try {
   await key('4')
   assert.equal(await p.getAttribute('#stationery', 'data-stamp'), '3')
   await shot('postcard')
+  const postcardViewport = p.viewportSize()
+  for (const [width, height] of [
+    [800, 480],
+    [568, 320],
+  ]) {
+    await p.setViewportSize({ width, height })
+    await active('#choose-stamp [aria-pressed=true]')
+    const overflow = await p.locator('#panel').evaluate((el) => el.scrollHeight - el.clientHeight)
+    assert(overflow <= 2, 'postcard submit button should be visible at ' + width + '×' + height)
+  }
+  await p.setViewportSize(postcardViewport)
   await key('Control+Enter')
   await closed()
   await shown('speech')
