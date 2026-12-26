@@ -52,6 +52,7 @@ export default defineConfig(({ command, mode }) => {
     },
     build: {
       target: 'es2020',
+      assetsInlineLimit: (path) => (offline && path.endsWith('.woff2') ? true : undefined),
       // One entry page. Include the optional inspector styles in this
       // sheet only when the inspector itself is part of the build.
       cssCodeSplit: false,
@@ -61,7 +62,12 @@ export default defineConfig(({ command, mode }) => {
         output: {
           codeSplitting: offline
             ? false
-            : { groups: [{ name: 'three', test: /node_modules[\\/]three[\\/]/ }] },
+            : {
+                groups: [
+                  { name: 'three', test: /node_modules[\\/]three[\\/]/, priority: 30 },
+                  { name: 'landscape', test: /[\\/]src[\\/]world\.ts$/, priority: 10 },
+                ],
+              },
         },
       },
     },

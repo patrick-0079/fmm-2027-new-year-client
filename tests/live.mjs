@@ -60,8 +60,8 @@ try {
   )
   if (debug) {
     await p.waitForSelector('#debug #stats:visible')
-    await p.waitForFunction(() => document.getElementById('stats').innerText.includes('5/5'))
-    assert.match(await p.innerText('#stats'), /5\/5\s+(?:站内包|缓存)/)
+    await p.waitForFunction(() => document.getElementById('stats').innerText.includes('8/8'))
+    assert.match(await p.innerText('#stats'), /8\/8\s+(?:站内包|缓存)/)
     assert.match(await p.innerText('#debug'), /模拟北京时间/)
   } else {
     assert.equal(await p.locator('#debug,#debug-open,#stats,#wire,#trial').count(), 0)

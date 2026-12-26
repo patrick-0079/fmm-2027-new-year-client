@@ -20,7 +20,7 @@ import {
   pink,
   violet,
 } from './blocks.ts'
-import { type Motion, field, outskirts, deciduous, traveler, route } from './district.ts'
+import { type Motion, traveler, route } from './district.ts'
 import {
   lantern,
   planter,
@@ -35,12 +35,20 @@ import {
   bouquet,
 } from './props.ts'
 import { tint } from './lighting.ts'
-import { smooth } from './rules.ts'
+import { origins, smooth } from './rules.ts'
 
 import { TOWER, TOWN } from './rules.ts'
 import { clockTower } from './tower.ts'
 import { garland, paperLamp, festiveGate, cinnabar, lanternLine } from './festive.ts'
-import { SHOP, shopData, townPath } from './surfaces.ts'
+import { SHOP, shopData } from './surfaces.ts'
+import { bookDistrict } from './bay-library.ts'
+import { canalDistrict } from './bay-market.ts'
+import { terminus } from './bay-station.ts'
+import { theatre } from './bay-theatre.ts'
+import { square } from './bay-square.ts'
+import { bayGround } from './bay-ground.ts'
+import { door, steam, pendant, nearbyMotion } from './bay-kit.ts'
+import { drawDreamBook } from './dream-stage.ts'
 
 function displayItem(q: Part, id: string, i: number, c: number) {
   const colors = [pink, 0x72b5bb, gold, violet, 0xda5e6a, 0x547897, cream]
@@ -104,7 +112,8 @@ function displayItem(q: Part, id: string, i: number, c: number) {
 function showroom(p: Part, id: string, accent: number) {
   // Shelves, goods and the back panel leave the gaps above short stock open.
   for (const [x, z, a, cols, rows] of [
-    [0, -5.25, 0, 14, 3],
+    [-3.71, -5.25, 0, 5, 3],
+    [3.71, -5.25, 0, 5, 3],
     [-6.515, -1.881, R, 7, 3],
     [6.515, -1.881, -R, 7, 2],
   ]) {
@@ -138,6 +147,9 @@ function showroom(p: Part, id: string, accent: number) {
     p.light(s * 4.62, 2.721, 0.934, 6.711, 1.636)
     p.light(s * 3.965, 2.527, -4.179, 5.871, 1.422)
   }
+  // Two warm pools lead from the shop threshold to the rear lane.
+  pendant(p.at(0, 4.917, -3.983), 0.345, 0xffca77, 5.267)
+  pendant(p.at(0, 4.917, 4.257), 0.345, 0xff9d61, 5.122)
   p.light(0, 2.815, 1.425, 6.8, 2.283)
   p.light(-2.23, 2.579, -1.726, 4.926, 1.817)
   p.light(2.23, 2.544, -1.599, 4.926, 1.817)
@@ -153,7 +165,18 @@ function shop(m: Motion, p: Part, accent: number, title: string, id: ShopId) {
     const z = ((j + 0.5) / 28 - 0.5) * d
     p.box(0, 0.064, z, w - 0.071, 0.036, d / 28 - 0.007, j % 2 ? 0xd59063 : 0xc48661, WOOD)
   }
-  p.solid(0, h / 2, -d / 2 + 0.124, w - 0.044, h, 0.248, cream, BEAM)
+  // The second entrance opens onto the garden, towpath or book lane.
+  door(p.at(0, 0, -d / 2 + 0.124, Math.PI), w - 0.044, h, 3.29)
+  p.light(0, 2.4, -6.27, 5.2, 1.4)
+  for (const side of [-1, 1]) {
+    const q = p.at(side * 4.87, 0, -6.063, Math.PI)
+    q.solid(0, 2.02, 0, 2.35, 2.18, 0.18, walnut, WOOD)
+    q.box(0, 2.02, 0.098, 2.12, 1.94, 0.071, 0xffbf75, LIGHT)
+    q.light(0, 1.918, 0.715, 4.911, 1.274)
+    q.light(0, 1.919, -1.223, 4.47, 1.01)
+    for (const j of [-1, 1]) q.box(j * 0.46, 2.02, 0.174, 0.092, 2, 0.14, oak, BEAM)
+    q.box(0, 2.21, 0.176, 2.17, 0.084, 0.135, oak, WOOD)
+  }
   for (const side of [-1, 1]) {
     const wall = p.at(side * (w / 2 - 0.142), 0, 0, side * R)
     wall.solid(0, h / 2, 0, d - 0.064, h, 0.281, 0xffd5ae, BEAM)
@@ -312,13 +335,16 @@ function shop(m: Motion, p: Part, accent: number, title: string, id: ShopId) {
   }
   counter.action(id, actions[id], 0, 1.28, 0.72, 1.938)
   if (id === 'baker') {
+    steam(m, p.at(-4.019, 10.511, -3.57), 'oven')
     counter.box(0, 1.181, 0, 1.25, 0.073, 0.893, cream)
     for (let i = 0; i < 3; i++) {
       const s = 1.012 - i * 0.129
       counter.solid(0, 1.312 + i * 0.193, 0, s, 0.194, s * 0.729, i % 2 ? pink : cream, SOFT)
     }
     for (let i = -1; i <= 1; i++) counter.solid(i * 0.243, 1.935, 0, 0.061, 0.327, 0.071, pink)
-    m.moving(
+    nearbyMotion(
+      m,
+      32,
       counter.at(0, 2.157, 0),
       (q) => {
         for (let i = -1; i <= 1; i++) q.box(i * 0.243, 0, 0, 0.086, 0.156, 0.085, 0xffdc77, LIGHT)
@@ -334,7 +360,9 @@ function shop(m: Motion, p: Part, accent: number, title: string, id: ShopId) {
     counter.solid(0, 1.944, 0, 1.37, 0.168, 1.012, 0xff6177)
     counter.box(0, 1.771, 0.478, 0.84, 0.117, 0.051, 0x311b33)
     counter.glyph(heart, 0, 1.459, 0.484, 0.041, 0.036, cream)
-    m.moving(
+    nearbyMotion(
+      m,
+      32,
       counter.at(0, 1.772, 0.79),
       (q) => {
         q.box(0, 0, 0, 0.72, 0.051, 0.465, cream)
@@ -355,7 +383,9 @@ function shop(m: Motion, p: Part, accent: number, title: string, id: ShopId) {
   if (id === 'craft') {
     counter.block(-0.183, 0, 0.76, 0.46, 2.053, 1.292)
     parcel(counter.at(0.791, 1.134, 0.024), 0.557, violet)
-    m.moving(
+    nearbyMotion(
+      m,
+      32,
       counter.at(-0.183, 1.682, 0),
       (q) => q.glyph(star, 0, 0, 0, 0.115, 0.193, gold, LIGHT),
       (mesh, s) => {
@@ -364,6 +394,9 @@ function shop(m: Motion, p: Part, accent: number, title: string, id: ShopId) {
     )
   }
   if (id === 'books') {
+    const journal = p.at(-3.1, 0.089, 3.41, 0.37)
+    drawDreamBook(m, journal)
+    journal.action('bayBook', '捡起掉在地上的小书', 0, 0.247, 0, 1.58)
     for (let j = 0; j < 7; j++)
       counter.solid(
         j * 0.24 - 0.721,
@@ -412,7 +445,9 @@ function fountain(m: Motion, p: Part) {
     p.at(0, 0, 0, a).box(0, 0.991, 0.637, 0.172, 1.124, 0.182, 0x63bcd9)
   }
   for (let j = 0; j < 5; j++) {
-    m.moving(
+    nearbyMotion(
+      m,
+      42,
       p,
       (q) => {
         for (let i = 0; i < 8; i++) {
@@ -501,11 +536,10 @@ function fountain(m: Motion, p: Part) {
   )
 }
 
-// Only a narrow strip remains between the shops' angled eaves and the
-// tower windows. Keep every tier and bauble within the planting bed.
+// Keep the two evergreens within the planting beds beside the tower doors.
 export function towerFirs(p: Part) {
   for (const side of [-1, 1]) {
-    const tree = p.at(side * 7.02, 0, TOWER.z + 4.79)
+    const tree = p.at(side * 7.02, 0, TOWER.z + (side < 0 ? 7.06 : 4.79))
     tree.solid(0, 0.638, 0, 0.347, 1.281, 0.347, pine, BEAM)
     tree.solid(0, 0.216, 0, 0.862, 0.432, 0.862, cinnabar, WOOD)
     tree.box(0, 0.371, 0, 0.908, 0.077, 0.908, gold)
@@ -547,24 +581,29 @@ export function towerFirs(p: Part) {
 
 export function town(m: Motion) {
   const p = m.b.root
-  outskirts(p, 'town')
-  p.box(0, -0.197, (TOWN.front - TOWN.back) / 2, TOWN.width * 2, 0.321, TOWN.front + TOWN.back, 0xc8a58e)
-  field(p, 0xe8bd96, townPath, undefined, true)
+  // Existing interactions use local town axes. The new streets and
+  // districts are laid out directly against the shared world plan.
+  const bay = p.at(0, 0, origins.town.z, Math.PI)
+  bayGround(m, bay)
+  square(m, bay)
+  theatre(m, bay)
+  terminus(m, bay)
+  canalDistrict(m, bay)
+  bookDistrict(m, bay)
   fountain(m, p)
   clockTower(m, p.at(0, 0, TOWER.z))
   festiveGate(p.at(0, 0, TOWN.front - 2.234, Math.PI), 7.494)
-  for (const side of [-1, 1]) {
-    for (const z of [-17.888, 6.319]) {
-      const post = p.at(14.791 * side, 0, z)
-      post.solid(0, 2.421, 0, 0.217, 4.842, 0.217, cinnabar, BEAM)
-      post.box(0, 4.826, 0, 0.481, 0.14, 0.48, snow, SNOW)
-      post.solid(0, 0.27, 0, 0.51, 0.613, 0.512, walnut)
+  for (const [start, z, len] of [
+    [-11.2, 41.6, 7.4],
+    [-25.3, 76.1, 10.3],
+    [14.6, 56.4, 8.72],
+  ]) {
+    const row = bay.at(start, 0, z)
+    for (const x of [0, len]) {
+      row.solid(x, 2.295, 0, 0.218, 4.59, 0.215, cinnabar, BEAM)
+      row.box(x, 4.62, 0, 0.364, 0.16, 0.356, snow, SNOW)
     }
-    lanternLine(p.at(14.791 * side, 4.698, -17.888, -R), 24.207, 10, 0.808, 0.648)
-    for (let i = 0; i < 4; i++) {
-      const x = (7.469 + i * 1.702) * side
-      if (side < 0) planter(p.at(x, 0, -19.112), 1.511, 0.977)
-    }
+    lanternLine(row.at(0, 4.49, 0), len, 5, 0.69, 0.44)
   }
   for (const [x, z, a, c, name, id] of shopData) shop(m, p.at(x, 0, z, a), c, name, id)
   for (const side of [-1, 1]) {
@@ -593,16 +632,15 @@ export function town(m: Motion) {
       }
       blossoms(q, 1.27, 0.936)
     }
-    deciduous(p.at(side * 3.982, 0, 14.796), 4.725, 0xe296b8)
-    deciduous(p.at(side * 27.781, 0, 14.593), 4.43, 0xf491b7)
     bench(p.at(side * 5.582, 0, 1.738, -side * 1.299), 'town' + side)
-    cafe(p.at(side * 8.947, 0, 1.878), 'Town' + side + '_')
     waylight(p.at(side * 2.794, 0, 17.224), 0.942)
-    for (let j = 0; j < 4; j++) planter(p.at(side * (7.481 + j * 1.659), 0, 25.561), 1.532, 0.961)
   }
+  cafe(bay.at(-8.947, 0, 44.522, 0.132), 'Town1_')
+  cafe(bay.at(7.87, 0, 47, -0.206), 'Town-1_')
+  for (let j = 0; j < 4; j++) planter(bay.at(5.42 + j * 1.66, 0, 20.76), 1.53, 0.961)
   festoon(p.at(-3.217, 3.351, -4.448), 6.434, 9, 0.502, true)
   towerFirs(p)
   traveler(m, p.at(-5.676, 0, -2.812, 0.7), 'postman', '红笺', 0xec6883)
-  route(m, p.at(27.416, 0, 21.542, -2.63), 'hill')
-  route(m, p.at(-27.416, 0, 21.542, 2.76), 'courage')
+  route(m, p.at(30.92, 0, 24.33, -2.63), 'hill')
+  route(m, p.at(-37.25, 0, 24.33, 2.76), 'courage')
 }

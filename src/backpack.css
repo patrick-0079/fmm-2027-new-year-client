@@ -465,7 +465,7 @@ body:has(#hand-label:not([hidden])) #hints {
     bottom: 198px;
   }
   .touch #hud #speech {
-    max-width: 49vw;
+    max-width: min(430px, calc(100vw - 244px));
   }
   #inspect {
     flex-wrap: wrap;

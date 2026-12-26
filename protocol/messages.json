@@ -67,6 +67,14 @@
       "y:i24",
       "yaw:i24"
     ],
+    "fable": [
+      "type:fable",
+      "id:string",
+      "center:point",
+      "yaw:number",
+      "pitch:number",
+      "size:number"
+    ],
     "snowInput": [
       "tag:u8",
       "key:u32",

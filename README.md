@@ -2,6 +2,8 @@
 
 与朋友一起逛雪镇、换装、合影、放烟花。可从活动大厅进入花灯雀舍、花火斗地主、雪球大战和星愿大富翁。登录使用自建游戏服务器分配的账号。网页版使用固定服务器，支持触控和键鼠操作。F3 显示网络状态。
 
+沿运河走到海湾广场，从游乐园坐缆车上山，穿过玻璃海廊，或在相册书屋捡起一本立体书。按 G 看地图，按 End 翻游园册。收集藏品、完成挑战，可以组装七件会动的玩具。联机时每个账号的拾取、合成和书页进度独立保存。
+
 ## 从这里开始
 
 先按照[服务端说明](https://github.com/patrick-0079/fmm-2027-new-year-server#readme)启动回环服务，再在项目根目录执行 `npm ci`、`npm run dev:multiplayer`。用浏览器打开 `http://127.0.0.1:4390` 登录。`npm run build:multiplayer` 生成联机网页。账号存储、完整验证、配置和手动发布见[网页手册](web/README.md)，跨仓库验证见[联机开发手册](client/README.md)。
@@ -38,10 +40,11 @@ npm run dev
 | 命令 | 结果 |
 | --- | --- |
 | `npm test` | 核心规则、输入、场景、资源与发布检查 |
-| `npm run build` | 生成 `dist/`，含五个同源资源包和依赖许可 |
+| `npm run build` | 生成 `dist/`，含八个同源资源包、两份字体子集和依赖许可 |
+| `npm run test:starbay` | 验证寻路、书中三章、换档、游园册、合成与跨年观景 |
 | `npm run preview` | 在本机查看生产构建 |
 | `npm run test:release` | 用浏览器验证正式版交互和调试隔离 |
-| `npm run test:offline` | 对已生成的离线文件禁网启动并检查五个区域 |
+| `npm run test:offline` | 对已生成的离线文件禁网启动并检查八个区域 |
 | `npm run dev:debug` | 开发时启用调试面板 |
 | `npm run build:site:preview` | 为预览分支生成带调试面板、限制索引的站点 |
 

@@ -83,9 +83,9 @@ async function remap(page, reset = false) {
     assert.match(await page.innerText('#bindings-status'), /已用于.*向前/)
     await page.keyboard.press('r')
     assert.match(await page.innerText('#bindings-status'), /已用于.*雪球/)
-    await page.keyboard.press('End')
+    await page.keyboard.press('F8')
   }
-  const key = reset ? '0' : 'End'
+  const key = reset ? '0' : 'F8'
   assert.equal(await page.textContent(shortcut + ' kbd'), key)
   assert((await page.textContent('#room-help')).includes(key + '接受房间邀请或雪球约战'))
   await page.keyboard.press('x')
@@ -159,7 +159,7 @@ try {
     await see(q, '#games-open')
     if (game === 'doudizhu') await remap(q)
     if (game === 'snow') await remap(q, true)
-    const key = game === 'doudizhu' || game === 'property' ? 'End' : '0'
+    const key = game === 'doudizhu' || game === 'property' ? 'F8' : '0'
     const before = b.replies.length
     if (other === 'hall') await q.click('#games-open')
     if (game === 'mahjong') await q.keyboard.down('0')
@@ -227,7 +227,7 @@ try {
       await q.keyboard.up('0')
       assert(await q.isVisible(offer))
     }
-    await q.keyboard.press(key === 'End' ? '0' : 'End')
+    await q.keyboard.press(key === 'F8' ? '0' : 'F8')
     await q.keyboard.press('Shift+' + key)
     await q.keyboard.down('Control')
     await q.keyboard.press(key)
@@ -269,12 +269,12 @@ try {
   await p.keyboard.press('r')
   await p.click('[data-ice=invite][data-id="' + b.me.id + '"]')
   await see(q, direct)
-  await checkKeycap(q, direct, 'End')
+  await checkKeycap(q, direct, 'F8')
   const before = b.replies.length
   await q.keyboard.press('0')
   assert(await q.isVisible(direct))
   await screen(q, 'direct-duel')
-  await q.keyboard.press('End')
+  await q.keyboard.press('F8')
   await see(q, '.ice-battle:not([hidden])')
   await see(p, '.ice-battle:not([hidden])')
   assert.deepEqual(b.replies.slice(before), [{ op: 'answer', key: b.offers.at(-1).key, yes: true }])

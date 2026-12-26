@@ -49,7 +49,7 @@ try {
       })
     }, profile(badge))
     await p.goto(process.env.SITE_URL || server.resolvedUrls.local[0], { timeout: 60000 })
-    await p.waitForFunction(() => window.port?.districts().length === 5, null, { timeout: 60000 })
+    await p.waitForFunction(() => window.port?.districts().length === 8, null, { timeout: 60000 })
     assert.equal(await p.evaluate(() => !!window.game), false)
     assert.deepEqual(await progress(p), empty)
     await p.keyboard.press('v')

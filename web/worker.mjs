@@ -7,6 +7,7 @@ import { localRelease } from '../scripts/local-release.mjs'
 import { verifySite, waitForRelease } from '../scripts/publish-worker.mjs'
 import { prepareSite, configPath } from '../scripts/site.mjs'
 import { canonicalOrigin } from '../client/src/network/target.ts'
+import spec from '../protocol/version.json' with { type: 'json' }
 
 const env = loadEnv('multiplayer', process.cwd(), 'FMM_')
 const api = canonicalOrigin(env.FMM_API_ORIGIN || 'http://127.0.0.1:15790')
@@ -59,7 +60,7 @@ async function checkBuild() {
     )
   ).join('')
   assert(
-    scripts.includes(api) && scripts.includes('fmm-v5') && !scripts.includes('验收调试'),
+    scripts.includes(api) && scripts.includes(spec.protocol) && !scripts.includes('验收调试'),
     '请使用同一环境重新构建联机版'
   )
   assert(scripts.includes('退出登录') && scripts.includes('记住密码'))

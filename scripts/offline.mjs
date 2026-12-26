@@ -7,7 +7,12 @@ const entry = page.match(/<script type="module"[^>]*src="\.\/(assets\/[\w-]+\.js
 assert(entry && !page.includes('modulepreload'), '离线构建要求单一脚本')
 const script = await read(entry[1])
 const icon = Buffer.from(await read('star.svg')).toString('base64')
-const license = (await readFile('LICENSE', 'utf8')) + '\n\n' + (await read('third-party-licenses.md'))
+const license = [
+  await readFile('LICENSE', 'utf8'),
+  await read('third-party-licenses.md'),
+  await read('starbay-script-OFL.txt'),
+  await read('starbay-round-OFL.txt'),
+].join('\n\n')
 const html = page
   .replace(
     entry[0],

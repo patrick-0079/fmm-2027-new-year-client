@@ -149,6 +149,9 @@ export class Session {
     town: new Timeline(),
     courage: new Timeline(),
     hill: new Timeline(),
+    ridge: new Timeline(),
+    dream: new Timeline(),
+    tide: new Timeline(),
     meadow: new Timeline(),
   }
   readonly actor: number

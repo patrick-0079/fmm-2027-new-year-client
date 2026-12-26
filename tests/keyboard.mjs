@@ -42,7 +42,7 @@ try {
     }
   }
   await p.goto(server.resolvedUrls.local[0])
-  await p.waitForFunction(() => window.game?.sources.size === 5, null, { timeout: 30000 })
+  await p.waitForFunction(() => window.game?.worldLoaded, null, { timeout: 30000 })
   await shown('hud')
   const hud = {
     bag: 'B',

@@ -263,7 +263,6 @@ function boulevard(p: Part) {
       garland(q.at(0, 3.305, 0.168), 2.741)
       for (const i of [-1, 1]) planter(p.at(side * (12.731 + i * 1.171), 0, -20.512), 2.061, 0.878)
     }
-    for (let i = -1; i <= 1; i++) planter(p.at(side * 26.83, 0, 11.471 + i * 1.981, R), 1.919, 0.833)
   }
 }
 export function festival(m: Motion, zone: Zone) {
