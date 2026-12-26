@@ -2,6 +2,7 @@ import { getHost } from './host.ts'
 import { hints, onBindings, titleFor } from './bindings.ts'
 import type { Game } from './game.ts'
 import { Album, type Photo } from './album.ts'
+import { capturePNG } from './photo-encoder.ts'
 import { byId } from './input.ts'
 import './photos.css'
 
@@ -13,6 +14,10 @@ type Actions = {
   sound: (id: string) => void
   sync: () => void
 }
+function photoName(photo: Photo) {
+  return '芙芙的跨年夜-' + photo.location + '-' + photo.time.replaceAll(':', '-').replace('T', '_') + '.png'
+}
+
 export function cameraUI(game: Game, actions: Actions) {
   const album = new Album()
   const canvas = game.renderer.domElement
@@ -46,6 +51,8 @@ export function cameraUI(game: Game, actions: Actions) {
   const next = byId<HTMLButtonElement>('newer')
   const download = byId<HTMLButtonElement>('download-photo')
   const savePhoto = getHost()?.savePhoto
+  const handheld = !!getHost()?.screen?.handheld
+  const destination = handheld ? '系统相册' : '图片'
   const exportAction = savePhoto ? '导出' : '下载'
   if (savePhoto) download.querySelector('span')!.textContent = '导出 PNG'
   const remove = byId<HTMLButtonElement>('remove-photo')
@@ -121,9 +128,12 @@ export function cameraUI(game: Game, actions: Actions) {
     byId('photo-time').textContent = photo.time.replace('T', ' ')
     byId('photo-size').textContent = photo.width + ' × ' + photo.height
     download.disabled = remove.disabled = false
-    message.textContent = album.temporary(id)
-      ? '这张照片仅本次可见，请及时' + exportAction + '。'
-      : savePhoto
+    if (photo.autoSaved)
+      message.textContent = '已存至「' + destination + '／芙芙的跨年夜」。删除只移除游戏内副本。'
+    else if (album.temporary(id)) message.textContent = '这张照片仅本次可见，请及时' + exportAction + '。'
+    else if (photo.autoSaved === false) message.textContent = '拍摄时自动保存失败，可点「导出 PNG」另存。'
+    else
+      message.textContent = savePhoto
         ? '照片保存在应用内。清除数据或卸载前请先导出。'
         : '照片保存在此浏览器中，清除网站数据前请先下载。'
   }
@@ -176,16 +186,11 @@ export function cameraUI(game: Game, actions: Actions) {
   download.onclick = () => {
     if (!url || !selected) return
     clearConfirm()
-    const filename =
-      '芙芙的跨年夜-' +
-      selected.location +
-      '-' +
-      selected.time.replaceAll(':', '-').replace('T', '_') +
-      '.png'
+    const filename = photoName(selected)
     if (savePhoto) {
       const current = selected
       download.disabled = true
-      void savePhoto(current.blob, filename)
+      void savePhoto(current.blob, filename, 'export')
         .then((saved) => {
           if (selected === current) message.textContent = saved ? '已导出这张照片。' : '已取消导出。'
         })
@@ -351,47 +356,51 @@ export function cameraUI(game: Game, actions: Actions) {
         ],
         { duration: 232 }
       )
-    // Copy in the same frame as WebGL rendering. No preserved drawing
-    // buffer, extra renderer or webcam permissions are needed.
     busy = true
-    let encoding = true
-    const timer = window.setTimeout(failed, 8000)
-    function failed() {
-      if (!encoding) return
+    const pending = saveFrame(frame)
+    getHost()?.onPhotoSave?.(pending)
+  }
+  async function saveFrame(frame: Omit<Photo, 'blob'>) {
+    let blob: Blob
+    try {
+      blob = await capturePNG(canvas, handheld || touch())
+    } catch {
       game.session.note({ type: 'camera', action: 'error' })
-      window.clearTimeout(timer)
-      encoding = false
       busy = false
       if (isOpen()) message.textContent = '未能拍下照片，请重试。'
       else actions.tip('未能拍下照片，请重试')
+      return
     }
-    try {
-      canvas.toBlob(async (blob) => {
-        if (!encoding) return
-        if (!blob || !blob.size) return failed()
-        window.clearTimeout(timer)
-        encoding = false
-        const permanent = await album.save({ ...frame, blob })
-        game.session.note({ type: 'camera', action: 'saved' })
-        busy = false
-        if (isOpen()) return load()
-        clearPreview()
-        if (finder.hidden || byId('hud').hidden) {
-          if (permanent) actions.tip(touch() ? '已拍下照片，可在相册查看' : '已拍下照片，按 K 查看')
-          else actions.tip('照片仅本次可见，' + (touch() ? '请到相册' : '按 K ') + exportAction + '保存')
-          return
-        }
-        thumbURL = URL.createObjectURL(blob)
-        thumb.src = thumbURL
-        preview.querySelector('span')!.textContent = permanent
-          ? '已存入相册'
-          : '仅本次可见 · 请' + exportAction
-        preview.hidden = false
-        fade = window.setTimeout(clearPreview, permanent ? 3480 : 8150)
-      }, 'image/png')
-    } catch {
-      failed()
+    const photo: Photo = { ...frame, blob }
+    if (savePhoto) {
+      try {
+        photo.autoSaved = await savePhoto(blob, photoName(photo), 'automatic')
+      } catch {
+        photo.autoSaved = false
+      }
     }
+    const permanent = await album.save(photo)
+    game.session.note({ type: 'camera', action: 'saved' })
+    busy = false
+    if (isOpen()) return load()
+    clearPreview()
+    const saved = photo.autoSaved ? '已存入' + destination : ''
+    if (photo.autoSaved === false)
+      actions.tip(permanent ? '自动保存失败，可从游戏相册导出' : '照片仅本次可见，请立即从相册导出')
+    if (finder.hidden || byId('hud').hidden) {
+      if (saved) actions.tip(saved + '「芙芙的跨年夜」')
+      else if (!savePhoto) {
+        if (permanent) actions.tip(touch() ? '已拍下照片，可在相册查看' : '已拍下照片，按 K 查看')
+        else actions.tip('照片仅本次可见，' + (touch() ? '请到相册' : '按 K ') + exportAction + '保存')
+      }
+      return
+    }
+    thumbURL = URL.createObjectURL(blob)
+    thumb.src = thumbURL
+    preview.querySelector('span')!.textContent =
+      saved || (photo.autoSaved === false ? '请手动导出' : permanent ? '已存入相册' : '仅本次可见 · 请下载')
+    preview.hidden = false
+    fade = window.setTimeout(clearPreview, saved || (permanent && !savePhoto) ? 3480 : 8150)
   }
   byId('continue-photo').onclick = equip
   return { load, shoot, toggle, stand, zoom, sync, cancel, finishFrame, switchCamera, framing }

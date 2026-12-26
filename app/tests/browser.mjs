@@ -11,7 +11,88 @@ const server = await preview({
 })
 const browser = await launch()
 let page
+async function testPhotoDestination(runtime) {
+  const mobile = runtime === 'android'
+  page = await browser.newPage({
+    viewport: mobile ? { width: 812, height: 375 } : { width: 1280, height: 720 },
+    hasTouch: mobile,
+    isMobile: mobile,
+  })
+  const errors = watch(page)
+  await page.addInitScript((runtime) => {
+    window.copies = []
+    window.fmmNative = {
+      listen: () => () => {},
+      async request(command) {
+        if (command.action === 'info') return JSON.stringify({ runtime, version: '1.0.0' })
+        if (command.action !== 'photo') throw Error('Unexpected command')
+        window.copies.push(command)
+        if (window.copies.length === 1) throw Error('Storage unavailable')
+        if (window.copies.length === 4)
+          await new Promise((resolve) => {
+            window.finishWriting = resolve
+          })
+        return 'true'
+      },
+    }
+  }, runtime)
+  await page.goto(server.resolvedUrls.local[0])
+  await page.click('#choose-solo')
+  await page.waitForSelector('#hud')
+  if (!(await page.isVisible('#equip-camera'))) await page.click('#more-tools')
+  await page.click('#equip-camera')
+  await page.click('#shutter')
+  await page.waitForSelector('#last-shot')
+  assert.match(await page.innerText('#last-shot'), /手动导出/)
+  await page.click('#last-shot')
+  await page.waitForSelector('#remove-photo:enabled')
+  assert.match(await page.innerText('#photo-message'), /自动保存失败/)
+  await page.click('#download-photo')
+  await page.waitForFunction(() => document.getElementById('photo-message').textContent.includes('已导出'))
+  assert(await page.evaluate(() => window.copies[0].value === window.copies[1].value))
+  await page.click('#continue-photo')
+  await page.click('#shutter')
+  await page.waitForSelector('#last-shot')
+  assert.match(await page.innerText('#last-shot'), mobile ? /系统相册/ : /图片/)
+  await page.click('#last-shot')
+  await page.waitForSelector('#remove-photo:enabled')
+  assert.match(await page.innerText('#photo-message'), /删除只移除游戏内副本/)
+  assert.equal(await page.innerText('#photo-count'), '2 / 2')
+  await page.click('#remove-photo')
+  await page.click('#remove-photo')
+  await page.waitForFunction(() => document.getElementById('photo-count').textContent === '1 / 1')
+  assert.deepEqual(
+    await page.evaluate(() =>
+      window.copies.map((x) => [x.automatic, x.value.startsWith('iVBOR'), x.name.endsWith('.png')])
+    ),
+    [
+      [true, true, true],
+      [false, true, true],
+      [true, true, true],
+    ]
+  )
+  await page.click('#continue-photo')
+  await page.click('#shutter')
+  await page.waitForFunction(() => !!window.finishWriting)
+  await page.click('#menu')
+  await page.click('#return-home')
+  await page.click('#confirm-yes')
+  await page.waitForSelector('#welcome-confirm', { state: 'hidden' })
+  await page.evaluate(() => window.finishWriting())
+  await getHome(page)
+  await page.click('#choose-solo')
+  await page.waitForSelector('#hud')
+  if (!(await page.isVisible('#pictures'))) await page.click('#more-tools')
+  await page.click('#pictures')
+  await page.waitForFunction(() => document.getElementById('photo-count').textContent === '2 / 2')
+  assert.match(await page.innerText('#photo-message'), /删除只移除游戏内副本/)
+  assert.deepEqual(errors, [])
+  await page.close()
+  console.log('PASS', runtime, 'automatic photo, local failure, manual recovery and game-only deletion')
+}
 try {
+  await testPhotoDestination('android')
+  await testPhotoDestination('windows')
   for (const [width, height] of [
     [360, 740],
     [640, 320],

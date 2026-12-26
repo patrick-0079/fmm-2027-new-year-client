@@ -5,7 +5,9 @@ export type GameHost = {
   native?: boolean
   // Return false only when the host should handle navigation itself.
   onBack?: (handle: () => boolean) => void
-  savePhoto?: (photo: Blob, name: string) => Promise<boolean>
+  // Let the host finish a capture before it unloads the current profile.
+  onPhotoSave?: (pending: Promise<void>) => void
+  savePhoto?: (photo: Blob, name: string, mode: 'automatic' | 'export') => Promise<boolean>
   screen?: {
     handheld?: boolean
     fullscreen: () => boolean

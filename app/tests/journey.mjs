@@ -20,6 +20,21 @@ export async function returnHome(page) {
   await page.click('#confirm-yes')
   await getHome(page)
 }
+export async function takePhoto(page) {
+  if (!(await page.isVisible('#equip-camera'))) await page.click('#more-tools')
+  await page.click('#equip-camera')
+  await page.click('#shutter')
+  await page.waitForFunction(() => document.querySelector('#last-shot img').naturalWidth > 0)
+  assert.match(await page.innerText('#last-shot'), /已存入/)
+  const dimensions = await page
+    .locator('#last-shot img')
+    .evaluate((image) => [image.naturalWidth, image.naturalHeight])
+  await page.click('#last-shot')
+  await page.waitForSelector('#remove-photo:enabled')
+  assert.match(await page.innerText('#photo-message'), /删除只移除游戏内副本/)
+  await page.click('#back')
+  return dimensions
+}
 export async function addServer(page, target, label) {
   if (await page.isVisible('#add-server')) await page.click('#add-server')
   await page.fill('#server-form [name=name]', label)
