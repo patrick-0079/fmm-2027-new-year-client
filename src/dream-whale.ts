@@ -34,14 +34,17 @@ function body(q: Part) {
     [1.18, -1.04, 1.4],
     [0.87, -1.08, 0.92],
   ]
+  const pitch = 0.326
   for (const [i, [w, y, h]] of ribs.entries()) {
-    const z = (i - 10) * 0.326
+    const z = (i - 10) * pitch
     const top = y + h / 2
-    q.box(0, y, z, w * 1.99, h, 0.327, i % 5 === 2 ? 0xceebff : 0xd6efff, NEON)
-    q.box(0, top - 0.076, z, w * 1.68, 0.156, 0.33, 0xf9f5ff, LIGHT)
-    q.box(0, y - h * 0.36, z, w * 2.02, 0.148, 0.328, i % 2 ? ice : 0x80c9e7, LIGHT)
+    // End the ribs edge to edge. Stagger each trim run along the body so
+    // its end faces are distinct from the cut faces of the ribs.
+    q.box(0, y, z, w * 1.99, h, pitch, i % 5 === 2 ? 0xceebff : 0xd6efff, NEON)
+    q.box(0, top - 0.064, z + 0.012, w * 1.68, 0.156, pitch, 0xf9f5ff, LIGHT)
+    q.box(0, y - h * 0.36, z + 0.012, w * 2.02, 0.148, pitch, i % 2 ? ice : 0x80c9e7, LIGHT)
     for (const side of [-1, 1]) {
-      q.box(side * w, y - h * 0.17, z, 0.044, 0.163, 0.331, 0x79afe4, NEON)
+      q.box(side * w, y - h * 0.17, z - 0.012, 0.044, 0.163, pitch, 0x79afe4, NEON)
       if (i % 3 === 1 && i < 14) q.cube(side * w, y + h * 0.21, z, 0.137, gilt, LIGHT)
     }
   }
@@ -66,7 +69,7 @@ function fluke(q: Part) {
         s * (0.127 + 0.218 * i),
         0.127 * i,
         -0.506 - 0.074 * i,
-        0.289,
+        i ? 0.289 : 0.254,
         0.224,
         1.338 - i * 0.106,
         i < 6 ? 0xb2d3ff : ice,
@@ -138,7 +141,9 @@ export class WhaleVisit {
   private readonly centre = new T.Vector3()
   private readonly axis = new T.Vector3()
   constructor(g: Game) {
-    this.mesh = model(blockMaterial(g.u), body)
+    const material = blockMaterial(g.u)
+    material.defines.MOVING = 1
+    this.mesh = model(material, body)
     this.mesh.scale.setScalar(2.55)
     this.swim = articulate(this.mesh)
     g.scene.add(this.mesh)

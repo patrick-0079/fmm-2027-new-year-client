@@ -52,7 +52,7 @@ export function basin(p: Part) {
         z = 124 + 2 * j
       const hue = Math.sin(x * 0.199 + z * 0.311 + Math.sin(z * 0.61) + 0.676 * Math.cos(x * 0.72))
       const shore = hue > 0.37 ? 0x6cabb8 : hue > -0.45 ? 0x5894aa : 0x4d879e
-      p.box(x, -0.166, z, 2.002, 0.332, 2.002, tint(shore, 0.962 + rng() * 0.074))
+      p.box(x, -0.166, z, 2, 0.332, 2, tint(shore, 0.962 + rng() * 0.074))
       if (rng() < 0.332)
         p.box(
           x + rng() - 0.5,

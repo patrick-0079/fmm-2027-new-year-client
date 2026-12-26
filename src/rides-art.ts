@@ -16,6 +16,7 @@ import {
   walnut,
 } from './blocks.ts'
 import type { Motion } from './district.ts'
+import { carouselShell, panels } from './carousel-shell.ts'
 import {
   type GuestRide,
   type Rides,
@@ -194,25 +195,20 @@ function steed(q: Part, id: string) {
     q.box(0, -0.024, -0.745, 0.26, 0.47, 0.24, col)
     q.cube(0, 0.234, -0.745, 0.245, snow)
   } else q.cube(0, -0.145, -0.684, 0.239, col)
-  q.box(0, 0.961, 0.505, 0.079, 2.04, 0.079, gold, BEAM)
+  q.box(0, 1.5, 0.505, 0.079, 3.12, 0.079, gold, BEAM)
   q.box(0, 0.482, 0.345, 0.79, 0.083, 0.078, indigo)
 }
 function merry(m: Motion) {
   const p = m.b.root.at(carousel.x, 0, carousel.z)
-  // Twelve curved stripes are assembled from overlapping radial strips.
-  for (let i = 0; i < 24; i++) {
-    const a = (i * tau) / 24
+  m.surface(p, carouselShell)
+  for (let i = 0; i < panels; i++) {
+    const a = (i * tau) / panels
     const q = p.at(0, 0, 0, a)
-    q.box(0, 0.105, 2.47, 1.31, 0.21, 4.94, i % 2 ? 0xe4907d : cream, WOOD)
-    q.box(0, 0.105, 4.95, 1.289, 0.219, 0.15, gold)
-    q.box(0, 0.21, 4.95, 1.289, 0.061, 0.106, honey, LIGHT)
-    for (let j = 0; j < 7; j++) {
-      const r = (j + 0.48) * 0.755
-      q.box(0, 5.27 - j * 0.253, r, (j + 1) * 0.2, 0.271, 0.785, i % 2 ? 0xe75a7a : cream, SOFT)
+    q.glyph(i % 2 ? star : heart, 0, 3.64, 5.325, 0.078, 0.053, honey, LIGHT)
+    if (i % 6 === 0) {
+      q.box(0, 1.92, 0.92, 0.105, 3.1, 0.094, gold, BEAM)
+      q.glyph(i % 12 ? star : heart, 0, 2.23, 0.986, 0.087, 0.061, honey, LIGHT)
     }
-    q.box(0, 3.57, 5.11, 1.36, 0.245, 0.32, ruby)
-    q.box(0, 3.412, 5.16, 1.33, 0.074, 0.17, honey, LIGHT)
-    q.glyph(i % 2 ? star : heart, 0, 3.64, 5.316, 0.078, 0.053, honey, LIGHT)
     if (i % 4 === 0) {
       q.light(0, 3.51, 3.83, 4.23, 2.78)
       q.glow(0, 3.358, 5.18, 1.6, 0.4)
@@ -220,6 +216,8 @@ function merry(m: Motion) {
   }
   for (let i = 0; i < 4; i++) p.at(0, 0, 0, (i * Math.PI) / 8).block(0, 0, 9.68, 1.95, 0.21)
   p.solid(0, 1.91, 0, 1.72, 3.82, 1.72, teal)
+  p.box(0, 0.322, 0, 1.87, 0.221, 1.87, gold)
+  p.box(0, 3.589, 0, 1.88, 0.196, 1.88, gold)
   p.box(0, 5.8, 0, 0.15, 1.85, 0.15, gold)
   p.glyph(star, 0, 6.48, 0, 0.22, 0.27, honey, LIGHT)
   for (let i = 0; i < carousel.count; i++) {

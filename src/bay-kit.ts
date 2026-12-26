@@ -91,8 +91,13 @@ export function pane(p: Part, w: number, h: number, shade = 0xffc27c) {
   p.box(0, -h / 2, 0.067, w + 0.2, 0.14, 0.32, cream)
   p.light(0, -0.247, 0.412, 3.67, 0.911)
 }
-export function railing(p: Part, w: number, color = teal, icy = false, h = 1.1) {
+export function railing(p: Part, w: number, color = teal, icy = false, h = 1.1, inset = 0) {
   p.block(0, 0, w, 0.174, h, 0, false)
+  // Trim a shared post from the start (+) or end (-) of the model only.
+  if (inset) {
+    p = p.at(inset / 2, 0, 0)
+    w -= Math.abs(inset)
+  }
   for (const y of [0.205, h - 0.064]) p.box(0, y, 0, w, 0.126, 0.161, color, WOOD)
   if (icy) p.box(0, h + 0.016, 0, w, 0.054, 0.168, snow, SNOW)
   const n = Math.ceil(w / 1.26)
