@@ -164,6 +164,66 @@ try {
   await p.waitForSelector('#last-shot:visible')
   await key('k')
   await photoCount(3)
+  await key('x')
+  // The album can open before another animation frame, especially at 30 fps.
+  // Hold the encoder to check that the previous photo is not actionable.
+  await p.evaluate(() => {
+    const canvas = document.getElementById('world')
+    const toBlob = canvas.toBlob.bind(canvas)
+    canvas.toBlob = (callback, ...args) => {
+      delete canvas.toBlob
+      const gate = new Promise((resolve) => (window.releaseShot = resolve))
+      toBlob((blob) => gate.then(() => callback(blob)), ...args)
+    }
+    document.getElementById('shutter').click()
+    document.getElementById('pictures').click()
+  })
+  await p.waitForSelector('#photo-page:visible')
+  assert.match(await p.innerText('#photo-message'), /正在保存新照片/)
+  assert.equal(await p.isVisible('#photo-sheet'), false)
+  assert.equal(await p.isEnabled('#remove-photo'), false)
+  await p.evaluate(() => window.releaseShot())
+  await photoCount(4)
+  assert.equal(await p.isEnabled('#remove-photo'), true)
+  await key('x')
+  await p.evaluate(() => {
+    document.getElementById('shutter').click()
+    document.getElementById('menu').click()
+  })
+  await p.waitForSelector('#options:visible')
+  await key('x')
+  await key('k')
+  await photoCount(5)
+  await key('x')
+  await p.evaluate(() => {
+    const canvas = document.getElementById('world')
+    canvas.toBlob = (callback) => {
+      delete canvas.toBlob
+      callback(null)
+    }
+    document.getElementById('shutter').click()
+    document.getElementById('pictures').click()
+  })
+  await photoCount(5)
+  assert.match(await p.innerText('#photo-message'), /未能拍下新照片/)
+  assert.equal(await p.isEnabled('#download-photo'), true)
+  await key('x')
+  const pause = await p.evaluate(() => {
+    const before = game.time
+    document.getElementById('shutter').click()
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+    try {
+      document.dispatchEvent(new Event('visibilitychange'))
+      return { elapsed: game.time - before, pending: game.takingPhoto }
+    } finally {
+      delete document.hidden
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+  })
+  assert.deepEqual(pause, { elapsed: 0, pending: false })
+  await key('k')
+  await photoCount(6)
+  console.log('PASS 快门后同一帧打开相册、设置或暂停，保存过程中不显示上一张，失败后可读回旧图')
   assert.deepEqual(errors, [])
   await p.close()
   console.log('PASS 衣橱穿搭、相机手持、第一人称去手臂和线框、自拍、相册持久化和二次确认删除')
