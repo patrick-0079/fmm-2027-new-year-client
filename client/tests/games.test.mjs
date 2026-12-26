@@ -39,6 +39,13 @@ test('invite remapping shares conflicts across lobbies and survives save, reload
   const legacy = new Keymap(actions, { acceptInvite: 'End' })
   assert(acceptsInviteKey(legacy, { code: 'End', key: 'End' }))
   assert.equal(legacy.code('End', 'play'), 'F8')
+  const both = new Keymap(actions, { acceptInvite: 'End', bag: 'Quote' })
+  assert(acceptsInviteKey(both, { code: 'End', key: 'End' }))
+  assert.equal(both.command('Quote'), 'KeyB')
+  assert.equal(both.command('F8'), 'End')
+  assert.equal(both.command('F2'), 'Quote')
+  assert.equal(keys.bind('bag', 'F2'), '')
+  assert.equal(keys.bind('bag', 'KeyB'), '')
   assert.equal(keys.bind('acceptInvite', 'F8'), '')
   const restored = new Keymap(actions, keys.saved())
   for (const scope of ['play', 'camera', 'lobby', 'mahjong', 'doudizhu', 'property']) {
