@@ -28,8 +28,8 @@ function countScreen(m: Motion, p: Part) {
   const ctx = canvas.getContext('2d')!
   const tex = new T.CanvasTexture(canvas)
   tex.colorSpace = T.SRGBColorSpace
-  tex.generateMipmaps = false
-  tex.minFilter = T.LinearFilter
+  tex.minFilter = T.LinearMipmapLinearFilter
+  tex.anisotropy = 4
   const display = new T.Mesh(new T.PlaneGeometry(10.189, 4.564), new T.MeshBasicMaterial({ map: tex }))
   const screen = frame.at(0, 0, 0.561)
   display.position.set(screen.x, screen.y, screen.z)

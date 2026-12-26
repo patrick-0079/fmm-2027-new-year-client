@@ -37,7 +37,8 @@ let stage = '启动临时入口'
 
 // The hooks place each player on a surveyed, unobstructed floor. Everything
 // else goes through ordinary controls and the unmodified login/room protocol.
-// These two readouts exist only in this Vite test process.
+// These readouts and the delayed acknowledgement exist only in this Vite
+// test. The real Rust server still has to confirm each find.
 const site = await createServer({
   configFile: resolve('client/vite.config.ts'),
   mode: 'multiplayer',
@@ -48,6 +49,15 @@ const site = await createServer({
       name: 'observe-starbay-test',
       enforce: 'pre',
       transform(source, id) {
+        if (id.endsWith('/client/src/session/room.ts'))
+          return source.replace(
+            'this.finds.delete(key)',
+            `if (window.receipts) {
+              window.receipts.push(() => this.confirmFind(key))
+              return
+            }
+            this.finds.delete(key)`
+          )
         if (id.endsWith('/src/start.ts'))
           return source.replace(
             'if (__GAME_DEBUG__ && import.meta.env.DEV) Object.assign(window, { game, audio })',
@@ -336,7 +346,33 @@ try {
   await interact(b, 'dreamIndex2')
   assert(await b.page.evaluate(() => game.location !== '树梢乐园' && !game.dreamBook.busy))
   await verify(b, second)
+  stage = '延迟回执时取消、重试退出'
+  await b.page.evaluate(() => (window.receipts = []))
+  await interact(b, 'dreamFold')
+  await b.page.waitForFunction(() => window.receipts.length && starbay.pending() === 1)
+  const leave = () => b.page.evaluate(() => document.querySelector('#leave-room').click())
+  await leave()
+  const prompt = b.page.locator('#room-saving')
+  await prompt.waitFor()
+  assert(await prompt.getByText('仍然退出').isDisabled())
+  await prompt.getByText('取消退出').click()
+  assert(await b.page.evaluate(() => starbay.pending() === 1 && game.dreamBook.save().folded))
+  await leave()
+  await b.page.waitForSelector('#room-saving[open] button:last-child:enabled')
+  await b.page.evaluate(() => {
+    const receipts = window.receipts
+    delete window.receipts
+    for (const ack of receipts) ack()
+  })
+  await b.page.waitForSelector('#room-state[data-ready]')
+  assert(!(await prompt.isVisible()))
+  await login(b, 1, [...second, 'paperStairs'])
+  await bookmark(b, 1, true)
   await logout(b)
+  await login(b, 0, first)
+  await bookmark(b, 2, true)
+  await logout(b)
+  console.log('PASS 收集回执延迟可取消退出，确认后自动退出，换号与重登均独立')
   for (const client of peers) {
     assert(!client.invalid)
     assert.equal(client.denied, 0)

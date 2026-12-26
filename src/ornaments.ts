@@ -27,7 +27,14 @@ export function pin(p: Part, id: Exclude<Pin, 'none' | 'clip'>) {
     p.box(0.032, 0.065, 0.016, 0.087, 0.057, 0.059, 0x71b451)
   } else if (id === 'pearl') {
     for (let j = 0; j < 4; j++)
-      p.cube(-0.057 + j * 0.037, -0.027 + j * 0.019, 0.012, j === 2 ? 0.055 : 0.041, 0xfff7dd, SOFT)
+      p.cube(
+        -0.057 + j * 0.037,
+        -0.027 + j * 0.019,
+        j ? 0.015 : 0.01,
+        j === 2 ? 0.055 : 0.041,
+        0xfff7dd,
+        SOFT
+      )
   } else {
     for (const i of [-1, 1]) {
       p.box(i * 0.059, 0.02, 0.018, 0.081, 0.104, 0.064, 0xdf3752, SOFT)
@@ -48,13 +55,14 @@ export function collar(p: Part, id: Collar) {
     p.box(0, 1.229, 0.016, 0.412, 0.084, 0.313, 0xffffff, panel.lining)
     p.box(0, 1.166, 0.051, 0.406, 0.061, 0.265, 0xffffff, panel.bow)
     p.box(-0.095, 1.085, 0.162, 0.096, 0.15, 0.05, 0xffffff, panel.lining)
-    p.box(-0.095, 1.049, 0.167, 0.098, 0.031, 0.054, 0xffffff, panel.bow)
+    p.box(-0.095, 1.049, 0.173, 0.108, 0.031, 0.062, 0xffffff, panel.bow)
   } else if (id === 'sailor' || id === 'tie') {
     const color = id === 'sailor' ? 0x345183 : 0xffdf9c
     for (const i of [-1, 1])
       for (let j = 0; j < 4; j++) {
-        p.box(i * (0.143 - j * 0.034), 1.207 - j * 0.03, 0.159, 0.061, 0.065, 0.048, color)
-        if (id === 'sailor') p.cube(i * (0.154 - j * 0.034), 1.203 - j * 0.03, 0.191, 0.024, cream)
+        const depth = 0.156 + 0.004 * j
+        p.box(i * (0.143 - j * 0.034), 1.207 - j * 0.03, depth, 0.061, 0.065, 0.048, color)
+        if (id === 'sailor') p.cube(i * (0.154 - j * 0.034), 1.203 - j * 0.03, depth + 0.032, 0.024, cream)
       }
     p.box(0, 1.057, 0.188, 0.067, 0.14, 0.047, 0xffffff, panel.bow)
     p.cube(0, 1.118, 0.186, 0.076, 0xffffff, panel.tie)
@@ -120,5 +128,12 @@ export function charm(p: Part, id: Charm) {
   }
   if (id === 'fox')
     for (let i = 0; i < 4; i++)
-      p.cube(0.016 * i, -0.129 - i * 0.036, 0.01, i === 3 ? 0.047 : 0.076, i >= 2 ? cream : 0xec8548, SOFT)
+      p.cube(
+        0.016 * i,
+        -0.129 - i * 0.036,
+        0.004 + i * 0.006,
+        i === 3 ? 0.047 : 0.076,
+        i >= 2 ? cream : 0xec8548,
+        SOFT
+      )
 }

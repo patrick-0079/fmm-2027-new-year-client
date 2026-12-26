@@ -231,6 +231,103 @@ test('the strongest valid milestone survives either load order without replaying
   assert.deepEqual(g.events, [])
 })
 
+function journalReader(reduced = true) {
+  const scene = reader()
+  const { g, book } = scene
+  g.reduced = reduced
+  const receipts = []
+  g.passport.onRecord = (id) => receipts.push(id)
+  book.onProgress = (id) => g.passport.collect(id)
+  function load(marks) {
+    g.passport.restore({ version: 1, marks })
+    book.restore(g.passport.bookmark())
+    book.bind(g)
+  }
+  return { ...scene, load, receipts }
+}
+
+test('a sparse final bookmark lets its reader recover each missing stamp by replaying that action', () => {
+  const { g, book, use, visit, step, receipts, load } = journalReader()
+  load([
+    'bookTaken',
+    'bookPage2',
+    'bookPage3',
+    'whaleHome',
+    'keepsakeWhale1',
+    'keepsakeWhale2',
+    'keepsakeWhale3',
+  ])
+  assert.ok(book.completed)
+  const saved = book.save()
+  use('bayBook')
+  visit('dreamLight')
+  visit('dreamLight')
+  assert.deepEqual(receipts, [])
+  visit('dreamFold')
+  visit('dreamFold')
+  assert.deepEqual(receipts, ['paperStairs'])
+  visit('dreamIndex2')
+  visit('dreamWheel')
+  step(12)
+  step(0.02, true)
+  assert.deepEqual(receipts, ['paperStairs'])
+  assert.equal(g.passport.ready('whale'), false)
+
+  // Park in mid-ride and mount another journal in the very same book.
+  visit('dreamWheel')
+  step(12)
+  const first = g.passport.save()
+  const resume = book.park(g)
+  load(['bookTaken'])
+  step(20)
+  assert.deepEqual(g.passport.save().marks, ['bookTaken'])
+  assert.equal(book.completed, false)
+  assert.deepEqual(receipts, ['paperStairs'])
+  load(first.marks)
+  resume()
+  assert.ok(!book.riding)
+  assert.deepEqual(receipts, ['paperStairs'])
+  for (let i = 0; i < 2; i++) {
+    visit('dreamWheel')
+    step(dreamRides.dreamWheel.seconds)
+    assert.deepEqual(receipts, ['paperStairs', 'treeStar'])
+    assert.deepEqual(book.save(), saved)
+  }
+  assert.ok(g.passport.craft('whale'))
+  assert.ok(g.passport.unlocked('whale'))
+})
+
+test('advancing a sparse bookmark never credits unrelated earlier steps', () => {
+  const { g, book, use, visit, step, receipts, load } = journalReader()
+  load(['bookTaken', 'bookPage3'])
+  use('bayBook')
+  visit('dreamIndex3')
+  visit('dreamWhale')
+  step(dreamRides.dreamWhale.seconds)
+  assert.ok(book.completed)
+  assert.deepEqual(receipts, ['whaleHome'])
+  assert.deepEqual(g.passport.save().marks, ['bookTaken', 'bookPage3', 'whaleHome'])
+})
+
+test('missing page receipts require actually reopening the book and landing on the page', () => {
+  const { g, book, use, visit, step, receipts, load } = journalReader(false)
+  load(['whaleHome'])
+  assert.deepEqual(receipts, [])
+  use('bayBook')
+  step(2)
+  visit('dreamIndex3')
+  step(0.4)
+  assert.deepEqual(receipts, ['bookTaken'])
+  step(1.6)
+  assert.deepEqual(receipts, ['bookTaken', 'bookPage3'])
+  visit('dreamBack2')
+  step(2)
+  assert.deepEqual(receipts, ['bookTaken', 'bookPage3', 'bookPage2'])
+  assert.ok(book.completed)
+  assert.equal(book.save().page, 3)
+  assert.equal(g.passport.progress('whale'), 1)
+})
+
 test('late stairs and queued stamps leave a safe foothold and do not interrupt a ride or a page turn', () => {
   const { g, book, step, use, visit, start, snapshot } = reader()
   use('bayBook')
@@ -382,7 +479,7 @@ test('vehicle paths and stops keep the tallest passenger clear of the scenery', 
 })
 
 test('pickup, chapter gates, personal effects, wheel inversion and the whale ending preserve the exact bookmark', () => {
-  const { g, book, start, snapshot, step, use, visit } = reader()
+  const { g, book, start, snapshot, step, use, visit, receipts } = journalReader(false)
   const other = reader()
   assert.match(book.title('bayBook'), /捡起/)
   use('bayBook')
@@ -449,6 +546,7 @@ test('pickup, chapter gates, personal effects, wheel inversion and the whale end
   )
   assert.equal(other.book.completed, false)
   assert.equal(stageFor(other.g.districts.get('dream').motion).star, false)
+  assert.deepEqual(receipts, ['bookTaken', 'paperStairs', 'bookPage2', 'treeStar', 'bookPage3', 'whaleHome'])
 })
 
 test('all rides support a jump or action to return and ordinary teleport cancels local animations', () => {

@@ -81,6 +81,7 @@ export function atlas(game: Game) {
   let tile: Tile | undefined
   let view: View
   let selected: Destination | undefined, guide: Destination | undefined
+  const guides = new WeakMap<object, Destination>()
   let route: WalkingRoute | undefined
   let blocks = 0,
     revision = 0,
@@ -417,6 +418,16 @@ export function atlas(game: Game) {
     )
   }
   return {
+    switchProfile(from: object, to: object) {
+      if (guide) guides.set(from, guide)
+      else guides.delete(from)
+      touches.clear()
+      tap = hits = selected = group = undefined
+      guideTo()
+      // The returning player's pose is restored after the profile. Wait
+      // until the next frame to calculate a route from that position.
+      guide = guides.get(to)
+    },
     open() {
       current = local()
       panel.querySelector('h2')!.textContent =

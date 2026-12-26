@@ -96,9 +96,9 @@ export function meadowKit(p: Part) {
     const n = Math.abs(j),
       h = 0.674 - n * n * 0.019
     const q = shrine.at(0.085 * j, 0.668, -0.079 + n * 0.03)
-    q.box(0, h / 2, 0, 0.089, h, 0.133, j % 2 ? 0xe7a1bc : 0xffc7d5, SOFT)
-    q.cube(0, h, 0, 0.09, cream)
-    q.box(0, 0.034, 0.143, 0.093, 0.057, 0.359, 0xf9a4b3)
+    q.box(0, h / 2, 0, 0.085, h, 0.133, j % 2 ? 0xe7a1bc : 0xffc7d5, SOFT)
+    q.cube(0, h, 0, 0.085, cream)
+    q.box(0, 0.034, 0.143, 0.085, 0.057, 0.359, 0xf9a4b3)
   }
   shrine.cube(0, 0.833, 0.158, 0.211, 0xa3faff, LIGHT)
   shrine.box(0, 0.833, 0.164, 0.154, 0.279, 0.171, 0xdafaff, LIGHT)

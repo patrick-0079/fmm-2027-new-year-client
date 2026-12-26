@@ -17,11 +17,18 @@ export function paths(m: Motion) {
       else
         for (let i = -4; i <= 4; i++)
           row.box(i * 0.449, 0.004, 0, 0.445, 0.047, len / steps - 0.005, j % 2 ? 0xd3ad99 : 0xe2c1ae)
+      // Leave a short overhang of snow where the stone meets a gatepost.
+      const lip = j === steps - 1 ? 0.022 : 0
       for (const side of [-1, 1]) {
-        row.box(2.212 * side, 0.116, 0, 0.381, 0.237, len / steps, cream)
-        row.box(2.284 * side, 0.258, 0, 0.296, 0.085, len / steps + 0.002, snow, SNOW)
+        row.box(2.212 * side, 0.108, -lip / 2, 0.381, 0.253, len / steps - lip, cream)
+        row.box(2.284 * side, 0.258, 0, 0.296, 0.085, len / steps, snow, SNOW)
         if (j % 10 === 4) waylight(row.at(2.263 * side, 0.224, 0), 0.813)
-        else if (j % 2 === 0) blossoms(row.at(side * 2.423, 0.139, 0, R), 0.664, 0.844, !wood)
+        else if (j % 2 === 0) {
+          // The northern town approaches start inside a hedge. Keep the
+          // first two sprays between the hedge and the bridge light.
+          const inset = q.z === 17 ? Math.max(0, 1 - j / 4) * 0.62 : 0
+          blossoms(row.at(side * 2.284, 0.172, inset, R), 0.664, 0.844, !wood)
+        }
       }
     }
     for (const i of [-1, 1]) q.block(i * 2.22, len * 0.5, 0.28, len + 0.28, 0.301, -0.032, false)
@@ -38,9 +45,11 @@ export function paths(m: Motion) {
     [-34, 17, Math.PI, 3.642],
   ]) {
     const q = p.at(x, 0, z, angle)
+    // Set the stone below the neighbouring valley's camera mosaics,
+    // including their dark outlines and rings of guide tiles.
     for (let j = 0; j < len / 0.461; j++) {
       for (let i = -2; i <= 2; i++)
-        q.box(0.524 * i, 0.025, 0.45 * j, 0.493, 0.056, 0.43, j % 2 ? 0xdab58d : 0xeacda8)
+        q.box(0.524 * i, 0.005, 0.45 * j, 0.493, 0.033, 0.43, j % 2 ? 0xdab58d : 0xeacda8)
     }
   }
   // Join the archways to the paving on both banks and the moon pavilion.

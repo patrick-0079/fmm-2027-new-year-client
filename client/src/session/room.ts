@@ -25,7 +25,7 @@ import { PropertyClub } from '../property/club.ts'
 import type { ActivityHost } from '../../../src/start.ts'
 import { shift, transform } from '../space.ts'
 
-export type Resume = { pose: Pose; meadow: boolean }
+export type Resume = { pose: Pose; meadow: boolean; navigation?: object }
 export type View = {
   invites: { allow: boolean }
   beforeMount?: () => void
@@ -72,10 +72,13 @@ export class Room {
   private meadow = false
   private switching = 0
   private arrivingUntil = 0
+  // An opaque key for local navigation only. The login flow drops Resume
+  // on sign-out and never serializes the key or sends it to the server.
+  private navigation = {}
   resume(): Resume | undefined {
     const pose = this.api.readResumePose(),
       origin = this.api.meadowOrigin()
-    if (pose) return { pose: shift(pose, origin, 1), meadow: !!origin }
+    if (pose) return { pose: shift(pose, origin, 1), meadow: !!origin, navigation: this.navigation }
   }
   private nextPose = 0
   private sentAt = 0
@@ -383,6 +386,7 @@ export class Room {
     this.self = m.id
     // Never replay a previous incarnation's progress after a server reset.
     if (this.finds.epoch !== m.epoch) this.finds.clear()
+    else if (resume?.navigation) this.navigation = resume.navigation
     this.finds.epoch = m.epoch
     for (const [category, id] of m.pending ?? []) {
       this.finds.set(category + '/' + id, { type: 'collection', category, id } as Find)
@@ -402,7 +406,7 @@ export class Room {
     const fromField = !!a.meadowOrigin()
     this.stats.online = m.online
     this.off.push(a.shareMeadow(m.meadowSeed))
-    this.off.push(a.useProfile(m.profile))
+    this.off.push(a.useProfile(m.profile, this.navigation))
     a.starlight(null, m.starlight)
     this.off.push(() => a.starlight(null, false))
     this.off.push(() => this.clearPeers())

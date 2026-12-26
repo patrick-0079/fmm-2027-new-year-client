@@ -86,7 +86,9 @@ function pier(q: Part, width: number, depth: number) {
 function guard(p: Part, x0: number, z0: number, x1: number, z1: number, high = false) {
   const len = Math.hypot(x1 - x0, z1 - z0)
   const q = p.at((x0 + x1) * 0.5, 0, (z0 + z1) * 0.5, Math.atan2(z0 - z1, x1 - x0))
-  railing(q, len, teal, true, high ? 1.742 : 1.156)
+  // At the shoreline the town already owns the corner post. Recess the
+  // wooden rails past its crossbar, keeping the guard continuous for feet.
+  railing(q, len, teal, true, high ? 1.742 : 1.156, z0 === 117 ? 0.135 : 0)
   const n = Math.ceil(len / 4.9)
   for (let i = 0; i < n; i++) {
     const x = ((i + 0.5) / n - 0.5) * len
@@ -275,7 +277,8 @@ export function ship(m: Motion, world: Part) {
   for (let i = 0; i < 23; i++) {
     const z = 9.5 - i,
       half = 5.6 - 0.091 * Math.max(0, i - 15) ** 2
-    p.solid(0, -0.238, z, 2 * half, 0.476, 1.002, i % 2 ? 0xb9754b : 0xc48a57, WOOD)
+    p.box(0, -0.238, z, 2 * half, 0.476, 1, i % 2 ? 0xb9754b : 0xc48a57, WOOD)
+    p.block(0, z, 2 * half, 1.002, 0, -0.476)
     for (let j = 0; j < 4; j++) {
       const width = half * (2 - j * 0.354)
       p.solid(0, -0.81 - j * 0.756, z, width, 0.771, 1, j === 1 ? 0xc74845 : 0x75414a, WOOD)

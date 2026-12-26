@@ -46,37 +46,100 @@ import { rink } from './rides.ts'
 import { reflectedHero } from './rides-art.ts'
 import { tint } from './lighting.ts'
 
-function lanes(p: Part) {
-  // Different paving along the lantern axis, outer loop and raised platforms.
-  for (const [x, z, w, d, angle, col] of [
-    [74.5, 86, 4.7, 37, R, 0xd5968a],
-    [64.65, 107.05, 2.72, 17.3, R, 0x80b7ce],
-    [73.91, 88.91, 2.44, 54, 0, 0x80b7ce],
-    [95.02, 105.5, 2.17, 21, 0, 0xa79ed5],
-    [84.44, 92.04, 2.12, 21.86, R, 0xb88dbe],
-    [81.33, 74.73, 2.18, 20, 0, 0x93adb6],
-    [97.16, 74.45, 2.18, 31.73, R, 0x81b2c7],
-    [111, 85.1, 2.13, 26, R, 0xaaa4d4],
-    [66, 61.86, 2.17, 18, R, 0xb29175],
-    [66.44, 42, 2.37, 20.56, R, 0xc9a080],
-  ]) {
-    const lane = p.at(x, 0, z, angle),
-      n = Math.ceil(d * 0.79)
-    for (let j = 0; j < n; j++) {
-      const dz = d * ((j + 0.5) / n - 0.5)
-      lane.box(0, 0.009, dz, w, 0.052, d / n - 0.028, tint(col, j % 2 ? 1.14 : 1.25))
-      for (const side of [-1, 1])
-        lane.box(
-          side * w * 0.487,
-          0.031,
-          dz,
-          0.137,
-          0.029,
-          d / n - 0.018,
-          j % 4 ? cream : honey,
-          j % 4 ? 0 : LIGHT
-        )
+// Sorted centre lines. A branch ends at the axis of the walk it joins.
+type Lane = [axis: number, start: number, end: number, width: number, color: number]
+const rows: Lane[] = [
+  [42, 56.16, 76.72, 2.37, 0xc9a080],
+  [61.86, 57, 73.91, 2.17, 0xb29175],
+  [74.45, 81.33, 113.025, 2.18, 0x81b2c7],
+  [85.1, 98, 124, 2.13, 0xaaa4d4],
+  [86, 56, 93, 4.7, 0xd5968a],
+  [92.04, 73.91, 95.02, 2.12, 0xb88dbe],
+  [107.05, 56, 73.91, 2.72, 0x80b7ce],
+]
+const columns: Lane[] = [
+  [73.91, 61.86, 115.91, 2.44, 0x80b7ce],
+  [81.33, 64.73, 86, 2.18, 0x93adb6],
+  [95.02, 92.04, 116, 2.17, 0xa79ed5],
+]
+const rim = 0.165
+function tile(p: Part, l: number, r: number, t: number, b: number, color: number) {
+  p.box(
+    (l + r) / 2,
+    0.009,
+    (t + b) / 2,
+    r - l - 0.028,
+    0.052,
+    b - t - 0.028,
+    color,
+    color === honey ? LIGHT : 0
+  )
+}
+function crossing(p: Part, [z, west, east, d, color]: Lane, [x, north, south, w]: Lane) {
+  let l = x - w / 2,
+    r = x + w / 2,
+    t = z - d / 2,
+    b = z + d / 2
+  // Trim the second border to the first at elbows. Open arms get no curb.
+  if (x === west) {
+    tile(p, l, l + rim, t, b, cream)
+    l += rim
+  } else if (x === east) {
+    tile(p, r - rim, r, t, b, cream)
+    r -= rim
+  }
+  if (z === north) {
+    tile(p, l, r, t, t + rim, cream)
+    t += rim
+  } else if (z === south) {
+    tile(p, l, r, b - rim, b, cream)
+    b -= rim
+  }
+  // Cut the four-pointed brass star into the paving itself. No decals.
+  const s = Math.min(w, d) * 0.093
+  tile(p, l, r, t, z - 2.5 * s, tint(color, 1.14))
+  tile(p, l, r, z + 2.5 * s, b, tint(color, 1.14))
+  for (let i = -2; i <= 2; i++) {
+    const reach = s * (i === 0 ? 2.5 : 1.5 - Math.abs(i) * 0.5)
+    const a = z + (i - 0.5) * s,
+      end = a + s
+    tile(p, l, x - reach, a, end, color)
+    tile(p, x - reach, x + reach, a, end, honey)
+    tile(p, x + reach, r, a, end, color)
+  }
+}
+function pave(p: Part, road: Lane, others: Lane[], horizontal: boolean) {
+  const [axis, start, end, width, color] = road
+  const lane = horizontal ? p.at(0, 0, axis, R) : p.at(axis, 0, 0)
+  const half = width / 2
+  let cursor = start
+  function stretch(to: number) {
+    if (to <= cursor) return
+    const n = Math.max(1, Math.round((to - cursor) * 0.79))
+    const step = (to - cursor) / n
+    for (let i = 0; i < n; i++) {
+      const a = cursor + i * step,
+        b = a + step
+      const border = i % 4 ? cream : honey
+      tile(lane, -half, -half + rim, a, b, border)
+      tile(lane, -half + rim, half - rim, a, b, tint(color, i % 2 ? 1.14 : 1.25))
+      tile(lane, half - rim, half, a, b, border)
     }
+  }
+  // Both streets stop at the edge of each junction. Only one builds it.
+  for (const other of others) {
+    const [at, from, to, w] = other
+    if (at < start || at > end || axis < from || axis > to) continue
+    stretch(at - w / 2)
+    if (horizontal) crossing(p, road, other)
+    cursor = at + w / 2
+  }
+  stretch(end)
+}
+function lanes(p: Part) {
+  if (!p.world.skipGeometry) {
+    for (const row of rows) pave(p, row, columns, true)
+    for (const column of columns) pave(p, column, rows, false)
   }
   for (const [x, z] of [
     [64.6, 82.68],
