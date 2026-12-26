@@ -14,6 +14,7 @@ try {
   browser = await launch()
   const page = await browser.newPage({
     viewport: { width: 360, height: 640 },
+    deviceScaleFactor: 3,
     hasTouch: true,
     isMobile: true,
   })
@@ -69,21 +70,67 @@ try {
   async function clearNotice() {
     if (await page.isVisible('#accept')) await page.tap('#accept')
   }
-  async function unobstructed() {
-    const blocked = await page.evaluate(() => {
-      const button = document.getElementById('watch-sky')
-      const r = button.getBoundingClientRect()
-      const hits = []
-      const target = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
-      if (!target || !button.contains(target)) hits.push('tap')
-      for (const id of ['topbar', 'bookmark', 'atlas-guide', 'notice', 'tip', 'trail-cue', 'ski-score']) {
-        const node = document.getElementById(id)
-        if (!node.getClientRects().length || getComputedStyle(node).visibility === 'hidden') continue
-        const b = node.getBoundingClientRect()
-        if (r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top) hits.push(id)
-      }
-      return hits
-    })
+  async function unobstructed(insets = {}) {
+    const blocked = await page.evaluate(
+      (insets) => {
+        const button = document.getElementById('watch-sky')
+        const r = button.getBoundingClientRect()
+        const hits = []
+        const controls = document.querySelectorAll(
+          '#watch-sky, #camera-bar button, #last-shot, #tool-strip button, #bookmark, #accept, #jump, #crouch, #use'
+        )
+        for (const control of controls) {
+          const box = control.getBoundingClientRect()
+          // During a tabletop intermission only the borrowed sky control accepts input.
+          if (
+            control !== button &&
+            (!box.width ||
+              control.disabled ||
+              control.closest('[inert]') ||
+              getComputedStyle(control).visibility !== 'visible')
+          )
+            continue
+          if (
+            box.left < insets.left ||
+            box.right > innerWidth - insets.right ||
+            box.top < insets.top ||
+            box.bottom > innerHeight - insets.bottom
+          )
+            hits.push(control.id + ' outside safe area')
+          const cx = box.x + box.width / 2,
+            cy = box.y + box.height / 2
+          for (const [x, y] of [
+            [cx, cy],
+            [box.left + 4, cy],
+            // The ribbon has a triangular 10px cutout on its right edge.
+            [box.right - (control.id === 'bookmark' ? 14 : 4), cy],
+            [cx, box.top + 4],
+            [cx, box.bottom - 4],
+          ]) {
+            const target = document.elementFromPoint(x, y)
+            if (!control.contains(target)) hits.push([control.id, target?.closest('button')?.id, x, y])
+          }
+        }
+        for (const id of [
+          'topbar',
+          'camera-bar',
+          'last-shot',
+          'bookmark',
+          'atlas-guide',
+          'notice',
+          'tip',
+          'trail-cue',
+          'ski-score',
+        ]) {
+          const node = document.getElementById(id)
+          if (!node.getClientRects().length || getComputedStyle(node).visibility === 'hidden') continue
+          const b = node.getBoundingClientRect()
+          if (r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top) hits.push(id)
+        }
+        return hits
+      },
+      { top: 0, left: 0, right: 0, bottom: 0, ...insets }
+    )
     assert.deepEqual(blocked, [], JSON.stringify(page.viewportSize()))
   }
   async function tapSky(active) {
@@ -94,6 +141,48 @@ try {
       active
     )
   }
+  const cdp = await page.context().newCDPSession(page)
+  const toggleCamera = async () => {
+    if (!(await page.isVisible('#equip-camera'))) await page.tap('#more-tools')
+    await page.tap('#equip-camera')
+    await react()
+  }
+  await scene(-8)
+  await clearNotice()
+  await toggleCamera()
+  await page.waitForSelector('#camera-bar')
+  for (const [w, h, insets] of [
+    [520, 320, {}],
+    [520, 320, { left: 41, right: 19, bottom: 20 }],
+    [568, 320, { right: 44, bottom: 18 }],
+    [360, 640, { top: 37, bottom: 22 }],
+    [640, 360, {}],
+    [844, 390, { left: 47, right: 47, bottom: 21 }],
+    [1280, 720, {}],
+  ]) {
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', {
+      insets: { top: 0, left: 0, right: 0, bottom: 0, ...insets },
+    })
+    await view(w, h)
+    await clearNotice()
+    await unobstructed(insets)
+  }
+  await view(520, 320)
+  await tapSky(true)
+  assert.equal(await page.innerText('#sky-count b'), '8')
+  await tapSky(false)
+  assert.equal(await page.evaluate(() => game.pack.hand), 'camera')
+  await page.tap('#shutter')
+  await page.waitForSelector('#last-shot:visible')
+  await unobstructed()
+  await page.tap('#open-photos')
+  await page.waitForSelector('#photo-sheet:visible')
+  await page.tap('#back')
+  await page.waitForSelector('#panel', { state: 'hidden' })
+  await toggleCamera()
+  await page.waitForSelector('#camera-bar', { state: 'hidden' })
+  console.log('PASS countdown while taking pictures, toolbar edges, cutouts, sky camera and album')
+  await view(360, 640)
   const guide = page.locator('#atlas-guide')
   await scene(-12)
   await route('云上航线', '浮鲸空港')
