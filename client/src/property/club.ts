@@ -295,16 +295,14 @@ export class PropertyClub {
           : '按 ' + keyName('KeyH', 'property') + ' 或点右上角恢复界面'
       )
   }
+  dismissOverlay() {
+    if (this.panel || this.aim >= 0) this.popup('')
+    else if (this.hidden) this.hideUi()
+    else return false
+    return true
+  }
   back() {
-    if (this.panel || this.aim >= 0) {
-      this.popup('')
-      return
-    }
-    if (this.hidden) {
-      this.hideUi()
-      return
-    }
-    if (this.lock) return
+    if (this.dismissOverlay() || this.lock) return
     if (this.page === 'podium') {
       this.toWaiting()
       return
