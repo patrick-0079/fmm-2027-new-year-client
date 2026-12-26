@@ -23,7 +23,18 @@ export function clientConfig(entry: string, fixed: boolean, title: string) {
         },
       },
       define: { ...(origin ? { __FMM_API_ORIGIN__: JSON.stringify(origin) } : {}), __GAME_DEBUG__: 'false' },
-      build: { outDir: 'tmp/workers/multiplayer', emptyOutDir: true },
+      build: {
+        outDir: 'tmp/workers/multiplayer',
+        emptyOutDir: true,
+        // Keep rules shared with the sign-in screen out of the world builder.
+        // Otherwise a static import of the rules also preloads every landscape
+        // and the Three.js renderer before the player has chosen to enter.
+        rolldownOptions: {
+          output: {
+            codeSplitting: { groups: [{ name: 'before-login', tags: ['$initial'], priority: 20 }] },
+          },
+        },
+      },
       plugins: [
         {
           name: 'fmm-optional-room',
