@@ -178,7 +178,7 @@ export function physicalKey(e: { code: string; key: string }) {
 function supported(b: Binding, code: string) {
   if (code === b.code) return true
   if (
-    !/^(?:Key[A-Z]|Digit[0-9]|Arrow(?:Up|Down|Left|Right)|Space|Home|End|PageUp|PageDown|Insert|Backquote|BracketLeft|BracketRight|Minus|Equal|Comma|Period|Slash|Backslash|Semicolon|Quote)$/.test(
+    !/^(?:Key[A-Z]|Digit[0-9]|Arrow(?:Up|Down|Left|Right)|Space|Home|End|PageUp|PageDown|Insert|F8|Backquote|BracketLeft|BracketRight|Minus|Equal|Comma|Period|Slash|Backslash|Semicolon|Quote)$/.test(
       code
     )
   )
@@ -221,6 +221,16 @@ export class Keymap {
         const code = (raw as Record<string, unknown>)[b.id]
         if (typeof code === 'string' && code !== b.code && supported(b, code)) this.overrides.set(b.id, code)
       }
+      // End was a free remapping target before the passport existed. Preserve
+      // that saved action (notably invitation acceptance) across the upgrade.
+      const passport = actions.find((b) => b.id === 'passport')
+      if (
+        passport &&
+        !this.overrides.has(passport.id) &&
+        this.conflict(passport, passport.code) &&
+        !this.conflict(passport, 'F8')
+      )
+        this.overrides.set(passport.id, 'F8')
       while (this.overrides.size) {
         const invalid = actions.find((b) => this.overrides.has(b.id) && this.conflict(b, this.key(b)))
         if (!invalid) break

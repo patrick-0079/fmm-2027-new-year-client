@@ -51,6 +51,12 @@ try {
       window.emitted = []
       api.on('collection', (e) => receipts.push(e.id))
       api.on('own', (e) => emitted.push(e))
+      // The ship is over town but its ticket is sold in the tide district.
+      const before = api.districts()
+      const pose = { x: 42.03, y: 32.33, z: 113.06, yaw: 0, grounded: true, crouching: false }
+      const joined = api.setPeer('ship', { seat: 'seatRideskyShip/0', pose })
+      window.coldShip = [before.includes('tide'), joined, api.districts().includes('tide')]
+      api.remove('ship')
     })
   })
   const load = async () => {
@@ -67,6 +73,21 @@ try {
   const frame = () =>
     page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))))
   await load()
+  assert.deepEqual(await page.evaluate(() => window.coldShip), [false, true, true])
+  await page.evaluate((profile) => {
+    const g = game,
+      key = 'seatRideskyShip/0'
+    const seat = g.play.catalog.seats.get(key)
+    g.teleport(108.9, 166, 0, 0, 19)
+    g.sit(seat)
+    const p = port.readResumePose()
+    if (!p.grounded || !g.acceptsPose(p) || p.x !== 108.9 || p.z !== 166 || !g.rides.active)
+      throw Error('missing embarkation pose')
+    const release = port.useProfile(profile)
+    if (g.rides.active || g.seated || !g.acceptsPose(g.play.pose())) throw Error('floating guest')
+    release()
+    if (g.rides.active || g.seated || !g.acceptsPose(g.play.pose())) throw Error('unexpected reboarding')
+  }, guest)
   const result = await page.evaluate(
     ({ guest, tall, spots, seconds }) => {
       const g = game,
@@ -138,6 +159,8 @@ try {
         if (id in seconds) {
           step(seconds[id] * 0.58)
           check(b.riding && !g.grounded, id + ' in motion')
+          const p = port.readResumePose()
+          check(p.grounded && JSON.stringify([p.x, p.y, p.z]) === dock, id + ' resume dock')
           swap(id, dock, 'dream')
           if (id === 'dreamWheel') {
             use(id)
