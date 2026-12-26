@@ -62,7 +62,7 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
         if (e.pointerType === 'mouse') hoverWins = true
       })
       b.onclick = (e) => {
-        if (suppressClick) return
+        if (suppressClick && e.detail !== 0) return
         if (heldSlot >= 0) return drop(i)
         if (e.shiftKey) {
           index = i
@@ -77,16 +77,18 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
         }
       }
       b.ondblclick = () => {
-        if (pack.slots[i]) apply(i)
+        if (!suppressClick && pack.slots[i]) apply(i)
       }
       b.oncontextmenu = (e) => {
         e.preventDefault()
         apply(i)
       }
       b.onpointerdown = (e) => {
-        if (e.button !== 0 || !pack.slots[i] || drag || heldSlot >= 0) return
-        if (e.pointerType === 'touch' && i >= BELT) return
+        if (drag || e.button !== 0) return
+        // A drag owns its trailing click and dblclick until the next press.
+        // A timer from the previous press can fire midway through this drag.
         suppressClick = false
+        if (!pack.slots[i] || heldSlot >= 0 || (e.pointerType === 'touch' && i >= BELT)) return
         drag = { pointer: e.pointerId, x: e.clientX, y: e.clientY, source: i }
         b.setPointerCapture(e.pointerId)
       }
@@ -297,7 +299,6 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     ghost.hidden = true
     drag = undefined
     buttons.forEach((b) => b.classList.remove('target', 'dragging'))
-    window.setTimeout(() => (suppressClick = false), 0)
   }
   function cancelDrag() {
     if (!drag) return false
@@ -312,7 +313,9 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     if (target && !ghost.hidden) transfer(drag.source, Number(target.dataset.slot))
     stop()
   }
-  bag.onpointercancel = stop
+  bag.onpointercancel = (e) => {
+    if (drag?.pointer === e.pointerId) stop()
+  }
   byId<HTMLDialogElement>('panel').addEventListener('close', () => {
     if (!byId<HTMLDialogElement>('panel').open) bag.hidden = true
     cancelDrag()
