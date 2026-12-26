@@ -113,7 +113,7 @@ export function setupBindings() {
     const saved = save('controls', JSON.stringify(keys.saved()))
     stop()
     for (const update of listeners) update()
-    message(msg + (saved ? ' · 已保存在此浏览器' : ' · 浏览器限制存储，仅本次有效'))
+    message(msg + (saved ? ' · 已保存在本机' : ' · 无法保存到本机，仅本次有效'))
   }
   let group = ''
   for (const b of keys.actions) {

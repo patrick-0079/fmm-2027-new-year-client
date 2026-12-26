@@ -34,6 +34,25 @@ try {
     })
     assert(metrics.every(Boolean), 'layout collision ' + width)
     await shot(page, 'form-' + width)
+    if (width === 812) {
+      await page.focus('#server-form [name=origin]')
+      await page.setViewportSize({ width, height: 151 })
+      await page.fill('#server-form [name=origin]', 'invalid')
+      await page.press('#server-form [name=origin]', 'Enter')
+      await page.waitForSelector('#welcome-status')
+      for (const selector of [
+        '#welcome-back',
+        '#server-form input',
+        '#server-form button',
+        '#welcome-status',
+      ]) {
+        for (const el of await page.locator(selector).all()) {
+          const box = await el.boundingBox()
+          assert(box && box.y >= 0 && box.y + box.height <= 151, selector + ' covered by keyboard')
+        }
+      }
+      await shot(page, 'server-keyboard')
+    }
     await page.close()
   }
   page = await browser.newPage({ viewport: { width: 1280, height: 720 } })

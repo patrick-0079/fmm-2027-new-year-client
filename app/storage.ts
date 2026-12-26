@@ -11,7 +11,11 @@ export function serverList(storage: Pick<Storage, 'getItem' | 'setItem'>, accoun
     const origin = canonicalOrigin(server.origin)
     if (['https://app.fmm.invalid', 'https://appassets.androidplatform.net'].includes(origin))
       throw Error('应用资源来源不能作为游戏服务器。')
-    const label = server.label?.trim() || new URL(origin).host
+    // Only abbreviate the suggested display name. The origin is always
+    // shown in full and remains the key for saved accounts and game data.
+    const host = new URL(origin).host
+    const label =
+      server.label?.trim() || (host.length > 48 ? host.slice(0, 23) + '…' + host.slice(-24) : host)
     if (label.length > 48 || /[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(label))
       throw Error('请使用不超过 48 个字符的服务器名称。')
     return { origin, label }
@@ -29,6 +33,7 @@ export function serverList(storage: Pick<Storage, 'getItem' | 'setItem'>, accoun
       const others = all().filter((s) => s.origin !== item.origin)
       if (others.length >= 32) throw Error('最多保存 32 个服务器。')
       save([item, ...others])
+      return item
     },
     async remove(origin) {
       origin = canonicalOrigin(origin)

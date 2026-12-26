@@ -15,6 +15,7 @@ import type { Monitor } from '../monitor.ts'
 import { maps } from '../snow/layout.ts'
 import { SnowClub } from '../snow/club.ts'
 import { Arcade } from '../arcade/club.ts'
+import { closeGuide, readingGuide } from '../arcade/guide.ts'
 import { GameHall } from '../games/hall.ts'
 import { RoomInvites } from '../games/invites.ts'
 import { DoudizhuClub } from '../doudizhu/club.ts'
@@ -420,7 +421,11 @@ export class Room {
     const field = (resume?.meadow || (!resume && fromField)) && a.resumeMeadow(resume?.pose)
     if (!field && !this.activity) this.scene(m)
     this.mounted = true
-    this.directory = new Directory(m.id, () => this.send(command({ type: 'players' })))
+    this.directory = new Directory(
+      m.id,
+      () => this.send(command({ type: 'players' })),
+      () => this.stats.show(true)
+    )
     this.off.push(
       contacts(a, m.id),
       a.on('frame', this.project),
@@ -823,6 +828,22 @@ export class Room {
         } else this.effect(m.id, m.event, m.at)
         break
     }
+  }
+  // The active surface owns its own back action, including seat/leave
+  // confirmations. Never infer it from the DOM order of stacked dialogs.
+  back() {
+    if (readingGuide()) {
+      closeGuide(undefined, true)
+      return true
+    }
+    if (this.invitations?.back() || this.arcade?.back() || this.directory?.dismiss()) return true
+    if (this.arcade?.paused) return false
+    if (this.games?.active) this.games.dismiss()
+    else if (this.mahjong?.active) this.mahjong.back()
+    else if (this.doudizhu?.active) this.doudizhu.back()
+    else if (this.property?.active) this.property.back()
+    else return this.club?.handleBack() ?? false
+    return true
   }
   dispose() {
     const socket = this.socket

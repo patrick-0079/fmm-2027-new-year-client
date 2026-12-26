@@ -194,7 +194,7 @@ export abstract class TableClub<T extends TableInfo, A extends { op: string }> {
     clearTimeout(this.lock)
     this.lock = 0
   }
-  private back() {
+  back() {
     if (this.overlay) {
       this.popup('')
       return

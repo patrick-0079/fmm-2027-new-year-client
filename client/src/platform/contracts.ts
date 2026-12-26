@@ -28,5 +28,7 @@ export type LaunchOptions =
   { mode: 'solo'; host?: GameHost } | { mode: 'online'; platform: MultiplayerPlatform }
 
 export interface GameHandle {
+  // Give the current room first refusal before a host leaves the game.
+  back?(): boolean
   stop(): Promise<void>
 }

@@ -89,6 +89,7 @@ export async function device(action: (event: DeviceEvent) => void) {
 
   const screenListeners = new Set<() => void>(),
     activeListeners = new Set<() => void>()
+  let gameBack: (() => boolean) | undefined
   const listeners = new AbortController()
   function event(name: DeviceEvent) {
     if (name === 'fullscreen' || name === 'windowed') {
@@ -126,9 +127,14 @@ export async function device(action: (event: DeviceEvent) => void) {
   }
   const system: Device = {
     info,
+    back: () => gameBack?.() ?? false,
     host(scope) {
       return {
         scope,
+        native: !!port,
+        onBack(handle) {
+          gameBack = handle
+        },
         activity: { suspended: () => info.suspended, changed: (fn) => activeListeners.add(fn) },
         screen: {
           handheld: info.runtime === 'android',
@@ -149,6 +155,7 @@ export async function device(action: (event: DeviceEvent) => void) {
       else window.close()
     },
     dispose() {
+      gameBack = undefined
       listeners.abort()
       unsubscribe?.()
       screenListeners.clear()

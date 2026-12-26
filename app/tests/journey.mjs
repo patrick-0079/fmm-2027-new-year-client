@@ -58,10 +58,35 @@ export async function accountCount(page) {
       })
   )
 }
+async function nativeBack(page, back) {
+  await page.click('#room-identity')
+  await page.click('#online-network')
+  await shown(page, '#network-monitor')
+  await back()
+  await page.waitForSelector('#network-monitor', { state: 'hidden' })
+  if (!(await page.isVisible('#games-open'))) await page.click('#more-tools')
+  await page.click('#games-open')
+  await page.click('.game-choice[data-game=mahjong]')
+  await shown(page, '.winter-book[open]')
+  await back()
+  await page.waitForSelector('.winter-book', { state: 'hidden' })
+  await page.click('[data-arc=browse][data-kind=mahjong]')
+  await shown(page, '#arc-rooms[open]')
+  await back()
+  await page.waitForSelector('#arc-rooms', { state: 'hidden' })
+  await shown(page, '.mahjong [data-mj=create]')
+  await back()
+  await shown(page, '#games-menu[open]')
+  await back()
+  await page.waitForSelector('#games-menu', { state: 'hidden' })
+  assert(await page.isHidden('#welcome-confirm'))
+  console.log('PASS system Back closes the status, guide, room list, lobby and game picker in order')
+}
+
 export async function journey(
   page,
   platform,
-  { offlineOnly = false, two = false, onSolo, onOnline, capture = shot } = {}
+  { offlineOnly = false, two = false, onSolo, onOnline, back, capture = shot } = {}
 ) {
   page.setDefaultTimeout(22000)
   const api = process.env.FMM_API_ORIGIN || 'http://127.0.0.1:15790'
@@ -107,6 +132,20 @@ export async function journey(
   assert.equal(await accountCount(page), 1)
   await capture(page, platform + '-online')
   await onOnline?.(page)
+  if (back) await nativeBack(page, back)
+  await page.click('#menu')
+  await page.click('#customize')
+  await page.click('[data-bind=bag]')
+  if (back) {
+    await back()
+    await page.waitForSelector('#bindings-cancel', { state: 'hidden' })
+    assert(await page.isVisible('#bindings'))
+    await page.click('[data-bind=bag]')
+  }
+  await page.keyboard.press('Quote')
+  assert.equal(await page.getAttribute('#bag', 'data-shortcut'), "'")
+  await page.click('#back')
+  await page.click('#back')
   assert.equal(await page.evaluate(() => localStorage.getItem('fufu2027.profile.solo.test')), 'untouched')
   assert(
     await page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('fufu2027.profile.room_')))
@@ -120,13 +159,22 @@ export async function journey(
   assert((await page.inputValue('[name=password]')) === FMM_PASS_A)
   assert.equal(sockets.length, 1)
   assert(!JSON.stringify(await page.evaluate(() => [localStorage, sessionStorage])).includes(FMM_PASS_A))
-  await page.click('#room-back')
-  await getHome(page)
+  await shown(page, '#room-state[data-ready]')
+  await page.click('#room-submit')
+  await shown(page, '#hud')
+  await page.waitForSelector('#room-identity strong:not(:empty)', { state: 'attached' })
+  assert.equal(await page.getAttribute('#bag', 'data-shortcut'), "'")
+  await page.keyboard.press('Quote')
+  await shown(page, '#backpack')
+  await page.click('#back')
+  await returnHome(page)
+  console.log('PASS the same account restores a working custom shortcut after sign-in')
   if (two) {
     assert(FMM_TEST_B && FMM_PASS_B && FMM_TEST_B !== FMM_TEST_A)
     await choose(page, '花园')
     await page.click('#welcome-list .welcome-action')
     await enter(page, FMM_TEST_B, FMM_PASS_B, true)
+    assert.equal(await page.getAttribute('#bag', 'data-shortcut'), 'B')
     await page.waitForTimeout(1000)
     assert.equal(await accountCount(page), 2)
     await returnHome(page)

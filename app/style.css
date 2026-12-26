@@ -635,15 +635,49 @@
     grid-column: 1 / -1;
     margin-top: 0;
   }
-  #welcome-panel:has(#server-form:not([hidden])) {
-    padding-block: 6px;
-    max-width: min(700px, 80vw);
+  #welcome:has(#server-form:not([hidden])) .welcome-scroll {
+    padding: 4px max(env(safe-area-inset-right), 12px) 4px max(env(safe-area-inset-left), 12px);
   }
-  #welcome-panel:has(#server-form:not([hidden])) .welcome-panel-header,
+  #welcome:has(#server-form:not([hidden])) :is(.welcome-tools, #welcome-version, #welcome-note),
+  #welcome-list:empty,
   #server-form p {
     display: none;
   }
+  #welcome-panel:has(#server-form:not([hidden])) {
+    display: grid;
+    grid-template-columns: 42px minmax(0, 1fr);
+    gap: 12px;
+    align-items: center;
+    margin: auto;
+    width: min(700px, 100%);
+    max-width: none;
+    padding: 6px 12px;
+  }
+  #welcome-panel:has(#server-form:not([hidden])) .welcome-panel-header {
+    margin: 0;
+  }
+  #welcome-panel:has(#server-form:not([hidden])) #welcome-title {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
   #server-form {
-    gap: 6px;
+    grid-template-columns: minmax(0, 1fr) 110px;
+    gap: 6px 12px;
+    align-items: center;
+  }
+  #server-form button {
+    grid-area: 1 / 2 / 3;
+    padding-inline: 4px;
+    min-height: 48px;
+  }
+  #welcome:has(#server-form:not([hidden])) footer {
+    padding-block: 0 4px;
+    justify-content: center;
+  }
+  #welcome:has(#server-form:not([hidden])) #welcome-status {
+    padding-block: 3px;
   }
 }

@@ -29,6 +29,9 @@ export class SnowStage {
   private hud?: Hud
   private audience?: Audience
   private suspended = false
+  back() {
+    if (!this.suspended) this.hud?.toggleQuit()
+  }
   pause() {
     if (!this.suspended) this.hud?.keys.pause(true)
     this.suspended = true
