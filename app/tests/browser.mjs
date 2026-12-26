@@ -11,6 +11,27 @@ const server = await preview({
 })
 const browser = await launch()
 let page
+async function aboveKeyboard(width, height, selectors) {
+  await page.setViewportSize({ width, height })
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+  for (const selector of selectors) {
+    const elements = await page.locator(selector).all()
+    assert(elements.length, selector)
+    for (const el of elements) {
+      const fits = await el.evaluate((node) => {
+        const r = node.getBoundingClientRect()
+        return (
+          r.y >= 0 &&
+          r.bottom <= innerHeight + 0.5 &&
+          r.x >= 0 &&
+          r.right <= innerWidth + 0.5 &&
+          node.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+        )
+      })
+      assert(fits, selector + ' covered by keyboard at ' + width + 'x' + height)
+    }
+  }
+}
 async function testPhotoDestination(runtime) {
   const mobile = runtime === 'android'
   page = await browser.newPage({
@@ -121,18 +142,10 @@ try {
       await page.fill('#server-form [name=origin]', 'invalid')
       await page.press('#server-form [name=origin]', 'Enter')
       await page.waitForSelector('#welcome-status')
-      for (const selector of [
-        '#welcome-back',
-        '#server-form input',
-        '#server-form button',
-        '#welcome-status',
-      ]) {
-        for (const el of await page.locator(selector).all()) {
-          const box = await el.boundingBox()
-          assert(box && box.y >= 0 && box.y + box.height <= 151, selector + ' covered by keyboard')
-        }
-      }
+      const serverControls = ['#welcome-back', '#server-form input', '#server-form button', '#welcome-status']
+      await aboveKeyboard(width, 151, serverControls)
       await shot(page, 'server-keyboard')
+      await aboveKeyboard(568, 83, serverControls)
       await page.setViewportSize({ width, height })
       const origin = new URL(server.resolvedUrls.local[0]).origin
       await page.route('**/api/login', (route) => route.fulfill({ status: 503 }))
@@ -140,23 +153,20 @@ try {
       await page.click('#welcome-list .welcome-action')
       await page.waitForSelector('#room-error')
       await page.focus('#room-login [name=account]')
-      await page.setViewportSize({ width: 568, height: 151 })
       assert.equal(await page.innerText('#room-sub'), origin)
-      for (const selector of [
+      const loginControls = [
         '#room-sub',
         '#room-login input',
         '#room-back',
         '#room-submit',
         '#room-error',
-      ]) {
-        for (const el of await page.locator(selector).all()) {
-          const box = await el.boundingBox()
-          assert(box && box.y >= 0 && box.y + box.height <= 151, selector + ' covered by keyboard')
-        }
-      }
+        '#room-device',
+      ]
+      await aboveKeyboard(568, 151, loginControls)
       const submit = await page.locator('#room-submit').boundingBox()
       const back = await page.locator('#room-back').boundingBox()
       assert(submit.y + submit.height <= back.y, 'login overlaps the Back button')
+      await aboveKeyboard(568, 83, loginControls)
       await page.tap('#room-back')
       await getHome(page)
     }
