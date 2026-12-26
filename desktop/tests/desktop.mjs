@@ -141,18 +141,38 @@ async function checkWorld(view) {
     Object.values(packs).map((p) => p.file),
     { polling: 350, timeout: 45000 }
   )
+  const normal = await instance.evaluate(({ BrowserWindow }) => {
+    const frame = BrowserWindow.getAllWindows()[0]
+    const size = frame.getSize()
+    frame.setSize(...frame.getMinimumSize())
+    return size
+  })
+  async function checkPanel(name) {
+    const fits = await view.locator('#panel').evaluate((panel) => {
+      const rect = panel.getBoundingClientRect()
+      return rect.left >= 0 && rect.right <= innerWidth && panel.scrollWidth - panel.clientWidth < 2
+    })
+    assert(fits, name + ' overflows the smallest window')
+    await shot(view, tag + '-' + name)
+  }
   await view.keyboard.press('g')
   await view.waitForSelector('#atlas-view:visible')
   await view.selectOption('#atlas-area', { label: '迎新小镇' })
   await view.selectOption('#atlas-site', { label: '相册书屋' })
   await view.waitForFunction(() => document.querySelector('#atlas-name').innerText === '相册书屋')
+  await checkPanel('atlas')
   await view.keyboard.press('x')
   await view.waitForSelector('#atlas-view', { state: 'hidden' })
   await view.keyboard.press('End')
   await view.waitForSelector('#passport:visible')
   assert.equal(await view.locator('#pass-items button').count(), 3)
+  await checkPanel('passport')
   await view.keyboard.press('End')
   await view.waitForSelector('#passport', { state: 'hidden' })
+  await instance.evaluate(
+    ({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setSize(...size),
+    normal
+  )
   console.log('PASS two local fonts,', zoneKeys.length, 'verified world packs, atlas and passport')
 }
 
