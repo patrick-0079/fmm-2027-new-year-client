@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'vite'
-import { launch, output, watch } from './browser-support.mjs'
+import { checkCameraLayout, launch, output, watch } from './browser-support.mjs'
 
 export const tablet = {
   hasTouch: true,
@@ -196,11 +196,15 @@ async function landscape(page) {
   await page.tap('#tripod')
   await page.waitForSelector('#tripod[aria-pressed=true]')
   assert.doesNotMatch(await page.innerText('#tip'), /方向键|WASD/)
+  await checkCameraLayout(page, '#tip')
+  await page.setViewportSize({ width: 480, height: 320 })
+  await page.waitForSelector('#tip', { state: 'hidden' })
+  await checkCameraLayout(page, '#camera-guide')
   await page.tap('#shutter')
   await page.waitForSelector('#last-shot')
-  const shot = await page.locator('#last-shot').boundingBox()
-  const stick = await page.locator('#joystick').boundingBox()
-  assert(shot.x > stick.x + stick.width || shot.y + shot.height < stick.y, 'photo covers the joystick')
+  await checkCameraLayout(page, '#last-shot')
+  await page.setViewportSize({ width: 568, height: 320 })
+  await checkCameraLayout(page, '#last-shot')
   await page.tap('#last-shot')
   await page.waitForSelector('#photo-sheet')
 }
