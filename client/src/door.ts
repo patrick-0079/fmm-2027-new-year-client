@@ -5,6 +5,7 @@ import { probe } from './network/version.ts'
 import type { MultiplayerPlatform } from './platform/contracts.ts'
 import type { Monitor } from './monitor.ts'
 import { rememberedLogin } from './auth/remember.ts'
+import { nicknameError } from './session/nickname.ts'
 
 export type SaveLogin = (notify: (text: string) => void) => void
 type Actions = {
@@ -30,7 +31,7 @@ export function createDoor(stats: Monitor, platform: MultiplayerPlatform, action
     '<label>密码<input type="password" name="password" autocomplete="current-password" required maxlength="256" placeholder="输入密码"></label>' +
     '<div id="room-preferences"><label><input id="room-remember" type="checkbox" autocomplete="off">记住密码</label>' +
     '<small id="room-device" role="status"></small><button type="button" id="room-forget" hidden>清除已保存的密码</button></div></fieldset>' +
-    '<label id="room-rename" hidden>显示昵称<input name="nickname" spellcheck="false" autocomplete="off" required maxlength="24" placeholder="输入昵称"></label>' +
+    '<label id="room-rename" hidden>显示昵称<input name="nickname" spellcheck="false" autocomplete="off" aria-required="true" aria-describedby="room-sub room-error" maxlength="24" placeholder="输入昵称"></label>' +
     '<p id="room-error" role="status" hidden></p>' +
     '<div class="room-actions"><button type="button" id="room-cancel" hidden>取消</button><button type="submit" id="room-submit" disabled>登录并进入</button></div></form>'
   document.body.append(scene, dialog)
@@ -103,7 +104,7 @@ export function createDoor(stats: Monitor, platform: MultiplayerPlatform, action
     message('')
     el('#room-title').textContent = rename ? '修改昵称' : '芙芙的跨年夜'
     el('#room-sub').textContent = rename
-      ? '昵称可用 1–12 个汉字、字母或数字，请勿填写 QQ 号。'
+      ? '可用 1–12 个汉字、英文字母或数字。请勿填写 QQ 号或连续 5 位数字。'
       : platform.home
         ? platform.server.origin
         : '使用分配给你的游戏账号登录。'
@@ -179,10 +180,8 @@ export function createDoor(stats: Monitor, platform: MultiplayerPlatform, action
     message('')
     if (editing) {
       const value = nickname.value.trim()
-      if (!/^[\p{Script=Han}A-Za-z0-9]{1,12}$/u.test(value) || /\d{5}/.test(value)) {
-        message('请输入有效昵称，不能含连续 5 位数字。')
-        return
-      }
+      const reason = nicknameError(value)
+      if (reason) return message(reason)
       if (!actions.rename(value)) return message('连接中断，请稍后再试。')
       if (editing) {
         submit.disabled = true
