@@ -71,8 +71,18 @@ export class Motion {
   private jobs: ((material: T.Material) => void)[] = []
   init(u: Uniforms) {
     const mat = blockMaterial(u)
+    mat.defines.MOVING = 1
     for (const add of this.jobs) add(mat)
     this.jobs.length = 0
+  }
+  surface(p: Part, draw: () => T.BufferGeometry) {
+    this.jobs.push((mat) => {
+      const mesh = new T.Mesh(draw(), mat)
+      mesh.position.set(p.x, p.y, p.z)
+      mesh.rotation.y = p.angle
+      mesh.layers.enable(1)
+      this.scene.add(mesh)
+    })
   }
   moving(p: Part, draw: (q: Part) => void, update?: (mesh: T.Mesh, state: State) => void) {
     this.jobs.push((mat) => {

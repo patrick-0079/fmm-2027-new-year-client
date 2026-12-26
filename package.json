@@ -42,7 +42,7 @@
     "test:shared": "node tests/shared.mjs",
     "test:collection": "node tests/collection.mjs",
     "test:profiles": "node tests/profiles.mjs",
-    "test:starbay": "node tests/chart-routes.mjs && node tests/chart.mjs && node tests/dream.mjs && node tests/dream-profiles.mjs && node tests/journey.mjs && node tests/passport-ui.mjs && node tests/gala.mjs",
+    "test:starbay": "node tests/chart-routes.mjs && node tests/chart.mjs && node tests/dream.mjs && node tests/dream-profiles.mjs && node tests/journey.mjs && node tests/passport-ui.mjs && node tests/gala.mjs && node tests/profile-navigation.mjs && node tests/watch-sky.mjs && node tests/surface-motion.mjs",
     "test:entry": "node tests/entry.mjs",
     "test:release": "node tests/release.mjs",
     "test:live": "node tests/live.mjs",

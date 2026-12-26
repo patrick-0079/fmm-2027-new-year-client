@@ -154,11 +154,40 @@ function roofTexture() {
   }
   return cover
 }
-export function lightUniforms(data: Baked, zone: LandZone, compact = false) {
-  const { width, height, depth, left, back, bottom } = grids[zone]
-  const contact = new T.DataTexture(data.contact, width * 16, depth * 16 * grids[zone].floors, T.RedFormat)
+// A WebGL 2 device can have a 2048px 2D limit even with sufficient 3D texture
+// space. Keep the packed array intact and halve each floor independently.
+function contactTexture(pixels: Uint8Array, zone: LandZone, textureLimit: number) {
+  const { width, depth, floors } = grids[zone]
+  let w = width * 16,
+    h = depth * 16
+  const limit = Math.max(floors, textureLimit)
+  while (w > limit || h * floors > limit) {
+    const cols = Math.ceil(w / 2),
+      rows = Math.ceil(h / 2)
+    const reduced = new Uint8Array(cols * rows * floors)
+    let out = 0
+    for (let floor = 0; floor < floors; floor++) {
+      for (let y = 0; y < h; y += 2) {
+        const a = (floor * h + y) * w,
+          b = y + 1 < h ? a + w : a
+        for (let x = 0; x < w; x += 2) {
+          const r = Math.min(x + 1, w - 1)
+          reduced[out++] = (pixels[a + x] + pixels[a + r] + pixels[b + x] + pixels[b + r] + 2) >> 2
+        }
+      }
+    }
+    pixels = reduced
+    w = cols
+    h = rows
+  }
+  const contact = new T.DataTexture(pixels, w, h * floors, T.RedFormat)
   contact.minFilter = contact.magFilter = T.LinearFilter
   contact.needsUpdate = true
+  return contact
+}
+export function lightUniforms(data: Baked, zone: LandZone, compact = false, textureLimit = Infinity) {
+  const { width, height, depth, left, back, bottom } = grids[zone]
+  const contact = contactTexture(data.contact, zone, textureLimit)
   const compactAO = compact ? new Uint8Array(1) : null
   const ao = compactAO ? new T.Data3DTexture(compactAO, 1, 1, 1) : volume(data.occupancy, zone, true)
   ao.format = T.RedFormat
@@ -232,15 +261,24 @@ export function blockMaterial(uniforms: Uniforms, actor = false) {
       varying vec3 vP,vN;
       varying vec4 vPaint;
       varying vec2 vUV,vSpan;
+      #ifdef MOVING
+        varying vec3 vSurface;
+      #endif
       void main(){
         mat3 rot=mat3(offset.w,0.,-extent.w, 0.,1.,0., extent.w,0.,offset.w);
-        vec4 p=modelMatrix*vec4(rot*(position*extent.xyz)+offset.xyz,1.);
+        vec4 vertex=vec4(rot*(position*extent.xyz)+offset.xyz,1.);
+        vec4 p=modelMatrix*vertex;
+        #ifdef MOVING
+          // Tie grain to the moving cabin, never to the world it travels through.
+          vec3 axis=abs(rot*normal);
+          vSurface=axis.y>.55?vertex.xzy:axis.x>.6?vertex.zyx:vertex.xyz;
+        #endif
         vP=p.xyz;
         vN=normalize(mat3(modelMatrix)*(rot*normal));
         vPaint=paint;
         vSpan=abs(normal.x)>.5?extent.zy:(abs(normal.y)>.5?extent.xz:extent.xy);
         vUV=uv*vSpan;
-        gl_Position=projectionMatrix*viewMatrix*p;
+        gl_Position=projectionMatrix*(modelViewMatrix*vertex);
       }`,
     fragmentShader: `
       uniform sampler3D uLight,uOcclusion;
@@ -261,6 +299,9 @@ export function blockMaterial(uniforms: Uniforms, actor = false) {
       varying vec3 vP,vN;
       varying vec4 vPaint;
       varying vec2 vUV,vSpan;
+      #ifdef MOVING
+        varying vec3 vSurface;
+      #endif
       ${fogGLSL}
       float sunShadow(vec3 p,vec3 n,float solar,float dist){
         if(uMeadow>.5 || uQuality<.5 || solar<.035 || dist>39.)return 0.;
@@ -285,9 +326,14 @@ export function blockMaterial(uniforms: Uniforms, actor = false) {
         int kind=int(vPaint.a+.1);
         #ifdef AVATAR
           if(kind>=16){
-            vec2 local=clamp(vUV/max(vSpan,vec2(.0001)),0.,.9999);
-            ivec2 cell=ivec2(local*16.)+ivec2(0,(kind-16)*16);
-            base=texelFetch(uTextile,cell,0).rgb;
+            vec2 local=vUV/max(vSpan,vec2(.0001));
+            // Each tile is 16px square. The fourth mip has one texel per
+            // material. Smaller levels would leak colour from adjacent clothes.
+            vec2 footprint=fwidth(local)*16.;
+            float lod=log2(clamp(max(footprint.x,footprint.y),1.,16.));
+            vec2 st=clamp(local,.0001,.9999);
+            st.y=(st.y+float(kind-16))*16./float(textureSize(uTextile,0).y);
+            base=textureLod(uTextile,st,lod).rgb;
             kind=3;
           }
         #endif
@@ -305,11 +351,21 @@ export function blockMaterial(uniforms: Uniforms, actor = false) {
         }
         if(kind==7 || kind==8 || kind==9){
           float glow=kind==9 ? .93-uDim*.35 : .966;
-          if(kind==8) glow*=.945+sin(p.x*13.+p.y*23.)*.033;
+          #ifdef ACTOR
+            vec2 lamp=vUV;
+          #elif defined(MOVING)
+            vec2 lamp=vSurface.xy;
+          #else
+            vec2 lamp=p.xy;
+          #endif
+          if(kind==8) glow*=.945+sin(lamp.x*13.+lamp.y*23.)*.033;
           gl_FragColor=vec4(mist(base*glow,dist),1.);
           return;
         }
         vec2 coord=abs(n.y)>.55?p.xz:vec2(abs(n.x)>.6?p.z:p.x,p.y);
+        #ifdef MOVING
+          coord=vSurface.xy;
+        #endif
         vec2 uv=coord*17.;
         #ifdef ACTOR
           uv=vUV*27.;
@@ -325,8 +381,11 @@ export function blockMaterial(uniforms: Uniforms, actor = false) {
         if(kind==3) grain*=.35;
         if(kind==4 || kind==5 || kind==12){
           float checkSize=kind==4?.18:kind==5?.125:.054;
-          vec2 tiles=floor(vUV/checkSize);
-          float gingham=mod(tiles.x,2.)+mod(tiles.y,2.);
+          vec2 tiles=vUV/checkSize;
+          vec2 width=max(fwidth(tiles)*.5,vec2(.0001));
+          vec2 stripe=abs(mod(tiles+.5,2.)-1.)-.5;
+          vec2 fabric=mix(smoothstep(-width,width,stripe),vec2(.5),smoothstep(vec2(.4),vec2(1.),width));
+          float gingham=fabric.x+fabric.y;
           base=mix(base,vec3(1.,.955,.87),gingham*.37);
           grain*=.6;
         }
@@ -403,9 +462,11 @@ float room=(1.-uMeadow)*uCottage*(1.-smoothstep(7.42,7.82,abs(p.x)))*smoothstep(
           if(n.y>.7 && !outside){
             float floorHeight=uCottage*step(houseZ,12.96)*step(-1.72,houseZ)*step(abs(p.x),7.8)*1.12;
             float layer=uCottage*step(${(FLOOR + THIRD - 0.2).toFixed(2)},p.y);
-floorHeight+=layer*${THIRD.toFixed(2)};
-vec2 footprint=vec2(grid.x,(grid.z+layer)/(1.+uCottage));
-ao*=1.-texture2D(uContact,footprint).r*(1.-smoothstep(.08,.21,abs(p.y-floorHeight)));
+            floorHeight+=layer*${THIRD.toFixed(2)};
+            // Keep linear filtering inside the selected floor at the atlas seam.
+            float margin=.5*(1.+uCottage)/float(textureSize(uContact,0).y);
+            vec2 footprint=vec2(grid.x,(clamp(grid.z,margin,1.-margin)+layer)/(1.+uCottage));
+            ao*=1.-texture2D(uContact,footprint).r*(1.-smoothstep(.08,.21,abs(p.y-floorHeight)));
           }
           vec3 diff=p-uHero;
           if(diff.y<.18 && diff.y> -1.1 && n.y>.9 && dot(diff.xz,diff.xz)<38.){

@@ -57,8 +57,9 @@ export function player(scene: T.Scene, camera: T.Camera, u: Uniforms) {
   const mat = blockMaterial({ ...u }, true)
   const pixels = new Uint8Array(TILE * atlasHeight * 4)
   const textile = new T.DataTexture(pixels, TILE, atlasHeight)
-  textile.magFilter = textile.minFilter = T.NearestFilter
-  textile.generateMipmaps = false
+  textile.magFilter = T.NearestFilter
+  textile.minFilter = T.NearestMipmapLinearFilter
+  textile.generateMipmaps = true
   mat.defines.AVATAR = 1
   mat.uniforms.uTextile = { value: textile }
   let shape = standardBody
@@ -679,9 +680,12 @@ export function residents(scene: T.Scene, u: Uniforms) {
     p.cube(0, -0.063, 0.303, 0.047, 0x603242)
     for (const i of [-1, 1]) {
       for (let j = 0; j < 4; j++) {
-        const w = 0.187 - j * 0.042
-        p.box(i * (0.196 + 0.019 * j), 0.213 + j * 0.058, 0, w, 0.061, 0.142, rose, SOFT)
-        if (j < 3) p.box(i * (0.196 + 0.019 * j), 0.213 + j * 0.058, 0.074, w * 0.639, 0.059, 0.016, cream)
+        const x = i * (0.196 + 0.019 * j),
+          y = 0.213 + j * 0.058,
+          w = 0.187 - j * 0.042,
+          depth = 0.142 - 0.012 * j
+        p.box(x, y, 0, w, 0.061, depth, rose, SOFT)
+        if (j < 3) p.box(x, y, depth / 2 + 0.003, w * 0.639, 0.059, 0.016, cream)
       }
       p.glyph(['.###.', '#...#'], i * 0.132, -0.031, 0.264, 0.022, 0.023, 0x54213a)
       p.box(i * 0.29, -0.088, 0.034, 0.115, 0.081, 0.316, hair)

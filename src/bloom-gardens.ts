@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { fitFaces } from './fit-faces.ts'
 import {
   Build,
   type Part,
@@ -562,6 +563,7 @@ export class BloomGardens {
         motion = new Motion(model, scene, time)
       draw[i](motion, model.root.at(x, 0, z))
       if (i === 5) waymarks(model.root, seed)
+      fitFaces(model.bricks)
       scene.add(batch(model.bricks, field))
       if (model.flares.length) scene.add(halos(model.flares, u))
       model.bricks.length = 0

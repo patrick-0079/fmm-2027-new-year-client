@@ -30,7 +30,7 @@ export function hair(p: Part, cut: Hairstyle, hat: OptionalStyle) {
       p.box(
         i * 0.093,
         0.026 + (i % 2 === 0 ? 0.014 : 0),
-        0.329,
+        i % 2 === 0 ? 0.336 : 0.33,
         0.097,
         cut === 'crop' ? 0.093 : 0.145,
         0.071,
@@ -41,8 +41,8 @@ export function hair(p: Part, cut: Hairstyle, hat: OptionalStyle) {
     for (let i = 0; i < 4; i++)
       p.box(
         -0.164 + i * 0.062,
-        0.021 + i * 0.023,
-        0.342,
+        0.031 + i * 0.023,
+        0.336 + i * 0.006,
         0.101,
         0.15,
         0.062,
@@ -67,13 +67,13 @@ export function hair(p: Part, cut: Hairstyle, hat: OptionalStyle) {
       if (!short) p.box(i * 0.243, -0.247, -0.326, 0.112, 0.25, 0.159, 0xffffff, panel.fringe)
     } else if (cut === 'layers') {
       p.box(i * 0.281, -0.233, -0.225, 0.129, 0.469, 0.178, 0xffffff, panel.shade)
-      p.box(i * 0.275, -0.208, -0.285, 0.115, 0.422, 0.147, 0xffffff, panel.hair)
+      p.box(i * 0.275, -0.204, -0.285, 0.105, 0.422, 0.147, 0xffffff, panel.hair)
       p.box(i * 0.198, -0.173, -0.326, 0.096, 0.549, 0.124, 0xffffff, panel.fringe)
       p.box(i * 0.169, -0.32, -0.341, 0.119, 0.372, 0.082, 0xffffff, panel.hair)
       p.box(i * 0.221, -0.039, -0.35, 0.098, 0.437, 0.086, 0xffffff, panel.hair)
       p.box(i * 0.273, 0.204, -0.346, 0.1, 0.244, 0.086, 0xffffff, panel.hair)
-      p.box(i * 0.143, 0.066, -0.389, 0.122, 0.37, 0.043, 0xffffff, panel.light)
-      p.box(i * 0.071, 0.142, -0.413, 0.145, 0.157, 0.014, 0xffffff, panel.light)
+      // Short ends of the highlight turn down around the back of the head.
+      p.box(i * 0.166, 0.091, -0.398, 0.076, 0.19, 0.044, 0xffffff, panel.light)
     } else if (cut === 'twins') {
       p.box(i * 0.342, 0.021, -0.286, 0.203, 0.154, 0.184, 0xffffff, panel.ribbon)
       for (let j = 0; j < 5; j++) {
@@ -96,7 +96,7 @@ export function hair(p: Part, cut: Hairstyle, hat: OptionalStyle) {
       p.box(i * 0.321, -0.012, -0.298, 0.218, 0.229, 0.183, 0xffffff, panel.fringe)
       p.box(i * 0.39, 0.009, -0.354, 0.199, 0.176, 0.168, 0xffffff, panel.hair)
       p.box(i * 0.366, 0.087, -0.346, 0.182, 0.101, 0.146, 0xffffff, panel.light)
-      p.box(i * 0.332, -0.104, -0.318, 0.179, 0.046, 0.211, 0xffffff, panel.ribbon)
+      p.box(i * 0.332, -0.111, -0.318, 0.179, 0.046, 0.227, 0xffffff, panel.ribbon)
       p.box(i * 0.384, -0.18, -0.352, 0.101, 0.138, 0.144, 0xffffff, panel.hair)
       p.box(i * 0.412, -0.227, -0.341, 0.07, 0.134, 0.082, 0xffffff, panel.fringe)
     } else if (cut === 'bob') {
@@ -104,19 +104,21 @@ export function hair(p: Part, cut: Hairstyle, hat: OptionalStyle) {
       p.box(i * 0.321, -0.267, 0.134, 0.102, 0.115, 0.217, 0xffffff, panel.light)
     } else if (cut !== 'crop') {
       p.box(i * 0.245, -0.128, -0.234, 0.131, 0.427, 0.209, 0xffffff, panel.shade)
-      p.box(i * 0.281, -0.133, -0.298, 0.087, 0.395, 0.132, 0xffffff, panel.hair)
+      p.box(i * 0.288, -0.133, -0.306, 0.087, 0.395, 0.132, 0xffffff, panel.hair)
       p.box(i * 0.198, -0.096, -0.357, 0.137, 0.369, 0.092, 0xffffff, panel.hair)
     }
   }
   p.box(0, 0.015, -0.366, 0.404, 0.565, 0.091, 0xffffff, panel.hair)
   p.box(0, 0.231, -0.356, 0.416, 0.185, 0.066, 0xffffff, panel.light)
   if (cut === 'layers') {
+    // A single raised band avoids a join down the middle of the dyed hair.
+    if (!hood) p.box(0, 0.142, -0.416, 0.286, 0.157, 0.024, 0xffffff, panel.light)
     p.box(0, -0.325, -0.344, 0.24, 0.338, 0.066, 0xffffff, panel.fringe)
     p.box(0, -0.279, -0.254, 0.466, 0.298, 0.173, 0xffffff, panel.shade)
     p.box(0, -0.458, -0.349, 0.198, 0.192, 0.092, 0xffffff, panel.hair)
   } else if (cut === 'pony') {
     const y = hood ? -0.22 : covered ? -0.024 : 0.099
-    p.box(0, y, -0.425, 0.214, 0.162, 0.193, 0xffffff, panel.ribbon)
+    p.box(0, y, -0.425, 0.232, 0.18, 0.193, 0xffffff, panel.ribbon)
     for (let i = 0; i < 5; i++) {
       p.box(
         0.014 * i,
@@ -129,7 +131,7 @@ export function hair(p: Part, cut: Hairstyle, hat: OptionalStyle) {
         panel.hair
       )
       p.box(
-        0.036 + 0.014 * i,
+        0.031 + 0.014 * i,
         y - 0.092 * i,
         -0.611 - i * 0.018,
         0.084,
@@ -142,12 +144,12 @@ export function hair(p: Part, cut: Hairstyle, hat: OptionalStyle) {
   } else if (cut === 'braid') {
     // Sweep the long braid onto one shoulder. The tie sits above the backpack.
     for (let i = 0; i < 7; i++) {
-      const x = 0.097 + Math.min(i, 4) * 0.059
+      const x = 0.097 + Math.min(i, 4) * 0.059 + Math.max(0, i - 4) * 0.006
       const y = -0.192 - i * 0.091
-      const z = -0.352 + Math.max(0, i - 2) * 0.008
+      const z = -0.358 + i * 0.006
       p.box(x, y, z, 0.164, 0.158, 0.149, 0xffffff, panel.shade)
       p.box(
-        x + (i % 2 ? 0.046 : -0.029),
+        x + (i % 2 ? 0.041 : -0.029),
         y + 0.024,
         z - 0.039,
         0.129,
@@ -156,16 +158,16 @@ export function hair(p: Part, cut: Hairstyle, hat: OptionalStyle) {
         0xffffff,
         i % 2 ? panel.hair : panel.fringe
       )
-      p.box(x + 0.091, y, z, 0.037, 0.084, 0.101, 0xffffff, panel.light)
+      p.box(x + 0.099, y, z, 0.037, 0.084, 0.101, 0xffffff, panel.light)
     }
-    p.box(0.339, -0.778, -0.315, 0.171, 0.058, 0.163, 0xffffff, panel.ribbon)
+    p.box(0.339, -0.778, -0.315, 0.171, 0.058, 0.179, 0xffffff, panel.ribbon)
     p.box(0.346, -0.865, -0.318, 0.127, 0.129, 0.109, 0xffffff, panel.hair)
   } else if (cut !== 'crop') {
     for (let i = -2; i <= 2; i++)
       p.box(
         i * 0.105,
         -0.225 + Math.abs(i) * 0.013,
-        -0.305,
+        i % 2 ? -0.305 : -0.311,
         0.112,
         0.188,
         0.153,
@@ -187,7 +189,7 @@ export function expression(p: Part, face: Expression, iris: Eyes) {
     if (closed) {
       for (let j = -2; j <= 2; j++) {
         const y = -0.101 + (face === 'sleepy' ? -0.032 + 0.014 * Math.abs(j) : -0.018 * Math.abs(j))
-        p.box(x + j * 0.029, y, 0.284, 0.032, 0.033, 0.024, ink, SOFT)
+        p.box(x + j * 0.029, y, 0.284, 0.029, 0.033, 0.024, ink, SOFT)
       }
       p.cube(x + i * 0.085, -0.122, 0.289, 0.023, ink)
     } else {
@@ -201,7 +203,7 @@ export function expression(p: Part, face: Expression, iris: Eyes) {
       if (face === 'surprise') p.cube(x + 0.019, -0.132, 0.32, 0.023, ivory, NEON)
       if (face === 'serious') {
         for (let j = -2; j <= 2; j++)
-          p.box(x + i * j * 0.032, -0.058 + j * 0.014, 0.313, 0.033, 0.036, 0.03, ink, SOFT)
+          p.box(x + i * j * 0.032, -0.058 + j * 0.014, 0.313, 0.032, 0.036, 0.03, ink, SOFT)
       } else p.box(x, -0.038, 0.313, 0.16, 0.034, 0.034, ink, SOFT)
       p.box(x + i * 0.074, -0.059, 0.307, 0.037, 0.067, 0.027, ink, SOFT)
     }
@@ -233,7 +235,7 @@ export function sleeve(p: Part) {
   p.box(0, -0.211, 0, 0.168, 0.434, 0.188, 0xffffff, panel.sleeve)
   p.box(0, -0.418, 0, 0.174, 0.058, 0.191, 0xffffff, panel.border)
   p.box(0, -0.46, 0, 0.189, 0.083, 0.201, 0xffffff, panel.lining)
-  for (const i of [-1, 1]) p.box(i * 0.066, -0.43, 0, 0.05, 0.065, 0.202, 0xffffff, panel.clasp)
+  for (const i of [-1, 1]) p.box(i * 0.066, -0.43, 0, 0.05, 0.065, 0.214, 0xffffff, panel.clasp)
   p.box(0, -0.554, 0, 0.153, 0.142, 0.168, 0xffffff, panel.skin)
 }
 export function leg(p: Part) {
@@ -251,8 +253,8 @@ export function footwear(p: Part, shoe: OptionalStyle) {
   p.box(0, -0.606, 0.032, 0.192, 0.095, 0.268, 0xffffff, panel.toe)
   p.box(0, -0.658, 0.033, 0.197, 0.024, 0.274, 0xffffff, panel.sole)
   if (['forest', 'aurora', 'cocoa', 'ember', 'nova', 'cow'].includes(shoe)) {
-    p.box(0, -0.465, 0.001, 0.186, 0.14, 0.196, 0xffffff, panel.boot)
-    p.box(0, -0.41, 0.001, 0.191, 0.04, 0.198, 0xffffff, panel.buckle)
+    p.box(0, -0.465, 0, 0.194, 0.14, 0.208, 0xffffff, panel.boot)
+    p.box(0, -0.41, 0, 0.203, 0.04, 0.218, 0xffffff, panel.buckle)
   }
   if (shoe === 'cow') {
     for (const k of [-1, 1]) p.box(k * 0.048, -0.612, 0.136, 0.084, 0.073, 0.075, 0x393446)
@@ -265,7 +267,7 @@ export function footwear(p: Part, shoe: OptionalStyle) {
 export function torso(p: Part) {
   p.box(0, 1.056, 0, 0.388, 0.368, 0.245, 0xffffff, panel.shirt)
   p.box(0, 0.8, 0, 0.417, 0.067, 0.27, 0xffffff, panel.lining)
-  p.box(0, 0.866, 0, 0.416, 0.073, 0.256, 0xffffff, panel.border)
+  p.box(0, 0.866, 0, 0.407, 0.073, 0.256, 0xffffff, panel.border)
   p.box(0, 1.242, 0, 0.147, 0.199, 0.151, 0xffffff, panel.skin)
   p.box(0, 1.229, 0, 0.254, 0.048, 0.252, 0xffffff, panel.lining)
 }
@@ -281,7 +283,7 @@ export function waist(p: Part, suit: Suit) {
   }
 }
 export function skirtLap(p: Part) {
-  p.box(0, -0.138, 0, 0.459, 0.257, 0.218, 0xffffff, panel.hem)
+  p.box(0, -0.138, 0, 0.446, 0.257, 0.218, 0xffffff, panel.hem)
   p.box(0, -0.261, 0, 0.467, 0.038, 0.224, 0xffffff, panel.hem)
   p.box(0, -0.281, 0, 0.47, 0.016, 0.228, ivory)
 }
