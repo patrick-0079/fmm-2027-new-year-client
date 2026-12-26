@@ -2,6 +2,12 @@
 
 一场可以离线游玩的三维跨年夜游。沿运河走到海湾广场，从游乐园坐缆车上山，穿过玻璃海廊，或在相册书屋捡起一本会展开的立体书。按 G 看地图，按 End 翻游园册，找齐藏品、完成挑战，亲手组装七件会动的玩具。按 B 打开背包，选「游园道具」就能找到藏品、玩具和奇异烟花。场景、角色和烟花由 TypeScript 与 Three.js 在本机渲染。
 
+## 下载客户端
+
+[Android 10 及以上 · APK](https://github.com/patrick-0079/fmm-2027-new-year-client/releases/download/v2.0.0-main/FMM-Garden-2.0.0-android.apk)　·　[Windows x64 · MSI](https://github.com/patrick-0079/fmm-2027-new-year-client/releases/download/v2.0.0-main/FMM-Garden-2.0.0-windows-x64.msi)　·　[2.0.0 发布说明与 SHA-256 校验值](https://github.com/patrick-0079/fmm-2027-new-year-client/releases/tag/v2.0.0-main)
+
+安装后可直接选择「单机游玩」。多人同游时，向管理员获取 HTTPS 服务器地址和个人账号，在联机入口添加服务器。两个客户端都需要支持 WebGL 2。Android 包使用项目正式密钥签名，Windows 安装包未做代码签名，下载后请对照发布页校验文件。
+
 ## 直接游玩
 
 使用支持 WebGL 2 的现代浏览器和 Node.js 24.12 以上版本。在本分支执行以下命令。
