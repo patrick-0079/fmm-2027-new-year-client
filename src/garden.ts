@@ -250,10 +250,11 @@ function crossing(p: Part) {
 }
 
 function sides(p: Part) {
-  arch(p.at(0, 0, 14.164))
-  // Tall avatars have a longer camera boom. Keep it just inside the garden's
-  // rear edge so the flowers frame the clock instead of covering it.
-  p.block(0, 16.01, 4.9, 0.12, 5, -0.2, true, false)
+  const entrance = p.at(0, 0, 14.38)
+  arch(entrance)
+  // Only high camera booms need a stop behind the arch. Leave enough room
+  // underneath to pull back to the normal third-person distance after a selfie.
+  entrance.block(0, 1.77, 4.9, 0.12, 5, 2.82, true, false)
 
   fence(p.at(-17, 0, 14.38), 14.7)
   fence(p.at(2.3, 0, 14.38), 13.5)
@@ -269,8 +270,8 @@ function sides(p: Part) {
     lineHeight = 5.65
   for (const side of [-1, 1]) {
     fence(p.at(side * 9.2, 0, -38.4, -R), 4.405)
-    luckyKnot(p.at(side * 2.191, 2.31, 13.478, Math.PI), 0.618)
-    luckyKnot(p.at(side * 2.191, 2.31, 14.864), 0.618)
+    luckyKnot(entrance.at(side * 2.191, 2.31, -0.686, Math.PI), 0.618)
+    luckyKnot(entrance.at(side * 2.191, 2.31, 0.7), 0.618)
     garland(p.at(side * 7.133, 0.855, 14.252, Math.PI), 8.993)
     const pole = p.at(side * halfSpan, 0, lineZ)
     pole.solid(0, lineHeight / 2, 0, 0.194, lineHeight, 0.192, walnut, BEAM)
