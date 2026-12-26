@@ -1,8 +1,32 @@
 import { chromium } from 'playwright'
+import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { mkdir } from 'node:fs/promises'
 
 export const output = fileURLToPath(new URL('../artifacts/checks/', import.meta.url))
+
+export async function checkCameraLayout(page, expected) {
+  const conflicts = await page.evaluate((expected) => {
+    const targets = '#camera-guide,#tip,#camera-bar,.focus-mark,#last-shot,#joystick,#crouch,#use,#jump,#belt'
+    const boxes = new Map()
+    const hits = []
+    for (const element of document.querySelectorAll(targets)) {
+      const box = element.getBoundingClientRect()
+      if (!box.width || !box.height) continue
+      const name = element.id ? '#' + element.id : '.focus-mark'
+      if (box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight)
+        hits.push(name + ' outside viewport')
+      for (const [other, { left, right, top, bottom }] of boxes) {
+        if (left < box.right && right > box.left && top < box.bottom && bottom > box.top)
+          hits.push(name + ' overlaps ' + other)
+      }
+      boxes.set(name, box)
+    }
+    if (!boxes.has(expected)) hits.push(expected + ' missing')
+    return hits
+  }, expected)
+  assert.deepEqual(conflicts, [], 'camera controls must stay visible and clear of each other')
+}
 
 // Test processes only. Do not import the desktop proxy environment or
 // change the user's system, Edge profile, DNS or machine-wide settings.
