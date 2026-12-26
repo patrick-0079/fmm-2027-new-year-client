@@ -70,6 +70,7 @@ export type RuntimeOptions = {
   ready?: (hooks: Hooks, host: ActivityHost) => void
   exposeHooks?: boolean
   startPaused?: boolean
+  showDeviceNotice?: boolean
 }
 export async function start(options: RuntimeOptions = {}) {
   // The reload shortcut also needs its label when WebGL initialization fails.
@@ -298,6 +299,7 @@ export async function start(options: RuntimeOptions = {}) {
   }
   function resize() {
     game.resize()
+    if (options.showDeviceNotice === false) return
     const touch = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0
     const handheld = getHost()?.screen?.handheld
     const phone = touch && !handheld && Math.min(screen.width, screen.height) < 550
