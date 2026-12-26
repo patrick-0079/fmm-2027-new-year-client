@@ -98,6 +98,37 @@ test('device records cannot cross origins and an unavailable system key fails cl
   assert.equal(db.rows.size, 2)
 })
 
+test('native saves and removals require a committed record, including when replacing a login', async () => {
+  const db = memory()
+  let n = 0
+  const port = { request: async () => String(++n) }
+  const vault = accountVault(port, db)
+  const select = vault.select(first)
+  const write = db.write
+  db.write = async () => {}
+  await assert.rejects(await select.prepare('guest', 'first'), /未能确认/)
+  assert.equal(await select.read(), undefined)
+  db.write = write
+  await (
+    await select.prepare('guest', 'first')
+  )()
+  assert.equal(db.rows.size, 1)
+  const old = [...db.rows.values()][0]
+  db.write = async (row) => write({ ...row, password: old.password })
+  await assert.rejects(await select.prepare('guest', 'second'), /未能确认/)
+  db.write = write
+  await (
+    await select.prepare('guest', 'second')
+  )()
+  const drop = db.drop
+  db.drop = async () => {}
+  await assert.rejects(select.forget(), /未能确认/)
+  assert.equal(db.rows.size, 1)
+  db.drop = drop
+  await select.forget()
+  assert.equal(db.rows.size, 0)
+})
+
 test('a long host only shortens the suggested name, never the saved address', async () => {
   let saved = '[]'
   const list = serverList(

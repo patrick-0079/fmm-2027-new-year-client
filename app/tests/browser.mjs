@@ -202,6 +202,21 @@ async function testAndroidServers() {
   assert(await page.isVisible('#server-form'))
   assert.equal(await page.evaluate(() => window.durable), 'strict')
   assert.equal(await page.evaluate((k) => localStorage.getItem(k), key), legacy)
+  // A completed transaction can still leave the previous value on disk in
+  // a WebView. Reproduce that result without altering any existing record.
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (...args) {
+      if (this.name !== 'servers') return put.apply(this, args)
+      IDBObjectStore.prototype.put = put
+      return this.get(args[0].id)
+    }
+  })
+  await page.click('#server-form button')
+  await page.waitForSelector('#welcome-status:has-text("未能确认")')
+  assert(await page.isVisible('#server-form'))
+  assert.equal(await page.inputValue('#server-form [name=name]'), '第二间')
+  assert.equal(await page.evaluate((k) => localStorage.getItem(k), key), legacy)
   await page.click('#server-form button')
   await page.waitForSelector('#welcome-list .welcome-action')
   assert.equal(await page.evaluate((k) => localStorage.getItem(k), key), null)
