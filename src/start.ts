@@ -1,7 +1,7 @@
 import { getHost } from './host.ts'
 import { emotes, type Emote } from './core/emotes.ts'
 import { FrameLimit } from './core/effect-load.ts'
-import { setupBindings, hints, keyName, titleFor, onBindings } from './bindings.ts'
+import { setupBindings, hints, isRebinding, keyName, titleFor, onBindings } from './bindings.ts'
 import { trialHud } from './presentation/trial-hud.ts'
 import { createHooks, type Hooks } from './hooks.ts'
 import { stationItem } from './core/profile.ts'
@@ -53,7 +53,11 @@ export async function start(options: RuntimeOptions = {}) {
   const resetRecording = setupBindings()
   const canvas = byId<HTMLCanvasElement>('world')
   if (!canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' })) {
-    failed('需要 WebGL 2 才能进入花园。请开启浏览器硬件加速，或换用支持 WebGL 2 的电脑、平板。')
+    failed(
+      getHost()?.native
+        ? '需要 WebGL 2 才能进入花园。请检查设备图形支持并更新系统组件。'
+        : '需要 WebGL 2 才能进入花园。请开启浏览器硬件加速，或换用支持 WebGL 2 的电脑、平板。'
+    )
     return
   }
   const initial = await fetchPack('garden', (received, total) => {
@@ -308,7 +312,7 @@ export async function start(options: RuntimeOptions = {}) {
       if (panel.open) {
         close()
       }
-      tip('浏览器未允许保存，搭配仅本次有效')
+      tip('无法保存到本机，搭配仅本次有效')
     } else if (changed && !panel.open) tip(pending ? '等待确认新搭配…' : '已换上新搭配')
   })
   const photos = cameraUI(game, {
@@ -402,7 +406,7 @@ export async function start(options: RuntimeOptions = {}) {
     if (!mailbox) return
     game.session.note({ type: 'postcard', action: 'send' })
     respond(mailbox)
-    if (!saved) tip('浏览器未允许保存，贺卡只在本次散步中可见')
+    if (!saved) tip('无法保存到本机，贺卡只在本次散步中可见')
     mailbox = undefined
   })
   function act(swingOnMiss = false) {
@@ -471,6 +475,17 @@ export async function start(options: RuntimeOptions = {}) {
     // would animate refused attempts and double the host's work per shot.
     if (id === 'shell') game.animateSwing()
     pockets.sync()
+  }
+  function dismissOverlay() {
+    if (collapseTools()) return true
+    if (inspector?.isOpen()) inspector.toggle()
+    else if (!speech.hidden) speech.hidden = true
+    else if (!notice.hidden) byId('accept').click()
+    else if (hud.hidden) {
+      hud.hidden = false
+      hudNotice.hidden = true
+    } else return false
+    return true
   }
   function run(key: string) {
     if (transitioning || game.play.inputBlocked) return
@@ -568,7 +583,7 @@ export async function start(options: RuntimeOptions = {}) {
           sound.setAttribute('aria-pressed', String(enabled))
           tip(enabled ? '已开启声音' : '声音已关闭')
         } catch {
-          tip('当前浏览器未能启用声音')
+          tip('未能启用声音，请重试')
         }
         break
       case 'KeyG':
@@ -584,23 +599,7 @@ export async function start(options: RuntimeOptions = {}) {
         }
         break
       case 'KeyX':
-        if (collapseTools()) return
-        if (inspector?.isOpen()) {
-          inspector.toggle()
-          return
-        }
-        if (!speech.hidden) {
-          speech.hidden = true
-          return
-        }
-        if (!notice.hidden) {
-          byId('accept').click()
-          return
-        }
-        if (hud.hidden) {
-          hud.hidden = false
-          hudNotice.hidden = true
-        }
+        dismissOverlay()
         break
       case 'KeyO':
         open()
@@ -659,6 +658,18 @@ export async function start(options: RuntimeOptions = {}) {
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close()
   })
   bindDialog(panel, { close, bagKey: pockets.keydown })
+  getHost()?.onBack?.(() => {
+    if (panel.open) {
+      if (isRebinding()) resetRecording()
+      else if (byId('backpack').hidden || !pockets.cancelHold()) close()
+      return true
+    }
+    if (transitioning || game.play.inputBlocked) return false
+    if (dismissOverlay()) return true
+    if (game.pack.hand !== 'camera') return false
+    photos.switchCamera()
+    return true
+  })
   let last = performance.now(),
     view = '',
     lastTime = '',
@@ -781,7 +792,7 @@ export async function start(options: RuntimeOptions = {}) {
   render(performance.now())
   byId('boot').hidden = true
   hud.hidden = false
-  if (!canSave) tip('浏览器存储不可用，收集进度可能无法保存')
+  if (!canSave) tip('本机存储不可用，收集进度可能无法保存')
   // One scene, staged construction. Walking to an unfinished area always
   // takes priority, even if a request for its pack is still pending.
   for (const id of zoneKeys.slice(1)) {

@@ -77,6 +77,23 @@ async function world() {
     const errors = watch(page)
     await page.goto(server.resolvedUrls.local[0])
     await page.waitForFunction(() => window.game?.sources.size === 5)
+    const keycap = () => page.locator('#bag').evaluate((b) => getComputedStyle(b, '::after').content)
+    assert.equal(await keycap(), 'none')
+    await page.evaluate(() => {
+      const input = document.createElement('input')
+      input.id = 'typing'
+      document.body.append(input)
+      input.focus()
+    })
+    await page.keyboard.type('bg')
+    assert(await page.isVisible('#joystick'), 'typing must not hide the movement controls')
+    assert(await page.isHidden('#panel'))
+    await page.evaluate(() => document.getElementById('typing').remove())
+    await page.keyboard.press('o')
+    assert.equal(await keycap(), '"B"')
+    await page.keyboard.press('x')
+    await page.touchscreen.tap(735, 378)
+    await page.waitForSelector('#joystick')
     const touch = await fingers(page)
     const pose = () => page.evaluate(() => ({ x: game.pos.x, z: game.pos.z, yaw: game.yaw }))
     const moving = async () =>
