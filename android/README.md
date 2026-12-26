@@ -47,4 +47,4 @@ try { npm run test:android } finally { adb -s $env:ANDROID_SERIAL reverse --remo
 - 在花园内用左手摇杆移动，右侧滑动画面，触碰跳跃。点设置返回启动页。系统返回键先关闭当前面板，再提示返回或退出。切到后台会暂停本机画面，联机活动仍按服务端时间推进。
 - 应用通过 [LocalSite](app/src/main/java/org/fmm/garden2027/LocalSite.java) 只读加载随包的页面和场景。禁止网页直接读取文件、打开外部窗口和跳转。系统命令只来自指定主文档。业务连接要求 HTTPS 和 WSS，设备本机调试可使用 127.0.0.1 或 localhost。
 - Android Keystore 管理不可导出的设备密钥。勾选记住密码后，账号标签与登录记录由 AES-GCM 分别保护。本机数据不参与应用备份。移除账号不会删除服务器角色。卸载或清除应用数据前请先导出本机照片。
-- 在游戏相册中选择下载 PNG。通过 MediaStore 写入 `Pictures/芙芙的跨年夜`，无需读取整个相册。已导出的图片由系统媒体库管理。
+- 在游戏相册中选择「导出 PNG」。通过 MediaStore 写入 `Pictures/芙芙的跨年夜`，无需读取整个相册。已导出的图片由系统媒体库管理。
