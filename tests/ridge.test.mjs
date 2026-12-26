@@ -4,7 +4,7 @@ import { Scene } from 'three'
 import { Build } from '../src/blocks.ts'
 import { Motion } from '../src/district.ts'
 import { ridge } from '../src/ridge.ts'
-import { onRidge, ridgeLaunches, ridgeMarks } from '../src/ridge-layout.ts'
+import { onRidge, ridgeLaunches, ridgeMarks, stationPath } from '../src/ridge-layout.ts'
 import { balloons, prisms, ridgeDecide, ridgeRelated } from '../src/ridge-events.ts'
 import { Rides, isRide, rideDocks, rink } from '../src/rides.ts'
 import { bodyFor, avatarModels, preset } from '../src/avatar-models.ts'
@@ -15,10 +15,10 @@ import { fly, hits, planFlight } from '../src/core/flight.ts'
 import { nearestAction } from '../src/core/seats.ts'
 import { readCommand } from '../src/core/events.ts'
 
-function make(skip) {
+function make(skip, scene = new Scene()) {
   const b = new Build()
   b.skipGeometry = skip
-  ridge(new Motion(b, new Scene()))
+  ridge(new Motion(b, scene))
   return b
 }
 const b = make(false)
@@ -86,6 +86,74 @@ test('both summit ascents, suspension crossing and descending mine steps work in
   walk(101, 58, 8.8, -1, 0, 15, 8.8)
   walk(68, 43, 0, 1, 0, 44, 0)
   walk(112, 43, 0, -1, 0, 44, 0)
+})
+
+test('the animated star lake ends under the stone rim and landing, clear of the lit walk', () => {
+  const scene = new Scene()
+  const build = make(false, scene)
+  const lake = scene.getObjectByName('starLake')
+  assert.ok(lake)
+  lake.updateMatrixWorld()
+  const water = lake.geometry.getAttribute('position')
+  const blocks = build.bricks.filter(
+    (v) =>
+      v.y - v.h / 2 < lake.position.y &&
+      v.y + v.h / 2 > lake.position.y &&
+      Math.abs(v.x - 115) < 6 &&
+      Math.abs(v.z - 38.4) < 4
+  )
+  const enclosed = (x, z) =>
+    blocks.some((v) => {
+      const c = Math.cos(v.angle),
+        s = Math.sin(v.angle)
+      const dx = x - v.x,
+        dz = z - v.z
+      return Math.abs(dx * c - dz * s) < v.w / 2 && Math.abs(dz * c + dx * s) < v.d / 2
+    })
+  // Sample every outside edge of the rendered fan, including the gap at the dock.
+  const corners = Array.from({ length: water.count }, (_, i) =>
+    lake.position.clone().fromBufferAttribute(water, i).applyMatrix4(lake.matrixWorld)
+  )
+  for (const p of corners) assert.ok(p.z < 41.695, 'water reaches the paved walk')
+  assert.ok(corners.length >= 24)
+  const small = bodyFor({ ...preset('mugi'), stature: 95, breadth: 92, head: 93 })
+  for (let i = 1; i < corners.length - 1; i++) {
+    for (let n = 0; n <= 12; n++) {
+      const edge = corners[i].clone().lerp(corners[i + 1], n / 12)
+      const { x, z } = edge
+      assert.ok(enclosed(x, z), 'water edge exposed at ' + [x, z])
+      for (let r = 0; r <= 42; r++) {
+        const point = corners[0].clone().lerp(edge, r / 42)
+        const { x, z } = point
+        assert.ok(!fitsHull(x, z, 0, near(x, z), small), 'gap in lake at ' + [x, z])
+      }
+    }
+  }
+  assert.ok(!build.bricks.some((v) => v.color === 0x152445 && v.w > 8 && v.d > 6), 'square backing')
+})
+
+test('walk the station bank in both directions and tap the lake from a supported landing', () => {
+  const walk = (p, x, z) => {
+    const steps = Math.max(1, Math.ceil(Math.hypot(x - p.x, z - p.z) / 0.035))
+    const dx = (x - p.x) / steps,
+      dz = (z - p.z) / steps
+    for (let i = 0; i < steps; i++) {
+      const floor = stride(p, dx, dz, true, false, near(p.x, p.z), heightAt, false, biggest)
+      assert.ok(Math.abs(floor - p.y) < 0.001)
+    }
+    assert.ok(Math.hypot(x - p.x, z - p.z) < 0.05, JSON.stringify(p))
+  }
+  const p = { x: 115, y: 0, z: 44 }
+  walk(p, 115, 42)
+  assert.ok(p.y > 0.18 && p.y < 0.23)
+  assert.equal(nearestAction(b.actions, p, 0, false)?.id, 'ridgeLake')
+  walk(p, 115, 43)
+  assert.equal(p.y, 0)
+  const route = [[115, 43], ...stationPath, [110, 30]]
+  for (const [x, z] of [...route, ...route.toReversed()]) walk(p, x, z)
+  for (const x of [111, 119]) {
+    for (const z of [35.8, 41]) assert.ok(fitsHull(x, z, 0, near(x, z), biggest), 'dry lake corner ' + [x, z])
+  }
 })
 
 test('each ride carries a seated passenger continuously and exits on the selected platform', () => {
