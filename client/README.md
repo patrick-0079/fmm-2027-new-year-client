@@ -8,6 +8,7 @@
 2. `npm ci` 安装根项目和客户端工作区的依赖。`npm run dev:multiplayer` 启动本地入口。默认开发服务是 `http://127.0.0.1:15790`。需要更改时，在启动前设置 `FMM_API_ORIGIN`。自建远程服务须用 HTTPS，只允许指定来源。
 3. `npm test` 和 `npm run build` 验证单机核心。`npm run test:multiplayer` 检查消息、样本、游戏逻辑和场景目录。`npm run build:multiplayer` 生成 `tmp/workers/multiplayer`。联机开发入口不提供持久凭据，正式网页由网页分支提供。
 4. 在回环服务已就绪、4390 端口空闲时用 `npm run test:client` 验证版本拒绝和登录前探测。通过进程环境提供 `FMM_TEST_A`、`FMM_PASS_A` 可增加实际入场、F3 和退出检查。浏览器测试需要 Edge 或 Playwright Chromium。
+5. `node client/tests/mobile-overlays.mjs` 离线检查相机、观景、邀请、玩家列表和小游戏在横竖屏与安全区内的按钮命中情况。
 
 ## 模块边界
 
