@@ -1,5 +1,6 @@
 import type { Action } from './core/seats.ts'
 import { dreamChapter } from './dream-layout.ts'
+import { fitFaces } from './fit-faces.ts'
 export type { Action } from './core/seats.ts'
 import * as T from 'three'
 import { type Box, type LandZone, collider, seeded } from './rules.ts'
@@ -50,8 +51,8 @@ export class Build {
   random = seeded(2027)
   root = new Part(this)
   detail: Chunk[] = []
-  finish(scene: T.Scene, zone: LandZone = 'garden', baked?: Baked, compact = false) {
-    const uniforms = lightUniforms(baked ?? bake(this.bricks, this.lights, zone), zone, compact)
+  finish(scene: T.Scene, zone: LandZone = 'garden', baked?: Baked, compact = false, textureLimit = Infinity) {
+    const uniforms = lightUniforms(baked ?? bake(this.bricks, this.lights, zone), zone, compact, textureLimit)
     const material = blockMaterial(uniforms)
     for (const { type, bands } of partition(this.bricks, zone).values()) {
       // Each instance belongs to exactly one buffer, including large buildings
@@ -338,5 +339,8 @@ function partition(boxes: Brick[], zone: LandZone) {
 export function model(material: T.Material, build: (p: Part) => void) {
   const b = new Build()
   build(b.root)
+  // Clothes and limbs are fitted together in the avatar rig. Moving just
+  // one attachment would undo its clearance from neighbouring garments.
+  if (!(material instanceof T.ShaderMaterial && material.defines.AVATAR)) fitFaces(b.bricks)
   return batch(b.bricks, material)
 }

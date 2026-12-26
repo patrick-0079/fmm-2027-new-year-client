@@ -541,7 +541,9 @@ export function towerFirs(p: Part) {
   for (const side of [-1, 1]) {
     const tree = p.at(side * 7.02, 0, TOWER.z + (side < 0 ? 7.06 : 4.79))
     tree.solid(0, 0.638, 0, 0.347, 1.281, 0.347, pine, BEAM)
-    tree.solid(0, 0.216, 0, 0.862, 0.432, 0.862, cinnabar, WOOD)
+    // Sink the plinth into the tiled snow. Keep its original step height.
+    tree.box(0, 0.206, 0, 0.862, 0.452, 0.862, cinnabar, WOOD)
+    tree.block(0, 0, 0.862, 0.862, 0.432, 0)
     tree.box(0, 0.371, 0, 0.908, 0.077, 0.908, gold)
     tree.solid(0, 0.464, 0, 0.929, 0.112, 0.929, snow, SNOW)
     for (let j = 0; j < 5; j++) {

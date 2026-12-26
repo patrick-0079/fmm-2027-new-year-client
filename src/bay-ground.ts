@@ -28,16 +28,7 @@ function tiles(p: Part, x0: number, z0: number, x1: number, z1: number) {
                 ? 0xd2b0a1
                 : 0xe7bd92
           : 0xd3dff9
-      p.box(
-        x,
-        -0.103,
-        z,
-        1,
-        0.206,
-        dz + 0.0002,
-        tint(shade, 0.944 + p.rnd() * 0.106),
-        wood ? WOOD : paved ? 0 : SNOW
-      )
+      p.box(x, -0.103, z, 1, 0.206, dz, tint(shade, 0.944 + p.rnd() * 0.106), wood ? WOOD : paved ? 0 : SNOW)
       if (!wood && !paved && p.rnd() < 0.132)
         p.box(x, 0.006, z, 0.12 + p.rnd() * 0.52, 0.047, 0.224, snow, SNOW)
       if (paved && !wood && j % 2 === 0)
@@ -67,9 +58,17 @@ function water(p: Part, x0: number, z0: number, x1: number, z1: number) {
 function edge(p: Part, x0: number, z0: number, x1: number, z1: number) {
   const w = Math.hypot(x1 - x0, z1 - z0)
   const q = p.at((x0 + x1) / 2, 0, (z0 + z1) / 2, Math.atan2(z0 - z1, x1 - x0))
-  q.solid(0, -0.294, 0, w, 0.765, 0.38, 0x7a6170)
+  const park = x0 === 56 && x1 === 56
+  if (park && z0 === 20) {
+    // Butt into the 38 cm north sill instead of crossing its midpoint.
+    q.box(0.095, -0.294, 0, w - 0.19, 0.765, 0.38, 0x7a6170)
+    q.block(0, 0, w, 0.38, -0.294 + 0.765 / 2, -0.294 - 0.765 / 2)
+  } else q.solid(0, -0.294, 0, w, 0.765, 0.38, 0x7a6170)
   q.box(0, 0.102, 0, w, 0.132, 0.41, cream)
-  railing(q, w, teal, true)
+  // The park already draws a taller railing on this eastern stone sill.
+  // Keep the town's guard volume even before the park has loaded.
+  if (park) q.block(0, 0, w, 0.174, 1.1, 0, false)
+  else railing(q, w, teal, true, 1.1, x1 === 56 && z1 === 20 ? -0.162 : 0)
 }
 function fence(
   p: Part,

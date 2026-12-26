@@ -11,8 +11,8 @@ function fish(p: Part, s: number, c: number) {
   p.box(0.012 * s, 0.014 * s, 0, s * 0.517, s * 0.561, s * 0.233, c, LIGHT)
   p.box(-s * 0.142, 0, 0, s * 0.121, s * 0.571, s * 0.286, pearl, LIGHT)
   p.box(-s * 0.438, 0, 0, s * 0.216, s * 0.176, s * 0.148, c, LIGHT)
+  p.box(-0.61 * s, 0, 0, 0.184 * s, 0.366 * s, 0.093 * s, c, LIGHT)
   for (const k of [-1, 1]) {
-    p.box(-0.61 * s, 0.084 * k * s, 0, 0.184 * s, 0.198 * s, 0.093 * s, c, LIGHT)
     p.cube(0.276 * s, 0.068 * s, 0.137 * k * s, 0.089 * s, midnight)
     p.box(0.012 * s, -0.063 * s, 0.193 * k * s, 0.175 * s, 0.051 * s, 0.149 * s, cream, LIGHT)
   }
@@ -93,7 +93,16 @@ function ray(m: Motion, p: Part, offset: number) {
           for (let i = 0; i < 9; i++) {
             const w = 2.416 - 0.232 * i
             q.box(0.218 - 0.094 * i, 0.082, i * 0.341 * wing, w, 0.334 - 0.024 * i, 0.366, 0x6a8fc4, SOFT)
-            q.box(0.218 - 0.094 * i, -0.096 + 0.012 * i, i * 0.341 * wing, w, 0.069, 0.352, aqua, LIGHT)
+            q.box(
+              0.218 - 0.094 * i,
+              -0.096 + 0.012 * i,
+              i * 0.341 * wing,
+              w - 0.036,
+              0.069,
+              0.352,
+              aqua,
+              LIGHT
+            )
             q.cube(0.185 - 0.094 * i + w * 0.25, 0.231 - i * 0.01, i * 0.341 * wing, 0.107, aqua, LIGHT)
           }
       },

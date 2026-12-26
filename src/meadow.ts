@@ -109,7 +109,7 @@ export class Meadow {
       // Every cell carries snow. Over long grass, the last green of the
       // season shows through in cooler, thinner patches.
       const base = frost < 0.192 ? 0xafc9bf : frost < 0.37 ? 0xc4d6d6 : 0xe4e9ff
-      q.box(x + 0.5, y - 0.238, z + 0.5, 1.001, 0.476, 1.001, tint(base, 0.935 + 0.067 * rnd()), 23)
+      q.box(x + 0.5, y - 0.238, z + 0.5, 1, 0.476, 1, tint(base, 0.935 + 0.067 * rnd()), 23)
       for (let i = 0; i < grasses; i++) {
         const w = (0.245 + rnd() * 0.511) * (1.22 - frost * 0.619)
         const tone = [0x618d79, 0x78a289, 0x80b099, 0x73a7a3, 0x98b29b, 0xadc68a][Math.floor(rnd() * 6)]
