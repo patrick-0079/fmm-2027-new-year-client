@@ -33,7 +33,7 @@ import type { Uniforms } from './lighting.ts'
 import type { PackResult, PackSource } from './packs.ts'
 import type { Screen } from './cinema.ts'
 import { Sunlight } from './shadows.ts'
-import { night, stream } from './night.ts'
+import { galleryReach, night, stream } from './night.ts'
 import { Wonders } from './wonders.ts'
 import { Tripod } from './tripod.ts'
 import { Toys } from './toys.ts'
@@ -458,7 +458,7 @@ export class Game {
       u.uDepth = this.u.uDepth
       u.uShadowMatrix = this.u.uShadowMatrix
       u.uSun = this.u.uSun
-      if (zone === 'courage') stream(scene, u, 6, -2.5, 5.05, 44)
+      if (zone === 'courage') stream(scene, u, 'courage')
     }
     const actionStart = this.land.actions.length,
       boxStart = this.land.blocks.length
@@ -910,6 +910,7 @@ export class Game {
           : (this.dreamBook.cameraReach ?? (room ? 4.38 : 5.17 - 2.45 * smooth(0.45, 1.04, this.pitch)))) *
         scale
       reach = cameraLimit(p.x, pivot, p.z, back.x, back.y, back.z, ideal, this.build.blocks)
+      if (!this.away) reach = galleryReach(p, pivot, back, reach)
       for (const dynamic of [this.toys.blocks, this.tripod.blocks, this.tripod.otherBlocks]) {
         if (dynamic.length) reach = cameraLimit(p.x, pivot, p.z, back.x, back.y, back.z, reach, dynamic)
       }

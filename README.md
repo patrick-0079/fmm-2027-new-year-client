@@ -2,6 +2,12 @@
 
 一场可以离线游玩的三维跨年夜游。沿运河走到海湾广场，从游乐园坐缆车上山，穿过玻璃海廊，或在相册书屋捡起一本会展开的立体书。按 G 看地图，按 End 翻游园册，找齐藏品、完成挑战，亲手组装七件会动的玩具。按 B 打开背包，选「游园道具」就能找到藏品、玩具和奇异烟花。场景、角色和烟花由 TypeScript 与 Three.js 在本机渲染。
 
+## 下载客户端
+
+[Android 10 及以上 · APK](https://github.com/patrick-0079/fmm-2027-new-year-client/releases/download/v2.0.0-main/FMM-Garden-2.0.0-android.apk)　·　[Windows x64 · MSI](https://github.com/patrick-0079/fmm-2027-new-year-client/releases/download/v2.0.0-main/FMM-Garden-2.0.0-windows-x64.msi)　·　[2.0.0 发布说明与 SHA-256 校验值](https://github.com/patrick-0079/fmm-2027-new-year-client/releases/tag/v2.0.0-main)
+
+安装后可直接选择「单机游玩」。多人同游时，向管理员获取 HTTPS 服务器地址和个人账号，在联机入口添加服务器。两个客户端都需要支持 WebGL 2。Android 包使用项目正式密钥签名，Windows 安装包未做代码签名，下载后请对照发布页校验文件。
+
 ## 运行联机开发入口
 
 本分支共享登录、协议、场景、游戏房间和四款小游戏。面向玩家的入口分别在 `multiplayer-web` 和 `multiplayer-app`。在 Node.js 24.12+ 环境执行 `npm ci`，再用 `npm run dev:multiplayer` 启动开发入口。它连接本机回环服务，不保存密码。服务端创建账号和启动方法见[独立服务端](https://github.com/patrick-0079/fmm-2027-new-year-server#readme)。联机调试、协议校验和跨仓库测试见[联机开发手册](client/README.md)。
