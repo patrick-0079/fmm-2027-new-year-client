@@ -174,7 +174,9 @@ async function native() {
 async function starbay(view) {
   await view.waitForFunction(() =>
     ['Starbay Script', 'Starbay Round'].every((family) =>
-      [...document.fonts].some((face) => face.family === family && face.status === 'loaded')
+      [...document.fonts].some(
+        (face) => face.status === 'loaded' && (face.family === family || face.family === `"${family}"`)
+      )
     )
   )
   const result = await view.evaluate(async () => {
