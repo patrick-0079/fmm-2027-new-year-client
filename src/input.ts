@@ -93,6 +93,16 @@ export function bindControls(
     stick.hidden = jumpButton.hidden = !active
   }
   touch(hasTouch())
+  // A keyboard shortcut may have hidden movement controls. A tap on a HUD
+  // button should restore them without requiring a second tap on the world.
+  // Wait for click so changing the layout cannot move a target mid-press.
+  window.addEventListener(
+    'click',
+    (event) => {
+      if (stick.hidden && event instanceof PointerEvent && event.pointerType === 'touch') touch(true)
+    },
+    true
+  )
   window.addEventListener(
     'keydown',
     (e) => {
