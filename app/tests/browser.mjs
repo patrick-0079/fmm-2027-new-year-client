@@ -111,18 +111,63 @@ async function testPhotoDestination(runtime) {
   await page.close()
   console.log('PASS', runtime, 'automatic photo, local failure, manual recovery and game-only deletion')
 }
-async function testAndroidServers() {
-  page = await browser.newPage({ viewport: { width: 812, height: 375 }, hasTouch: true, isMobile: true })
-  const errors = watch(page)
-  await page.addInitScript(() => {
+async function mockDevice(runtime) {
+  await page.addInitScript((runtime) => {
     window.fmmNative = {
       listen: () => () => {},
       async request({ action }) {
-        if (action === 'info') return JSON.stringify({ runtime: 'android', version: '1.0.0' })
+        if (action === 'info') return JSON.stringify({ runtime, version: '1.0.0' })
         throw Error('Unexpected command')
       },
     }
-  })
+  }, runtime)
+}
+
+async function testUnreadableServers(runtime) {
+  page = await browser.newPage()
+  const errors = watch(page)
+  await mockDevice(runtime)
+  await page.goto(server.resolvedUrls.local[0])
+  const key = 'fmm.launcher.servers.1'
+  const valid = JSON.stringify([{ origin: 'https://first.invalid', label: '原地址' }])
+  for (const value of ['[{', valid]) {
+    await page.evaluate(
+      ([k, v, deny]) => {
+        localStorage.setItem(k, v)
+        if (!deny) return
+        const read = Storage.prototype.getItem
+        Storage.prototype.getItem = function (id) {
+          if (id !== k) return read.call(this, id)
+          Storage.prototype.getItem = read
+          throw new DOMException('Storage unavailable', 'SecurityError')
+        }
+      },
+      [key, value, value === valid]
+    )
+    await page.click('#choose-online')
+    await page.waitForSelector('#welcome-status')
+    assert(await page.isVisible('#server-form'))
+    assert.match(await page.innerText('#welcome-status'), /不会保存/)
+    assert.equal(await page.innerText('#server-form button'), '临时使用')
+    await addServer(page, 'https://other.invalid', '不写入列表')
+    await page.waitForSelector('#welcome-list .welcome-action')
+    assert.equal(await page.evaluate((k) => localStorage.getItem(k), key), value)
+    await page.click('#welcome-back')
+    await page.click('#welcome-back')
+    await getHome(page)
+  }
+  await page.click('#choose-online')
+  await page.waitForSelector('.welcome-row')
+  assert.match(await page.innerText('.welcome-row'), /原地址/)
+  assert.deepEqual(errors, [])
+  await page.close()
+  console.log('PASS', runtime, 'unreadable server list left intact, temporary entry and recovery')
+}
+
+async function testAndroidServers() {
+  page = await browser.newPage({ viewport: { width: 812, height: 375 }, hasTouch: true, isMobile: true })
+  const errors = watch(page)
+  await mockDevice('android')
   await page.goto(server.resolvedUrls.local[0])
   const first = 'https://first.invalid'
   const other = 'https://other.invalid'
@@ -193,6 +238,8 @@ async function testAndroidServers() {
   )
 }
 try {
+  await testUnreadableServers('android')
+  await testUnreadableServers('windows')
   await testAndroidServers()
   await testPhotoDestination('android')
   await testPhotoDestination('windows')

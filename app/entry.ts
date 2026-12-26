@@ -17,13 +17,14 @@ async function start() {
   })
   const { root, about, confirm } = layout(system.info)
   const vault = accountVault(port)
-  let servers = serverList(
+  const localServers = serverList(
     {
       getItem: (key) => localStorage.getItem(key),
       setItem: (key, value) => localStorage.setItem(key, value),
     },
     vault
   )
+  let servers = localServers
   const menu = el('welcome-choose'),
     panel = el('welcome-panel'),
     title = el('welcome-title')
@@ -163,20 +164,26 @@ async function start() {
         : '保存服务器'
     if (temporaryServer) message('本机列表暂不可用。本次仍可登录，服务器地址不会保存。')
   }
+  function temporaryLogin() {
+    // Never overwrite inaccessible records, including an unmigrated list.
+    temporaryServer = true
+    servers = serverList({ getItem: () => null, setItem: () => {} }, vault)
+    edit()
+  }
   async function chooseOnline() {
-    if (system.info.runtime !== 'android') return showServers()
-    const id = show('servers', '我的服务器')
-    plus.hidden = true
-    try {
-      const stored = await androidServerList(vault)
-      if (revision !== id) return
-      servers = stored
-      temporaryServer = false
-    } catch {
-      if (revision !== id) return
-      // Leave inaccessible records untouched, including any unmigrated list.
-      temporaryServer = true
-      servers = serverList({ getItem: () => null, setItem: () => {} }, vault)
+    temporaryServer = false
+    servers = localServers
+    if (system.info.runtime === 'android') {
+      const id = show('servers', '我的服务器')
+      plus.hidden = true
+      try {
+        const stored = await androidServerList(vault)
+        if (revision !== id) return
+        servers = stored
+      } catch {
+        if (revision === id) temporaryLogin()
+        return
+      }
     }
     showServers()
   }
@@ -205,8 +212,7 @@ async function start() {
     try {
       entries = servers.all()
     } catch {
-      message('无法读取本机列表，请检查存储权限。')
-      return
+      return temporaryLogin()
     }
     if (!entries.length) {
       edit()
