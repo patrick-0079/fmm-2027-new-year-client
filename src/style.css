@@ -200,13 +200,6 @@ i[data-icon] {
 .touch #watch-sky kbd {
   display: none;
 }
-@media (max-width: 600px) {
-  #hud:has(> :is(#bookmark, #ski-score):not([hidden])) #watch-sky[aria-pressed='false'] {
-    left: auto;
-    right: max(var(--edge), env(safe-area-inset-right));
-    transform: none;
-  }
-}
 @media (max-height: 490px) {
   #watch-sky {
     padding: 6px 12px;

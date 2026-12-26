@@ -282,9 +282,9 @@ export async function start(options: RuntimeOptions = {}) {
   let tipTimer = 0,
     speechTimer = 0,
     hintEnd = 18
-  let dismissed = '',
-    kind = '',
-    locked = false
+  let kind: ReturnType<typeof deviceNotice> = ''
+  const dismissed = new Set<ReturnType<typeof deviceNotice>>()
+  let locked = false
   let lastTip = -Infinity
   let tipRevision = 0
   function tip(msg: string, duration = 2850) {
@@ -357,13 +357,20 @@ export async function start(options: RuntimeOptions = {}) {
     const touch = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0
     const handheld = getHost()?.screen?.handheld
     const phone = touch && !handheld && Math.min(screen.width, screen.height) < 550
-    kind = deviceNotice(innerWidth, innerHeight, touch, phone)
+    kind = deviceNotice(innerWidth, innerHeight, touch, phone, {
+      width: screen.width,
+      height: screen.height,
+      scale: window.devicePixelRatio,
+    })
     if (!kind) {
-      dismissed = ''
       notice.hidden = true
       return
     }
     const [title, text] = {
+      resolution: [
+        '屏幕低于 720p',
+        '部分界面可能显示不全。建议使用 1280 × 720 或更高分辨率的屏幕。关闭提示即可继续游玩。',
+      ],
       phone: ['建议用电脑或平板打开', '手机屏幕较小，换用电脑或横屏平板能看到更完整的花园。'],
       rotate: [
         '建议横屏体验',
@@ -371,14 +378,14 @@ export async function start(options: RuntimeOptions = {}) {
       ],
       narrow: ['窗口偏窄', '请把窗口拉宽一些，建议接近 16 ∶ 9。'],
       wide: ['窗口偏宽', '请增加窗口高度，或稍微收窄窗口。'],
-    }[kind as 'phone' | 'rotate' | 'narrow' | 'wide']
+    }[kind]
     notice.querySelector('strong')!.textContent = title
     notice.querySelector('p')!.textContent = text
-    notice.hidden = dismissed === kind
+    notice.hidden = dismissed.has(kind)
   }
   byId('accept').onclick = () => {
     notice.hidden = true
-    dismissed = kind
+    dismissed.add(kind)
   }
   byId('dismiss').onclick = () => (speech.hidden = true)
   window.addEventListener('resize', resize)

@@ -7,6 +7,9 @@
   filter: drop-shadow(0 2px #452f6f);
 }
 #games-menu {
+  --game-left: var(--safe-l, env(safe-area-inset-left, 0px));
+  --game-right: var(--safe-r, env(safe-area-inset-right, 0px));
+  --game-width: calc(100vw - var(--game-left) - var(--game-right));
   --cover: min(25.4vw, 45.2dvh, 510px);
   position: fixed;
   inset: 0;
@@ -76,7 +79,7 @@
   display: flex;
   align-items: stretch;
   justify-content: center;
-  left: 50%;
+  left: calc(var(--game-left) + var(--game-width) / 2);
   bottom: 9%;
   transform: translateX(-50%);
   font-size: calc(var(--cover) / 20);
@@ -298,14 +301,14 @@
   --sprite: url('./estate.webp');
 }
 #games-menu[data-count='4'] {
-  --cover: min(21.2vw, 43dvh, 500px);
+  --cover: min(0.212 * var(--game-width), 43dvh, 500px);
 }
 #games-menu[data-count='4'] .game-choices {
   gap: 1.18em;
 }
 @media (max-width: 720px) and (min-aspect-ratio: 1/1) {
   #games-menu[data-count='4'] {
-    --cover: 22.2vw;
+    --cover: min(0.222 * var(--game-width), 52dvh);
   }
   #games-menu[data-count='4'] .game-caption {
     font-size: max(8.5px, 1em);
@@ -319,5 +322,19 @@
   }
   #games-menu[data-count='4'] .game-choice kbd {
     font-size: 10px;
+  }
+}
+@media (orientation: portrait) and (max-width: 640px) {
+  #games-menu[data-count='4'] {
+    --cover: min(0.43 * var(--game-width), 29dvh);
+  }
+  #games-menu[data-count='4'] .game-choices {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    bottom: max(6dvh, var(--safe-b, env(safe-area-inset-bottom)));
+  }
+  #games-menu[data-count='4'] .game-caption {
+    font-size: max(8.5px, 1em);
+    padding: 0.75em;
   }
 }
