@@ -521,13 +521,25 @@ try {
     isMobile: true,
     viewport: { width: 393, height: 852 },
     screen: { width: 393, height: 852 },
+    deviceScaleFactor: 3,
   })
   await phone.goto(url)
   await phone.waitForSelector('#notice')
-  assert.match(await phone.innerText('#notice'), /手机/)
+  assert.match(await phone.innerText('#notice'), /电脑或平板/)
   await phone.tap('#accept')
   assert.ok(!(await phone.isVisible('#notice')))
   await phone.close()
+  const low = await browser.newPage({ viewport: { width: 520, height: 320 }, hasTouch: true, isMobile: true })
+  await low.goto(url)
+  await low.waitForSelector('#notice')
+  assert.match(await low.innerText('#notice'), /低于 720p/)
+  await low.tap('#accept')
+  await low.setViewportSize({ width: 320, height: 520 })
+  await low.waitForFunction(() => innerWidth === 320)
+  assert(await low.isHidden('#notice'))
+  await low.tap('#menu')
+  await low.waitForSelector('#options:visible')
+  await low.close()
   const compact = await browser.newPage({ viewport: { width: 1024, height: 685 } })
   const restoreErrors = watch(compact)
   await compact.addInitScript(() => {
