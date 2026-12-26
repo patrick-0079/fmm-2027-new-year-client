@@ -131,7 +131,17 @@ try {
     () =>
       window.systemEvents.filter((x) => x === 'pause').length >= 2 && window.systemEvents.at(-1) === 'resume'
   )
-  await journey(page, tag, { offlineOnly: !online, two: !!process.env.FMM_TEST_B })
+  await journey(page, tag, {
+    offlineOnly: !online,
+    two: !!process.env.FMM_TEST_B,
+    back: () =>
+      instance.evaluate(({ BrowserWindow }) => {
+        const frame = BrowserWindow.getAllWindows()[0]
+        frame.focus()
+        for (const type of ['keyDown', 'keyUp'])
+          frame.webContents.sendInputEvent({ type, keyCode: 'Left', modifiers: ['alt'] })
+      }),
+  })
   assert.deepEqual(errors, [])
   await quit()
   if (online) {
