@@ -26,9 +26,13 @@ export function serverList(storage: ListStorage, accounts: Accounts): ServerList
     return { origin, label }
   }
   function all() {
-    const values: unknown = JSON.parse(storage.getItem(serverKey) ?? '[]')
-    if (!Array.isArray(values)) throw Error('无法读取服务器列表。')
-    return values.map(validate)
+    try {
+      const values: unknown = JSON.parse(storage.getItem(serverKey) ?? '[]')
+      if (Array.isArray(values)) return values.map(validate)
+    } catch {
+      // A damaged record may contain private text. Never display the parser error.
+    }
+    throw Error('无法读取服务器列表，请返回启动页重试。')
   }
   const save = (servers: ServerTarget[]) => storage.setItem(serverKey, JSON.stringify(servers))
   return {
@@ -42,8 +46,9 @@ export function serverList(storage: ListStorage, accounts: Accounts): ServerList
     },
     async remove(origin) {
       origin = canonicalOrigin(origin)
+      const remaining = all().filter((s) => s.origin !== origin)
       await accounts.remove(origin)
-      await save(all().filter((s) => s.origin !== origin))
+      await save(remaining)
     },
   }
 }
