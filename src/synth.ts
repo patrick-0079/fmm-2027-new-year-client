@@ -62,12 +62,14 @@ export class Synth {
       bus.gain.setTargetAtTime(clamp(vol, 0, 1), this.now, 0.022)
     }
   }
-  off() {
-    this.main.gain.setTargetAtTime(0, this.now, 0.012)
-    setTimeout(() => {
+  off(immediate = false) {
+    const close = () => {
       this.fireworks.dispose()
-      void this.ctx.close()
-    }, 95)
+      if (this.ctx.state !== 'closed') void this.ctx.close().catch(() => {})
+    }
+    if (immediate || this.ctx.state === 'closed') return close()
+    this.main.gain.setTargetAtTime(0, this.now, 0.012)
+    setTimeout(close, 95)
   }
   private channel(gain: GainNode, pan: number, bus: Bus): Listener {
     if (this.ctx.createStereoPanner && pan !== 0) {

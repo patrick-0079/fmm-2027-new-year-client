@@ -74,9 +74,8 @@ try {
     game.quality = 'low'
     game.resize()
   })
-  await key('m')
-  await wait(() => audio.synth?.ctx.state === 'running')
   await p.mouse.click(540, 336)
+  await wait(() => audio.synth?.ctx.state === 'running')
   await wait(() => document.pointerLockElement === document.querySelector('#world'))
   // The browser may set pointerLockElement one task before it emits
   // pointerlockchange. Wait for the game's event handler to show the reticle.
@@ -241,7 +240,7 @@ try {
     game.quality = 'low'
     game.resize()
   })
-  await key('m')
+  assert.equal(await p.getAttribute('#sound', 'aria-pressed'), 'true')
   await visit('pyro')
   assert.equal(await p.innerText(qty), '')
   await visit('tailor')

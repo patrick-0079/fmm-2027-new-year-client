@@ -35,7 +35,7 @@
     "test:pyro": "node tests/pyro.mjs",
     "test:newyear": "node tests/new-year.mjs",
     "test:throw": "node tests/throw.mjs",
-    "test:audio": "node tests/audio.mjs",
+    "test:audio": "node tests/audio.mjs && node tests/sound-entry.mjs",
     "test:gallery": "node tests/gallery.mjs",
     "test:performance": "node tests/performance.mjs",
     "test:celebration": "node tests/celebration.mjs",
