@@ -204,11 +204,15 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     byId('wearing').textContent = '已穿戴 · ' + pack.wardrobe.name(pack.wardrobe.look)
     portrait().show(pack.wardrobe.body, pack.wardrobe.look)
   }
-  function open() {
+  function open(returning: boolean) {
     hold(-1)
-    storage.scrollTop = 0
+    // The wardrobe temporarily hides this same grid. Keep its scroll offset
+    // and inspected slot, but never resume an unfinished item swap.
+    if (!returning) {
+      storage.scrollTop = 0
+      index = pack.selected
+    }
     hoverWins = false
-    index = pack.selected
     buttons.forEach(paintSlot)
     inspect()
   }
@@ -274,6 +278,13 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     buttons.forEach((b) => b.classList.remove('target', 'dragging'))
     window.setTimeout(() => (suppressClick = false), 0)
   }
+  function cancelDrag() {
+    if (!drag) return false
+    const source = buttons[drag.source]
+    if (source.hasPointerCapture(drag.pointer)) source.releasePointerCapture(drag.pointer)
+    stop()
+    return true
+  }
   bag.onpointerup = (e) => {
     if (!drag || drag.pointer !== e.pointerId) return
     const target = hovered(e)
@@ -283,7 +294,7 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
   bag.onpointercancel = stop
   byId<HTMLDialogElement>('panel').addEventListener('close', () => {
     if (!byId<HTMLDialogElement>('panel').open) bag.hidden = true
-    stop()
+    cancelDrag()
   })
   function point(i: number) {
     if (i < 0 || i >= SLOT_COUNT) return
@@ -308,6 +319,7 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     point(target)
   }
   function cancelHold() {
+    if (cancelDrag()) return true
     if (heldSlot < 0) return false
     const original = heldSlot
     hold(-1)
@@ -372,5 +384,5 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     return true
   }
   sync()
-  return { sync, select, open, keydown, cancelHold }
+  return { sync, select, open, keydown, cancelHold, cancelDrag }
 }
