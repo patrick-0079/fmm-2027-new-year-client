@@ -159,7 +159,14 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     if (!width || !height || (width === gridWidth && height === gridHeight)) return
     gridWidth = width
     gridHeight = height
-    if (index >= BELT) buttons[index].scrollIntoView({ block: 'nearest' })
+    if (index < BELT || buttons[index].hidden) return
+    // A two-line description can shrink the grid without clipping the row.
+    // Calling scrollIntoView in that case would still scroll by the CSS
+    // padding and make the selection jump as a wardrobe visit begins.
+    const grid = storage.getBoundingClientRect()
+    const selected = buttons[index].getBoundingClientRect()
+    if (selected.top < grid.top - 0.5 || selected.bottom > grid.bottom + 0.5)
+      buttons[index].scrollIntoView({ block: 'nearest' })
   })
   gridResize.observe(storage)
   // Space is handled on keydown. A recently tapped button can still be
