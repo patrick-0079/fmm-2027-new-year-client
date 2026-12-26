@@ -22,6 +22,18 @@ import { seeded, CINEMA, cinemaDeck } from './rules.ts'
 
 import { figures, poster, posterMode, type PosterMode } from './poster.ts'
 
+// Size and position of the outdoor screen and its countdown band. Keep the
+// lower edge of the digits above the parade stands even for the shortest view.
+export const clockFace = {
+  y: 2.89,
+  z: 0.065,
+  width: 6.63,
+  height: 3.54,
+  digitCenter: 0.536,
+  digitWidth: 0.821,
+  digitHeight: 0.285,
+}
+
 export class Screen {
   private art = new Map<PosterMode, HTMLImageElement>()
   private lastValue = ''
@@ -88,10 +100,10 @@ export class Screen {
     else {
       const { width, glyphs } = figures(value)
       const scale = Math.min(
-        ((this.small ? 0.884 : year ? 0.491 : 0.821) * w) / width,
-        ((this.small ? 0.625 : 0.285) * h) / 154
+        ((this.small ? 0.884 : year ? 0.491 : clockFace.digitWidth) * w) / width,
+        ((this.small ? 0.625 : clockFace.digitHeight) * h) / 154
       )
-      c.translate((w - width * scale) / 2, h * (this.small ? 0.5 : 0.554) - scale * 77)
+      c.translate((w - width * scale) / 2, h * (this.small ? 0.5 : clockFace.digitCenter) - scale * 77)
       c.scale(scale, scale)
       const ink = c.createLinearGradient(0, 0, 0, 154)
       ink.addColorStop(0, '#fff8cf')
@@ -235,7 +247,8 @@ export function cinema(scene: T.Scene, p: Part) {
   blueTV(p.at(0, 5.043, 0.074), 1.12)
   p.light(0, 2.52, 1, 5, 1.26)
   p.action('cinema', '查看跨年钟', 0, 1.42, 0.46, 1.72)
-  return typeof document === 'undefined' ? null : new Screen(scene, p.at(0, 2.89, 0.065), 6.63, 3.54, false)
+  const { y, z, width, height } = clockFace
+  return typeof document === 'undefined' ? null : new Screen(scene, p.at(0, y, z), width, height, false)
 }
 export function stall(p: Part) {
   p.box(0, 0.47, 0, 3.35, 0.94, 1.97, oak, WOOD)
