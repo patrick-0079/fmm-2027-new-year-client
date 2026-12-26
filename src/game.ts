@@ -1038,7 +1038,9 @@ export class Game {
       this.reduced,
       this.effectLevel,
       inBook,
-      viewer
+      viewer,
+      vantage,
+      !!balcony
     )
     if (this.away) {
       this.u.uSun.value
