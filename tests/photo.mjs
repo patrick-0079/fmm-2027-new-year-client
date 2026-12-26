@@ -69,7 +69,7 @@ try {
   const slots = await p
     .locator('#backpack .slot')
     .evaluateAll((nodes) => nodes.map((n) => [n.dataset.item, n.querySelector('b').textContent]))
-  assert.equal(slots.length, 63)
+  assert.equal(slots.length, 99)
   for (const [, quantity] of slots) assert.equal(quantity, '')
   assert.equal(slots.filter(([id]) => id === 'camera').length, 1)
   assert.equal(slots.filter(([id]) => id === 'moonbell').length, 0)

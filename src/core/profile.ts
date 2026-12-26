@@ -1,4 +1,4 @@
-import { type Supply, type Item, isSupply, boxes, lanterns, trinkets } from './items.ts'
+import { type Supply, type Item, type PackLayout, isSupply, boxes, lanterns, trinkets } from './items.ts'
 import { type Dress, type GameCommand, readCommand, validTime } from './events.ts'
 import { sameForm } from '../avatar-models.ts'
 import { readCollection, type Collection } from './collection.ts'
@@ -39,6 +39,7 @@ export type Profile = Readonly<{
   unlocks?: readonly Unlock[]
   earnable?: readonly Unlock[]
   collection?: Partial<Collection>
+  pack?: PackLayout | null
   parts?: Parts
   fixedForm?: boolean
   items?: readonly SharedItem[]

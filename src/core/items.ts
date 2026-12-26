@@ -1,3 +1,5 @@
+import { journeyObjects } from './journey-items.ts'
+export { isJourneyItem, journeyItems, travelToy, type JourneyItem } from './journey-items.ts'
 export const pictures = ['bluewhale', 'medusa', 'airmail', 'lucky', 'chime', 'nebula'] as const
 export type Picture = (typeof pictures)[number]
 export const isPicture = (id: unknown): id is Picture => (pictures as readonly unknown[]).includes(id)
@@ -140,6 +142,7 @@ export const objects = {
   flowers: ['冬日雏菊', '把花店的花束抱在怀里，或收进背包。', 'flower'],
   helium: ['绵云气球', '切换四种颜色，再用一次即可收起。', 'balloons'],
   shell: ['回声海螺', '在耳旁听潮声。去找花海里的老朋友。', 'shell'],
+  ...journeyObjects,
 } as const
 export type ObjectId = keyof typeof objects
 export type Item = ObjectId
@@ -149,7 +152,28 @@ export function isItem(id: unknown): id is Item {
 }
 export const describe = (id: Item) => objects[id]
 export const PAGE_SIZE = 27
-export const SLOT_COUNT = 63
+export const SLOT_COUNT = 99
 export const BELT = 9
+export type PackLayout = Readonly<{ slots: readonly Slot[]; selected: number }>
+export function isPackLayout(value: unknown): value is PackLayout {
+  if (!value || typeof value !== 'object') return false
+  const { slots, selected } = value as Partial<PackLayout>
+  if (
+    typeof selected !== 'number' ||
+    !Number.isInteger(selected) ||
+    selected < 0 ||
+    selected >= BELT ||
+    !Array.isArray(slots) ||
+    slots.length !== SLOT_COUNT
+  )
+    return false
+  const seen = new Set<Item>()
+  for (const id of slots) {
+    if (id === null) continue
+    if (!isItem(id) || seen.has(id)) return false
+    seen.add(id)
+  }
+  return true
+}
 export const secrets = ['echo', 'choir', 'flock', 'aurora', 'foxnote', 'calendar', 'midbell'] as const
 export type Secret = (typeof secrets)[number]

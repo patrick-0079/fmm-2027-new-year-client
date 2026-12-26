@@ -1,5 +1,6 @@
 import { handLamp, keepsake, wandModel, pictureTube } from './holiday-props.ts'
-import { isLantern, isTrinket, isWand, isPicture, isFuse } from './core/items.ts'
+import { isJourneyItem, isLantern, isTrinket, isWand, isPicture, isFuse } from './core/items.ts'
+import { journeyModel } from './journey-model.ts'
 import { pocketVolley } from './fuses.ts'
 import { sparklerRod } from './sparkler.ts'
 import { displayModel, launcherModel } from './pyro-models.ts'
@@ -313,6 +314,7 @@ function cameraBody(p: Part) {
 
 export function heldModel(p: Part, id: Slot, lit = true) {
   if (id === 'camera') cameraBody(p)
+  else if (isJourneyItem(id)) journeyModel(p, id)
   else if (isTrinket(id)) keepsake(p, id)
   else if (isLantern(id) && id !== 'lantern') handLamp(p, id, lit)
   else if (isPicture(id)) pictureTube(p, id)
