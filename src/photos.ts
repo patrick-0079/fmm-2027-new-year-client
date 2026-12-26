@@ -20,6 +20,7 @@ export function cameraUI(game: Game, actions: Actions) {
   const finder = byId('viewfinder')
   const selfie = byId('selfie')
   const rig = game.tripod
+  const touch = () => document.body.classList.contains('touch')
   const mountButton = byId('tripod')
   const guide = byId('camera-guide')
   const zoomLevel = byId('zoom-level')
@@ -221,7 +222,8 @@ export function cameraUI(game: Game, actions: Actions) {
     game.spark = 0
     canvas.focus({ preventScroll: true })
     rig.viewing = rig.placed
-    if (rig.placed) actions.tip('已切回三脚架取景，按 T 自由走动')
+    if (rig.placed)
+      actions.tip(touch() ? '已切回支架取景，推摇杆移动人物' : '已切回三脚架取景，按 T 自由走动')
   }
   function stand() {
     if (game.takingPhoto) return
@@ -240,8 +242,11 @@ export function cameraUI(game: Game, actions: Actions) {
     mounted = true
     game.session.note({ type: 'camera', action: 'tripod' })
     actions.sound('tripod')
+    const pose = rig.group ? '合照机位已架好，可沿地上的金星站位' : ''
     actions.tip(
-      rig.group ? '合照机位已架好，可沿地上的金星站位，T 切回人物' : '方向键调构图，WASD 走入画面，T 切回人物'
+      touch()
+        ? (pose || '拖动画面调构图，推摇杆移动人物') + '，点旋转箭头切回人物'
+        : (pose || '方向键调构图，WASD 走入画面') + '，T 切回人物'
     )
   }
   function cancel() {
@@ -251,7 +256,11 @@ export function cameraUI(game: Game, actions: Actions) {
     if (game.pack.hand !== 'camera') return
     if (rig.placed) {
       rig.viewing = !rig.viewing
-      actions.tip(rig.viewing ? '支架取景，方向键调整构图' : '自由走动中，拍照仍使用支架机位')
+      actions.tip(
+        rig.viewing
+          ? '支架取景，' + (touch() ? '拖动画面' : '方向键') + '调整构图'
+          : '自由走动中，拍照仍使用支架机位'
+      )
       return
     }
     game.selfie = !game.selfie
@@ -294,8 +303,9 @@ export function cameraUI(game: Game, actions: Actions) {
       }
     }
     const nextMode = rig.placed ? (rig.viewing ? 'fixed' : 'free') : game.selfie ? 'self' : 'hand'
-    if (!active || mode === nextMode) return
-    mode = nextMode
+    const guideMode = touch() ? 'touch-' + nextMode : nextMode
+    if (!active || mode === guideMode) return
+    mode = guideMode
     finder.dataset.mounted = String(rig.placed)
     finder.querySelector<HTMLElement>('.focus-mark')!.hidden = rig.placed && !rig.viewing
     mountButton.setAttribute('aria-pressed', String(rig.placed))
@@ -304,17 +314,19 @@ export function cameraUI(game: Game, actions: Actions) {
     titleFor(mountButton, rig.placed ? '收起支架' : '架设支架', 'KeyU')
     titleFor(selfie, toggle, 'KeyT', 'camera')
     const shutter = framing() ? '左键 / Q 拍照' : 'Q 支架拍照'
-    guide.textContent = hints(
-      shutter +
-        '　T ' +
-        toggle +
-        '　U ' +
-        (rig.placed ? '收起' : '架设') +
-        '支架' +
-        (framing() ? '　滚轮变焦' : '') +
-        '　P 收起相机',
-      'camera'
-    )
+    guide.textContent = touch()
+      ? (framing() ? '拖动取景 · 点「拍」拍照' : '点「拍」用支架拍照') + ' · 点旋转箭头' + toggle
+      : hints(
+          shutter +
+            '　T ' +
+            toggle +
+            '　U ' +
+            (rig.placed ? '收起' : '架设') +
+            '支架' +
+            (framing() ? '　滚轮变焦' : '') +
+            '　P 收起相机',
+          'camera'
+        )
     for (const b of [zoomLevel, zoomIn, zoomOut]) b.hidden = !framing()
     zoom(0)
   }
@@ -365,9 +377,8 @@ export function cameraUI(game: Game, actions: Actions) {
         if (isOpen()) return load()
         clearPreview()
         if (finder.hidden || byId('hud').hidden) {
-          const touch = document.body.classList.contains('touch')
-          if (permanent) actions.tip(touch ? '已拍下照片，可在相册查看' : '已拍下照片，按 K 查看')
-          else actions.tip('照片仅本次可见，' + (touch ? '请到相册' : '按 K ') + exportAction + '保存')
+          if (permanent) actions.tip(touch() ? '已拍下照片，可在相册查看' : '已拍下照片，按 K 查看')
+          else actions.tip('照片仅本次可见，' + (touch() ? '请到相册' : '按 K ') + exportAction + '保存')
           return
         }
         thumbURL = URL.createObjectURL(blob)

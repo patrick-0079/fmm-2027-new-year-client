@@ -18,7 +18,10 @@ test('connection budget, jitter, retry-after and terminal close reasons', () => 
   }
   assert.equal(terminalMessage(1013), '')
   assert.equal(terminalMessage(1006), '')
-  for (const n of [4001, 4003, 4004, 4009]) assert(terminalMessage(n))
+  assert.match(terminalMessage(4001), /可能.*别处登录.*重新登录/)
+  assert.equal(terminalMessage(4004), '账号已在别处登录。')
+  assert(terminalMessage(4003))
+  assert.match(terminalMessage(4009), /重新进入游戏/)
 })
 
 test('a delayed journal freezes room input without leaking player state or unlocking other reasons', (t) => {

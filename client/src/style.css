@@ -34,6 +34,10 @@
 #leave-room {
   color: #ffacbd;
 }
+/* Button shortcuts follow the active input mode. The manuals keep their key references. */
+.touch :is(#games-menu, #room-offer, #arc-watch, .property, .ice-invite) button kbd {
+  display: none;
+}
 #options .menu-actions:has(#leave-room) {
   flex-wrap: wrap;
 }
@@ -510,6 +514,65 @@
   }
   .at-door .room-line {
     margin-bottom: 8px;
+  }
+}
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 280px) {
+  .at-door #room-dialog {
+    width: min(740px, 97vw);
+    margin: auto;
+    padding: 6px 14px;
+    max-height: 98dvh;
+    overflow-y: auto;
+  }
+  .at-door #room-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 124px;
+    gap: 4px 12px;
+    align-items: start;
+  }
+  .at-door #room-brand {
+    grid-area: 1 / 2;
+    margin: 0;
+  }
+  .at-door #room-brand span,
+  .at-door #room-brand strong,
+  .at-door .room-duo {
+    display: none;
+  }
+  .at-door .room-line {
+    grid-area: 1 / 1;
+    margin: 0;
+  }
+  .at-door #room-title {
+    font-size: 16px;
+    line-height: 1.2;
+  }
+  .at-door #room-login {
+    grid-area: 2 / 1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3px 10px;
+    display: grid;
+  }
+  .at-door #room-login > label {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    margin: 0;
+  }
+  .at-door #room-preferences {
+    margin-top: 2px;
+    grid-column: 1 / -1;
+  }
+  .at-door .room-actions {
+    grid-area: 2 / 2;
+    margin: 0;
+  }
+  .at-door #room-submit {
+    height: 41px;
+  }
+  .at-door #room-error {
+    grid-column: 1 / -1;
+    margin-top: 0;
   }
 }
 body.photographing #guest-tags {

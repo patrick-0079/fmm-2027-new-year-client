@@ -10,13 +10,13 @@ export function nextDelay(attempt: number, suggested = 0, random = Math.random()
 export function terminalMessage(code: number) {
   switch (code) {
     case 4001:
-      return '登录已失效，请重新登录。'
+      return '登录已失效，可能已过期或在别处登录。请重新登录。'
     case 4004:
       return '账号已在别处登录。'
     case 4003:
       return '花园已满，请稍后再试。'
     case 4009:
-      return '联机数据异常，请刷新页面后重试。'
+      return '联机数据异常，请重新进入游戏。'
     default:
       return ''
   }

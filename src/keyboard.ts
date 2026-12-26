@@ -198,7 +198,7 @@ export function initKeycaps() {
       el.textContent = hints(original, scope)
     })
   }
-  for (const el of document.querySelectorAll<HTMLElement>('#mouse-guide,#photo-empty p')) {
+  for (const el of document.querySelectorAll<HTMLElement>('#mouse-guide,#photo-empty .photo-keys')) {
     const markup = el.innerHTML
     updates.push(() => {
       el.innerHTML = hints(markup, 'camera')

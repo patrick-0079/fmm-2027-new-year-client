@@ -374,9 +374,11 @@
     margin-top: 2px;
   }
 }
-@media (max-height: 510px) and (min-width: 661px) {
+@media (max-height: 510px) and (min-width: 550px) {
   #panel.wardrobe-mode {
     --swatch: clamp(25px, 6.22dvh, 31px);
+    --space: 4px;
+    max-height: 96dvh;
     padding: 7px 12px;
   }
   #panel.wardrobe-mode .title h2 {
@@ -394,6 +396,21 @@
   }
   .closet-layout {
     margin: 5px 0;
+    gap: 10px;
+  }
+  .fitting-window {
+    min-height: 0;
+  }
+  .fitting-label,
+  #measurements {
+    padding-block: 4px;
+  }
+  .fitting-label strong {
+    font-size: 14px;
+  }
+  #measurements b {
+    font-size: 14px;
+    margin-top: 0;
   }
   .wear-row {
     grid-template-columns: 90px repeat(7, 1fr);
@@ -451,7 +468,7 @@
     padding: 0 9px;
   }
 }
-@media (max-width: 660px) {
+@media (max-width: 549px), (max-width: 660px) and (min-height: 511px) {
   #panel.wardrobe-mode {
     --swatch: clamp(28px, 8.8vw, 41px);
     --space: 5px;
@@ -1125,10 +1142,17 @@
     padding: 4px 6px;
   }
 }
-@media (max-height: 510px) and (min-width: 661px) {
+@media (max-height: 510px) and (min-width: 550px) {
   #closet-options {
     gap: 5px;
-    height: clamp(270px, 65dvh, 336px);
+    height: clamp(205px, 96dvh - 100px, 336px);
+  }
+  .closet-page {
+    overflow: auto;
+    scrollbar-width: thin;
+  }
+  #ensemble-list {
+    min-height: calc(var(--rows, 3) * 60px);
   }
   #closet-options #closet-tabs button {
     height: 24px;
@@ -1162,7 +1186,7 @@
     height: 17px;
   }
 }
-@media (max-width: 660px) {
+@media (max-width: 549px), (max-width: 660px) and (min-height: 511px) {
   #closet-options {
     height: auto;
     min-height: 356px;
