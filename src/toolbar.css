@@ -4,6 +4,9 @@
   gap: 12px;
   z-index: 5;
 }
+#hud #topbar:has(#tool-popover:not([hidden])) {
+  z-index: 6;
+}
 #topbar .place {
   display: flex;
   align-items: center;
@@ -101,6 +104,11 @@
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
+  max-height: calc(
+    100dvh - max(var(--edge), env(safe-area-inset-top)) - 100% - 12px - env(safe-area-inset-bottom)
+  );
+  overflow-y: auto;
+  touch-action: pan-y;
   display: grid;
   grid-template-columns: repeat(4, var(--action-size));
   gap: var(--tool-gap);
@@ -133,6 +141,9 @@
 }
 #hud #camera-bar {
   top: calc(max(env(safe-area-inset-top), var(--edge)) + 56px);
+  max-width: calc(
+    100vw - max(var(--edge), env(safe-area-inset-left)) - max(var(--edge), env(safe-area-inset-right))
+  );
 }
 /* Camera feedback temporarily occupies the guide's space, away from the viewfinder. */
 body.photographing #hud:has(> #tip:not([hidden])) #camera-guide {
@@ -177,7 +188,42 @@ body.photographing #hud #notice {
     height: 22px;
   }
 }
+/* Reserve real toolbar space during the countdown. An intermission can borrow
+   the button outside the HUD, and the exit button stays below the fireworks. */
+@media (max-width: 950px) {
+  #hud {
+    --sky-width: 158px;
+  }
+  .touch #hud {
+    --sky-width: 108px;
+  }
+  #hud > #watch-sky[aria-pressed='false'] {
+    top: max(var(--edge), env(safe-area-inset-top));
+    left: max(var(--edge), env(safe-area-inset-left));
+    transform: none;
+    width: var(--sky-width);
+    height: 40px;
+    justify-content: center;
+    padding: 0 7px;
+    gap: 5px;
+    font-size: 13px;
+    border-radius: 13px;
+  }
+  #hud > #watch-sky[aria-pressed='false']:not([hidden]) ~ #topbar {
+    left: calc(max(var(--edge), env(safe-area-inset-left)) + var(--sky-width) + 8px);
+  }
+}
 @media (max-width: 600px) {
+  #hud {
+    --sky-width: 108px;
+  }
+  #hud > #watch-sky[aria-pressed='false'] {
+    height: 36px;
+  }
+  #hud > #watch-sky kbd,
+  #hud > #watch-sky[aria-pressed='false']:not([hidden]) ~ #topbar .place {
+    display: none;
+  }
   #hud #topbar {
     --action-size: 36px;
     --tool-gap: 5px;
@@ -193,7 +239,7 @@ body.photographing #hud #notice {
     display: none;
   }
   #hud #camera-bar {
-    top: calc(var(--edge) + 43px);
+    top: calc(max(var(--edge), env(safe-area-inset-top)) + 44px);
   }
   #hud #camera-guide,
   body.photographing #hud #tip {

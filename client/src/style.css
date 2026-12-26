@@ -264,14 +264,22 @@
   transform: rotate(45deg);
   margin: 0 8px 1px 1px;
 }
+:where(#network-monitor, #online-list, #room-offer, .ice-invite) {
+  --mp-left: var(--safe-l, env(safe-area-inset-left, 0px));
+  --mp-right: var(--safe-r, env(safe-area-inset-right, 0px));
+  --mp-top: var(--safe-t, env(safe-area-inset-top, 0px));
+  --mp-bottom: var(--safe-b, env(safe-area-inset-bottom, 0px));
+}
 #network-monitor {
+  --monitor-top: max(var(--mp-top), clamp(10px, 100dvh - 540px, var(--edge) + 112px));
   position: fixed;
   z-index: 150;
   inset: auto;
-  left: max(var(--edge), env(safe-area-inset-left));
-  top: clamp(10px, calc(100dvh - 540px), calc(var(--edge) + 112px));
+  left: max(var(--edge), var(--mp-left));
+  top: var(--monitor-top);
   width: min(310px, 88vw);
-  max-height: calc(100dvh - 20px);
+  max-width: calc(100vw - max(var(--edge), var(--mp-left)) - max(8px, var(--mp-right)));
+  max-height: calc(100dvh - var(--monitor-top) - max(10px, var(--mp-bottom)));
   margin: 0;
   padding: 16px 18px;
   background: #0d1632ec;
@@ -325,7 +333,6 @@
 @media (max-height: 550px) {
   #network-monitor {
     padding: 10px 14px;
-    top: 10px;
   }
   #network-monitor .net-bars {
     display: none;
@@ -657,13 +664,16 @@ body.photographing #guest-tags {
   will-change: transform;
 }
 #online-list {
+  --list-top: max(14dvh, var(--mp-top));
   position: fixed;
   z-index: 60;
-  left: 50%;
-  top: 14vh;
+  left: calc((100% + var(--mp-left) - var(--mp-right)) / 2);
+  top: var(--list-top);
   transform: translateX(-50%);
   pointer-events: none;
-  width: min(620px, 94vw);
+  width: min(620px, 94vw, calc(100% - var(--mp-left) - var(--mp-right) - 12px));
+  max-height: calc(100dvh - var(--list-top) - max(6px, var(--mp-bottom)));
+  flex-direction: column;
   padding: 16px;
   background: linear-gradient(125deg, #252448f5, #151832f5);
   border: 1px solid #e3dfff4d;
@@ -671,6 +681,9 @@ body.photographing #guest-tags {
   color: #fff3de;
   border-radius: 20px;
   font-size: 14px;
+}
+#online-list:not([hidden]) {
+  display: flex;
 }
 #online-list h2 {
   display: flex;
@@ -780,6 +793,20 @@ body.photographing #guest-tags {
   }
   #online-list td:first-child {
     max-width: 7em;
+  }
+}
+
+@media (max-width: 420px) {
+  #online-list[data-pinned] h2 {
+    gap: 6px;
+    margin-inline: 0;
+    font-size: 16px;
+  }
+  #online-list[data-pinned] h2 i {
+    display: none;
+  }
+  #online-list button {
+    padding-inline: 6px;
   }
 }
 
