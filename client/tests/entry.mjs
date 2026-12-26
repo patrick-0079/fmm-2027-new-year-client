@@ -142,6 +142,17 @@ try {
   assert.equal(await mobile.inputValue('[name=account]'), 'keyboard_test')
   assert(await mobile.isHidden('#screen-shape'))
   await aboveKeyboard(mobile, '#room-login input:visible, #room-submit')
+  await emulation.send('Emulation.setDeviceMetricsOverride', {
+    width: 568,
+    height: 83,
+    screenWidth: 568,
+    screenHeight: 320,
+    deviceScaleFactor: 1,
+    mobile: false,
+  })
+  await mobile.waitForFunction(() => innerHeight === 83)
+  await aboveKeyboard(mobile, '#room-login input:visible, #room-submit, #room-state, #room-device:visible')
+  assert(await mobile.isHidden('#screen-shape'))
   await emulation.detach()
   await mobile.setViewportSize({ width: 412, height: 866 })
   await mobile.waitForSelector('#screen-shape[open][data-shape=portrait]')
@@ -216,6 +227,8 @@ try {
     await page.press('#room-rename input', 'Enter')
     await page.waitForSelector('#room-error')
     assert(await page.isHidden('#screen-shape'))
+    await aboveKeyboard(page, '#room-rename input, #room-error, #room-submit, #room-cancel')
+    await page.setViewportSize({ width: 568, height: 83 })
     await aboveKeyboard(page, '#room-rename input, #room-error, #room-submit, #room-cancel')
     await page.setViewportSize({ width: 1280, height: 720 })
     await page.click('#room-cancel')
