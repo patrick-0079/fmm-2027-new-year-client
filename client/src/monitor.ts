@@ -234,7 +234,7 @@ export class Monitor {
     )
     put('最近收包', this.lastRx ? latency(now - this.lastRx) + ' 前' : '—')
     put('待发数据', size(this.buffered))
-    put('收集存档', this.unsaved ? this.unsaved + ' 项待保存' : '无待存项')
+    put('个人存档', this.unsaved ? this.unsaved + ' 项待保存' : '无待存项')
     const art = this.pictures
     put(
       '图案等待',

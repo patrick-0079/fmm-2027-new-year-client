@@ -23,7 +23,8 @@ try {
   p.on('crash', () => errors.push('renderer crashed'))
   await p.goto(server.resolvedUrls.local[0])
   await p.waitForFunction(() => window.game?.worldLoaded, null, { timeout: 32000 })
-  await p.keyboard.press('m')
+  assert.equal(await p.getAttribute('#sound', 'aria-pressed'), 'true')
+  await p.keyboard.press('ArrowUp')
   await p.waitForFunction(() => audio.synth?.ctx.state === 'running')
   await p.evaluate(
     ({ ids, midnight, durations }) => {

@@ -50,7 +50,8 @@
     "art",
     "go",
     "rename",
-    "find"
+    "find",
+    "pack"
   ],
   "fields": {
     "pose": [
@@ -95,6 +96,16 @@
       "tag:u8",
       "game:u8",
       "request:u32"
+    ],
+    "pack": [
+      "type:pack",
+      "seq:u32",
+      "slots:(string|null)[99]",
+      "selected:u8[0..8]"
+    ],
+    "profilePack": [
+      "slots:(string|null)[99]",
+      "selected:u8[0..8]"
     ]
   }
 }

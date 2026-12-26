@@ -67,10 +67,12 @@ export function craftToy(g: Game, chapter: Chapter, root: HTMLElement, done: () 
   back.onclick = done
   finish.onclick = () => {
     if (finish.disabled || !g.passport.craft(chapter.id)) return
+    g.pack.syncJourney(g.passport)
     g.passport.equip(chapter.id)
     done()
-    if (g.passport.complete) g.expeditionNotice('七盏星灯都亮了', '按 PageDown，召唤星鲸带着七色灯火出发吧。')
-    else g.expeditionNotice('合成了' + chapter.reward, chapter.description)
+    if (g.passport.complete)
+      g.expeditionNotice('七盏星灯都亮了', '星鲸巡游已放进背包。把它放到快捷栏，随时可以召唤。')
+    else g.expeditionNotice('合成了' + chapter.reward, '已放进背包。' + chapter.description)
   }
   root.append(sheet)
   update()
