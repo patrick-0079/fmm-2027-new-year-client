@@ -52,23 +52,36 @@ try {
       crouching: false,
       worldX: 0,
       worldZ: 0,
+      pos: { y: 0 },
       seated: null,
     }
-    for (const [x, z] of [
-      [-7, 2.7],
-      [0, 8],
-      [0, HOUSE_Z - 2],
-      [0, HOUSE_Z - 5],
+    // Wood adds a pitched knock to the brushed contact sound. Observe the
+    // real synthesis call, independent of browser-specific decay envelopes.
+    const knockHeights = []
+    const note = s.note
+    s.note = function (...args) {
+      knockHeights.push(g.pos.y)
+      return note.apply(this, args)
+    }
+    // The gallery's stone and wood samples share the same map position.
+    // Only the supporting floor distinguishes the lantern grotto from the treehouse.
+    for (const [x, z, y] of [
+      [-7, 2.7, 0],
+      [96, -9, -8.4],
+      [96, -9, 6.8],
+      [0, HOUSE_Z - 5, 0],
     ]) {
       g.worldX = x
       g.worldZ = z
+      g.pos.y = y
       for (let i = 0; i < 4; i++) {
         when += 0.352
-        if (i === 0) marks.push([surface(x, z), when, 0.339])
+        if (i === 0) marks.push([surface(x, z, g.away, y), when, 0.339])
         sound.feet(s, g, 0.295)
       }
       when += 0.281
     }
+    s.note = note
     when = 7.278
     g.speed = 0
     g.seated = { id: 'bench' }
@@ -143,7 +156,7 @@ try {
     let base64 = ''
     for (let i = 0; i < bytes.length; i += 32766)
       base64 += btoa(String.fromCharCode(...bytes.subarray(i, i + 32766)))
-    return { metrics, peak, base64, rate }
+    return { metrics, peak, base64, rate, knockHeights }
   })
   const m = result.metrics
   console.table(
@@ -156,6 +169,7 @@ try {
   )
   assert.deepEqual(errors, [])
   assert.ok(result.peak < 0.95)
+  assert.deepEqual(result.knockHeights, [6.8, 6.8, 6.8, 6.8], 'only treehouse footsteps use the wood knock')
   for (const name of ['wood', 'snow', 'rug', 'stone', 'sit', 'stand']) {
     assert.ok(m[name].rms > 0.001, name + ' is inaudible')
     assert.ok(m[name].first20 < m[name].peak * 0.36, name + ' has too sharp an attack')
