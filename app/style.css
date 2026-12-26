@@ -633,3 +633,60 @@
     padding-block: 3px;
   }
 }
+/* Put the Back action beside Login when the keyboard leaves only two lines. */
+@media (pointer: coarse) and (min-width: 520px) and (max-height: 119px) {
+  .native-game.at-door #room-form {
+    grid-template-columns: minmax(202px, 1fr) minmax(0, 1fr) 96px 40px;
+  }
+  .native-game.at-door .room-line {
+    grid-area: 1 / 4;
+    width: 100%;
+    align-self: center;
+  }
+  .native-game.at-door #room-back {
+    height: 40px;
+  }
+  .native-game.at-door #room-brand {
+    grid-column-end: -1;
+  }
+  .native-game.at-door #room-sub {
+    grid-area: 2 / 2;
+    font-size: 12px;
+  }
+  .native-game.at-door #room-form:has(#room-error:not([hidden])) #room-preferences {
+    grid-row-end: 4;
+  }
+  .native-game.at-door #room-form:has(#room-error:not([hidden])) #room-sub {
+    grid-column-end: -1;
+    line-height: 14px;
+  }
+  .native-game.at-door #room-error {
+    grid-row: 3;
+    line-height: 14px;
+  }
+  #welcome:has(#server-form:not([hidden])) .welcome-scroll {
+    padding-block: 0;
+  }
+  #welcome-panel:has(#server-form:not([hidden])) {
+    grid-template-columns: 40px minmax(0, 1fr);
+    padding: 4px 8px;
+    gap: 8px;
+  }
+  #server-form {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 94px;
+    gap: 8px;
+  }
+  #server-form label {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 4px;
+    font-size: 13px;
+  }
+  #server-form input {
+    padding-inline: 8px;
+  }
+  #server-form button {
+    grid-area: auto;
+    min-height: 42px;
+    font-size: 14px;
+  }
+}
