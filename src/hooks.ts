@@ -416,7 +416,7 @@ export function createHooks(
       return off
     },
   })
-  return { api, update, clock, contacts: movement.read }
+  return { api, update, clock, contacts: movement.read, onlyLock: () => pauses === 1 }
 }
 export type Hooks = ReturnType<typeof createHooks>['api']
 declare global {

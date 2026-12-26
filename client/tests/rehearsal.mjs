@@ -62,7 +62,7 @@ async function spectator(wears) {
   await p.click('#room-submit')
   await p.waitForSelector('#hud:visible', { timeout: 25000 })
   assert.deepEqual(client.gifts, [wears, wears])
-  await p.waitForFunction(() => window.game?.sources.size === 5 && game.syncWorldTime)
+  await p.waitForFunction(() => window.game?.worldLoaded && game.syncWorldTime)
   await p.keyboard.press('m')
   await p.waitForFunction(() => audio.synth?.ctx.state === 'running')
   await p.evaluate((wears) => {
@@ -170,11 +170,32 @@ async function start({ p }, wears) {
     },
     { midnight: MIDNIGHT, seconds: SHOW }
   )
+  if (!wears) {
+    await p.waitForSelector('#watch-sky:visible', { timeout: 35000 })
+    assert(await p.evaluate(() => game.play.inputBlocked && document.querySelector('#hud').inert))
+    await p.click('#watch-sky')
+    await p.waitForFunction(() => game.gala.active && game.u.uSea.value === 0)
+    await p.keyboard.down('w')
+    await p.keyboard.press('Space')
+    await p.keyboard.press('b')
+    await p.waitForTimeout(250)
+    await p.keyboard.up('w')
+    assert(await p.evaluate(() => game.gala.active && !document.querySelector('#panel').open))
+    await p.keyboard.press('x')
+    await p.waitForFunction(() => !game.gala.active && game.u.uSea.value > 0.9)
+    await p.keyboard.press('Insert')
+    await p.waitForFunction(() => game.gala.active && game.u.uSea.value === 0)
+  }
   for (const second of wears ? [0, 10, 30, 55, 61] : [2, 16, 41, 58, 61]) {
     await p.waitForFunction((ms) => game.session.time >= ms, MIDNIGHT + second * 1000, { timeout: 65000 })
+    assert.equal(await p.evaluate(() => game.gala.active), !wears && second < SHOW)
     await p.screenshot({ path: output + 'winter-duo-' + Number(wears) + '-' + second + '.jpg', quality: 92 })
   }
   await p.waitForFunction(() => report.done)
+  if (!wears) {
+    assert(await p.evaluate(() => game.u.uSea.value > 0.9 && game.zone === 'tide'))
+    console.log('PASS private sea balcony closes at the finale without moving either player')
+  }
   return p.evaluate(() => report)
 }
 try {
@@ -239,6 +260,13 @@ try {
   console.log('OK synchronized freeze at T−180, step', a.tables.at(-1).play.step)
   await a.p.screenshot({ path: output + 'arcade-paused.png' })
   await a.p.waitForFunction((t) => game.session.time > t - 27000, MIDNIGHT, { timeout: 175000 })
+  // One player stays on the garden path. The second watches from above the
+  // glass tunnel. Neither camera choice should affect the other player's HUD.
+  await b.p.evaluate(() => {
+    game.go('tide', -18, 158, Math.PI, 0.128, -11.953)
+    game.first = true
+  })
+  await b.p.waitForFunction(() => game.grounded && game.u.uSea.value > 0.9)
   const results = await Promise.all([start(a, true), start(b, false)])
   for (const r of results) {
     console.log(
@@ -295,6 +323,7 @@ try {
   for (const c of [a, b]) {
     const before = c.tables[c.frozen - 1].play
     const after = c.tables[c.frozen].play
+    assert(await c.p.evaluate(() => document.querySelector('#hud > #watch-sky')?.hidden && !game.gala.active))
     assert.equal(after.end - before.end, at - (MIDNIGHT - 180000))
     assert.equal(after.step, before.step)
     assert.deepEqual(after.players, before.players)
