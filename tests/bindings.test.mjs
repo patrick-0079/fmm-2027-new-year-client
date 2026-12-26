@@ -45,3 +45,12 @@ test('An activity extends controls without imposing its own bindings on the gard
   assert.match(k.bind('score', 'KeyW'), /throw/)
   assert.match(k.bind('throw', 'KeyX'), /关闭/)
 })
+
+test('legacy End shortcuts survive the passport upgrade and reset restores the new default', () => {
+  const keys = new Keymap(defaults, { wave: 'End' })
+  assert.equal(keys.command('End'), 'KeyF')
+  assert.equal(keys.command('F8'), 'End')
+  assert.equal(new Keymap(defaults, keys.saved()).command('End'), 'KeyF')
+  keys.reset()
+  assert.equal(keys.command('End'), 'End')
+})
