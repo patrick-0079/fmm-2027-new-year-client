@@ -1,3 +1,10 @@
+#use-keepsake canvas {
+  display: block;
+  width: 78%;
+  height: 78%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
 #hud #topbar {
   --action-size: 46px;
   --tool-gap: 9px;
@@ -76,7 +83,8 @@
   border: 1px solid #f9dfad89;
   border-radius: 9px;
   font:
-    600 13px/1.45 system-ui,
+    500 13px/1.45 'Starbay Round',
+    system-ui,
     sans-serif;
   box-shadow: 0 5px 14px #070d253d;
   pointer-events: none;

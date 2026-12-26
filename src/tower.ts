@@ -14,7 +14,7 @@ import {
   star,
 } from './blocks.ts'
 import type { Motion } from './district.ts'
-import { TOWER } from './rules.ts'
+import { TOWER, smooth } from './rules.ts'
 import { cinnabar, balustrade, stairs, paperLamp, luckyKnot, year } from './festive.ts'
 
 function dial(m: Motion, p: Part) {
@@ -152,9 +152,8 @@ export function clockTower(m: Motion, p: Part) {
     paperLamp(corner.at(0, 2.706, 0), 0.759)
     corner.box(0, 3.319, 0, 0.06, 0.703, 0.06, walnut)
     corner.light(0, 2.253, 0, 4.861, 1.72)
-    const sign = flight.at(4, 1.712, 2.997)
     // Golden step lights guide the turn without blocking the walkway.
-    sign.box(0, -1.692, 0.413, 0.993, 0.028, 0.168, gold, LIGHT)
+    flight.box(4, 0.02, 3.41, 0.993, 0.028, 0.168, gold, LIGHT)
   }
   for (const i of [-1, 1]) {
     const cap = deck.at(0, 0, 4.038 * i)
@@ -222,9 +221,9 @@ export function clockTower(m: Motion, p: Part) {
     q.light(0, 2.669, 0.467, 5.118, 1.747)
     for (const k of [4.677, 7.713]) q.light(0, k, 1.406, 4.553, 1.594)
   }
-  const sign = p.at(0, 1.169, 1.424)
-  m.label(sign, '登楼  →', 2.164)
-  sign.solid(0, 0, -0.074, 2.313, 0.726, 0.119, pine, WOOD)
+  for (let i = 0; i < 4; i++)
+    for (const k of [-1, 1])
+      p.box(1.536 + i * 0.613, 0.027, 3.643 + k * 0.133, 0.354, 0.034, 0.104, gold, LIGHT, k * 0.777)
   m.label(p.at(0, 3.653, 5.591), '迎新钟楼', 2.851)
   p.light(0, 2.756, 3.117, 6.265, 1.866)
   p.solid(0, 13.819, 0, 11.893, 0.518, 11.893, walnut, WOOD)
@@ -253,5 +252,28 @@ export function clockTower(m: Motion, p: Part) {
     top.block(0, 0, 0.693, 0.329, 1.264, 0.54)
   }
   p.glow(0, 20.553, 0, 5.268, 0.409)
+  // The ridge's light relay reaches all four dials at the same time.
+  // The halo uses the shared elapsed time, including when joining late.
+  m.moving(
+    p.at(0, 20.36, 0),
+    (q) => {
+      for (let i = 0; i < 48; i++) {
+        const a = (i * Math.PI) / 24
+        const ring = q.at(0, 0, 0, a)
+        const tone = [0x6dffd7, 0x9ce9ff, 0xe1aaff, 0xffdc8c][Math.floor(i / 12)]
+        ring.box(0, 0.66 * Math.sin(a * 3), 3.13, 0.297, 0.104, 0.176, tone, LIGHT)
+        if (i % 6 === 0) ring.glyph(star, 0, 0.4, 3.31, 0.092, 0.141, tone, LIGHT)
+        if (i % 3 === 0) ring.box(0, 1.36, 2.121, 0.061, 2.3 + 0.92 * Math.sin(a * 3), 0.082, tone, LIGHT)
+      }
+    },
+    (o, s) => {
+      const age = s.illumination
+      o.visible = age >= 12 && age < 35
+      if (!o.visible) return
+      const u = smooth(12, 13.4, age) * (1 - smooth(33.3, 35, age))
+      o.scale.setScalar(0.05 + 0.94 * u)
+      o.rotation.y = s.slow ? 0 : age * 0.557
+    }
+  )
   bronzeBell(m, deck)
 }

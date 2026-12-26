@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { Build } from '../../src/blocks.ts'
 import { campFurniture, hearth } from '../../src/camp.ts'
 import { slotsFor } from '../../src/core/seats.ts'
-import { layout } from '../../scripts/catalog.mjs'
+import { layout, ridgeBalloons } from '../../scripts/catalog.mjs'
 import * as w from '../../src/wardrobe.ts'
 import { adjustments, modelIds, preset } from '../../src/avatar-models.ts'
 import { emotes } from '../../src/core/emotes.ts'
@@ -48,6 +48,7 @@ const catalog = {
   seats: table(seats, (s) => [s.key, spot(s)]),
   buds: table(challenges.focus.lamps, (b) => [b.id, b.key]),
   targets: challenges.hoops.rings.map((h) => h.id),
+  ridgeBalloons: ridgeBalloons(),
   forms: table(modelIds, (k) => [k, preset(k)]),
   bounds: table(Object.entries(adjustments), ([k, [, min, max]]) => [k, [min, max]]),
   outfits: table(w.suits, (k) => [k, w.ensemble(k)]),

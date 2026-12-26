@@ -51,7 +51,7 @@ try {
     })
   )
   await page.goto(process.env.SITE_URL || server.resolvedUrls.local[0], { timeout: 60000 })
-  await page.waitForFunction(() => window.port?.districts().length === 5, null, { timeout: 60000 })
+  await page.waitForFunction(() => window.port?.districts().length === 8, null, { timeout: 60000 })
   const key = (k) => page.keyboard.press(k)
   const frame = () =>
     page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))))

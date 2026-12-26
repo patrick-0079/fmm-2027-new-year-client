@@ -173,7 +173,7 @@ try {
         headers: {
           'Access-Control-Allow-Origin': '*',
           'Access-Control-Expose-Headers': 'X-FMM-Protocol, X-FMM-Catalog',
-          'X-FMM-Protocol': mismatch === 'protocol' ? 'unknown' : 'fmm-v5',
+          'X-FMM-Protocol': mismatch === 'protocol' ? 'unknown' : 'fmm-v6',
           'X-FMM-Catalog': 'bad',
         },
       })

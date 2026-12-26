@@ -1,11 +1,8 @@
 :root {
   color-scheme: dark;
-  font:
-    600 16px/1.5 'Microsoft YaHei UI',
-    'PingFang SC',
-    'Noto Sans SC',
-    system-ui,
-    sans-serif;
+  --ui: 'Starbay Round', 'PingFang SC', 'Microsoft YaHei UI', 'Noto Sans SC', system-ui, sans-serif;
+  --ink: 'Starbay Script', 'Kaiti SC', 'KaiTi', var(--ui);
+  font: 500 16px/1.5 var(--ui);
   color: #fff6eb;
   --gold: #ffdc91;
   --pink: #ffabc5;
@@ -99,8 +96,12 @@ i[data-icon] {
   z-index: 9;
 }
 #boot h1 {
-  font-size: clamp(23px, 4vw, 40px);
-  letter-spacing: 0.12em;
+  font: 500 clamp(28px, 4.5vw, 52px)/1.32 var(--ink);
+  color: #ffedc6;
+  letter-spacing: 0.116em;
+  text-shadow:
+    0 3px 0 #372650,
+    0 0 22px #f7ad694f;
 }
 #boot p {
   color: #ebddff;
@@ -136,6 +137,117 @@ i[data-icon] {
 #hud button,
 #joystick {
   pointer-events: auto;
+}
+#hud.overlook > :not(#watch-sky, #sky-count) {
+  visibility: hidden;
+}
+#sky-count {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  padding-bottom: 5vh;
+  font:
+    500 clamp(17px, 4vmin, 28px) 'Starbay Script',
+    serif;
+  color: #ffe1a5;
+  text-shadow:
+    0 2px 7px #402957,
+    0 0 23px #ffaa685b;
+}
+#sky-count b {
+  font:
+    500 clamp(90px, 21vmin, 170px)/1.15 'Starbay Round',
+    sans-serif;
+  color: #fff6d4;
+  font-variant-numeric: tabular-nums;
+  text-shadow:
+    0 0.028em 0 #d87e56,
+    0 0.06em 0 #702f52,
+    0 0 0.26em #ffb25794;
+}
+#sky-count i {
+  font-style: normal;
+  font-size: 0.82em;
+}
+#watch-sky {
+  position: absolute;
+  top: calc(var(--safe-t, env(safe-area-inset-top, 0px)) + 83px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0.65em;
+  white-space: nowrap;
+  padding: 8px 16px;
+  border-radius: 30px;
+  border: 1px solid #ffe0a6ad;
+  color: #ffe2a9;
+  background: linear-gradient(105deg, #302446e8, #293459eb);
+  font-size: 14px;
+  font-weight: 600;
+}
+#watch-sky::before {
+  content: '✦';
+  color: #ffba75;
+}
+#hud.overlook #watch-sky {
+  top: auto;
+  bottom: calc(15px + env(safe-area-inset-bottom, 0px));
+}
+.touch #watch-sky kbd {
+  display: none;
+}
+@media (max-height: 490px) {
+  #watch-sky {
+    top: calc(54px + env(safe-area-inset-top, 0px));
+    padding: 6px 12px;
+  }
+}
+#hud.overlook #watch-sky:hover {
+  color: #fff;
+}
+#hud.turning > :not(#notice),
+.photographing #hud #bookmark,
+.photographing #hud #ski-score {
+  visibility: hidden;
+  pointer-events: none;
+}
+#bookmark,
+#ski-score {
+  position: absolute;
+  left: max(env(safe-area-inset-left), var(--edge));
+  top: calc(max(env(safe-area-inset-top), var(--edge)) + var(--action-size, 48px) + 10px);
+  font-variant-numeric: tabular-nums;
+}
+#bookmark {
+  min-height: 44px;
+  padding: 0 25px 0 13px;
+  gap: 7px;
+  color: #fff4d6;
+  font: 500 18px/1.2 var(--ink);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 50%, 100% 100%, 0 100%);
+  background: linear-gradient(#a93145, #812641);
+  box-shadow:
+    inset 0 0 0 2px #f6ba7e,
+    inset 0 0 0 5px #9f3948;
+}
+#bookmark span,
+#ski-score b {
+  color: #ffda84;
+}
+#bookmark kbd {
+  font: 500 12px/1.2 var(--ui);
+}
+.touch #bookmark kbd {
+  display: none;
+}
+#ski-score {
+  display: grid;
+  gap: 3px;
+  padding: 8px 15px;
+  font-size: 15px;
 }
 .glass {
   background: linear-gradient(115deg, rgba(17, 25, 56, 0.9), rgba(27, 33, 69, 0.81));
@@ -285,7 +397,8 @@ kbd {
 }
 #speech strong {
   color: var(--pink);
-  font-size: 16px;
+  font: 500 19px/1.42 var(--ink);
+  letter-spacing: 0.04em;
 }
 #speech p,
 #notice p {
@@ -404,7 +517,8 @@ dialog::backdrop {
   gap: 13px;
 }
 .title h2 {
-  font-size: 22px;
+  font: 500 25px/1.32 var(--ink);
+  letter-spacing: 0.045em;
   letter-spacing: 0.035em;
 }
 .title i#panel-icon {
@@ -703,7 +817,8 @@ body.in-field header:focus-within {
   border-radius: 0;
   color: #563148;
   font:
-    500 16px/29px 'KaiTi',
+    500 17px/29px 'Starbay Script',
+    'KaiTi',
     'Kaiti SC',
     serif;
   letter-spacing: 0.025em;

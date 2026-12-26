@@ -1,0 +1,823 @@
+/* The bound album and its paper tabs stay part of the ordinary game dialog. */
+#panel.passport-mode {
+  --pass-red: #a93c56;
+  --pass-blue: #2c4260;
+  --pass-gap: clamp(9px, 1.62dvh, 16px);
+  width: min(94vw, 948px);
+  max-height: 96dvh;
+  padding: clamp(12px, 2.1dvh, 21px);
+  border-radius: 19px;
+  border-color: #d3c2ad82;
+  background: linear-gradient(136deg, #334976, #1c2d52 52%, #162244);
+  scrollbar-width: thin;
+}
+#panel.passport-mode .title {
+  margin: 0 2px var(--pass-gap);
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  border-radius: 6px;
+  background: linear-gradient(120deg, #2f436d, #253760);
+}
+#passport:not([hidden]) {
+  position: relative;
+  display: grid;
+  grid-template-columns: clamp(180px, 22vw, 226px) minmax(0, 1fr);
+  gap: var(--pass-gap);
+}
+#passport > [inert] {
+  visibility: hidden;
+}
+#pass-rail {
+  min-width: 0;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 9px;
+}
+#pass-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  gap: 4px;
+  padding: 5px 3px;
+  color: #dfe9ff;
+  font-variant-numeric: tabular-nums;
+}
+#pass-summary strong {
+  margin-left: 3px;
+  color: #ffdd93;
+}
+#pass-parade {
+  background:
+    radial-gradient(circle at 12% 25%, #ffe9c9 1px, transparent 2px),
+    radial-gradient(circle at 76% 81%, #fff5b8 1px, transparent 2px),
+    radial-gradient(circle at 92% 42%, #a9f5fe 1px, transparent 2px),
+    linear-gradient(122deg, #23667e, #564986 61%, #9b4563);
+  color: #fff3c7;
+  padding: 5px 9px;
+  white-space: nowrap;
+  gap: 9px;
+  border: 1px solid #ffd498;
+  border-radius: 11px;
+  font: 500 17px/1.3 var(--ink);
+}
+#pass-parade canvas {
+  width: 36px;
+  aspect-ratio: 1;
+}
+#pass-parade:hover {
+  filter: brightness(1.15);
+}
+#pass-tabs {
+  display: grid;
+  grid-auto-rows: 1fr;
+  row-gap: 6px;
+}
+#pass-tabs button {
+  position: relative;
+  display: flex;
+  justify-content: flex-start;
+  border-radius: 12px;
+  gap: 9px;
+  background: #122141a8;
+  box-shadow: inset 0 0 0 1px #cfe1ff2e;
+  color: #e2eaff;
+  padding: 6px 11px;
+  font-size: 15px;
+  min-height: 46px;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+#pass-tabs button:hover {
+  background: #3a4d79;
+}
+#pass-tabs [aria-selected='true'] {
+  color: #53334c;
+  background: linear-gradient(110deg, #fff3d5, #ffdbab);
+  box-shadow:
+    inset 0 0 0 2px #ffe9be,
+    0 5px 11px #07162c2e;
+}
+#pass-tabs button[aria-selected='true']:hover {
+  background: #ffe5bd;
+}
+#pass-tabs button canvas {
+  width: 34px;
+  height: 34px;
+}
+#pass-tabs button small {
+  margin-left: auto;
+  color: #ffda93;
+  font-variant-numeric: tabular-nums;
+}
+#pass-tabs button[aria-selected='true'] small {
+  color: #9e3246;
+}
+#pass-tabs button.earned small {
+  font-size: 18px;
+}
+#pass-tabs button.ready small {
+  font-size: 12px;
+  border-radius: 5px;
+  padding: 2px 4px;
+  color: #722d40;
+  background: #ffdb8c;
+}
+@media (min-width: 751px) and (max-width: 920px) {
+  #pass-tabs button {
+    padding-inline: 7px;
+    gap: 6px;
+    font-size: 14px;
+  }
+}
+#pass-tabs button.equipped:before {
+  content: '';
+  position: absolute;
+  inset: 5px auto 5px 0;
+  background: #ff859d;
+  width: 4px;
+  border-radius: 3px;
+}
+#passport canvas {
+  image-rendering: pixelated;
+}
+#pass-paper {
+  --pass-theme: #ac3e5f;
+  color: var(--pass-blue);
+  border-radius: 9px 17px 17px 9px;
+  border: 1px solid #ffe7be;
+  background:
+    linear-gradient(90deg, #cc895636, transparent 16px),
+    radial-gradient(ellipse at top right, #f8d9b0, transparent 53%), #fff3dc;
+  padding: clamp(11px, 2dvh, 18px) clamp(11px, 2dvh, 18px) clamp(11px, 2dvh, 18px) clamp(20px, 2.9dvh, 27px);
+  box-shadow:
+    inset 0 -4px 0 #d9af84,
+    inset 0 -6px 0 #ffecd0,
+    0 5px 14px #09173747;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--pass-gap);
+  position: relative;
+  min-width: 0;
+}
+#pass-paper:before {
+  content: '';
+  position: absolute;
+  top: 4%;
+  left: -6px;
+  bottom: 4%;
+  width: 18px;
+  background: repeating-linear-gradient(
+    transparent 0 14px,
+    #af835e 14px 16px,
+    #ffe6b6 16px 19px,
+    #916446 19px 21px,
+    transparent 21px 38px
+  );
+  pointer-events: none;
+}
+#pass-banner {
+  position: relative;
+  overflow: hidden;
+  background: #473966;
+  min-height: 96px;
+  height: clamp(98px, 16dvh, 143px);
+  padding: 12px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  color: #fff5e1;
+  border-radius: 9px;
+  text-shadow: 0 2px 3px #181b36ac;
+  isolation: isolate;
+}
+#pass-banner:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid #24203047;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #16213fc9 0%, #16213f91 27%, transparent 55%);
+  z-index: -1;
+}
+#pass-banner canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: -2;
+}
+#pass-number {
+  color: #ffe1a1;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.118em;
+}
+#pass-group {
+  font: 500 clamp(25px, 3.1vw, 34px)/1.39 var(--ink);
+  letter-spacing: 0.049em;
+}
+#pass-stamp {
+  position: absolute;
+  top: 10px;
+  right: 11px;
+  width: 56px;
+  height: 56px;
+  line-height: 49px;
+  text-align: center;
+  color: #982f46;
+  background: #fff0c9f2;
+  border: 4px double currentColor;
+  border-radius: 50%;
+  transform: rotate(11deg);
+  font: 500 19px/49px var(--ink);
+  text-shadow: none;
+}
+#pass-items {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+#pass-items button {
+  color: #544765;
+  position: relative;
+  min-width: 0;
+  min-height: 104px;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 2px 7px;
+  border-radius: 10px;
+  border: 1.5px dashed #b69783;
+  background: #fffaf1b5;
+  font: 500 15px/1.38 var(--ui);
+  letter-spacing: 0.025em;
+}
+#pass-items canvas {
+  width: clamp(57px, 8.65dvh, 78px);
+  aspect-ratio: 1;
+}
+#pass-items button.earned {
+  background: #fffcf5;
+  border-style: solid;
+}
+#pass-items button:not(.earned) canvas {
+  filter: saturate(0.42);
+  opacity: 0.75;
+}
+#pass-items button:after {
+  position: absolute;
+  content: '?';
+  display: grid;
+  place-items: center;
+  top: 6px;
+  right: 6px;
+  border: 1px solid;
+  background: #fffaf0;
+  color: #866552;
+  border-radius: 50%;
+  font-size: 13px;
+  width: 19px;
+  height: 19px;
+}
+#pass-items button.earned:after {
+  content: '✓';
+  color: white;
+  border-color: #367b76;
+  background: #367b76;
+}
+#pass-items button.fire:before {
+  content: '烟花';
+  position: absolute;
+  left: 5px;
+  top: 5px;
+  background: #fae2b6;
+  border-radius: 5px;
+  color: #9b3758;
+  padding: 2px 4px;
+  font-size: 11px;
+  letter-spacing: 0;
+}
+#pass-items button.pinned:after {
+  content: '常用';
+  width: 32px;
+  border-radius: 6px;
+  font-size: 11px;
+}
+#pass-items button[aria-pressed='true'] {
+  color: var(--pass-red);
+  background: #fffaf3;
+  border: 2px solid var(--pass-theme);
+  box-shadow: 0 3px 0 #ad73452e;
+}
+#pass-paper button:focus-visible {
+  outline-color: #1a5b8b;
+}
+#pass-clue,
+#pass-task {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 15px;
+  line-height: 1.6;
+}
+#pass-clue b,
+#pass-task b {
+  flex: none;
+  border-radius: 6px;
+  color: white;
+  padding: 1px 7px;
+  background: var(--pass-theme);
+  font-size: 13px;
+  letter-spacing: 0.055em;
+}
+#pass-task b {
+  background: #526385;
+}
+#pass-task {
+  align-items: center;
+}
+#pass-challenges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+#pass-challenges button {
+  background: #f0e2cd;
+  color: #4d4260;
+  border-radius: 7px;
+  border: 1px solid #886a6242;
+  min-height: 34px;
+  gap: 5px;
+  padding: 5px 9px;
+  font-size: 14px;
+  letter-spacing: 0;
+}
+#pass-challenges button.earned {
+  background: #cfebe0;
+  color: #256d67;
+}
+#pass-challenges button[aria-pressed='true'] {
+  border-color: var(--pass-theme);
+  background: var(--pass-theme);
+  color: white;
+}
+#pass-challenges small:empty {
+  display: none;
+}
+#pass-challenges small {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+#pass-clue {
+  min-height: 3.2em;
+}
+#pass-clue span {
+  flex: 1;
+  min-width: 0;
+}
+#pass-use:not([hidden]) {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+#pass-use button {
+  border-radius: 9px;
+  padding: 6px 10px;
+  min-height: 36px;
+  white-space: nowrap;
+  letter-spacing: 0;
+  background: var(--pass-theme);
+  color: white;
+  font-size: 14px;
+}
+#pass-use #pass-unpin {
+  color: #524155;
+  background: #efd8bd;
+}
+#pass-prize {
+  --pass-ticket: #fae2bd;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 14px;
+  position: relative;
+  border-top: 1.5px dashed #a7665b97;
+  border-bottom: 1.5px dashed #a7665b97;
+  background: linear-gradient(120deg, var(--pass-ticket), #f8dfb7);
+  border-radius: 9px;
+}
+#pass-prize canvas {
+  width: 65px;
+  aspect-ratio: 1;
+  flex: none;
+}
+#pass-prize > div {
+  min-width: 0;
+  flex: 1;
+}
+#pass-prize strong {
+  display: block;
+  font: 500 21px/1.4 var(--ink);
+  color: #7d3046;
+}
+#pass-prize p {
+  font-size: 14px;
+  line-height: 1.53;
+}
+#pass-prize button {
+  min-height: 39px;
+  flex: none;
+  padding: 7px 14px;
+  border-radius: 10px;
+  color: #fff4da;
+  font-weight: 500;
+  font-size: 15px;
+  background: linear-gradient(#b84058, #902d47);
+  box-shadow:
+    inset 0 0 0 2px #bb555c,
+    0 2px 0 #71283f;
+}
+#pass-prize button[aria-pressed='true'] {
+  background: #357f76;
+  box-shadow:
+    inset 0 0 0 2px #4b9484,
+    0 2px 0 #20534b;
+}
+#pass-prize button:disabled {
+  color: #665678;
+  background: #e5cdb3;
+  box-shadow: none;
+}
+@media (max-width: 750px) {
+  #panel.passport-mode {
+    width: min(96vw, 635px);
+    padding: 10px;
+  }
+  #passport:not([hidden]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #pass-rail {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  #pass-summary {
+    padding: 0 4px;
+  }
+  #pass-rail:has(#pass-parade:not([hidden])) {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-rows: auto auto;
+  }
+  #pass-rail #pass-parade {
+    grid-column: 2;
+    grid-row: 1;
+    padding: 1px 8px;
+    min-height: 32px;
+    gap: 5px;
+    font-size: 14px;
+    border-radius: 8px;
+  }
+  #pass-parade canvas {
+    width: 26px;
+  }
+  #pass-tabs {
+    grid-column: 1 / -1;
+  }
+  #pass-tabs {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+  }
+  #pass-tabs button {
+    justify-content: center;
+    padding: 2px;
+    min-height: 40px;
+    border-radius: 9px;
+  }
+  #pass-tabs span,
+  #pass-tabs small {
+    display: none;
+  }
+  #pass-tabs button:is(.earned, .ready):after {
+    content: '✓';
+    position: absolute;
+    right: 2px;
+    bottom: -1px;
+    width: 15px;
+    border-radius: 50%;
+    background: #347a74;
+    color: white;
+    font-size: 11px;
+  }
+  #pass-tabs button.ready:after {
+    content: '!';
+    color: #702a42;
+    background: #ffda8e;
+  }
+  #pass-tabs button canvas {
+    width: min(8.36vw, 33px);
+    height: auto;
+  }
+  #pass-paper {
+    padding: 10px 10px 14px 14px;
+  }
+  #pass-paper:before {
+    width: 13px;
+    left: -4px;
+  }
+  #pass-banner {
+    height: clamp(80px, 13dvh, 111px);
+    min-height: 78px;
+    padding: 7px 11px;
+  }
+  #pass-items {
+    gap: 6px;
+  }
+  #pass-items button {
+    font-size: 13px;
+    letter-spacing: 0;
+    min-height: 85px;
+    gap: 2px;
+  }
+  #pass-items canvas {
+    width: clamp(44px, 7.67dvh, 62px);
+  }
+  #pass-items button:after {
+    top: 3px;
+    right: 3px;
+    width: 16px;
+    height: 16px;
+    font-size: 11px;
+  }
+  #pass-items button.fire:before {
+    left: 2px;
+    top: 2px;
+    padding: 1px 2px;
+  }
+  #pass-clue,
+  #pass-task {
+    font-size: 14px;
+    gap: 6px;
+  }
+  #pass-clue b,
+  #pass-task b {
+    font-size: 12px;
+    padding-inline: 5px;
+  }
+  #pass-clue {
+    flex-wrap: wrap;
+  }
+  #pass-use {
+    flex-basis: 100%;
+    justify-content: flex-end;
+  }
+  #pass-task {
+    align-items: flex-start;
+  }
+  #pass-task b {
+    margin-top: 4px;
+  }
+  #pass-challenges button {
+    font-size: 13px;
+    padding: 4px 5px;
+    gap: 3px;
+  }
+  #pass-challenges small {
+    font-size: 12px;
+  }
+  #pass-prize {
+    padding: 8px;
+    gap: 7px;
+  }
+  #pass-prize canvas {
+    width: 45px;
+  }
+  #pass-prize p {
+    font-size: 13px;
+  }
+  #pass-prize strong {
+    font-size: 18px;
+  }
+  #pass-prize button {
+    padding: 6px 9px;
+    font-size: 14px;
+  }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  #pass-rail:has(#pass-parade:not([hidden])) {
+    display: flex;
+  }
+  #pass-rail #pass-parade {
+    font-size: 14px;
+    min-height: 31px;
+    gap: 6px;
+    padding: 1px 5px;
+  }
+  #pass-parade canvas {
+    width: 24px;
+  }
+  #panel.passport-mode {
+    width: min(96vw, 860px);
+    --pass-gap: 7px;
+    padding: 8px;
+  }
+  #passport:not([hidden]) {
+    grid-template-columns: 124px minmax(0, 1fr);
+  }
+  #panel.passport-mode .title {
+    margin-bottom: 4px;
+  }
+  #pass-summary {
+    font-size: 12px;
+    flex-wrap: wrap;
+    padding: 0;
+  }
+  #pass-rail {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  #pass-tabs {
+    grid-template-columns: 1fr;
+    gap: 3px;
+  }
+  #pass-tabs button {
+    padding: 2px 6px;
+    font-size: 12px;
+    gap: 5px;
+    min-height: 30px;
+  }
+  #pass-tabs span {
+    display: block;
+  }
+  #pass-tabs button canvas {
+    width: 24px;
+    height: 24px;
+  }
+  #pass-tabs small {
+    display: none;
+  }
+  #pass-paper {
+    padding: 7px 9px 10px 15px;
+  }
+  #pass-banner {
+    padding: 5px 10px;
+    min-height: 54px;
+    height: 15dvh;
+  }
+  #pass-number {
+    font-size: 11px;
+  }
+  #pass-group {
+    font-size: 20px;
+    line-height: 1.13;
+  }
+  #pass-stamp {
+    width: 43px;
+    height: 43px;
+    top: 5px;
+    right: 6px;
+    font-size: 14px;
+    line-height: 36px;
+  }
+  #pass-items button {
+    min-height: 53px;
+    flex-direction: row;
+    gap: 3px;
+    padding: 3px;
+    font-size: 12px;
+  }
+  #pass-items canvas {
+    width: 34px;
+  }
+  #pass-items button:after {
+    width: 14px;
+    height: 14px;
+    font-size: 10px;
+    top: 1px;
+    right: 2px;
+  }
+  #pass-items button.pinned:after {
+    font-size: 10px;
+    width: 25px;
+  }
+  #pass-items button.fire:before {
+    padding: 0 2px;
+    top: 1px;
+    font-size: 10px;
+    left: 2px;
+  }
+  #pass-clue,
+  #pass-task {
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  #pass-clue {
+    min-height: 1.5em;
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+  #pass-use {
+    flex-basis: auto;
+  }
+  #pass-use button {
+    min-height: 29px;
+    font-size: 12px;
+    padding: 4px 7px;
+  }
+  #pass-challenges button {
+    min-height: 26px;
+    font-size: 12px;
+  }
+  #pass-clue b,
+  #pass-task b {
+    font-size: 12px;
+  }
+  #pass-prize {
+    padding: 5px 7px;
+    gap: 8px;
+  }
+  #pass-prize canvas {
+    width: 43px;
+  }
+  #pass-prize strong {
+    font-size: 18px;
+  }
+  #pass-prize p {
+    font-size: 12px;
+  }
+  #pass-prize button {
+    padding: 7px 9px;
+    min-height: 32px;
+    font-size: 14px;
+  }
+}
+@media (max-width: 385px) and (max-height: 695px) and (orientation: portrait) {
+  #panel.passport-mode {
+    --pass-gap: 7px;
+  }
+  #pass-banner {
+    height: 76px;
+    min-height: 72px;
+  }
+  #pass-items button {
+    min-height: 74px;
+  }
+  #pass-items canvas {
+    width: 40px;
+  }
+  #pass-prize {
+    padding: 6px;
+  }
+  #pass-challenges button {
+    min-height: 32px;
+  }
+}
+@media (max-width: 600px) and (max-height: 560px) and (orientation: landscape) {
+  #pass-parade span,
+  #pass-parade canvas {
+    display: none;
+  }
+  #pass-parade::after {
+    content: '巡游';
+  }
+  #panel.passport-mode {
+    --pass-gap: 5px;
+    padding: 5px 7px;
+  }
+  #pass-banner {
+    min-height: 49px;
+  }
+  #pass-stamp {
+    top: 3px;
+  }
+  #pass-items button {
+    padding-block: 2px;
+  }
+  #passport:not([hidden]) {
+    grid-template-columns: 49px minmax(0, 1fr);
+  }
+  #pass-tabs button {
+    justify-content: center;
+  }
+  #pass-tabs span,
+  #pass-summary {
+    display: none;
+  }
+  #pass-items button {
+    min-height: 47px;
+  }
+  #pass-paper {
+    padding: 6px 6px 9px 10px;
+  }
+  #pass-clue {
+    font-size: 12px;
+  }
+  #pass-prize strong {
+    font-size: 16px;
+  }
+}

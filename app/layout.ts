@@ -61,12 +61,21 @@ export function layout(info: DeviceInfo) {
   about.querySelector('pre')!.textContent = license
   about.querySelector('details')!.ontoggle = async () => {
     if (!about.querySelector('details')!.open) return
-    try {
-      const third = await fetch('./third-party-licenses.md')
-      if (third.ok) about.querySelector('pre')!.textContent = license + '\n\n' + (await third.text())
-    } catch {
-      /* Development server may not have a bundle notice. */
-    }
+    // Development previews lack the bundler's notice. Still show the two
+    // font licenses, even if an individual file cannot be read.
+    const notices = await Promise.all(
+      ['third-party-licenses.md', 'starbay-script-OFL.txt', 'starbay-round-OFL.txt'].map(async (file) => {
+        try {
+          const response = await fetch('./' + file)
+          if (response.ok && !response.headers.get('content-type')?.includes('text/html'))
+            return await response.text()
+        } catch {
+          /* Other notices remain available offline. */
+        }
+        return ''
+      })
+    )
+    about.querySelector('pre')!.textContent = [license, ...notices].filter(Boolean).join('\n\n')
   }
   root.querySelector<HTMLButtonElement>('#exit-app')!.hidden = info.runtime === 'browser'
   for (const container of [root, about])

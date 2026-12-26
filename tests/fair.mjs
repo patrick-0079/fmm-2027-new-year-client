@@ -29,7 +29,7 @@ try {
     await key('h')
   }
   await p.goto(server.resolvedUrls.local[0])
-  await p.waitForFunction(() => window.game?.sources.size === 5, null, { timeout: 30000 })
+  await p.waitForFunction(() => window.game?.worldLoaded, null, { timeout: 30000 })
   await p.evaluate(() => {
     game.clock.set(Date.parse('2026-12-31T22:09:57+08:00'), Date.now())
     game.first = true

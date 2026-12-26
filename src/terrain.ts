@@ -1,10 +1,10 @@
 import { type Part, R, SNOW, WOOD, LEAF, oak, cream, snow } from './blocks.ts'
 import { fir } from './garden.ts'
-import { waylight, blossoms, planter } from './props.ts'
-import { smooth, TOWN, origins } from './rules.ts'
+import { waylight, blossoms } from './props.ts'
+import { TOWN } from './rules.ts'
 import { type Motion } from './district.ts'
 
-// Coordinates are shared by all four connected districts. These walkable approaches
+// Coordinates are shared by all connected districts. These walkable approaches
 // close the gaps between terrain chunks, including two return paths to town.
 export function paths(m: Motion) {
   const p = m.b.root
@@ -29,24 +29,12 @@ export function paths(m: Motion) {
   lane(p.at(0, 0, 14.389), 5.618)
   lane(p.at(-16.984, 0, 5, -R), 6.09, true)
   lane(p.at(23.552, 0, -8.4, R), 1.667)
-  for (const i of [-1, 1]) {
-    // The garden's main arch, the western hill boardwalk and the eastern
-    // orchard walks meet along a second, looping road behind the shopfronts.
-    const q = p.at(34 * i, 0, 17)
-    lane(q, 8.054, true)
-    lane(p.at(TOWN.width * i, 0, TOWN.sideZ, i * R), 32.027 - TOWN.width, true)
-    q.box(0, -0.129, 10, 4.53, 0.306, 4.291, 0xd2a478, WOOD)
-    q.block(2.121 * i, 10, 0.281, 4.728, 0.281, -0.15, false)
-    q.block(0, 12.122, 4.744, 0.261, 0.281, -0.15, false)
-    waylight(q.at(1.795 * i, 0, 11.769))
-    q.box(0, -0.394, 10, 5.449, 0.369, 5.446, 0x948475)
-    planter(q.at(1.855 * i, 0.04, 9.653, R), 2.797)
-    planter(q.at(-0.367 * i, 0.04, 11.735), 2.976)
-  }
+  for (const x of [-34, 34, 62]) lane(p.at(x, 0, 17), TOWN.entryZ - 17, true)
   // Approach trails line up with the gates even when entered from the side.
   for (const [x, z, angle, len] of [
     [25, -8.4, R, 8.13],
     [34, 17, Math.PI, 8.6],
+    [62, 17, Math.PI, 6.75],
     [-34, 17, Math.PI, 3.642],
   ]) {
     const q = p.at(x, 0, z, angle)
@@ -84,73 +72,47 @@ export function paths(m: Motion) {
 }
 
 function landscape(p: Part) {
-  p.box(0, -1.527, 21, 228, 1.21, 182, 0x728374, LEAF)
-  for (let i = -8; i <= 8; i++)
-    for (let j = -4; j <= 9; j++) {
-      const x = i * 10,
-        z = j * 10
-      if (
-        (z >= -18 && z <= 19 && x >= -50 && x < 72) ||
-        (z >= 18 && z <= origins.town.z + TOWN.back && Math.abs(x) < TOWN.width + 5)
-      )
-        continue
-      if (Math.abs(x) < 21 && z < -12) continue
-      p.box(x, -0.633, z, 10.019, 0.869, 10.016, 0xc5d8ea, SNOW)
-      if (z < 66 && Math.abs(x) < 74)
-        fir(p.at(x + 2 * p.rnd(), -0.264, z + 2 * p.rnd()), 3.341 + 5.308 * p.rnd(), 0)
-    }
-  for (const i of [-1, 1]) {
-    for (let j = 0; j < 10; j++) {
-      const pos = i * (23.193 + 4.745 * j)
-      fir(p.at(pos, 0, -20 - p.rnd() * 4), 4.552 + p.rnd() * 3.749)
-      if (j > 3) fir(p.at(pos, 0, 21 + p.rnd() * 3), 4.33 + p.rnd() * 4.882)
-    }
-    for (let j = 0; j < 9; j++) {
-      fir(p.at(i > 0 ? 69.871 : -50.336, 0, -16.176 + 4.233 * j), 4.926 + p.rnd() * 4.095)
-      fir(p.at(i * 35.326, 0, 33.775 + 5.72 * j), 4.352 + p.rnd() * 3.716)
-    }
-    for (let j = 0; j < 8; j++)
-      fir(p.at(i * (j * 4.18 + 1), 0, 89.416 + p.rnd() * 3.411), 4 + p.rnd() * 3.238, 0)
+  // Keep the harbour open to the south. The rear snowbanks and ridgeline
+  // are beyond the walkable limits, including the long east-west walks.
+  p.box(24, -16, 7, 304, 1.21, 207, 0xa3b9d7, LEAF)
+  for (const side of [-1, 1]) {
     for (let j = 0; j < 8; j++) {
-      const x = i * (i > 0 ? 19.534 : 19.977),
+      const x = side * (side > 0 ? 19.534 : 19.977),
         z = -18.411 + j * 4.39
-      if (i > 0 || Math.abs(z - 5) < 3.4) continue
-      fir(p.at(x, -0.14, z), 3.334 + 4.146 * p.rnd())
+      if (side > 0 ? Math.abs(z + 8.4) > 3.3 : Math.abs(z - 5) > 3.4)
+        fir(p.at(x, -0.14, z), 3.334 + 4.146 * p.rnd(), 1, true)
     }
-    fir(p.at(i * 6.958, 0, 17.635), 5.635)
-    fir(p.at(i * 12.459, 0, 17.06), 5.367)
+    fir(p.at(side * 6.958, 0, 17.635), 5.635)
+    fir(p.at(side * 12.459, 0, 17.06), 5.367)
   }
-  // Keep the view from the north window open. The two banks frame a
-  // moonlit dip in the snow beyond the firs.
-  p.box(0, -0.672, -49, 42, 0.934, 29, 0xb2cae6, SNOW)
-  for (let i = -10; i <= 10; i++) {
-    const x = i * 1.753
-    const h = 0.04 + Math.min(1, Math.abs(i) / 8) * 1.065
-    p.box(x, h * 0.5 - 0.228, -43.468 + p.rnd(), 1.824, h + 0.259, 4.557, 0xc1ccea, SNOW)
-    if (Math.abs(i) >= 2 && i % 2 === 0)
-      fir(
-        p.at(x, h - 0.146, -45.807 + p.rnd() * 1.696),
-        Math.min(5.296, 1.184 + Math.abs(i) * 0.596 + p.rnd() * 1.256),
-        0
-      )
+  const bank = (x: number, z: number, w: number, d: number) => {
+    p.box(x, -0.655, z, w, 1.108, d, 0xcddef3, SNOW)
+    for (let i = 0; i < Math.floor(w / 4.5); i++) {
+      for (let j = 0; j < Math.floor(d / 5); j++) {
+        const tx = x - w / 2 + 2.33 + 4.5 * i + p.rnd() * 1.1
+        const tz = z - d / 2 + 2.47 + 5 * j + p.rnd() * 1.33
+        if (p.rnd() < 0.55) fir(p.at(tx, -0.13, tz), 3.6 + p.rnd() * 5.7, 0)
+      }
+    }
   }
-  for (let i = -9; i <= 9; i++) {
-    const x = i * 1.729
-    if (Math.abs(i) < 2) continue
-    fir(p.at(x, 0, -51.423 + p.rnd() * 2), 2.841 + p.rnd() * 2.245, 0)
-  }
-  // Terraced mountain silhouettes around the whole world, with a low
-  // northern saddle that frames the moon from inside the cottage.
+  bank(-49, -52, 58, 32)
+  bank(-31, -26, 30, 16)
+  bank(53, -51, 66, 36)
+  bank(44, -23, 44, 10)
+  bank(99, -43, 28, 24)
+  bank(-66, 60, 19, 81)
+  bank(133, 41, 15, 88)
+  bank(116, -3, 20, 42)
+  // A split arc leaves a low saddle behind the cottage and an unobstructed
+  // southern horizon, even when viewed from a ferris wheel cabin.
   for (let j = 0; j < 2; j++) {
-    for (let k = 0; k < 170; k++) {
-      const a = (2 * Math.PI * k) / 170,
-        rx = 82 + 19 * j,
-        rz = (Math.cos(a) > 0 ? 81 : 64) + 20 * j
-      const x = Math.sin(a) * rx,
-        z = 16 + Math.cos(a) * (rz + (Math.cos(a) < 0 ? 34 * smooth(28, 59, x) : 0))
+    for (let k = 0; k <= 128; k++) {
+      const a = -0.53 + ((Math.PI + 1.06) * k) / 128
+      const x = 24 + Math.cos(a) * (119 + 17 * j),
+        z = 29 - Math.sin(a) * (116 + 22 * j)
       const q = p.at(x, 0, z)
-      const h = (j ? 14.43 : 6.47) + Math.sin(a * 15) * 2 + Math.cos(a * 7) * 1.671 + p.rnd() * 4.1
-      const height = z < -18 ? Math.max(0.219, h * Math.min(1, Math.pow(Math.abs(x) / 21.372, 1.64))) : h
+      const h = (j ? 15.4 : 6.7) + Math.sin(a * 15) * 2 + Math.cos(a * 7) * 1.671 + p.rnd() * 4.1
+      const height = z < -18 ? Math.max(0.219, h * Math.min(1, Math.pow(Math.abs(x) / 24, 1.64))) : h
       for (let n = 0; n < 3; n++) {
         const y = height * (0.653 + n * 0.174),
           w = 8.883 - n * 1.975

@@ -1,4 +1,5 @@
 import { inHouse } from '../rules.ts'
+import { isRide, type RideId } from '../rides.ts'
 export type Point3 = { x: number; y: number; z: number }
 export interface Action extends Point3 {
   id: string
@@ -7,7 +8,32 @@ export interface Action extends Point3 {
   angle: number
 }
 export type Seat = Action & { key: string; heading: number }
-export const isSeat = (id: string) => id === 'bed' || id.startsWith('seat') || id.startsWith('bench')
+export const isSeat = (id: string) =>
+  id === 'bed' || id.startsWith('seat') || id.startsWith('bench') || isRide(id)
+// Book a place at the boarding platform. Its key stays stable for the server,
+// while passengers broadcast their actual position for the duration of the ride.
+const capacity: Record<RideId, number> = {
+  ridgeWheel: 10,
+  ridgeFox: 3,
+  ridgeWhale: 3,
+  ridgeLamb: 3,
+  ridgeBumper: 8,
+  ridgeRaft: 6,
+  ridgeTrain: 5,
+  ridgeTrainBack: 5,
+  ridgeCoaster: 4,
+  ridgeCart: 3,
+  ridgeCartBack: 3,
+  ridgeCable: 3,
+  ridgeCableBack: 3,
+  ridgeLift: 2,
+  ridgeLiftBack: 2,
+  ridgeSled: 1,
+  hillSki: 4,
+  skyShip: 6,
+  skyBoat: 6,
+  skyGlider: 4,
+}
 export function resting(id?: string) {
   return id === 'bed' || id === 'benchTent' || id?.startsWith('benchLounger') === true
 }
@@ -17,6 +43,12 @@ export function seatHeading(a: Action) {
 export function slotsFor(action: Action): Seat[] {
   const { id, angle } = action
   if (!isSeat(id)) return []
+  if (isRide(id))
+    return Array.from({ length: capacity[id] }, (_, i) => ({
+      ...action,
+      key: 'seatRide' + id + '/' + i,
+      heading: angle,
+    }))
   const single =
     id.startsWith('seat') ||
     id.startsWith('benchTea') ||

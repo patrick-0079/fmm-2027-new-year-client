@@ -43,6 +43,7 @@ export function textInput(e: KeyboardEvent) {
   )
 }
 const symbols: Record<string, string> = {
+  "'": 'Quote',
   '~': 'Backquote',
   '[': 'BracketLeft',
   ']': 'BracketRight',
@@ -59,7 +60,7 @@ const symbols: Record<string, string> = {
 // Only apply to game-authored help, never to chat, nicknames or player text.
 export function hints(text: string, scope = 'play') {
   return text.replace(
-    /WASD|方向键|1–9|空格|(?<![A-Za-z0-9])(?:Shift|Ctrl|Home|[A-Z]|[~↑↓←→\[\]−+])(?![a-zA-Z0-9])/gu,
+    /WASD|方向键|1–9|空格|(?<![A-Za-z0-9])(?:Shift|Ctrl|Home|End|PageUp|PageDown|[A-Z]|[~↑↓←→\[\]−+'])(?![a-zA-Z0-9])/gu,
     (token) => {
       const key = (code: string) => keyName(code, scope)
       if (token === '方向键') {
@@ -91,6 +92,9 @@ export function playHints(text: string, scope = 'play') {
     .replaceAll('按 V', '点视角按钮')
     .replaceAll('按 B', '点背包按钮')
     .replaceAll('按 G', '点地图按钮')
+    .replaceAll('按 End', '点游园册按钮')
+    .replaceAll('按 PageUp', '点藏品按钮')
+    .replaceAll('按 PageDown', '点巡游按钮')
 }
 export function titleFor(button: HTMLElement, name: string, code: string, scope = 'play') {
   button.dataset.actionName = name

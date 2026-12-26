@@ -294,7 +294,7 @@ export class Decoder<T> {
       if (
         (meadow
           ? Math.max(Math.abs(x), Math.abs(z)) > fieldLimit * 100
-          : Math.abs(x) > 10000 || Math.abs(z) > 12000) ||
+          : Math.abs(x) > 14000 || z < -9000 || z > 32500) ||
         Math.abs(y) > 4000 ||
         yaw === -32768
       )

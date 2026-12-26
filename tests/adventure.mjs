@@ -24,7 +24,7 @@ try {
   const key = (k) => p.keyboard.press(k)
   const click = (id) => p.click('#' + id)
   const wait = (f, arg = null, timeout = 8500) => p.waitForFunction(f, arg, { timeout })
-  const ready = () => wait(() => window.game?.sources.size === 5, null, 25000)
+  const ready = () => wait(() => window.game?.worldLoaded, null, 25000)
   const select = (i) => key(String(i))
   const react = () =>
     p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))))

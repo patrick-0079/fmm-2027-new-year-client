@@ -8,7 +8,7 @@ export type Compatibility = 'ready' | 'outdated' | 'catalog' | 'offline'
 export function compatible(headers: Headers): Compatibility {
   if (!headers.has('x-fmm-protocol')) return 'offline'
   if (headers.get('x-fmm-protocol') !== protocol) return 'outdated'
-  // Older v5 servers do not advertise a digest. Never ignore a supplied mismatch.
+  // The server can omit the digest. Reject any supplied mismatch.
   const catalog = headers.get('x-fmm-catalog')
   return catalog !== null && catalog !== spec.catalogSha256 ? 'catalog' : 'ready'
 }
