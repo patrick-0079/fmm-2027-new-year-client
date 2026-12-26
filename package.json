@@ -24,6 +24,7 @@
     "test:winter": "node tests/winter.mjs",
     "test:keyboard": "node tests/keyboard.mjs",
     "test:controls": "node tests/controls-map.mjs",
+    "test:touch": "node tests/touch-actions.mjs",
     "test:bindings": "node tests/bindings.mjs",
     "test:buttons": "node tests/buttons.mjs",
     "test:photo": "node tests/photo.mjs",
