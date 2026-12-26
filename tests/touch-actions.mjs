@@ -88,6 +88,41 @@ async function landscape(page) {
         .locator('#panel')
         .evaluate((p) => Math.max(p.scrollWidth - p.clientWidth, p.scrollHeight - p.clientHeight))
       assert(overflow <= 2, section + ' should fit at ' + width + '×' + height + ', overflow ' + overflow)
+      if (button === '#menu') {
+        await page.tap('#guide')
+        await page.waitForSelector('#touch-groups')
+        await page.waitForSelector('#guide-scroll')
+        assert.equal(await page.innerText('#panel-title'), '触控指南')
+        assert.match(await page.innerText('#touch-groups'), /摇杆[\s\S]*自拍[\s\S]*下载 PNG/)
+        assert.doesNotMatch(await page.innerText('#key-page'), /左键|滚轮|WASD/)
+        assert.equal(await page.locator('#key-page kbd:visible').count(), 0)
+        const fits = () =>
+          page.locator('#guide-body').evaluate((body) => {
+            const panel = body.closest('dialog')
+            return (
+              body.clientHeight > 100 &&
+              body.scrollWidth <= body.clientWidth + 1 &&
+              panel.scrollHeight <= panel.clientHeight + 1 &&
+              [...panel.querySelectorAll('#back, #key-page button')].every((btn) => {
+                const r = btn.getBoundingClientRect()
+                return btn.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+              })
+            )
+          })
+        assert(await fits(), 'touch guide at ' + width)
+        await page.tap('#guide-switch')
+        await page.waitForSelector('#key-groups')
+        await page.waitForSelector('#guide-scroll', { state: 'hidden' })
+        assert.match(await page.innerText('#key-groups'), /左键/)
+        assert(await fits(), 'key guide at ' + width)
+        await page.keyboard.press('PageDown')
+        await page.waitForFunction(() => document.getElementById('guide-body').scrollTop > 0)
+        await page.tap('#guide-switch')
+        await page.waitForSelector('#touch-groups')
+        assert.equal(await page.locator('#guide-body').evaluate((el) => el.scrollTop), 0)
+        await page.tap('#guide-settings')
+        await page.waitForSelector('#options')
+      }
       if (button === '#bag') assert.doesNotMatch(await page.innerText('#item-info'), /按 Y/)
       if (button === '#show-emotes') assert.equal(await page.locator('#emote-page kbd:visible').count(), 0)
       if (button === '#pictures') assert.doesNotMatch(await page.innerText(section), /按 P|左键/)
