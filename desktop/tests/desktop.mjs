@@ -1,10 +1,10 @@
 import { _electron as electron } from 'playwright'
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { directEnvironment, watch } from '../../tests/browser-support.mjs'
-import { journey, shot, getHome, choose } from '../../app/tests/journey.mjs'
+import { journey, shot, getHome, choose, takePhoto } from '../../app/tests/journey.mjs'
 
 const packaged = process.argv.includes('--packaged')
 const path =
@@ -14,6 +14,9 @@ const executablePath = packaged
   ? join(path, 'FMM Garden.exe')
   : resolve('desktop/node_modules/electron/dist/electron.exe')
 const data = await mkdtemp(join(tmpdir(), 'garden-electron-'))
+const pictures = join(data, 'Pictures')
+const album = join(pictures, '芙芙的跨年夜')
+await mkdir(pictures)
 const env = directEnvironment()
 for (const key of Object.keys(env))
   if (key.startsWith('FMM_') || key === 'ELECTRON_RUN_AS_NODE') delete env[key]
@@ -34,6 +37,14 @@ async function open() {
       console.error('Electron runtime error')
   })
   page = await instance.firstWindow({ timeout: 25000 })
+  const destination = await instance.evaluate(({ app, dialog }, folder) => {
+    app.setPath('pictures', folder)
+    dialog.showSaveDialog = async () => {
+      throw Error('Automatic capture opened a dialog')
+    }
+    return app.getPath('pictures')
+  }, pictures)
+  assert.equal(resolve(destination), pictures)
   page.on('pageerror', (e) => console.log('page error', e.name, e.message.slice(0, 100)))
   const errors = watch(page)
   await getHome(page)
@@ -71,9 +82,15 @@ async function open() {
 async function quit() {
   await page.click('#exit-app')
   await page.waitForSelector('#welcome-confirm[open]')
-  const exit = instance.waitForEvent('close', { timeout: 15000 })
-  await page.click('#confirm-yes', { noWaitAfter: true }).catch(() => {})
-  await exit
+  // Time the visible window separately from OS cleanup of Chromium's processes.
+  // Require both, including a prompt response to the user's confirmation.
+  const start = Date.now()
+  const [closed, exited] = await Promise.all([
+    page.waitForEvent('close', { timeout: 4000 }).then(() => Date.now() - start),
+    instance.waitForEvent('close', { timeout: 60000 }).then(() => Date.now() - start),
+    page.click('#confirm-yes', { noWaitAfter: true }).catch(() => {}),
+  ])
+  console.log('PASS confirmed exit, window and process (ms)', closed, exited)
   instance = undefined
 }
 try {
@@ -96,6 +113,17 @@ try {
   assert(png)
   assert.equal((await readFile(photoPath)).toString('base64'), png)
   console.log('PASS system photo export to isolated temporary path')
+  for (let i = 0; i < 2; i++) {
+    const saved = await page.evaluate(
+      (value) => window.fmmNative.request({ action: 'photo', automatic: true, value, name: '花园.png' }),
+      png
+    )
+    assert.equal(saved, 'true')
+  }
+  const sameName = await readdir(album)
+  assert.equal(sameName.length, 2)
+  for (const name of sameName) assert.equal((await readFile(join(album, name))).toString('base64'), png)
+  console.log('PASS duplicate shutter names keep both PNG files')
   await instance.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close())
   await page.waitForSelector('#welcome-confirm[open]')
   await page.click('#confirm-no')
@@ -134,6 +162,15 @@ try {
   await journey(page, tag, {
     offlineOnly: !online,
     two: !!process.env.FMM_TEST_B,
+    async onSolo(view) {
+      const dimensions = await takePhoto(view)
+      const added = (await readdir(album)).filter((file) => !sameName.includes(file))
+      assert.equal(added.length, 1)
+      const image = await readFile(join(album, added[0]))
+      assert.equal(image.readUInt32BE(0), 0x89504e47)
+      assert.deepEqual([image.readUInt32BE(16), image.readUInt32BE(20)], dimensions)
+      console.log('PASS shutter saves one PNG in Pictures without a dialog')
+    },
     back: () =>
       instance.evaluate(({ BrowserWindow }) => {
         const frame = BrowserWindow.getAllWindows()[0]

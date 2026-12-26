@@ -1,6 +1,6 @@
 const { app, BrowserWindow, session, ipcMain, dialog, powerMonitor, safeStorage } = require('electron')
 const { join } = require('node:path')
-const { writeFile } = require('node:fs/promises')
+const { mkdir, open, unlink, writeFile } = require('node:fs/promises')
 const { origin, entry, gameRequest, relayHeaders, resource, png } = require('./policy.cjs')
 
 const site = app.isPackaged ? join(__dirname, 'site') : join(__dirname, '../tmp/app')
@@ -10,6 +10,31 @@ let closing = false
 let exporting = false
 app.setAppUserModelId('org.fmm.garden2027')
 app.enableSandbox()
+async function saveToPictures(filename, data) {
+  const folder = join(app.getPath('pictures'), '芙芙的跨年夜')
+  await mkdir(folder, { recursive: true })
+  // The game clock has one-second resolution. Reserve each name exclusively,
+  // even if another instance is taking a photo at the same time.
+  for (let n = 1; ; n++) {
+    const path = join(folder, n === 1 ? filename : filename.slice(0, -4) + '-' + n + '.png')
+    let file
+    try {
+      file = await open(path, 'wx')
+    } catch (error) {
+      if (error.code === 'EEXIST') continue
+      throw error
+    }
+    try {
+      await file.writeFile(data)
+      await file.close()
+      return
+    } catch (error) {
+      await file.close().catch(() => {})
+      await unlink(path).catch(() => {})
+      throw error
+    }
+  }
+}
 function send(value) {
   if (window && !window.isDestroyed() && !window.webContents.isDestroyed())
     window.webContents.send('garden:event', value)
@@ -56,9 +81,19 @@ async function system(event, command) {
     }
     case 'photo': {
       if (exporting) return 'false'
+      if (command.automatic !== undefined && typeof command.automatic !== 'boolean')
+        throw Error('保存方式无效')
       const { filename, data } = png(command)
       exporting = true
       try {
+        if (command.automatic) {
+          try {
+            await saveToPictures(filename, data)
+            return 'true'
+          } catch {
+            throw Error('无法将照片保存到图片文件夹')
+          }
+        }
         const answer = await dialog.showSaveDialog(window, {
           title: '导出照片',
           defaultPath: join(app.getPath('pictures'), filename),
