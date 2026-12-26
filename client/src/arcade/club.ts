@@ -200,6 +200,14 @@ export class Arcade {
     }
     if (this.break) {
       if (this.break.player || this.break.watch) {
+        if (!textInput(e) && !document.querySelector('dialog[open]')) {
+          const key = command(e)
+          const sky = document.querySelector<HTMLButtonElement>('body > #watch-sky:not([hidden])')
+          if (sky && (key === 'Insert' || (key === 'KeyX' && sky.ariaPressed === 'true'))) {
+            e.preventDefault()
+            if (!e.repeat) sky.click()
+          }
+        }
         if (e.code !== 'F3') e.stopImmediatePropagation()
         return
       }
@@ -275,6 +283,7 @@ export class Arcade {
     }
     this.break = w
     const voting = w.player && w.choose && w.answer === null
+    this.host.intermission(!w.choose && (w.player || w.watch))
     const title = !w.choose
       ? '小游戏暂停中'
       : w.answer
@@ -297,6 +306,7 @@ export class Arcade {
     this.tick()
   }
   private thaw() {
+    this.host.intermission(false)
     this.break = undefined
     this.cached = ''
     this.question.close()
