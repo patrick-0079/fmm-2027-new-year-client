@@ -58,6 +58,7 @@
   }
 }
 #room-dialog,
+#room-saving,
 #room-retry {
   width: min(420px, 92vw);
   padding: 26px 28px 28px;
@@ -68,6 +69,7 @@
     inset 0 0 0 4px #1117356b;
 }
 #room-dialog::backdrop,
+#room-saving::backdrop,
 #room-retry::backdrop {
   background: #090f2d7a;
   backdrop-filter: blur(5px);
@@ -197,12 +199,26 @@
   border-radius: 11px;
   font-size: 15px;
 }
+#room-saving p {
+  margin: 10px 0 0;
+  color: #e5e6ff;
+  line-height: 1.6;
+}
+#room-saving button {
+  flex: 1;
+  background: #35436f;
+  border: 1px solid #9aabd760;
+}
+#room-saving button:disabled {
+  opacity: 0.55;
+}
 #room-cancel {
   flex: 1;
   background: #303c67;
   border: 1px solid #9aabd760;
 }
 #room-submit,
+#room-saving button:first-child,
 #room-retry button {
   flex: 1.4;
   background: #ffdc91;
