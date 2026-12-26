@@ -23,6 +23,19 @@ function memory() {
 const first = 'https://first.invalid'
 const second = 'https://second.invalid'
 
+test('an unreadable list cannot leak stored text or cause a partial removal', async () => {
+  const vault = accountVault(undefined, memory())
+  await (
+    await vault.select(first).prepare('guest', 'opaque')
+  )()
+  let saved = '[{"label":"broken'
+  const list = serverList({ getItem: () => saved, setItem: (_, v) => (saved = v) }, vault)
+  await assert.rejects(list.put({ origin: second }), { message: '无法读取服务器列表，请返回启动页重试。' })
+  await assert.rejects(list.remove(first), /无法读取服务器列表/)
+  assert.equal(saved, '[{"label":"broken')
+  assert.deepEqual(await vault.names(first), ['guest'])
+})
+
 test('save after welcome only, canonical selection, distinct identities and deletion', async () => {
   const db = memory(),
     vault = accountVault(undefined, db)
