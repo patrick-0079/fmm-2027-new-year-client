@@ -283,7 +283,10 @@ export class Arcade {
     }
     this.break = w
     const voting = w.player && w.choose && w.answer === null
-    this.host.intermission(!w.choose && (w.player || w.watch))
+    // Everyone receives the pause to block new games. Only a seated player
+    // or spectator needs the overlay above the game view.
+    const atTable = w.player || w.watch
+    this.host.intermission(!w.choose && atTable)
     const title = !w.choose
       ? '小游戏暂停中'
       : w.answer
@@ -296,7 +299,7 @@ export class Arcade {
       this.banner.innerHTML = html
       this.cached = html
     }
-    this.banner.hidden = voting
+    this.banner.hidden = !atTable || voting
     if (voting && !this.question.open) {
       this.question.innerHTML = `<div class="arc-vote-star">✦</div><h2 id="arc-vote-title">继续刚才的对局吗？</h2>
         <p>请在 <time></time> 内确认。未选择将退出本局，由机器人接替。</p>
