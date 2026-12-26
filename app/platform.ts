@@ -15,7 +15,7 @@ export interface DeviceInfo {
 export type SystemCommand =
   | { action: 'info' | 'fullscreen' | 'exit' }
   | { action: 'protect' | 'unprotect'; value: string }
-  | { action: 'photo'; name: string; value: string }
+  | { action: 'photo'; name: string; value: string; automatic: boolean }
 
 // A narrow message channel. Hosts serve the bundled UI and accept commands
 // only from its main frame. No generic file, process, URL or network access.
@@ -26,6 +26,7 @@ export interface NativePort {
 
 export interface Device {
   info: Readonly<DeviceInfo>
+  readonly pendingPhoto?: Promise<void>
   host(scope: string): GameHost
   back(): boolean
   exit(): Promise<void>

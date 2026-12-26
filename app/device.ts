@@ -36,7 +36,10 @@ function webMessageChannel(channel: WebMessage): NativePort {
           if (value === undefined) reject(Error('设备未完成请求。'))
           else resolve(value)
         }
-        const timer = window.setTimeout(() => finish(), command.action === 'photo' ? 60000 : 12000)
+        const timer = window.setTimeout(
+          () => finish(),
+          command.action === 'photo' && !command.automatic ? 60000 : 12000
+        )
         pending.set(id, { finish })
         try {
           channel.postMessage(JSON.stringify({ ...command, id }))
@@ -90,6 +93,7 @@ export async function device(action: (event: DeviceEvent) => void) {
   const screenListeners = new Set<() => void>(),
     activeListeners = new Set<() => void>()
   let gameBack: (() => boolean) | undefined
+  let pendingPhoto: Promise<void> | undefined
   const listeners = new AbortController()
   function event(name: DeviceEvent) {
     if (name === 'fullscreen' || name === 'windowed') {
@@ -127,6 +131,9 @@ export async function device(action: (event: DeviceEvent) => void) {
   }
   const system: Device = {
     info,
+    get pendingPhoto() {
+      return pendingPhoto
+    },
     back: () => gameBack?.() ?? false,
     host(scope) {
       return {
@@ -134,6 +141,13 @@ export async function device(action: (event: DeviceEvent) => void) {
         native: !!port,
         onBack(handle) {
           gameBack = handle
+        },
+        onPhotoSave(pending) {
+          pendingPhoto = pending
+          const clear = () => {
+            if (pendingPhoto === pending) pendingPhoto = undefined
+          }
+          void pending.then(clear, clear)
         },
         activity: { suspended: () => info.suspended, changed: (fn) => activeListeners.add(fn) },
         screen: {
@@ -143,8 +157,13 @@ export async function device(action: (event: DeviceEvent) => void) {
           changed: (fn) => screenListeners.add(fn),
         },
         savePhoto: port
-          ? async (photo, name) => {
-              const command: SystemCommand = { action: 'photo', name, value: await encode(photo) }
+          ? async (photo, name, mode) => {
+              const command: SystemCommand = {
+                action: 'photo',
+                automatic: mode === 'automatic',
+                name,
+                value: await encode(photo),
+              }
               return (await port.request(command)) === 'true'
             }
           : undefined,

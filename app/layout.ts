@@ -45,10 +45,16 @@ export function layout(info: DeviceInfo) {
   about.id = 'welcome-about'
   about.setAttribute('aria-labelledby', 'about-title')
   about.innerHTML = `<i data-icon="lantern"></i><h2 id="about-title">芙芙的跨年夜</h2><strong></strong>
-    <p>单机存档保存在这台设备。联机角色由所在服务器保存，本机设置和相册按服务器与账号分开。</p>
-    <p>电脑用 WASD 移动，按 O 打开设置。手机请横屏游玩。退出前可在相册中导出照片。</p>
+    <p>单机存档保存在这台设备。联机角色由所在服务器保存，设置和游戏内相册按服务器与账号分开。</p>
+    <p>电脑用 WASD 移动，按 O 打开设置。手机请横屏游玩。</p>
+    <p class="welcome-photos"></p>
     <details><summary>许可与第三方组件</summary><pre></pre></details><button class="welcome-action">知道了</button>`
   const platform = { windows: 'Windows', android: 'Android', browser: '本机预览' }[info.runtime]
+  about.querySelector('.welcome-photos')!.textContent = {
+    windows: '拍照自动保存到「图片／芙芙的跨年夜」。同一系统用户的游戏账号共用这个文件夹。',
+    android: '拍照自动保存到系统相册「芙芙的跨年夜」。同一设备上的游戏账号共用这个相簿。',
+    browser: '照片保存在浏览器中，可以从游戏内相册下载。',
+  }[info.runtime]
   const version = platform + '  ·  v' + info.version
   root.querySelector('#welcome-version')!.textContent = version
   about.querySelector('strong')!.textContent = version + '  /  游戏 ' + clientVersion + '  /  ' + protocol

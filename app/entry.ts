@@ -99,8 +99,13 @@ async function start() {
   async function leave(notice = '', quit = false) {
     if (leaving) return
     leaving = true
+    const photo = system.pendingPhoto
     const closing = game?.stop().catch(() => {})
-    if (closing) await Promise.race([closing, new Promise((done) => setTimeout(done, 3500))])
+    if (closing || photo)
+      await Promise.race([
+        Promise.allSettled([closing, photo]),
+        new Promise((done) => setTimeout(done, photo ? 12000 : 3500)),
+      ])
     if (quit && port) {
       try {
         await system.exit()
