@@ -19,6 +19,7 @@
     "test": "tsc -p tsconfig.core.json && node --test tests/*.test.mjs",
     "test:room": "node tests/room.mjs",
     "test:browser": "node tests/browser.mjs",
+    "test:native-graphics": "node tests/native-graphics.mjs",
     "test:adventure": "node tests/adventure.mjs",
     "test:wardrobe": "node tests/wardrobe.mjs",
     "test:winter": "node tests/winter.mjs",
