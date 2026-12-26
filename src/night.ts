@@ -1,6 +1,7 @@
 import { tentOffset } from './camp.ts'
 import { paradeChains } from './parade.ts'
 import { midnight } from './midnight.ts'
+import { skyFireworks } from './sky-fireworks.ts'
 import { type Burst, bursts, gold, lilac } from './core/new-year.ts'
 import * as T from 'three'
 import { type Uniforms, color3 } from './lighting.ts'
@@ -479,7 +480,19 @@ function fireworks(scene: T.Scene, u: Uniforms) {
       }
     }
   }
-  return (t: number, height: number, low: boolean, reduced: boolean, book: boolean, view: Point) => {
+  const center = new T.Vector3()
+  const distant = (x: number, y: number, z: number, tint: number[], size: number, gain: number) =>
+    point(x + center.x, y + center.y, z + center.z, tint, size, gain)
+  return (
+    t: number,
+    height: number,
+    low: boolean,
+    reduced: boolean,
+    book: boolean,
+    view: Point,
+    eye: T.Vector3,
+    gallery: boolean
+  ) => {
     count = 0
     u.uFlash.value.set(0, 0, 0)
     parade(t, book)
@@ -492,6 +505,10 @@ function fireworks(scene: T.Scene, u: Uniforms) {
     else cloud.position.set(0, 0, 0)
     mat.uniforms.pixels.value = height
     program(t, low, reduced, view)
+    // Keep this small, guaranteed share of the same point buffer ahead of
+    // secondary volleys. Subtract the meadow's floating origin exactly once.
+    center.copy(eye).sub(cloud.position)
+    skyFireworks(t, low, reduced, distant, (gallery ? 0.32 : 1) * (1 - u.uSea.value))
     for (const q of plans) {
       const age = t - q.t
       if (age < -0.959) break
@@ -538,11 +555,13 @@ export function night(scene: T.Scene, u: Uniforms) {
     reduced: boolean,
     level = 0,
     book = false,
-    view: Point = u.uHero.value
+    view: Point = u.uHero.value,
+    eye: T.Vector3 = u.uHero.value,
+    gallery = false
   ) => {
     river.visible = bay.visible = !u.uMeadow.value && !book
     u.uTime.value = reduced ? 0 : t
     snow(height, reduced, low, level, book)
-    show(seconds, height, low || level === 2, reduced, book, view)
+    show(seconds, height, low || level === 2, reduced, book, view, eye, gallery)
   }
 }
