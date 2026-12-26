@@ -53,6 +53,20 @@ function failed(message: string, error?: unknown) {
   if (error) console.error(error)
 }
 
+function graphics(canvas: HTMLCanvasElement, fallback = false) {
+  try {
+    const gl = canvas.getContext('webgl2', {
+      antialias: !fallback,
+      alpha: false,
+      powerPreference: fallback ? 'default' : 'high-performance',
+    })
+    return gl && !gl.isContextLost() ? gl : null
+  } catch {
+    // A WebView may throw instead of returning null when its GPU process is unavailable.
+    return null
+  }
+}
+
 export type RuntimeOptions = { ready?: (hooks: Hooks) => void }
 export async function start(options: RuntimeOptions = {}) {
   // The reload shortcut also needs its label when WebGL initialization fails.
@@ -60,10 +74,33 @@ export async function start(options: RuntimeOptions = {}) {
   const fonts = loadType()
   const resetRecording = setupBindings()
   const canvas = byId<HTMLCanvasElement>('world')
-  if (!canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' })) {
+  const native = !!getHost()?.native
+  let gl = graphics(canvas)
+  let retired = false
+  let disposeRenderer: (() => void) | undefined
+  if (native) {
+    // A native profile change loads a new document. Never drop a resumable page's context.
+    window.addEventListener('pagehide', (event) => {
+      if (event.persisted || retired) return
+      retired = true
+      disposeRenderer?.()
+      if (gl && !gl.isContextLost()) gl.getExtension('WEBGL_lose_context')?.loseContext()
+    })
+    if (!gl) {
+      byId('loading').textContent = '正在重新连接图形设备…'
+      // The previous WebView surface can still be draining. Three reuses this canvas's context.
+      for (const delay of [100, 300, 700]) {
+        await new Promise<void>((done) => setTimeout(done, delay))
+        if (retired) return
+        gl = graphics(canvas, true)
+        if (gl) break
+      }
+    }
+  }
+  if (!gl) {
     failed(
-      getHost()?.native
-        ? '需要 WebGL 2 才能进入花园。请检查设备图形支持并更新系统组件。'
+      native
+        ? '暂时无法启动 WebGL 2。请完全退出应用后重新打开。若仍失败，请检查设备图形支持并更新系统组件。'
         : '需要 WebGL 2 才能进入花园。请开启浏览器硬件加速，或换用支持 WebGL 2 的电脑、平板。'
     )
     return
@@ -76,6 +113,7 @@ export async function start(options: RuntimeOptions = {}) {
   })
   byId('loading').textContent = '正在布置跨年花园…'
   await Promise.race([fonts, new Promise<void>((resolve) => setTimeout(resolve, 850))])
+  if (retired) return
   const game = new Game(canvas, initial)
   const pending = new Map<Zone, Promise<void>>()
   function loadDistrict(id: Zone) {
@@ -970,7 +1008,14 @@ export async function start(options: RuntimeOptions = {}) {
   }
   lifecycle?.changed(updateActivity)
   document.addEventListener('visibilitychange', updateActivity)
+  disposeRenderer = () => {
+    locked = true
+    cancelAnimationFrame(raf)
+    raf = 0
+    game.renderer.dispose()
+  }
   canvas.addEventListener('webglcontextlost', (e) => {
+    if (retired) return
     e.preventDefault()
     locked = true
     game.session.note({ type: 'context', state: 'lost' })
@@ -988,6 +1033,7 @@ export async function start(options: RuntimeOptions = {}) {
     failed('图形设备连接已中断，正在等待恢复…')
   })
   canvas.addEventListener('webglcontextrestored', () => {
+    if (retired) return
     game.sunlight.invalidate()
     game.session.note({ type: 'context', state: 'restored' })
     locked = false
