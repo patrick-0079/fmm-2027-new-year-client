@@ -264,22 +264,40 @@ body:has(#hand-label:not([hidden])) #hints {
   margin-top: 9px;
 }
 #panel.bag-mode {
-  --bag-width: min(848px, 94vw, max(595px, 132dvh));
+  --bag-width: min(872px, 95vw, max(620px, 136dvh));
   width: var(--bag-width);
-  padding: clamp(14px, 2.56vh, 24px);
-  background: linear-gradient(145deg, #273761 0%, #182243 53%, #101935 100%);
+  max-height: 95dvh;
+  padding: clamp(12px, 2.36vh, 22px);
+  background:
+    radial-gradient(ellipse at 6% 0, #68465a57, transparent 46%),
+    linear-gradient(145deg, #273761 0%, #182243 53%, #101935 100%);
   border-radius: 16px;
   scrollbar-width: thin;
 }
+#panel.bag-mode[open],
+#backpack,
+#backpack .pockets {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+#panel.bag-mode .title,
+#backpack > :not(#bag-layout),
+#backpack .pockets > :not(#storage) {
+  flex: none;
+}
 #bag-layout {
   display: grid;
-  grid-template-columns: 24.5% 1fr;
+  grid-template-columns: 24.5% minmax(0, 1fr);
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
   gap: clamp(12px, 2vw, 20px);
   margin: 12px 0 17px;
 }
 .pocket-title {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   margin-bottom: 8px;
   font-size: 15px;
@@ -294,7 +312,8 @@ body:has(#hand-label:not([hidden])) #hints {
 }
 #storage {
   margin-bottom: 14px;
-  max-height: clamp(116px, min(32dvh, var(--bag-width) * 0.28), 258px);
+  height: clamp(120px, min(39dvh, var(--bag-width) * 0.32), 278px);
+  min-height: 52px;
   overflow-y: auto;
   overscroll-behavior: contain;
   align-content: start;
@@ -306,8 +325,68 @@ body:has(#hand-label:not([hidden])) #hints {
 #storage .slot {
   touch-action: pan-y;
 }
-#capacity {
-  margin-right: auto;
+#bag-pages {
+  display: flex;
+  gap: 3px;
+  min-width: 0;
+  background: #111d3d;
+  border-radius: 9px;
+  padding: 3px;
+}
+#bag-pages button {
+  padding: 0 clamp(7px, 1vw, 13px);
+  height: 32px;
+  white-space: nowrap;
+  gap: 6px;
+  font-size: 14px;
+  border-radius: 6px;
+  color: #e3eaff;
+}
+#bag-pages button[aria-pressed='true'] {
+  background: #ffda99;
+  color: #502e42;
+  box-shadow: inset 0 -2px #df976c;
+}
+#bag-pages #bag-journey[aria-pressed='true'] {
+  background: #acede3;
+  color: #184251;
+  box-shadow: inset 0 -2px #5ca5ad;
+}
+#bag-pages i {
+  width: 21px;
+  height: 21px;
+}
+#bag-pages small,
+#bag-pages #capacity {
+  margin: 0;
+  color: inherit;
+  opacity: 0.86;
+  font-variant-numeric: tabular-nums;
+}
+#bag-empty {
+  grid-column: 1 / -1;
+  min-height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 10px;
+  text-wrap: pretty;
+  color: #d1e0fa;
+  line-height: 1.7;
+  font-size: 14px;
+}
+#storage:has(#bag-empty:not([hidden])) {
+  align-content: safe center;
+}
+#bag-empty span {
+  max-width: 23em;
+}
+#bag-empty i {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  filter: drop-shadow(0 4px #090f24);
 }
 #panel .slots {
   background: #0e1734;
@@ -322,6 +401,52 @@ body:has(#hand-label:not([hidden])) #hints {
 }
 #panel .slot[aria-pressed='true']:not(.picked) {
   border-color: #ffd189c7;
+}
+[data-kind='纪念品'] {
+  --crest: #80e8da;
+}
+[data-kind='奇异烟花'] {
+  --crest: #ff98af;
+}
+[data-kind='合成玩具'] {
+  --crest: #c9afff;
+}
+[data-kind='七章纪念'],
+[data-kind='梦境之书'] {
+  --crest: #ffe5a6;
+}
+#panel .slot[data-kind]:not([data-kind=''], .picked, .carried) {
+  background: linear-gradient(145deg, color-mix(in srgb, var(--crest) 23%, #131f42), #1b284a);
+}
+.slot[data-kind]:not([data-kind=''])::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  width: 3px;
+  height: 3px;
+  background: #fff1cb;
+  box-shadow:
+    -2px 0 var(--crest),
+    2px 0 var(--crest),
+    0 -2px var(--crest),
+    0 2px var(--crest);
+  pointer-events: none;
+}
+#backpack.placing #hotbar {
+  background: #205061;
+  outline: 2px solid #8ae8d7;
+}
+#backpack.placing .slot:not(.carried) {
+  cursor: pointer;
+}
+#backpack.placing #bag-help,
+#backpack.placing > .touch-guide {
+  display: none;
+}
+#backpack #bag-status {
+  margin: 0;
+  color: #aefff0;
 }
 #portrait {
   position: relative;
@@ -369,6 +494,7 @@ body:has(#hand-label:not([hidden])) #hints {
   color: #ffddb3;
   font-size: clamp(12px, 1.57vw, 14px);
   text-align: center;
+  text-wrap: balance;
 }
 #doll {
   position: absolute;
@@ -388,14 +514,16 @@ body:has(#hand-label:not([hidden])) #hints {
   display: flex;
   align-items: center;
   padding: 14px 0;
-  gap: 12px;
+  gap: 8px;
 }
 #inspect i {
+  flex: none;
   width: 40px;
   height: 40px;
 }
-#inspect > div {
+#panel.bag-mode #inspect > div {
   flex: 1;
+  min-width: 0;
 }
 #inspect strong {
   font-size: 16px;
@@ -406,16 +534,36 @@ body:has(#hand-label:not([hidden])) #hints {
   font-weight: 500;
   font-size: 13px;
   min-height: 21px;
+  overflow-wrap: anywhere;
 }
-#inspect button {
+#bag-kind {
+  display: inline-block;
+  margin-left: 7px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--crest);
+  font: 600 12px/1.5 var(--ui);
+  color: #292445;
+  vertical-align: 1px;
+}
+#panel.bag-mode #inspect button {
+  flex: none;
   font-size: 14px;
   min-height: 41px;
-  padding: 8px 14px;
+  padding: 8px 11px;
+  white-space: nowrap;
   border-radius: 9px;
 }
-#move-slot {
+#move-slot,
+#choose-slot,
+#stow-slot {
   background: #314374;
   border: 1px solid #9cadd95e;
+}
+#choose-slot[aria-pressed='true'] {
+  background: #285868;
+  color: #bbfff1;
+  border-color: #a1f3e2;
 }
 #use-slot {
   min-width: 86px;
@@ -467,51 +615,88 @@ body:has(#hand-label:not([hidden])) #hints {
   .touch #hud #speech {
     max-width: min(430px, calc(100vw - 244px));
   }
-  #inspect {
-    flex-wrap: wrap;
-  }
   #inspect i {
     width: 30px;
     height: 30px;
   }
-  #inspect button {
-    padding: 6px 10px;
+  #panel.bag-mode #inspect button {
+    padding: 6px 8px;
+    font-size: 13px;
   }
 }
 @media (max-width: 549px), (max-width: 640px) and (min-height: 511px) {
   #panel.bag-mode {
     max-height: 96dvh;
+    padding: 10px;
   }
   #bag-layout {
-    grid-template-columns: 1fr;
-    gap: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 6px 0 9px;
   }
   #portrait {
-    height: 165px;
+    flex: none;
+    height: clamp(78px, 16dvh, 139px);
     align-items: flex-start;
     padding: 10px;
   }
   #portrait:before {
-    width: 30%;
+    width: 26%;
     left: 37%;
+    bottom: 7%;
   }
   #portrait:after {
     display: none;
   }
   #doll {
-    top: 0;
-    height: 100%;
+    top: 3%;
+    height: 94%;
     left: 0;
   }
   #wearing {
-    font-size: 11px;
-    max-width: 30%;
+    font-size: 12px;
+    max-width: 35%;
   }
-  #inspect > div {
-    min-width: 68%;
+  #inspect {
+    flex-wrap: wrap;
+    padding: 8px 0;
+    gap: 6px;
   }
-  #inspect button {
-    flex: 1;
+  #panel.bag-mode #inspect > div {
+    flex: 1 0 calc(100% - 45px);
+  }
+  #panel.bag-mode #inspect button {
+    flex: 1 1 auto;
+    padding-inline: 5px;
+  }
+  #panel.bag-mode #inspect #use-slot {
+    min-width: 0;
+  }
+  #panel.bag-mode #inspect kbd {
+    display: none;
+  }
+  #storage {
+    margin-bottom: 5px;
+  }
+  .pockets #storage {
+    height: min(41dvh, 350px);
+  }
+  #bag-pages button {
+    padding: 0 6px;
+    gap: 4px;
+    font-size: 13px;
+  }
+  #bag-pages i {
+    display: none;
+  }
+  #panel.bag-mode #bag-wardrobe {
+    height: 36px;
+    font-size: 12px;
+  }
+  #backpack .pocket-title {
+    margin-bottom: 4px;
+    font-size: 13px;
   }
 }
 @media (max-width: 640px) {
@@ -624,24 +809,48 @@ body:has(#hand-label:not([hidden])) #hints {
 }
 @media (max-height: 510px) and (min-width: 550px) {
   #panel.bag-mode {
-    --bag-width: min(595px, 96vw, 170dvh);
+    --bag-width: min(746px, 96vw, 190dvh);
     padding: 5px 12px;
     max-height: 96dvh;
   }
   #bag-layout {
     margin: 4px 0;
     gap: 10px;
+    grid-template-columns: 21.5% minmax(0, 1fr);
   }
   #portrait {
     padding-block: 6px;
   }
+  #portrait #wearing {
+    font-size: 11px;
+  }
   #storage {
-    max-height: clamp(74px, 96dvh - 242px, 150px);
+    height: clamp(88px, 96dvh - 227px, 171px);
     margin-bottom: 5px;
   }
   .pocket-title {
     margin-bottom: 2px;
     font-size: 14px;
+  }
+  #bag-pages button,
+  #panel.bag-mode #bag-wardrobe {
+    height: 29px;
+    padding: 0 7px;
+    font-size: 13px;
+  }
+  #bag-pages i {
+    width: 17px;
+    height: 17px;
+  }
+  #bag-empty {
+    font-size: 13px;
+    gap: 7px;
+    padding: 2px 5px;
+    line-height: 1.4;
+  }
+  #bag-empty i {
+    width: 32px;
+    height: 32px;
   }
   #inspect {
     flex-wrap: nowrap;
@@ -661,5 +870,99 @@ body:has(#hand-label:not([hidden])) #hints {
   }
   #panel.bag-mode #inspect button {
     flex: none;
+    padding: 6px 8px;
+    font-size: 13px;
+    min-height: 37px;
+  }
+  #panel.bag-mode #inspect #use-slot {
+    min-width: 66px;
+  }
+  #panel.bag-mode #inspect kbd {
+    display: none;
+  }
+  #panel.bag-mode #bag-help {
+    font-size: 12px;
+    gap: 4px 9px;
+  }
+}
+@media (max-width: 444px) and (min-height: 511px) {
+  #panel.bag-mode #storage {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  #panel.bag-mode #hotbar {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+  }
+  #hotbar .slot {
+    grid-column: span 2;
+  }
+  #hotbar .slot:nth-child(6) {
+    grid-column: 2 / span 2;
+  }
+  #panel.bag-mode #hotbar small {
+    display: block;
+  }
+  #portrait small {
+    max-width: 34%;
+  }
+  #backpack #bag-help {
+    gap: 4px 10px;
+    font-size: 12px;
+  }
+  #backpack .pocket-title small:has(kbd),
+  #panel.bag-mode #bag-wardrobe kbd {
+    display: none;
+  }
+}
+@media (max-width: 370px) {
+  #panel.bag-mode {
+    padding-inline: 7px;
+  }
+  #bag-pages button,
+  #panel.bag-mode #bag-wardrobe {
+    font-size: 12px;
+    padding: 0 5px;
+  }
+  #bag-pages small {
+    font-size: 11px;
+  }
+  #backpack > .touch-guide {
+    font-size: 12px;
+  }
+}
+@media (max-width: 549px) and (max-height: 660px) {
+  #backpack #portrait {
+    display: none;
+  }
+}
+@media (max-width: 549px) and (max-height: 510px) {
+  #panel.bag-mode {
+    padding-block: 4px;
+  }
+  #panel.bag-mode #inspect {
+    padding: 3px 0;
+    gap: 3px;
+  }
+  #panel.bag-mode #inspect button {
+    min-height: 32px;
+    padding-block: 3px;
+  }
+  #panel.bag-mode #bag-help,
+  #backpack > .touch-guide {
+    display: none;
+  }
+  #bag-layout {
+    margin: 3px 0;
+  }
+}
+@media (max-height: 369px) {
+  #panel.bag-mode .title #back,
+  #panel.bag-mode .title #panel-icon {
+    height: 30px;
+  }
+  #backpack #bag-status,
+  #panel.bag-mode #bag-help,
+  #backpack > .touch-guide {
+    font-size: 12px;
+    line-height: 1.3;
   }
 }

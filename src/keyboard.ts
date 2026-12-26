@@ -24,9 +24,6 @@ export const hudBindings: Record<string, string> = {
   sound: 'KeyM',
   map: 'KeyG',
   'open-passport': 'End',
-  'play-trinket': 'Quote',
-  'use-keepsake': 'PageUp',
-  'parade-wish': 'PageDown',
   'watch-sky': 'Insert',
   menu: 'KeyO',
   'show-emotes': 'Period',
@@ -35,6 +32,9 @@ export const hudBindings: Record<string, string> = {
 }
 export const gameKeys = new Set([
   ...Object.values(hudBindings),
+  'PageUp',
+  'PageDown',
+  'Quote',
   'Comma',
   'Semicolon',
   'KeyF',
@@ -94,9 +94,9 @@ const guide: [string, string, GuideScope, GuideRow[]][] = [
     'lens',
     'camera',
     [
-      ['B', '旅行背包'],
+      ['B', '旅行背包与游园道具'],
       ['G', '散步地图'],
-      ['End', '游园册与收集线索'],
+      ['End', '游园册、线索与合成'],
       ["'", '逗一逗纪念玩具'],
       ['PageUp', '重复使用常用藏品'],
       ['PageDown', '合成七件玩具后召唤巡游'],
