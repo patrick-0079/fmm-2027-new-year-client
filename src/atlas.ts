@@ -113,9 +113,12 @@ export function atlas(game: Game) {
   function guideTo(a?: Destination) {
     route = undefined
     guide = a
-    ui.guide.hidden = !a
     guideToggle()
-    compass = 0
+    next = compass = 0
+    // Closing the map in the same frame must show the new bearing, even
+    // while the walking route is still being calculated.
+    if (a) nav(performance.now(), position())
+    else ui.guide.hidden = true
   }
   ui.cancel.onclick = () => guideTo()
   ui.follow.onclick = () => guideTo(guide?.site === selected?.site ? undefined : selected)
@@ -149,6 +152,7 @@ export function atlas(game: Game) {
     ui.guide.hidden = !target
     if (!target) {
       route = undefined
+      compass = 0
       return
     }
     // Do not load a district to satisfy a route query. A compass bearing is
