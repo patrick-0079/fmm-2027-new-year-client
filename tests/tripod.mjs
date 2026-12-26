@@ -32,7 +32,7 @@ try {
   await page.goto(live || server.resolvedUrls.local[0])
   await visible('hud')
   if (!live) {
-    await page.waitForFunction(() => window.game?.sources.size === 5)
+    await page.waitForFunction(() => window.game?.worldLoaded)
     await page.evaluate(() => {
       game.home()
       game.first = false

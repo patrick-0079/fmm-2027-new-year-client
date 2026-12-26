@@ -2,7 +2,7 @@ import { isPicture } from '../core/items.ts'
 import { letterDelay } from '../greeting.ts'
 import { greetings, greetingTime, bursts, charges, features, stations } from '../core/new-year.ts'
 import { voices } from '../picture-show.ts'
-import { smooth } from '../rules.ts'
+import { smooth, samePage } from '../rules.ts'
 import type { Cue } from '../toys.ts'
 
 type Sound = { t: number; x: number; z: number; cue: Cue; range: number; gain: number }
@@ -70,9 +70,11 @@ export function midnightAudio() {
       else end = mid
     }
     best.clear()
+    const listener = { x, z }
     for (let i = start; i < cues.length && cues[i].t <= t; i++) {
       const q = cues[i]
       if (away && q.range < 20) continue
+      if (!away && !samePage(listener, q)) continue
       const dx = q.x - (away ? 0 : x),
         dz = q.z - (away ? 0 : z)
       const gain = q.gain * (1 - smooth(q.range * 0.41, q.range, Math.hypot(dx, dz)))

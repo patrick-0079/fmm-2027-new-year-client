@@ -15,7 +15,7 @@ export function paradeStands(root: Part, zone: LandZone) {
   const o = origins[zone]
   for (const site of stations) {
     if (site.zone !== zone) continue
-    const p = root.at((site.x - o.x) * o.d, 0, (site.z - o.z) * o.d, site.yaw - (o.d < 0 ? Math.PI : 0))
+    const p = root.at((site.x - o.x) * o.d, site.y, (site.z - o.z) * o.d, site.yaw - (o.d < 0 ? Math.PI : 0))
     p.block(0, 0, 0.656, 0.384, 0.36, 0)
     p.block(0, -0.062, 0.493, 0.206, 1.66, 0.36)
     p.box(0, 0.062, 0, 0.655, 0.124, 0.384, walnut, BEAM)
@@ -59,7 +59,7 @@ export function paradeChains(scene: Scene, u: Uniforms) {
   mesh.name = 'parade-chains'
   const perLink = mesh.geometry.instanceCount / charges.length
   scene.add(mesh)
-  return (t: number) => {
+  return (t: number, book = false) => {
     let first = 0,
       last = charges.length
     while (first < last) {
@@ -68,6 +68,6 @@ export function paradeChains(scene: Scene, u: Uniforms) {
       else last = mid
     }
     mesh.geometry.instanceCount = (charges.length - first) * perLink
-    mesh.visible = !u.uMeadow.value && mesh.geometry.instanceCount > 0
+    mesh.visible = !book && !u.uMeadow.value && mesh.geometry.instanceCount > 0
   }
 }

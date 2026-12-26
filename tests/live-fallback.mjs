@@ -32,8 +32,8 @@ try {
   await offlinePacks.keyboard.press('F3')
   if (ch === 'preview') {
     await offlinePacks.waitForSelector('#debug #stats:visible')
-    await offlinePacks.waitForFunction(() => document.getElementById('stats').innerText.includes('5/5'))
-    assert.match(await offlinePacks.innerText('#stats'), /5\/5\s+生成回退/)
+    await offlinePacks.waitForFunction(() => document.getElementById('stats').innerText.includes('8/8'))
+    assert.match(await offlinePacks.innerText('#stats'), /8\/8\s+生成回退/)
     await offlinePacks.keyboard.press('F3')
     await offlinePacks.waitForSelector('#debug', { state: 'hidden' })
   } else {

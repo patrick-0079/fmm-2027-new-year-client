@@ -24,7 +24,7 @@ try {
       })
     )
     await p.goto(server.resolvedUrls.local[0])
-    await p.waitForFunction(() => window.game?.sources.size === 5)
+    await p.waitForFunction(() => window.game?.worldLoaded)
     await p.waitForSelector('#hud:visible')
     await p.evaluate(() => {
       game.clock.set(Date.parse('2026-12-31T22:29:00+08:00'), Date.now())

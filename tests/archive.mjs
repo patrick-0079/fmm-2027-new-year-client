@@ -42,14 +42,14 @@ async function check(browser, debug) {
     await page.goto(origin + '/walk/')
     await page.waitForSelector('#hud:visible')
     await page.waitForFunction(
-      () => performance.getEntriesByType('resource').filter((e) => e.name.endsWith('.pack')).length === 5
+      () => performance.getEntriesByType('resource').filter((e) => e.name.endsWith('.pack')).length === 8
     )
-    await page.waitForFunction(() => window.port?.districts().length === 5)
+    await page.waitForFunction(() => window.port?.districts().length === 8)
     assert.deepEqual(hits.sort(), paths.sort())
     assert.equal(await page.locator('#debug').count(), Number(debug))
     assert.deepEqual(errors, [])
     await page.close()
-    console.log('PASS', debug ? '调试' : '正式', 'ZIP 从子目录加载五个资源包，无站外请求')
+    console.log('PASS', debug ? '调试' : '正式', 'ZIP 从子目录加载八个资源包，无站外请求')
   } finally {
     server.closeAllConnections()
     server.close()

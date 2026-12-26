@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import { loadWorld } from './routes.mjs'
-import { collider, heightAt, overlaps, SHOW } from '../src/rules.ts'
+import { collider, heightAt, overlaps, support, zoneAt, SHOW } from '../src/rules.ts'
 import { Build } from '../src/blocks.ts'
 import { planFlight, flightBounds } from '../src/core/flight.ts'
 import { hangable, strands, hangingSite } from '../src/core/hanging.ts'
@@ -153,16 +153,18 @@ test('frog sings once, fox wand fills the paw, and only four stars by one player
 
 test('midnight has a clear path for every stand, one packet batch and reversible clock-based ignition', () => {
   const { blocks } = loadWorld()
-  assert.equal(stations.length, 44)
+  assert.equal(stations.length, 83)
   assert.equal(charges.length, links * stations.length)
   for (const p of stations) {
-    assert.ok(Math.abs(heightAt(p.x, p.z)) < 0.01)
-    assert.ok(blocks.some((b) => b.hi === 0.36 && Math.hypot(b.x - p.x, b.z - p.z) < 0.001))
+    assert.equal(zoneAt(p.x, p.z), p.zone)
+    const floor = support(p.x, p.z, p.y, heightAt(p.x, p.z), blocks, 0.046, 0.1)
+    assert.ok(Math.abs(floor - p.y) < 0.046, 'support ' + p.x + ',' + p.z)
+    assert.ok(blocks.some((b) => b.hi === p.y + 0.36 && Math.hypot(b.x - p.x, b.z - p.z) < 0.001))
     const other = blocks.filter(
       (b) =>
         b.solid &&
-        b.lo < 5.3 &&
-        b.hi > 0.046 &&
+        b.lo < p.y + 5.3 &&
+        b.hi > p.y + 0.046 &&
         Math.hypot(b.x - p.x, b.z - p.z) > 0.1 &&
         overlaps(b, p.x, p.z, 0.49)
     )

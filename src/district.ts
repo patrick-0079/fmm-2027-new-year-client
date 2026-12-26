@@ -1,3 +1,4 @@
+import { plaque } from './signs.ts'
 import type { StarTrail } from './core/trials.ts'
 import { Timeline, type SceneRead } from './core/timeline.ts'
 import * as T from 'three'
@@ -20,11 +21,15 @@ import {
   star,
   model,
 } from './blocks.ts'
-import { type Zone, zones, seeded, TOWN, origins } from './rules.ts'
+import { type Zone, seeded, TOWN, origins } from './rules.ts'
 import { tint, type Uniforms, blockMaterial } from './lighting.ts'
+import { paperLamp } from './festive.ts'
 import { flower, blossoms } from './props.ts'
 
 export interface State extends SceneRead {
+  wall: number
+  illumination: number
+  collected?: ReadonlySet<string>
   trail?: Readonly<StarTrail>
   t: number
   dt: number
@@ -40,6 +45,8 @@ export class Motion {
   pieces = new Set<string>()
   readonly timeline: Timeline
   state: State = {
+    wall: 0,
+    illumination: Infinity,
     t: 0,
     dt: 0,
     x: 0,
@@ -78,36 +85,34 @@ export class Motion {
   }
   label(p: Part, caption: string, width: number, fg = '#fff2c4', bg = '#4b2f40') {
     if (typeof document === 'undefined') return
-    const c = document.createElement('canvas')
-    c.width = 384
-    c.height = 98
-    const ctx = c.getContext('2d')!
-    ctx.fillStyle = bg
-    ctx.fillRect(0, 0, c.width, c.height)
-    ctx.fillStyle = fg
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.font = 'bold 61px "Microsoft YaHei", "PingFang SC", sans-serif'
-    ctx.fillText(caption, 192, 51, 350)
-    const map = new T.CanvasTexture(c)
-    map.colorSpace = T.SRGBColorSpace
-    const sign = new T.Mesh(new T.PlaneGeometry(width, (width * 98) / 384), new T.MeshBasicMaterial({ map }))
+    const sign = plaque(caption, width, fg, bg)
     sign.position.set(p.x, p.y, p.z)
     sign.rotation.y = p.angle
     this.scene.add(sign)
   }
 }
 
-export function route(m: Motion, p: Part, id: Zone) {
-  p.box(0, 0.68, 0, 0.172, 1.36, 0.186, pine, BEAM)
-  p.box(0, 1.285, 0, 2.073, 0.64, 0.159, oak, WOOD)
-  p.box(0, 1.621, 0, 2.148, 0.107, 0.231, cream)
-  p.box(0, 1.297, 0.09, 1.949, 0.532, 0.041, walnut)
-  m.label(p.at(0, 1.283, 0.115), zones[id], 1.862)
-  p.block(0, 0, 0.172, 0.186, 1.03)
-  p.block(0, 0, 2.103, 0.21, 1.675, 0.965)
-  p.light(0, 1.6, 0.961, 2.5, 1.04)
-  blossoms(p, 0.952, 0.98, false)
+// Landmark lanterns use the district colour and a small silhouette. There
+// is no lettering to search for while running or turning a mobile camera.
+export function route(_m: Motion, p: Part, id: Zone) {
+  const lacquer = id === 'garden' ? 0xb63859 : id === 'town' ? 0xc93a3e : id === 'hill' ? 0x644283 : 0x206663
+  const mark =
+    id === 'hill'
+      ? ['..###', '.#...', '##...', '##..#', '.###.']
+      : id === 'courage'
+        ? ['..#..', '.###.', '..#..', '#####', '..#..']
+        : star
+  p.solid(0, 0.173, 0, 0.875, 0.346, 0.834, walnut, WOOD)
+  p.solid(0, 0.395, 0, 0.923, 0.143, 0.871, oak, WOOD)
+  p.solid(0, 0.899, 0, 0.524, 1.048, 0.506, lacquer, BEAM)
+  p.solid(0, 1.447, 0, 0.767, 0.096, 0.722, gold)
+  paperLamp(p.at(0, 1.879, 0), 0.928)
+  p.solid(0, 2.344, 0, 0.973, 0.151, 0.948, lacquer, WOOD)
+  p.solid(0, 2.477, 0, 1.024, 0.127, 0.987, snow, SNOW)
+  p.solid(0, 2.589, 0, 0.652, 0.096, 0.684, snow, SNOW)
+  for (let i = 0; i < 4; i++) p.at(0, 0, 0, i * R).glyph(mark, 0, 0.91, 0.261, 0.062, 0.037, cream, 8)
+  p.light(0, 1.45, 0.364, 3.263, 1.283)
+  blossoms(p.at(0, 0, 0.52), 0.91, 0.87, false)
 }
 export function routes(m: Motion, zone: Zone) {
   const p = m.b.root
@@ -170,6 +175,11 @@ export function outskirts(p: Part, zone: Zone) {
     for (let j = 0; j < Math.ceil(w); j++) {
       const x = w * ((j + 0.5) / Math.ceil(w) - 0.5)
       if (Math.abs(x - gap) < 2.19) continue
+      if (
+        zone === 'courage' &&
+        ((i === 0 && Math.abs(x - 16) < 2.1) || (i === 1 && Math.abs(Math.abs(x) - 9) < 2.1))
+      )
+        continue
       const q = side.at(x, 0, d)
       if (town) {
         q.block(0, 0, 1.015, 0.289, 0.906, -0.02, false)

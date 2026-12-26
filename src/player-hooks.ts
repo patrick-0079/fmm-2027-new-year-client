@@ -1,4 +1,5 @@
 import type { Game } from './game.ts'
+import { isRide, SkiRun } from './rides.ts'
 import type { Collection } from './core/collection.ts'
 import { bodyFor } from './avatar-models.ts'
 import { emptyCarry, publicDress, readCommand, type Player } from './core/events.ts'
@@ -90,18 +91,33 @@ export function playerHooks(g: Game, bus: HooksBus, onProfileChange?: () => void
     g.tripod.clear()
     g.toys.clear()
     g.wonders.clear(true)
+    g.celebrationAge = Infinity
+    g.clearKeepsakes()
+    g.trinkets.update(g, null, 0)
     g.play.resetTrials()
     g.halt()
     onProfileChange?.()
   }
   function useProfile(profile: Profile) {
     const next = readProfile(profile)
-    if (!next || g.away || g.modelProblem(next.dress.form))
+    if (!next || g.away || (g.zone !== 'dream' && !g.rides.active && g.modelProblem(next.dress.form)))
       throw Error('Invalid or obstructed player profile')
     const previous = current()
+    const journal = g.passport.save(),
+      book = g.dreamBook.save()
     const release = g.pack.mount(profile, g.pieces)
     if (!release) throw Error('A temporary profile is already in use')
+    // A moving vehicle's pose is in the air or beyond the quay. Remember
+    // the safe dock, never the first player's mid-journey coordinates.
+    if (g.rides.active) g.leaveSeat()
+    const ski = g.rides.ski,
+      bestMs = g.trail.bestMs
+    g.rides.ski = new SkiRun()
+    g.trail.bestMs = 0
+    const resumeBook = g.dreamBook.park(g)
     const before = g.play.pose()!
+    g.passport.restore({ version: 1, marks: next.collection.journey ?? [] })
+    g.dreamBook.restore(g.passport.bookmark())
     resetPlayer()
     state.replacePlayer({ ...current(), seat: null, tripod: null, carry: emptyCarry() })
     g.play.adopt(me().carry, true)
@@ -111,10 +127,16 @@ export function playerHooks(g: Game, bus: HooksBus, onProfileChange?: () => void
       active = false
       if (g.away) g.travel()
       release()
+      g.passport.restore(journal)
+      g.dreamBook.restore(book)
       resetPlayer()
-      if (!g.correctPose(before)) g.home()
+      g.rides.ski = ski
+      g.trail.bestMs = bestMs
+      if (resumeBook) resumeBook()
+      else if (!g.correctPose(before)) g.home()
       const seat = previous.seat && g.play.catalog.seats.get(previous.seat)
-      const restored = seat && !state.occupied(seat.key) && withinReach(seat, g.pos) ? seat : undefined
+      const restored =
+        seat && !isRide(seat.id) && !state.occupied(seat.key) && withinReach(seat, g.pos) ? seat : undefined
       if (restored) g.sit(restored)
       state.replacePlayer({ ...previous, tripod: null, seat: restored?.key ?? null })
       g.play.adopt(previous.carry, true)
@@ -130,9 +152,15 @@ export function playerHooks(g: Game, bus: HooksBus, onProfileChange?: () => void
         if (g.wardrobe.wearProblem === fn) g.wardrobe.wearProblem = undefined
       }
     },
-    readCollection: () => g.pack.readCollection(g.pieces),
+    readCollection: () => {
+      const items = g.pack.readCollection(g.pieces)
+      const journey = g.passport.save().marks
+      return journey.length ? { ...items, journey } : items
+    },
     restoreCollection: (value: Partial<Collection>) => {
       if (!g.pack.temporary || !g.pack.restoreCollection(value, g.pieces)) return false
+      for (const mark of value.journey ?? []) g.passport.collect(mark, true)
+      g.dreamBook.reconcile(g)
       onProgress?.()
       return true
     },

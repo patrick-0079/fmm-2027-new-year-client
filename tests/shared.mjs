@@ -35,7 +35,7 @@ try {
       })
     )
     await p.goto(server.resolvedUrls.local[0])
-    await p.waitForFunction(() => port.districts().length === 5)
+    await p.waitForFunction(() => window.port?.districts().length === 8, null, { timeout: 60000 })
     await p.evaluate(() => {
       changes.length = published.length = 0
     })

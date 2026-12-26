@@ -1,3 +1,4 @@
+import { inkFont, uiFont } from './type.ts'
 import * as T from 'three'
 import {
   type Part,
@@ -90,9 +91,9 @@ export class Screen {
         // A readable fallback for browsers blocking data: images.
         c.textAlign = 'center'
         c.fillStyle = '#ffdec7'
-        c.font = 'bold ' + w * 0.095 + 'px sans-serif'
+        c.font = inkFont(w * 0.099)
         c.fillText(year ? '元旦快乐' : '跨年花火夜', w / 2, h * 0.303)
-        c.font = 'bold ' + w * 0.047 + 'px sans-serif'
+        c.font = uiFont(w * 0.047)
         c.fillText(year ? '新岁相逢 · 平安喜乐' : '12.31 跨年   ✦   01.01 元旦', w / 2, h * 0.86)
       }
     }

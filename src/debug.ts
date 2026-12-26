@@ -4,7 +4,7 @@ import * as T from 'three'
 import { type Game } from './game.ts'
 import { byId } from './input.ts'
 import { eyeHeight } from './avatar-models.ts'
-import { MIDNIGHT, SHOW, beijing } from './rules.ts'
+import { MIDNIGHT, SHOW, beijing, zoneKeys } from './rules.ts'
 import { marks } from './landmarks.ts'
 import './debug.css'
 import type { Action } from './blocks.ts'
@@ -335,7 +335,14 @@ export function debug(
         ' 次绘制  ' +
         (info.triangles / 10000).toFixed(1) +
         ' 万三角形',
-      '资源 ' + game.sources.size + '/5  ' + game.source + '   ' + (action?.title ?? '附近无互动'),
+      '资源 ' +
+        game.sources.size +
+        '/' +
+        zoneKeys.length +
+        '  ' +
+        game.source +
+        '   ' +
+        (action?.title ?? '附近无互动'),
       game.away
         ? '花海种子 ' + game.seed + '  区块 ' + game.field!.tiles.size
         : '信物 ' + game.pieces.size + '/3  ' + (game.ready ? '月光铃已合成' : '月光铃未合成'),

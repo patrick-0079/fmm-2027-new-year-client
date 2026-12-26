@@ -24,7 +24,7 @@ try {
   }
   const ready = async () => {
     await p.waitForSelector('#hud:visible')
-    if (!live) await p.waitForFunction(() => window.game?.sources.size === 5)
+    if (!live) await p.waitForFunction(() => window.game?.worldLoaded)
     else assert.equal(await p.evaluate(() => typeof window.game), 'undefined')
   }
   const lamp = async (on) =>

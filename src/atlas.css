@@ -1,9 +1,16 @@
 #panel.map-mode {
-  width: min(94vw, 90dvh - 26px, 1000px);
+  --legend-width: clamp(209px, 21vw, 254px);
+  width: min(96vw, 96dvh - 68px + var(--legend-width), 1120px);
   max-height: 96dvh;
   padding: 12px;
   border-radius: 19px;
   background: linear-gradient(155deg, #304373, #141e43);
+}
+#map-page:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--legend-width);
+  gap: 12px;
+  align-items: start;
 }
 #panel.map-mode .title {
   margin: 0 4px 10px;
@@ -31,6 +38,7 @@
   display: block;
   cursor: grab;
   touch-action: none;
+  image-rendering: auto;
 }
 #atlas-view:active {
   cursor: grabbing;
@@ -92,4 +100,266 @@
 }
 #panel #map-tools button:hover {
   background: #41537c;
+}
+
+#atlas-index {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  align-self: stretch;
+}
+#atlas-selectors {
+  display: grid;
+  gap: 7px;
+}
+#panel #atlas-selectors select {
+  min-width: 0;
+  width: 100%;
+  color-scheme: dark;
+  padding: 0 10px;
+  height: 40px;
+  color: #ffedc3;
+  border: 1px solid #899ccb8f;
+  border-radius: 10px;
+  background: #15274c;
+  font: 500 15px var(--ui);
+  cursor: pointer;
+}
+#panel #atlas-selectors select:disabled {
+  opacity: 1;
+  cursor: default;
+}
+#atlas-detail {
+  padding: 12px 13px;
+  border-radius: 11px;
+  background: #131e3d9c;
+  border: 1px solid #c1deff26;
+}
+#atlas-detail > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px 7px;
+}
+#atlas-name {
+  color: #ffe4a7;
+  font: 500 21px/1.32 var(--ink);
+}
+#atlas-metric,
+#atlas-guide span {
+  font: 500 13px/1.45 var(--ui);
+  font-variant-numeric: tabular-nums;
+  color: #a4eced;
+}
+#atlas-hint {
+  margin: 7px 0 0;
+  color: #e5ecff;
+  line-height: 1.67;
+  font-size: 14px;
+}
+#panel #atlas-follow,
+#panel #atlas-fit,
+#panel #atlas-picks button {
+  padding: 7px 6px;
+  min-height: 37px;
+  font: 500 14px var(--ui);
+  border-radius: 9px;
+  border: 1px solid #899cca65;
+  background: #334776;
+}
+#panel #atlas-follow,
+#panel #atlas-fit {
+  flex: 1;
+  margin-top: 10px;
+}
+#panel #atlas-follow {
+  border-color: #ffc990ab;
+  background: linear-gradient(#b4415a, #913852);
+  color: #fff4d6;
+}
+#panel #atlas-follow[aria-pressed='true'] {
+  background: #28526a;
+  border-color: #88e6c9;
+}
+#atlas-picks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+#panel #atlas-picks button:hover,
+#panel #atlas-follow:hover,
+#panel #atlas-fit:hover {
+  filter: brightness(1.2);
+}
+#atlas-key {
+  margin-top: auto;
+  display: flex;
+  justify-content: space-evenly;
+  color: #d2e0ff;
+  font-size: 13px;
+}
+#atlas-key span::before {
+  display: inline-block;
+  content: '';
+  width: 17px;
+  height: 5px;
+  margin: 0 5px 2px 0;
+  border-radius: 1px;
+  background: #ffe6bb;
+}
+#atlas-key span:nth-child(2)::before {
+  height: 8px;
+  background: repeating-linear-gradient(90deg, #ffbb6c 0 3px, #944450 3px 4px);
+}
+#atlas-key span:nth-child(3)::before {
+  background: transparent;
+  height: 3px;
+  border-top: 3px dashed #ef85a4;
+}
+#atlas-guide {
+  position: absolute;
+  left: max(env(safe-area-inset-left), var(--edge));
+  top: calc(max(env(safe-area-inset-top), var(--edge)) + var(--action-size, 48px) + 10px);
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 6px 6px 6px 12px;
+  max-width: calc(100vw - 2 * var(--edge));
+  border-color: #edd49799;
+}
+#atlas-guide i {
+  width: 22px;
+  height: 26px;
+  flex: none;
+  background: linear-gradient(90deg, #ffdb8b 50%, #ff865f 50%);
+  clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%);
+}
+#atlas-guide.arrived i {
+  background: #7ff6c0;
+  clip-path: polygon(6% 48%, 39% 68%, 90% 13%, 100% 26%, 41% 93%, 0 62%);
+}
+#atlas-guide strong {
+  display: block;
+  color: #fff0bf;
+  font: 500 17px/1.2 var(--ink);
+}
+#hud #atlas-guide button {
+  width: 34px;
+  min-height: 34px;
+  color: #ffd5c7;
+  background: #1d2845bd;
+  border: 1px solid #a6b5e055;
+  border-radius: 50%;
+  font-size: 19px;
+  padding: 0;
+}
+#bookmark:not([hidden]) ~ #atlas-guide {
+  margin-top: 50px;
+}
+.photographing #atlas-guide,
+#trail-cue:not([hidden]) ~ #atlas-guide,
+#ski-score:not([hidden]) ~ #atlas-guide {
+  display: none;
+}
+@media (max-width: 800px) {
+  #tip:not([hidden]) ~ #atlas-guide,
+  #notice:not([hidden]) ~ #atlas-guide {
+    display: none;
+  }
+}
+@media (max-height: 680px) {
+  #atlas-picks button:nth-child(n + 7) {
+    display: none;
+  }
+}
+@media (max-width: 720px) and (orientation: portrait), (max-aspect-ratio: 4/5) {
+  #panel.map-mode {
+    width: min(96vw, max(285px, 96dvh - 221px));
+    padding: 9px;
+  }
+  #map-page:not([hidden]) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  #atlas-index {
+    display: contents;
+  }
+  #atlas-selectors {
+    grid-row: 1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #panel #atlas-selectors select {
+    height: 37px;
+    font-size: 14px;
+    padding: 0 4px;
+  }
+  #atlas-detail {
+    padding: 9px 10px;
+  }
+  #atlas-picks,
+  #atlas-key {
+    display: none;
+  }
+  #atlas-name {
+    font-size: 18px;
+  }
+  #atlas-hint {
+    margin-top: 4px;
+    font-size: 13px;
+    line-height: 1.48;
+  }
+  #panel #atlas-follow,
+  #panel #atlas-fit {
+    margin-top: 6px;
+  }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  #panel.map-mode {
+    width: min(97vw, 96dvh + 153px);
+    padding: 7px;
+  }
+  #panel.map-mode .title {
+    margin-bottom: 5px;
+    min-height: 26px;
+  }
+  #map-page:not([hidden]) {
+    gap: 7px;
+  }
+  #atlas-index,
+  #atlas-selectors {
+    gap: 5px;
+  }
+  #panel #atlas-selectors select {
+    height: 32px;
+    font-size: 14px;
+  }
+  #atlas-detail {
+    padding: 7px 9px;
+  }
+  #atlas-picks,
+  #atlas-key {
+    display: none;
+  }
+  #atlas-name {
+    font-size: 18px;
+  }
+  #atlas-hint {
+    font-size: 13px;
+    line-height: 1.38;
+    margin-top: 4px;
+  }
+  #panel #atlas-follow,
+  #panel #atlas-fit {
+    min-height: 32px;
+    margin-top: 6px;
+  }
+  #atlas-guide {
+    gap: 6px;
+    padding: 4px 6px;
+  }
+  #atlas-guide strong {
+    font-size: 15px;
+  }
 }
