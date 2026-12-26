@@ -450,6 +450,7 @@ export class Room {
       notify: (s) => a.notify(s),
       suspend: () => a.suspendInput(),
       dismiss,
+      dismissWatchOverlay: (game) => game === 'property' && !!this.property?.dismissOverlay(),
       beforeBreak: () => {
         this.invitations?.reset()
         if (!this.activity) dismiss()
