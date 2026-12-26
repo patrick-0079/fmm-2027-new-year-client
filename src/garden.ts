@@ -267,7 +267,9 @@ function sides(p: Part) {
   // Frame the garden from the entrance without hiding the clock's leading hour digit.
   const halfSpan = 6.96,
     lineZ = 6.62,
-    lineHeight = 5.65
+    lineHeight = 5.216,
+    lampSpan = 4.14,
+    lampHeight = 4.473
   for (const side of [-1, 1]) {
     fence(p.at(side * 9.2, 0, -38.4, -R), 4.405)
     luckyKnot(entrance.at(side * 2.191, 2.31, -0.686, Math.PI), 0.618)
@@ -279,8 +281,10 @@ function sides(p: Part) {
     pole.box(0, lineHeight + 0.037, 0, 0.345, 0.181, 0.359, gold)
     pole.cube(0, lineHeight + 0.281, 0, 0.317, cream, LIGHT)
     pole.box(0, lineHeight + 0.481, 0, 0.41, 0.092, 0.421, snow, SNOW)
+    p.bar(side * lampSpan, lampHeight, lineZ, side * halfSpan, lineHeight, lineZ, 0.07, walnut)
   }
-  lanternLine(p.at(-halfSpan, lineHeight, lineZ), halfSpan * 2, 5, 0.798, 1.6)
+  // Keep the five lanterns in place so the same aim still hooks a strand of firecrackers.
+  lanternLine(p.at(-lampSpan, lampHeight, lineZ), lampSpan * 2, 5, 0.798, 0.606)
   for (const i of [-1, 1]) {
     for (const j of [0, 1, 2]) {
       const x = i * (8.17 + j * 3.6)
