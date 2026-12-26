@@ -37,7 +37,7 @@ try {
     game.hideActor = true
     game.resize()
   })
-  await key('m')
+  assert.equal(await p.getAttribute('#sound', 'aria-pressed'), 'true')
   async function approach(id, d = 1.15, pitch = -0.22) {
     await p.evaluate(
       ({ id, d, pitch, level }) => {

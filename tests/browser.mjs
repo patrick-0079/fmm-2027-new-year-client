@@ -41,7 +41,8 @@ try {
   await page.goto(url)
   await ready()
   await shot('garden')
-  assert.equal(await page.evaluate(() => game.ready || game.away || audio.enabled || game.first), false)
+  assert.equal(await page.evaluate(() => game.ready || game.away || !audio.enabled || game.first), false)
+  assert.equal(await page.getAttribute('#sound', 'aria-pressed'), 'true')
   await key('g')
   await shot('map')
   assert(await page.isVisible('#atlas-view'))
@@ -60,7 +61,6 @@ try {
   await waitForTravel(false)
   await click('debug-close')
   assert.equal(await page.evaluate(() => game.pieces.size), 0)
-  await key('m')
   await page.waitForFunction(() => audio.synth?.ctx.state === 'running')
   await page.evaluate(() => {
     const s = audio.synth
@@ -350,7 +350,7 @@ try {
   await key('v')
   await page.reload()
   await ready()
-  assert.ok(await page.evaluate(() => game.ready && game.first && !game.away && !audio.enabled))
+  assert.ok(await page.evaluate(() => game.ready && game.first && !game.away && audio.enabled))
   await click('open-card')
   assert.equal(await page.inputValue('#wish-text'), card)
   assert.equal(await page.getAttribute('#frank', 'data-icon'), 'fox')
