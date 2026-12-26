@@ -95,7 +95,7 @@ export const stationItem = (target: string) =>
       ? 'sparkler'
       : target === 'balloons'
         ? 'helium'
-        : target === 'range'
+        : target === 'range' || target === 'ridgeRange'
           ? 'snowball'
           : undefined
 export type Grants = NonNullable<ReturnType<typeof readProfile>>

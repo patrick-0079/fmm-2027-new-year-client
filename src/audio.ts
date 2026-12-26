@@ -345,7 +345,7 @@ export class GardenSound {
     const pan = (this.side *= -1) * 0.118
     const hz = 0.868 + this.rng() * 0.267
     const pace = g.speed > 4.82 ? 0.84 : 1
-    const f = surface(g.worldX, g.worldZ, g.away)
+    const f = surface(g.worldX, g.worldZ, g.away, g.pos.y)
     if (f === 'wood') {
       s.brush(333 * hz, 0.242 * pace, 0.098 * v, 0, pan, 0.622, 0.262)
       s.brush(701 * hz, 0.163 * pace, 0.045 * v, 0.038, pan, 0.859, 0.418)
@@ -387,7 +387,7 @@ export class GardenSound {
   frame(g: Game, seconds: number, dt: number) {
     const s = this.synth
     if (!s || s.ctx.state !== 'running') return
-    const { x, z } = g.pos
+    const { x, z } = g.gala?.camera?.position ?? g.pos
     this.ambience(s, g)
     this.feet(s, g, dt)
     if (seconds >= -3 && seconds < 0 && Math.floor(seconds) !== Math.floor(this.last)) {
@@ -399,8 +399,8 @@ export class GardenSound {
         this.parade(this.last, seconds, x, z, g.away, (cue, dx, dz, gain) => {
           s.fireworks.play(
             cue,
-            panTo(dx, dz, g.yaw) * 0.82,
-            gain * (g.away ? 0.33 : g.indoors ? 0.46 : 0.926),
+            panTo(dx, dz, g.gala?.active ? g.gala.yaw : g.yaw) * 0.82,
+            gain * (g.away ? 0.33 : g.indoors && !g.gala?.active ? 0.46 : 0.926),
             s.now
           )
         })

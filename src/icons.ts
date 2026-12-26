@@ -2,6 +2,34 @@ import { paintModel } from './item-icon.ts'
 import { isSupply, isLantern, isTrinket } from './core/items.ts'
 import { type Item, describe } from './inventory.ts'
 const shapes: Record<string, string[]> = {
+  passport: [
+    '...yy.wwwww.',
+    '..vppppppppv',
+    '.vbrpppppppr',
+    '.vbrppwwpppr',
+    '.vbrpwwwwppr',
+    '.vbrwwyywwpr',
+    '.vbrpwwwwppr',
+    '.vbrppwwpppr',
+    '.vbrpppppppr',
+    '.vbrpyyyyypr',
+    '.vbrrrrrrrrr',
+    '..vvvyyvvvv.',
+  ],
+  pinwheel: [
+    '..aaaa....y.',
+    '...aff..yyo.',
+    'y...ff.yyoo.',
+    '...p.aywoo..',
+    '.hpppwyo....',
+    '.pppryylllg.',
+    '.prr.ggll...',
+    '.r..ggd.l..y',
+    '...gg.od....',
+    '......od..w.',
+    '..y...od....',
+    '......od....',
+  ],
   wave: [
     '....w..w....',
     '..w.w.ww.w..',

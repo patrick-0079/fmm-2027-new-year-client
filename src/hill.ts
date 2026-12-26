@@ -23,6 +23,7 @@ import { tint } from './lighting.ts'
 import { fir } from './garden.ts'
 import { hillPath } from './surfaces.ts'
 import { year } from './festive.ts'
+import { millHill } from './mill-hill.ts'
 
 // Between the eaves and the two trees, the lights describe a shallow
 // catenary. Each star faces down the path, with an extruded silhouette.
@@ -171,7 +172,10 @@ export function hill(m: Motion) {
     }
   for (const [x, z, angle, len] of [
     [-12, -17, 0, 24],
-    [-12, -17, -R, 34],
+    [-12, -17, -R, 9],
+    [-12, -4, -R, 3],
+    [-12, 3, -R, 9],
+    [-12, 16, -R, 1],
     [12, -17, -R, 20],
     [12, 7, -R, 10],
     [-12, 17, 0, 11],
@@ -217,4 +221,5 @@ export function hill(m: Motion) {
   bench(p.at(5.727, 0, 2.477, -1.441), 'hill')
   route(m, p.at(9.75, 0, 7.698, -2.501), 'garden')
   route(m, p.at(-1.264, 0, 14.399, 1.067), 'town')
+  millHill(m)
 }

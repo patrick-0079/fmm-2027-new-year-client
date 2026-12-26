@@ -28,7 +28,7 @@ try {
     localStorage.setItem('fufu2027.seed', '2027')
   })
   await p.goto(server.resolvedUrls.local[0])
-  await p.waitForFunction(() => window.game?.sources.size === 5)
+  await p.waitForFunction(() => window.game?.worldLoaded)
   const press = (code) => p.keyboard.press(code)
   for (const id of ['ribbon', 'silver', 'stone']) {
     await p.evaluate((id) => {

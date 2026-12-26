@@ -1,4 +1,5 @@
 import { type Part, SOFT, LEAF, LIGHT, NEON, BEAM, cream, gold, snow, star } from './blocks.ts'
+import { bloomClearance, nearTrail } from './bloom-plan.ts'
 import { starWhale, FLIPPER } from './whale.ts'
 import { flower } from './props.ts'
 import { hearth, tentOffset } from './camp.ts'
@@ -148,7 +149,9 @@ export function meadowHeight(x: number, z: number, seed: number) {
     (noise(u / 12, v / 12, seed ^ 128) - 0.5) * 0.202
   const d = Math.hypot(u - 4.1, v - 9.31)
   if (d < 7.5) return 0
-  const blend = smooth(7.5, 29, d)
+  // Keep the infinite field and distant seeds unchanged. The five fixed
+  // sites meet their terrain at height zero, with a long smooth shoulder.
+  const blend = Math.min(smooth(7.5, 29, d), smooth(0, 28, bloomClearance(u, v)))
   return Math.round((h * blend) / 0.156) * 0.156 || 0
 }
 
@@ -255,15 +258,35 @@ export function grow(cx: number, cz: number, seed: number): ChunkData {
       flowers.push(sample(i % 7, wreath.x + Math.cos(a) * 1.129, wreath.z + Math.sin(a) * 1.129, 1.163))
     }
   if (relic) guests.push({ ...sample(SHELL, relic.x, relic.z, 1), rotation: 0 })
+  // Filter only after consuming the original random stream, preserving
+  // the exact flower and guest choices on the rest of the same tile.
+  const margin = (g: Specimen) => bloomClearance(x0 + g.x, z0 + g.z)
+  const clear = (u: number, v: number) => bloomClearance(x0 + u, z0 + v)
+  const nearby = Math.abs(cx) <= 2 && Math.abs(cz) <= 2
+  if (nearby)
+    for (const cell of cells) {
+      const d = clear(cell.x + 0.5, cell.z + 0.5)
+      if (d < 0.54 || nearTrail(x0 + cell.x + 0.5, z0 + cell.z + 0.5, 0.772)) cell.grasses = 0
+    }
+  const safeWreath =
+    wreath &&
+    (first || !nearby || (margin(wreath) > 1.7 && !nearTrail(x0 + wreath.x, z0 + wreath.z, 2.03))) &&
+    Math.hypot(wreath.x + x0 - 3.422, wreath.z + z0 - 9.34) > 5.51
+  const wildCount = flowers.length - (wreath ? 14 : 0)
   return {
     cells,
-    flowers,
+    flowers: nearby
+      ? flowers.filter((g, i) =>
+          i >= wildCount ? safeWreath : margin(g) > 0.037 && !nearTrail(x0 + g.x, z0 + g.z, 0.652)
+        )
+      : flowers,
     guests: guests.filter(
       (g) =>
+        (!nearby || (margin(g) > 1.37 && (first || !nearTrail(x0 + g.x, z0 + g.z, 1.61)))) &&
         Math.hypot(g.x + x0 - 3.422, g.z + z0 - 9.34) > 5.39 &&
         (!relic || g.kind === SHELL || Math.hypot(g.x - relic.x, g.z - relic.z) > 2.27)
     ),
-    wreath: wreath && Math.hypot(wreath.x + x0 - 3.422, wreath.z + z0 - 9.34) > 5.51 ? wreath : undefined,
+    wreath: safeWreath ? wreath : undefined,
     seed: key,
   }
 }

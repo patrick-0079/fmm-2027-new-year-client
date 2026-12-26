@@ -17,7 +17,7 @@ try {
   const errors = watch(p)
   const key = (k) => p.keyboard.press(k)
   const click = (id) => p.click('#' + id)
-  const ready = () => p.waitForFunction(() => window.game?.sources.size === 5)
+  const ready = () => p.waitForFunction(() => window.game?.worldLoaded)
   const snap = async (name) => p.screenshot({ path: output + 'camera-' + name + '.jpg', quality: 93 })
   const photoCount = async (n) => {
     await p.waitForFunction((n) => document.getElementById('photo-count').textContent === n + ' / ' + n, n)
@@ -187,7 +187,7 @@ try {
     })
   })
   await tablet.goto(url)
-  await tablet.waitForFunction(() => window.game?.sources.size === 5)
+  await tablet.waitForFunction(() => window.game?.worldLoaded)
   await tablet.tap('#dress-up')
   await tablet.tap('#ensemble-list [data-choice="cocoa"]')
   await tablet.tap('[data-page=studio]')

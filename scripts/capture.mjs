@@ -22,7 +22,7 @@ export async function capture() {
     const errors = watch(p)
     await p.addInitScript(() => localStorage.setItem('fufu2027.seed', '2027'))
     await p.goto(server.resolvedUrls.local[0])
-    await p.waitForFunction(() => window.game?.sources.size === 5)
+    await p.waitForFunction(() => window.game?.worldLoaded)
     const out = 'artifacts/stills/'
     await mkdir(out, { recursive: true })
     const frames = []
@@ -607,7 +607,7 @@ export async function capture() {
     )
     await key('f')
     await key('F3')
-    await wait(() => document.getElementById('stats').textContent.includes('5/5'))
+    await wait(() => document.getElementById('stats').textContent.includes('8/8'))
     await still(
       'debug',
       '验收调试',

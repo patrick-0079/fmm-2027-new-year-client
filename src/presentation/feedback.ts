@@ -38,7 +38,7 @@ export function feedback(g: Game, audio: GardenSound, hud: Hud) {
         audio.action(id, e.outcome === 'win', state)
       }
       if (!mine) return
-      if (e.type === 'interact') {
+      if (e.type === 'interact' || (e.type === 'impact' && e.zone === 'ridge')) {
         hud.refresh()
         const lines = response(g, state, e)
         if (lines) hud.say(...lines)
@@ -78,7 +78,18 @@ export function feedback(g: Game, audio: GardenSound, hud: Hud) {
         }
         break
       case 'sit':
-        hud.tip('按移动键或再次互动即可起身')
+        if (g.rides?.active) {
+          const name = g.rides.active
+          hud.tip(
+            name === 'hillSki'
+              ? '左右转向，前推加速，后拉减速，穿过七道旗门'
+              : name === 'ridgeBumper'
+                ? '用方向控制碰碰车，互动或跳跃下车'
+                : name === 'ridgeSled'
+                  ? '左右控制雪橇，互动或跳跃下车'
+                  : '可以转头拍照，再次互动或跳跃下车'
+          )
+        } else hud.tip('按移动键或再次互动即可起身')
         break
       case 'use':
         audio.action(e.item === 'sparkler' ? 'sparks' : 'dress')

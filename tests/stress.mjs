@@ -22,7 +22,7 @@ try {
   const errors = watch(p)
   p.on('crash', () => errors.push('renderer crashed'))
   await p.goto(server.resolvedUrls.local[0])
-  await p.waitForFunction(() => window.game?.sources.size === 5, null, { timeout: 32000 })
+  await p.waitForFunction(() => window.game?.worldLoaded, null, { timeout: 32000 })
   await p.keyboard.press('m')
   await p.waitForFunction(() => audio.synth?.ctx.state === 'running')
   await p.evaluate(
