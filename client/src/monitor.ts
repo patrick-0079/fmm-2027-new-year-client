@@ -7,6 +7,30 @@ const latency = (v?: number) => (v === undefined ? '—' : Math.round(v) + ' ms'
 const percentile = (list: number[], p: number) =>
   list.length ? [...list].sort((a, b) => a - b)[Math.ceil(list.length * p) - 1] : undefined
 
+const captions = [
+  '连接',
+  '服务',
+  '大厅 / 观战',
+  '网络',
+  '在线人数',
+  '地图 / 同步人数',
+  '往返延迟',
+  'P95 / 抖动',
+  '上行',
+  '下行',
+  '压缩节省',
+  '位置帧',
+  '最近收包',
+  '待发数据',
+  '个人存档',
+  '图案等待',
+  '图案缓存命中率',
+  '重连 / 校验失败',
+  '上次断开',
+  '画面帧率',
+] as const
+type Caption = (typeof captions)[number]
+
 // A display-only observer. Never retain payloads, account identifiers, URLs,
 // passwords or authorization tokens. There is no command channel or debug flag.
 export class Monitor {
@@ -32,7 +56,7 @@ export class Monitor {
   private lastTick = performance.now()
   private frameCount = 0
   private latest = { tx: 0, rx: 0, expanded: 0, sent: 0, got: 0, full: 0, delta: 0 }
-  private info = new Map<string, HTMLElement>()
+  private info = new Map<Caption, HTMLElement>()
   private bars: HTMLElement[] = []
   private active = false
   private rates = { ...this.latest, fps: 0 }
@@ -50,28 +74,7 @@ export class Monitor {
       bars.append(bar)
       this.bars.push(bar)
     }
-    for (const caption of [
-      '连接',
-      '服务',
-      '大厅 / 观战',
-      '网络',
-      '在线人数',
-      '地图 / 同步人数',
-      '往返延迟',
-      'P95 / 抖动',
-      '上行',
-      '下行',
-      '压缩节省',
-      '位置帧',
-      '最近收包',
-      '待发数据',
-      '收集存档',
-      '图案等待',
-      '图案缓存命中率',
-      '重连 / 校验失败',
-      '上次断开',
-      '画面帧率',
-    ]) {
+    for (const caption of captions) {
       const line = document.createElement('div'),
         key = document.createElement('span'),
         value = document.createElement('b')
@@ -191,7 +194,7 @@ export class Monitor {
     this.lastPose = performance.now()
   }
   private draw() {
-    const put = (key: string, value: string) => {
+    const put = (key: Caption, value: string) => {
       this.info.get(key)!.textContent = value
     }
     const p = this.ping,
