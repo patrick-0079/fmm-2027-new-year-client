@@ -104,9 +104,11 @@ try {
     await key('End')
     await page.click('#pass-hare')
     await page.click('#pass-prize button')
+    await page.click('#use-slot')
     await key('End')
     await page.click('[data-goal="' + pin + '"]')
     await page.click('#pass-play')
+    await page.click('#use-slot')
   }
   const tools = () => page.evaluate(() => [game.passport.pinned, game.passport.equipped])
   await mount('login', crafted)

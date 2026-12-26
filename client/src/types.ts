@@ -51,6 +51,7 @@ export type Reply = {
   event?: RoomEvent
   dressReady?: number
   error?: string
+  retryMs?: number
   pending?: boolean
   name?: string
 }

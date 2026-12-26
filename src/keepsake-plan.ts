@@ -1,8 +1,9 @@
 import type { LandZone } from './rules.ts'
 import type { Trinket } from './core/passport.ts'
 
+export type KeepsakeId = `keepsake${Capitalize<Trinket>}${1 | 2 | 3}`
 export interface Keepsake {
-  id: string
+  id: KeepsakeId
   group: Trinket
   name: string
   hint: string
@@ -226,7 +227,7 @@ export const keepsakeItems: Keepsake[] = [
     z: 281,
   },
 ]
-const ids = new Set(keepsakeItems.map((a) => a.id))
-export function isKeepsake(id: string): boolean {
-  return ids.has(id)
+const ids = new Set<string>(keepsakeItems.map((a) => a.id))
+export function isKeepsake(id: unknown): id is KeepsakeId {
+  return typeof id === 'string' && ids.has(id)
 }

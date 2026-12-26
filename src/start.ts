@@ -30,11 +30,11 @@ import { deviceNotice, SHOW, zoneKeys, type Zone } from './rules.ts'
 import { loadType } from './type.ts'
 import { atlas } from './atlas.ts'
 import { passportUI } from './passport-ui.ts'
-import { keepsakeItems } from './keepsake-plan.ts'
+import { isKeepsake } from './keepsake-plan.ts'
+import { isJourneyItem, travelToy, type JourneyItem } from './core/journey-items.ts'
 import { keepsakeUse } from './souvenirs.ts'
 import { galaTime } from './gala.ts'
 import { fableUses } from './fable-plan.ts'
-import { souvenirIcon } from './passport-art.ts'
 import { load, save } from './journal.ts'
 import { toolbar } from './toolbar.ts'
 import { postOffice } from './postcard.ts'
@@ -158,7 +158,6 @@ export async function start(options: RuntimeOptions = {}) {
   game.seed = Number.isInteger(seed) ? seed >>> 0 : 2027
   const canSave = save('seed', String(game.seed))
   for (const id of load('pieces').split(',')) if (isPiece(id)) game.pieces.add(id)
-  game.pack = new Backpack(load('inventory'), game.pieces)
   try {
     game.passport.restore(JSON.parse(load('passport', 'null')))
   } catch {
@@ -173,6 +172,7 @@ export async function start(options: RuntimeOptions = {}) {
   game.passport.dream(game.dreamBook.save(), true)
   let bookmark = game.dreamBook.revision,
     passRevision = game.passport.revision === previousRevision ? -1 : previousRevision
+  game.pack = new Backpack(load('inventory'), game.pieces, game.passport)
   game.dreamBook.reconcile(game)
   const solo = {}
   const displays = new WeakMap<object, { hidden: boolean; hintEnd: number }>()
@@ -308,7 +308,6 @@ export async function start(options: RuntimeOptions = {}) {
     speechTimer = window.setTimeout(() => (speech.hidden = true), 6350)
   }
   game.expeditionNotice = (title, detail) => say(title, detail, 'moon')
-  const favorite = byId('use-keepsake')
   game.fableNotice = (msg) => {
     if (!notice.hidden) byId('accept').click()
     tip(msg, msg.includes(' · ') ? 850 : 2200)
@@ -316,7 +315,14 @@ export async function start(options: RuntimeOptions = {}) {
   }
   game.useSouvenir = () => {
     const id = game.passport.pinned
-    if (!id || !game.passport.collected.has(id) || game.play.inputBlocked || transitioning) return
+    if (
+      !isKeepsake(id) ||
+      !game.pack.allows(id) ||
+      !game.passport.collected.has(id) ||
+      game.play.inputBlocked ||
+      transitioning
+    )
+      return
     if (game.rides.active || game.dreamBook.busy) return tip('抵达后再玩藏品吧')
     speech.hidden = true
     if (Object.hasOwn(fableUses, id)) return game.lightFable(id)
@@ -324,14 +330,12 @@ export async function start(options: RuntimeOptions = {}) {
     if (msg) tip(msg)
     audio.action('swing')
   }
-  const icon = document.createElement('canvas')
-  icon.setAttribute('aria-hidden', 'true')
-  favorite.replaceChildren(icon)
   game.passport.onMark = ({ page, goal, current, complete, unlocked }) => {
     if (goal.kind === 'find') {
+      game.pack.syncJourney(game.passport)
       audio.action('gift', true)
       const ready = game.passport.ready(page.id)
-      say('拾到' + goal.name, keepsakeUse(goal.id) + '按 PageUp 试试。', 'passport')
+      say('拾到' + goal.name, '已放进背包。' + keepsakeUse(goal.id) + '按 B 试试。', 'passport')
       tip(ready ? page.name + '已集齐，按 End 去合成' + page.reward : '按 End 打开游园册，查看收藏与线索。')
     } else if (complete && game.passport.ready(page.id) && !unlocked) {
       tip(page.name + '已集齐，按 End 去合成' + page.reward, 4900)
@@ -342,18 +346,7 @@ export async function start(options: RuntimeOptions = {}) {
     if (passRevision === p.revision) return
     const changed = passRevision >= 0
     passRevision = p.revision
-    byId('play-trinket').hidden = !p.equipped
-    byId('parade-wish').hidden = !p.complete
-    const selected = keepsakeItems.find((item) => item.id === p.pinned)
-    favorite.hidden = !selected
-    if (selected) {
-      titleFor(favorite, '使用' + selected.name, 'PageUp')
-      souvenirIcon(
-        icon,
-        selected.group,
-        keepsakeItems.filter((a) => a.group === selected.group).indexOf(selected)
-      )
-    }
+    game.pack.syncJourney(p)
     passport.refresh()
     if (changed && !game.pack.temporary && !save('passport', JSON.stringify(p.save())))
       tip('游园册只能暂存在当前页面')
@@ -469,7 +462,12 @@ export async function start(options: RuntimeOptions = {}) {
     canvas.focus({ preventScroll: true })
     controls.resume()
   }
-  const passport = passportUI(game, byId('passport'), close, tip)
+  const passport = passportUI(game, byId('passport'), close, (id) => {
+    game.pack.syncJourney(game.passport)
+    if (!game.pack.allows(id)) return
+    open('backpack')
+    pockets.focusItem(id)
+  })
   const closet = wardrobeUI(game, portrait, (changed, pending) => {
     if (changed && !pending) audio.action('dress')
     const saved = pockets.sync()
@@ -500,7 +498,7 @@ export async function start(options: RuntimeOptions = {}) {
   let skiing = false
   returnBook.onclick = () => run('Home')
   const nameReturn = () => {
-    titleFor(returnBook, '收好书签，回到书屋', 'Home')
+    titleFor(returnBook, '收好书签，回到出发地', 'Home')
     returnBook.querySelector('kbd')!.textContent = keyName('Home')
   }
   onBindings(nameReturn)
@@ -514,7 +512,7 @@ export async function start(options: RuntimeOptions = {}) {
   displayBell()
   function ring(trial = false) {
     if (transitioning) return
-    if (game.zone === 'dream') return tip('点红书签回到书屋，就可以摇铃前往花海')
+    if (game.zone === 'dream') return tip('点红书签合上书，就可以摇铃前往花海')
     if (game.rides.active) return tip('请先下车再摇铃')
     if (!trial && (game.pack.hand !== 'moonbell' || !game.ready)) return
     controls.clearMotion()
@@ -643,9 +641,43 @@ export async function start(options: RuntimeOptions = {}) {
     if (item && game.pack.quantity(item) === 0) return tip('这件道具已经用完了')
     tip('这里暂时无法互动')
   }
+  function playJourney(id: JourneyItem) {
+    if (!game.pack.allows(id) || !game.pack.slots.includes(id)) return
+    if (game.rides.active || game.dreamBook.busy) return tip('抵达后再玩吧')
+    if (panel.open) {
+      game.pack.equip(id)
+      pockets.sync()
+      close()
+    }
+    if (id === 'bookTaken') {
+      if (game.away) return tip('摇响月光铃，离开花海后再翻开书吧')
+      if (!game.sources.has('dream')) {
+        void loadDistrict('dream')
+        return tip('书页正在展开，稍后再翻一次吧')
+      }
+      photos.cancel()
+      controls.clearMotion()
+      if (!game.dreamBook.readFromPack(game)) return tip('请起身，站稳以后再翻书')
+      audio.action('travel')
+      return
+    }
+    if (id === 'parade') {
+      if (!game.passport.complete) return
+      if (skyTime >= 12 && skyTime < 46) return tip('跨年巡游正在进行，散场后再召唤星鲸吧')
+      if (game.celebrationAge < 34) return tip('星鲸还在夜空中，抬头找一找')
+      game.celebrationAge = 0
+      return tip('星鲸巡游开始了，抬头看看吧！')
+    }
+    const toy = travelToy(id)
+    if (toy && game.passport.equip(toy)) {
+      game.trinkets.play(game, toy)
+      audio.action('gift')
+    } else if (isKeepsake(id) && game.passport.pin(id)) game.useSouvenir()
+  }
   function use(id: Item) {
     if (transitioning || game.play.inputBlocked) return
     if (!game.privateMeadow && game.pack.quantity(id) === 0) return tip('这件道具已经用完了')
+    if (isJourneyItem(id)) return playJourney(id)
     if (id === 'camera') return photos.shoot()
     if (panel.open && (isLauncher(id) || isTrinket(id) || isStrand(id))) {
       game.pack.equip(id)
@@ -823,20 +855,15 @@ export async function start(options: RuntimeOptions = {}) {
         break
       case 'Quote':
         if (!game.passport.equipped) return tip('按 End 打开游园册，合成并佩戴一件玩具')
-        if (game.rides.active || game.dreamBook.busy) return tip('抵达后再和玩具互动吧')
-        game.trinkets.play(game, game.passport.equipped)
-        audio.action('gift')
+        playJourney(`craft.${game.passport.equipped}`)
         break
       case 'PageUp':
-        if (!game.passport.pinned) return tip('按 End 打开游园册，选一件已拾到的藏品')
+        if (!game.passport.pinned) return tip('按 B 在背包里使用一件藏品，就能设为常用')
         game.useSouvenir()
         break
       case 'PageDown':
         if (!game.passport.complete) return tip('合成七件玩具后，就能召唤星鲸巡游')
-        if (skyTime >= 12 && skyTime < 46) return tip('跨年巡游正在进行，散场后再召唤星鲸吧')
-        if (game.celebrationAge < 34) return tip('星鲸还在夜空中，抬头找一找')
-        game.celebrationAge = 0
-        tip('星鲸巡游开始了，抬头看看吧！')
+        playJourney('parade')
         break
       case 'KeyH':
         hud.hidden = !hud.hidden

@@ -93,8 +93,8 @@ export function playHints(text: string, scope = 'play') {
     .replaceAll('按 B', '点背包按钮')
     .replaceAll('按 G', '点地图按钮')
     .replaceAll('按 End', '点游园册按钮')
-    .replaceAll('按 PageUp', '点藏品按钮')
-    .replaceAll('按 PageDown', '点巡游按钮')
+    .replaceAll('按 PageUp', '在背包中使用藏品')
+    .replaceAll('按 PageDown', '在背包中召唤星鲸')
 }
 export function titleFor(button: HTMLElement, name: string, code: string, scope = 'play') {
   button.dataset.actionName = name
