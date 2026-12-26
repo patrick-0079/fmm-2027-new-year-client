@@ -154,6 +154,15 @@ export class SnowClub {
   dismissLobby() {
     if (this.active && !this.match) this.hide()
   }
+  handleBack() {
+    if (this.match) this.stage?.back()
+    else if (this.active) this.back()
+    else if (this.invitation) {
+      this.send('cancel')
+      this.clearInvite()
+    } else return false
+    return true
+  }
   private blocked() {
     return this.access.blocked() || (!this.active && this.access.host.busy())
   }
@@ -175,7 +184,7 @@ export class SnowClub {
       e.preventDefault()
       e.stopImmediatePropagation()
       if (e.repeat) return
-      if (code === 'KeyX') this.back()
+      if (code === 'KeyX') this.handleBack()
       else this.toggle()
     } else if (
       !this.active &&
@@ -185,10 +194,7 @@ export class SnowClub {
     ) {
       e.preventDefault()
       e.stopImmediatePropagation()
-      if (!e.repeat) {
-        this.send('cancel')
-        this.clearInvite()
-      }
+      if (!e.repeat) this.handleBack()
     }
   }
   show(returnToGames?: () => void) {

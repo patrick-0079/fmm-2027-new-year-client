@@ -4,8 +4,13 @@
   gap: 12px;
   white-space: nowrap;
   padding: 0 14px;
-  min-height: var(--button, 44px);
+  width: auto;
+  height: var(--action-size);
+  flex: none;
   font-size: 14px;
+}
+#room-identity:is(:hover, [aria-expanded='true']) {
+  border-color: #ffdc91;
 }
 #room-identity strong {
   max-width: 9em;
@@ -42,7 +47,10 @@
 }
 @media (max-width: 620px) {
   #room-identity {
-    display: none;
+    padding: 0 8px;
+  }
+  #room-identity small {
+    font-size: 12px;
   }
 }
 #room-dialog,
@@ -243,6 +251,7 @@
   left: max(var(--edge), env(safe-area-inset-left));
   top: clamp(10px, calc(100dvh - 540px), calc(var(--edge) + 112px));
   width: min(310px, 88vw);
+  max-height: calc(100dvh - 20px);
   margin: 0;
   padding: 16px 18px;
   background: #0d1632ec;
@@ -255,6 +264,12 @@
     system-ui,
     sans-serif;
   box-shadow: 0 6px 22px #090e2f40;
+}
+#network-monitor[data-tappable] {
+  pointer-events: auto;
+  touch-action: pan-y;
+  overflow: auto;
+  cursor: pointer;
 }
 #network-monitor div {
   display: flex;
@@ -320,6 +335,44 @@
   }
   #network-monitor .net-heading {
     grid-column: 1 / -1;
+  }
+}
+/* The Android keyboard can leave less than 160px of landscape height. */
+@media (max-height: 280px) and (min-width: 480px) {
+  body:not(.at-door) #room-dialog {
+    width: min(660px, 96vw);
+    max-height: 96dvh;
+    padding: 10px 14px;
+  }
+  body:not(.at-door) #room-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) min(32vw, 215px);
+    align-items: end;
+    gap: 6px 14px;
+  }
+  body:not(.at-door) .room-line {
+    display: none;
+  }
+  body:not(.at-door) #room-form :is(#room-sub, #room-error) {
+    grid-column: 1 / -1;
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.35;
+  }
+  body:not(.at-door) #room-dialog #room-rename {
+    display: flex;
+    align-items: center;
+    white-space: nowrap;
+    margin: 0;
+  }
+  body:not(.at-door) #room-dialog input[name='nickname'] {
+    min-width: 0;
+    padding: 9px;
+  }
+  body:not(.at-door) #room-dialog .room-actions {
+    grid-area: 2 / 2;
+    margin: 0;
+    gap: 6px;
   }
 }
 /* The initial login screen has no running 3D world behind it. */
@@ -497,10 +550,36 @@ body.photographing #guest-tags {
   color: #93efd1;
   font-size: 15px;
 }
+#online-list:not([data-pinned]) button {
+  display: none;
+}
+#online-list[data-pinned] {
+  pointer-events: auto;
+}
+#online-list button {
+  min-width: 40px;
+  min-height: 40px;
+  border: 1px solid #e3dfff4d;
+  background: #ffffff0d;
+  border-radius: 10px;
+  font-size: 14px;
+  padding-inline: 10px;
+}
+#online-list #online-close {
+  font: 24px/1 system-ui;
+}
+#online-list button:hover {
+  background: #ffffff20;
+}
 .online-scroll {
   overflow: auto;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
   max-height: calc(72dvh - 90px);
   scrollbar-width: thin;
+}
+#online-list[data-pinned] .online-scroll {
+  max-height: calc(72dvh - 116px);
 }
 #online-list table {
   border-spacing: 0;

@@ -36,7 +36,7 @@ export function fullscreen(tip: (text: string) => void, resize: () => void) {
       else if (root.webkitRequestFullscreen) await root.webkitRequestFullscreen()
       else tip('当前窗口不支持全屏，可在电脑浏览器使用 F11')
     } catch {
-      tip('浏览器未允许全屏，请在独立窗口打开游戏')
+      tip(getHost()?.native ? '未能切换全屏，请重试' : '浏览器未允许全屏，请在独立窗口打开游戏')
     }
   }
 }

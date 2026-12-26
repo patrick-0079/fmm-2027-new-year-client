@@ -36,6 +36,7 @@ async function start() {
   const status = el('welcome-status')
   let section: 'home' | 'servers' | 'form' | 'accounts' = 'home'
   let editing = false,
+    fromList = false,
     busy = false,
     leaving = false,
     revision = 0
@@ -127,31 +128,21 @@ async function start() {
       return
     }
     if (busy) {
-      if (document.body.classList.contains('at-door')) {
-        void leave()
-        return
+      const notice = document.querySelector<HTMLButtonElement>('#screen-shape[open] button')
+      if (notice && !notice.hidden) return notice.click()
+      // Never operate a hidden room while the portrait notice covers it.
+      if (!notice) {
+        if (game?.back?.()) return
+        if (!document.querySelector('dialog[open]:not(#panel)') && system.back()) return
       }
-      if (el<HTMLDialogElement>('panel').open) {
-        el('back').click()
-        return
-      }
-      if (document.querySelector('dialog[open]:not(#screen-shape)')) {
-        const dialog =
-          document.querySelector<HTMLDialogElement>('dialog[open]:last-of-type') ??
-          document.querySelector<HTMLDialogElement>('dialog[open]')!
-        const close = dialog.querySelector<HTMLButtonElement>(
-          '[data-mj=close], #room-back, [aria-label="关闭"]'
-        )
-        if (close && !close.hidden && !close.disabled) close.click()
-        else askHome()
-        return
-      }
-      askHome()
+      if (document.body.classList.contains('at-door')) void leave()
+      else askHome()
     } else if (section === 'home') askQuit()
-    else if (section === 'accounts' || (section === 'form' && servers.all().length)) showServers()
+    else if (section === 'accounts' || (section === 'form' && fromList)) showServers()
     else show('home')
   }
   function edit(item?: ServerTarget) {
+    fromList = !!list.childElementCount
     show('form', item ? '修改服务器名称' : '添加服务器', item ? '地址与账号绑定。连接新地址请另行添加。' : '')
     editing = !!item
     origin.readOnly = editing
@@ -283,8 +274,7 @@ async function start() {
       if (port && address.startsWith('http://[::1]'))
         throw Error('请使用 http://127.0.0.1 或 http://localhost 进行本机调试。')
       if (!editing && servers.all().some((s) => s.origin === address)) throw Error('服务器已经在列表中。')
-      const entry = { origin: address, label: label.value.trim() || new URL(address).host }
-      servers.put(entry)
+      const entry = servers.put({ origin: address, label: label.value })
       if (editing) showServers()
       else void accounts(entry)
     } catch (err) {
