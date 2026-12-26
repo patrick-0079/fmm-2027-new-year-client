@@ -123,7 +123,28 @@ async function landscape(page) {
         await page.tap('#guide-settings')
         await page.waitForSelector('#options')
       }
-      if (button === '#bag') assert.doesNotMatch(await page.innerText('#item-info'), /按 Y/)
+      if (button === '#bag') {
+        assert.doesNotMatch(await page.innerText('#item-info'), /按 Y/)
+        const picked = page.locator('#storage .slot[data-item]:not([data-item=""])').last()
+        const offset = () => page.locator('#storage').evaluate((grid) => grid.scrollTop)
+        for (const finish of ['#back', '#save-look']) {
+          await picked.tap()
+          const before = await offset()
+          assert(before > 0, 'scroll to lower inventory rows')
+          await page.tap('#bag-wardrobe')
+          await page.waitForSelector('#wardrobe')
+          await page.tap(finish)
+          await page.waitForSelector('#backpack')
+          assert.equal(await picked.getAttribute('aria-current'), 'true')
+          assert(await picked.evaluate((b) => document.activeElement === b))
+          assert(Math.abs((await offset()) - before) < 1, 'restore inventory scroll after ' + finish)
+        }
+        await page.tap('#back')
+        await tool('#bag')
+        await page.waitForSelector('#backpack')
+        assert.equal(await offset(), 0)
+        assert.equal(await page.locator('#hotbar .slot.picked').count(), 1)
+      }
       if (button === '#show-emotes') assert.equal(await page.locator('#emote-page kbd:visible').count(), 0)
       if (button === '#pictures') assert.doesNotMatch(await page.innerText(section), /按 P|左键/)
       await page.tap('#back')
