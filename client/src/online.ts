@@ -144,6 +144,22 @@ export function onlineGuide() {
       append(rooms, key, label)
   }
   document.getElementById('key-groups')!.append(group, moves, rooms)
+  const touch = document.getElementById('touch-groups')!
+  const players = document.createElement('div')
+  players.innerHTML = `<h3><i></i>在线玩家与房间</h3>
+    <p>点顶部的在线人数查看玩家和「网络状态」。点狐狸按钮修改昵称。</p>
+    <p>点纸牌和雪球图标选游戏。可输入房间号加入，或到房间大厅观战。</p>`
+  paint(players.querySelector('i')!, 'fox')
+  const cards = document.createElement('div')
+  cards.innerHTML = `<h3>${gameIcon}麻将与斗地主</h3>
+    <p>花灯雀舍里，点一张手牌看听牌提示，再点同一张打出。</p>
+    <p>花火斗地主里，点选或拖选手牌，再点「出牌」。点计分按钮看出牌记录。</p>`
+  const games = document.createElement('div')
+  games.innerHTML = `<h3><i></i>大富翁与雪球对战</h3>
+    <p>星愿大富翁里，点「掷骰子」前进。单指拖动棋盘，双指开合缩放。</p>
+    <p>雪球对战里，左手推摇杆，右手拖动瞄准。点雪球按钮投掷，点花环看战绩。</p>`
+  paint(games.querySelector('i')!, 'ribbon')
+  touch.append(players, cards, games)
   update()
   onBindings(update)
 }

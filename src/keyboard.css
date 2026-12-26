@@ -127,6 +127,7 @@ body.photographing #hud #tip {
   gap: 22px;
 }
 .tuning,
+#touch-groups > div,
 #key-groups > div {
   min-width: 0;
   border-radius: 13px;
@@ -193,6 +194,55 @@ body.photographing #hud #tip {
   width: min(924px, 95vw);
   padding: 20px 23px;
 }
+#panel.guide-mode[open],
+#key-page {
+  display: flex;
+  flex-direction: column;
+}
+#key-page {
+  min-height: 0;
+}
+#guide-scroll {
+  color: #cdd5ef;
+  font-size: 13px;
+  font-weight: 500;
+}
+#guide-body {
+  min-height: 0;
+  margin-bottom: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+}
+#panel.guide-mode .title,
+#key-page .menu-actions {
+  flex: none;
+}
+.touch #guide .key-label,
+body:not(.touch) #guide .touch-label,
+#panel:not(.guide-mode) #guide-scroll,
+#panel.guide-mode:has(#touch-groups:not([hidden])) kbd {
+  display: none;
+}
+#touch-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 226px), 1fr));
+  gap: 9px;
+  margin: 12px 0;
+}
+#touch-groups > div {
+  padding: 11px 13px;
+}
+#touch-groups p {
+  color: #e1e6fc;
+  font-size: 14px;
+  line-height: 1.55;
+  font-weight: 500;
+}
+#touch-groups p + p {
+  margin-top: 6px;
+}
 #key-groups {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -202,6 +252,7 @@ body.photographing #hud #tip {
 #key-groups > div {
   padding: 11px 14px 13px;
 }
+#touch-groups h3,
 #key-groups h3 {
   display: flex;
   align-items: center;
@@ -209,6 +260,7 @@ body.photographing #hud #tip {
   margin-bottom: 7px;
   font-size: 15px;
 }
+#touch-groups h3 i,
 #key-groups h3 i {
   height: 21px;
   width: 21px;
@@ -469,6 +521,13 @@ body.photographing #hud #tip {
 @media (max-width: 590px) {
   #panel.guide-mode {
     padding: 15px;
+  }
+  #key-page .menu-actions {
+    gap: 6px;
+  }
+  #key-page .menu-actions button {
+    font-size: 13px;
+    padding-inline: 4px;
   }
   #key-groups {
     grid-template-columns: 1fr;

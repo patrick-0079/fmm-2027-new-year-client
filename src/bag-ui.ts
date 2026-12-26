@@ -1,4 +1,5 @@
-import { hints, keyName, onBindings, playHints } from './bindings.ts'
+import { hints, keyName, keys, onBindings, playHints } from './bindings.ts'
+import { aria } from './core/bindings.ts'
 import type { Portrait } from './fitting.ts'
 import { byId } from './input.ts'
 import { bindPress } from './press.ts'
@@ -106,7 +107,7 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
         ? b.title
         : (i < BELT ? '快捷栏 ' : '背包第 ' + (i - BELT + 1) + ' 格 · ') + b.title
     )
-    if (b.parentElement === belt) b.setAttribute('aria-keyshortcuts', String(i + 1))
+    if (b.parentElement === belt) b.setAttribute('aria-keyshortcuts', aria(keys.code('Digit' + (i + 1))))
     b.setAttribute('aria-pressed', String(i === pack.selected))
     b.classList.toggle('equipped', equipped)
     b.querySelector('b')!.textContent = id ? pack.amount(id) : ''
