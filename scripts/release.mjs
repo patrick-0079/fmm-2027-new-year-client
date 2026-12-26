@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { zipSync, unzipSync } from 'fflate'
 import { zoneKeys } from '../src/rules.ts'
 
-// Archive only the five files named by this channel's current manifest.
+// Archive only the scene packs named by this channel's current manifest.
 const root = 'artifacts'
 const debug = process.argv.includes('--debug')
 const site = debug ? 'tmp/debug-dist' : 'dist'
