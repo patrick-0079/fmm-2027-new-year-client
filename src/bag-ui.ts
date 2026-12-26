@@ -67,6 +67,7 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
         if (e.shiftKey) {
           index = i
           quick()
+          point(index)
           return
         }
         if (i !== index && !pack.slots[i] && pack.slots[index]) transfer(index, i)
@@ -290,6 +291,9 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     for (const b of buttons) b.classList.toggle('target', b === target)
   }
   function stop() {
+    // A captured pointer leaves focus on the source even after the roving
+    // tab stop has moved. Resume keyboard navigation at the selected slot.
+    if (!ghost.hidden && !bag.hidden) buttons[index].focus({ preventScroll: true })
     ghost.hidden = true
     drag = undefined
     buttons.forEach((b) => b.classList.remove('target', 'dragging'))

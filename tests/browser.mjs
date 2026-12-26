@@ -421,6 +421,14 @@ try {
   const from = await slot(7),
     to = await slot(25)
   const slots = () => tablet.evaluate(() => game.pack.slots)
+  const checkBagTab = async () => {
+    const picked = tablet.locator('#backpack .slot.picked:focus')
+    assert.equal(await picked.count(), 1)
+    await tablet.keyboard.press('Tab')
+    assert.equal(await tablet.locator('#move-slot:focus').count(), 1)
+    await tablet.keyboard.press('Shift+Tab')
+    assert.equal(await picked.count(), 1)
+  }
   const packed = await slots()
   for (const keys of [['y', 'x'], ['x']]) {
     await send('touchStart', [from])
@@ -432,12 +440,17 @@ try {
     assert.equal(await tablet.locator('#backpack .dragging, #backpack .target').count(), 0)
     await send('touchEnd', [])
     assert.deepEqual(await slots(), packed)
+    await checkBagTab()
   }
   await send('touchStart', [from])
   await send('touchMove', [to])
   await send('touchEnd', [])
   await tablet.waitForFunction(() => game.pack.slots[25] === 'snowball')
   await tablet.screenshot({ path: output + 'tablet-bag.png' })
+  await checkBagTab()
+  await tablet.locator('#backpack [data-slot="25"]').click({ modifiers: ['Shift'] })
+  await tablet.waitForFunction(() => game.pack.slots[25] !== 'snowball')
+  await checkBagTab()
   await tablet.tap('#back')
   await tablet.waitForFunction(() => !document.querySelector('#panel').open)
   await tablet.tap('#belt [data-item="fountain"]')
