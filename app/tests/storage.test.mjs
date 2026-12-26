@@ -85,6 +85,23 @@ test('device records cannot cross origins and an unavailable system key fails cl
   assert.equal(db.rows.size, 2)
 })
 
+test('a long host only shortens the suggested name, never the saved address', () => {
+  let saved = '[]'
+  const list = serverList(
+    { getItem: () => saved, setItem: (_, v) => (saved = v) },
+    accountVault(undefined, memory())
+  )
+  const origin = 'https://' + 'long-name.'.repeat(10) + 'garden.invalid:18443'
+  const item = list.put({ origin: origin + '/', label: '  ' })
+  assert.equal(item.label.length, 48)
+  assert(item.label.includes('…') && item.label.endsWith('garden.invalid:18443'))
+  assert.equal(item.origin, origin)
+  assert.deepEqual(list.all(), [item])
+  assert.throws(() => list.put({ origin, label: 'x'.repeat(49) }))
+  assert.deepEqual(list.all(), [item])
+  assert.equal(list.put({ origin: first }).label, 'first.invalid')
+})
+
 test('normalizing, renaming and removing a server only affects its own records', async () => {
   let saved = '[]'
   const db = memory(),

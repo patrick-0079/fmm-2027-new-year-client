@@ -27,13 +27,14 @@ export interface NativePort {
 export interface Device {
   info: Readonly<DeviceInfo>
   host(scope: string): GameHost
+  back(): boolean
   exit(): Promise<void>
   dispose(): void
 }
 
 export interface ServerList {
   all(): ServerTarget[]
-  put(server: ServerTarget): void
+  put(server: ServerTarget): ServerTarget
   remove(origin: string): Promise<void>
 }
 
