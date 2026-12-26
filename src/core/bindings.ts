@@ -221,16 +221,18 @@ export class Keymap {
         const code = (raw as Record<string, unknown>)[b.id]
         if (typeof code === 'string' && code !== b.code && supported(b, code)) this.overrides.set(b.id, code)
       }
-      // End was a free remapping target before the passport existed. Preserve
-      // that saved action (notably invitation acceptance) across the upgrade.
-      const passport = actions.find((b) => b.id === 'passport')
-      if (
-        passport &&
-        !this.overrides.has(passport.id) &&
-        this.conflict(passport, passport.code) &&
-        !this.conflict(passport, 'F8')
-      )
-        this.overrides.set(passport.id, 'F8')
+      // Both End and Quote were valid custom keys before the journal and toys.
+      // Move the new action to a free key, preserving the player's old shortcut.
+      for (const id of ['passport', 'playTrinket']) {
+        const action = actions.find((b) => b.id === id)
+        if (!action || this.overrides.has(id)) continue
+        const old = this.conflict(action, action.code)
+        if (!old) continue
+        const free = ['F8', 'Backslash', old.code, ...actions.map((b) => b.code)].find(
+          (code) => supported(action, code) && !this.conflict(action, code)
+        )
+        if (free) this.overrides.set(id, free)
+      }
       while (this.overrides.size) {
         const invalid = actions.find((b) => this.overrides.has(b.id) && this.conflict(b, this.key(b)))
         if (!invalid) break
