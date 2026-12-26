@@ -21,7 +21,7 @@ try {
   })
   await page.goto(process.env.SITE_URL || server.resolvedUrls.local[0])
   await page.waitForSelector('#hud:visible')
-  await page.waitForFunction(() => window.port?.districts().length === 5)
+  await page.waitForFunction(() => window.port?.districts().length === 8)
   assert.equal(await page.locator('#debug,#debug-open').count(), 0)
   assert.equal(await page.evaluate(() => !!window.game), false)
   assert.deepEqual(

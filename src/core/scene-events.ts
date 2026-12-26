@@ -4,6 +4,14 @@ import { buds, litBuds } from './trials.ts'
 import { targets } from './hoops.ts'
 export { buds, litBuds, targets }
 import { isSeat } from './seats.ts'
+import { bayActivities } from '../bay-plan.ts'
+import { valleyActivities } from '../valley-plan.ts'
+import { tideActivities } from '../tide-plan.ts'
+import { skyActivities } from '../sky-plan.ts'
+import { bloomActivities } from '../bloom-plan.ts'
+import { ridgeScope, ridgeDecide, ridgeRelated } from '../ridge-events.ts'
+import { isDreamAction } from '../dream-layout.ts'
+import { isKeepsake } from '../keepsake-plan.ts'
 
 export const pitches = [392, 440, 493.88, 587.33, 659.255]
 export const pads = ['tone1', 'tone2', 'tone3', 'tone4', 'tone5']
@@ -110,6 +118,12 @@ const shared = new Set([
   ...activityIds,
 ])
 export function actionScope(id: string) {
+  if (isKeepsake(id)) return 'personal'
+  if (id === 'bayBook' || id === 'bayMine' || isDreamAction(id) || Object.hasOwn(bloomActivities, id))
+    return 'personal'
+  if (Object.hasOwn(bayActivities, id) || Object.hasOwn(valleyActivities, id)) return 'scene'
+  if (Object.hasOwn(tideActivities, id) || Object.hasOwn(skyActivities, id)) return 'scene'
+  if (id.startsWith('ridge')) return isSeat(id) ? 'seat' : (ridgeScope(id) ?? 'unknown')
   if (isSeat(id)) return 'seat'
   if (id === 'wardrobe' || id === 'tailor') return 'wardrobe'
   if (localOnly.has(id) || id.startsWith('jelly') || id.startsWith('lamb')) return 'personal'
@@ -122,6 +136,10 @@ export function decideScene(base: Timeline, intent: SceneIntent, at = Math.round
   const id = intent.target
   const tx = new Transaction(base, at)
   const finish = (outcome: Outcome = 'ok'): SceneEvent => ({ ...intent, at, outcome, changes: tx.finish() })
+  if (intent.zone === 'ridge') {
+    const result = ridgeDecide(tx, id)
+    if (result) return finish(result)
+  }
   if (id === 'oven' && tx.count(id) % 2 && tx.age(id) < bakeTime) return finish('wait')
   const bud = buds.find((b) => b.id === id)
   if (intent.type === 'align') {
@@ -161,6 +179,7 @@ export function decideScene(base: Timeline, intent: SceneIntent, at = Math.round
 // unrelated switches, unlocks or other games in the same district.
 export function relatedChange(m: SceneIntent, key: string) {
   const id = m.target
+  if (m.zone === 'ridge') return ridgeRelated(id, key)
   const bud = buds.find((b) => b.id === id)
   if (m.type === 'align') return !!bud && (key === bud.key || key === 'bloom')
   if (key === id) return true

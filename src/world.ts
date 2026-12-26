@@ -7,9 +7,17 @@ import * as T from 'three'
 import { Build } from './blocks.ts'
 import { garden } from './garden.ts'
 import { cottage } from './cottage.ts'
+import { garret } from './garret.ts'
+import { pines } from './pines.ts'
 import { Motion, routes } from './district.ts'
 import { town } from './town.ts'
+import { ridge } from './ridge.ts'
+import { dream } from './dream.ts'
+import { tide } from './tide.ts'
+import { keepsakes } from './keepsakes.ts'
+import { skyHarbour } from './sky-harbour.ts'
 import { courage } from './courage.ts'
+import { gorge } from './gorge.ts'
 import { paths } from './terrain.ts'
 import { collectible } from './bell.ts'
 import { hill } from './hill.ts'
@@ -27,11 +35,20 @@ export function construct(zone: Zone, skipGeometry = false, timeline?: Timeline)
   const screens: (Screen | null)[] = []
   if (zone === 'garden') {
     screens.push(garden(scene, build), cottage(scene, build))
+    garret(motion)
+    pines(motion)
     registerResidents(build)
   } else if (zone === 'town') town(motion)
-  else if (zone === 'courage') courage(motion)
-  else if (zone === 'hill') hill(motion)
-  else {
+  else if (zone === 'courage') {
+    courage(motion)
+    gorge(motion)
+  } else if (zone === 'hill') hill(motion)
+  else if (zone === 'ridge') ridge(motion)
+  else if (zone === 'dream') dream(motion)
+  else if (zone === 'tide') {
+    tide(motion)
+    skyHarbour(motion)
+  } else {
     meadowKit(build.root)
     camp(motion, build.root.at(CAMP * 8, 0, 0))
   }
@@ -40,6 +57,7 @@ export function construct(zone: Zone, skipGeometry = false, timeline?: Timeline)
   if (zone !== 'meadow') paradeStands(build.root, zone)
   routes(motion, zone)
   collectible(motion, zone)
+  if (zone !== 'meadow') keepsakes(motion, zone)
   if (zone === 'garden') {
     paths(motion)
     lampWalkway(build.root.at(-11.5, 0, 5), true)

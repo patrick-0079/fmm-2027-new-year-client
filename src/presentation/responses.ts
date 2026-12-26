@@ -3,6 +3,12 @@ import { pieces } from '../bell.ts'
 import type { SceneEvent } from '../core/scene-events.ts'
 import type { SceneRead } from '../core/timeline.ts'
 import type { Game } from '../game.ts'
+import { bayActivities } from '../bay-plan.ts'
+import { valleyActivities } from '../valley-plan.ts'
+import { bloomActivities } from '../bloom-plan.ts'
+import { tideActivities } from '../tide-plan.ts'
+import { skyActivities } from '../sky-plan.ts'
+import { ridgeReply } from '../ridge-events.ts'
 
 export function response(
   game: Pick<Game, 'ready' | 'pieces' | 'balloon' | 'wardrobe' | 'bouquet' | 'wreath'>,
@@ -10,6 +16,18 @@ export function response(
   event: SceneEvent
 ): Reply | undefined {
   const id = event.target
+  if (event.zone === 'ridge') return ridgeReply(s, event)
+  for (const activities of [
+    bayActivities,
+    valleyActivities,
+    bloomActivities,
+    tideActivities,
+    skyActivities,
+  ]) {
+    if (!Object.hasOwn(activities, id)) continue
+    const [name, ...lines] = activities[id]
+    return [name, lines[Math.max(0, s.count(id) - 1) % lines.length], 'heart']
+  }
   const part = pieces.find((p) => p.id === id)
   if (part) {
     if (game.ready) return ['月光铃', '月光铃已放入背包。拿在手里按 Q 或右键摇铃，就能往返花海。', 'bell']

@@ -1,4 +1,10 @@
 import { standardBody, type Hull } from './avatar-models.ts'
+import { bayWater } from './bay-plan.ts'
+import { onRidge } from './ridge-layout.ts'
+import { onTide, tideFloor } from './tide-plan.ts'
+import { onSky } from './sky-plan.ts'
+import { dreamChapter, dreamFloor, onDreamMap } from './dream-layout.ts'
+import { cellarFloor, inPines, inGorge, underGorge, grottoY } from './valley-plan.ts'
 
 export const MIDNIGHT = Date.parse('2027-01-01T00:00:00+08:00')
 export const SHOW = 60
@@ -12,7 +18,7 @@ export function inPlaza(x: number, z: number) {
   return Math.abs(x - PLAZA.x) <= PLAZA.halfWidth && Math.abs(z - PLAZA.z) <= PLAZA.halfDepth
 }
 export const TOWER = { z: -30.4, deck: 9.24, run: 5.6, width: 2.45 }
-export const TOWN = { width: 31.2, front: 26.4, back: 39.6, entryZ: 20, sideZ: 27 }
+export const TOWN = { width: 56, front: 26.4, back: 71.6, entryZ: 20, sideZ: 27 }
 export const BODY = standardBody.height,
   CROUCH = standardBody.crouch,
   RADIUS = standardBody.radius,
@@ -69,6 +75,7 @@ export function inHouse(x: number, z: number) {
   return Math.abs(x) < 7.8 && z < HOUSE_Z && z > HOUSE_Z - 12.96
 }
 export function ground(x: number, z: number) {
+  if (z < -36.5) return cellarFloor(x, z)
   if (Math.abs(x) < 7.8 && z <= HOUSE_Z + 1.7 && z >= HOUSE_Z - 12.96) return FLOOR
   if (Math.abs(x) < 2 && z < HOUSE_Z + 4.15 && z > HOUSE_Z + 1.7)
     return Math.ceil((HOUSE_Z + 4.15 - z) / 0.35 - 1e-7) * 0.16
@@ -305,7 +312,7 @@ export function deviceNotice(width: number, height: number, touch: boolean, phon
   return ''
 }
 
-export const landZones = ['garden', 'town', 'courage', 'hill'] as const
+export const landZones = ['garden', 'town', 'courage', 'hill', 'ridge', 'dream', 'tide'] as const
 export type LandZone = (typeof landZones)[number]
 export type Zone = LandZone | 'meadow'
 export const zones: Record<Zone, string> = {
@@ -314,10 +321,16 @@ export const zones: Record<Zone, string> = {
   courage: '勇气花园',
   hill: '月铃坡',
   meadow: '花海',
+  ridge: '星灯山与星轨乐园',
+  dream: '雪国立体书',
+  tide: '潮汐湾',
 }
 export const zoneKeys = Object.keys(zones) as Zone[]
 export function floorAt(zone: Zone, x: number, z: number) {
+  if (zone === 'tide') return tideFloor(x, z)
+  if (zone === 'dream') return dreamFloor(x, z)
   if (zone === 'garden') return ground(x, z)
+  if (zone === 'courage' && underGorge(x + 46, z)) return grottoY
   if (zone === 'courage' && Math.abs(z - 1) < 1.91 && x > 3.0 && x < 9.0)
     return 0.118 * (6 - Math.round(Math.abs(x - 6) / 0.5))
   if (zone === 'hill' && Math.hypot(x, z + 10.683) < 3.67)
@@ -371,16 +384,28 @@ export const origins: Record<Zone, { x: number; z: number; d: number }> = {
   courage: { x: 46, z: 0, d: 1 },
   hill: { x: -35, z: 0, d: 1 },
   meadow: { x: 0, z: 0, d: 1 },
+  ridge: { x: 0, z: 0, d: 1 },
+  dream: { x: 0, z: 0, d: 1 },
+  tide: { x: 0, z: 0, d: 1 },
 }
 export function globalPoint(zone: Zone, x: number, z: number) {
   const o = origins[zone]
   return { x: o.x + x * o.d, z: o.z + z * o.d }
 }
 export function zoneAt(x: number, z: number): LandZone {
-  if (z > TOWN.entryZ && Math.abs(x) < TOWN.width) return 'town'
+  if (x < -50 && z >= 140) return 'dream'
+  if (x >= -50 && z >= (x >= 56 ? 118 : 117)) return 'tide'
+  if (z >= TOWN.entryZ) return x >= TOWN.width ? 'ridge' : 'town'
   if (x < -20) return 'hill'
   if (x > 24.33) return 'courage'
   return 'garden'
+}
+// Book leaves share the movement codec, but are separate spaces. Keep actors,
+// props and the atlas from bleeding through the edges of the paper.
+export function samePage(a: Point, b: Point) {
+  const pageA = a.x < -50 && a.z >= 140,
+    pageB = b.x < -50 && b.z >= 140
+  return pageA === pageB && (!pageA || dreamChapter(a.z) === dreamChapter(b.z))
 }
 export function heightAt(x: number, z: number) {
   const zone = zoneAt(x, z),
@@ -388,21 +413,23 @@ export function heightAt(x: number, z: number) {
   return floorAt(zone, (x - o.x) * o.d, (z - o.z) * o.d)
 }
 
-// Ground under accessible snow, steps, bridges and all five paths. Used
+// Ground under accessible snow, steps, bridges and connecting paths. Used
 // by coordinate jumps so they cannot spawn a player behind the fence.
 export function onMap(x: number, z: number) {
+  if (z >= 140 && x < -50) return onDreamMap(x, z)
+  if (x >= -50 && z >= (x >= 56 ? 118 : 117)) return onTide(x, z) || onSky(x, z)
   const abs = Math.abs(x)
   if (x >= -17 && x < 15.86 && z >= HOUSE_Z - 11 && z <= 14.49) return true
-  if (abs <= 9.2 && z >= HOUSE_Z - 15.4 && z < HOUSE_Z - 10.9) return true
+  if (inPines(x, z)) return true
   if (x >= 15.85 && x <= 25.01 && Math.abs(z - BRIDGE) < (x > 23.7 ? 2.1 : 1.5)) return true
   if (x >= 20.55 && x < 23.84 && z > -16.91 && z < 10.41) return true
   if (x >= -47 && x <= -23 && Math.abs(z) <= 17) return true
+  if (x >= -76 && x <= -47 && z >= -34 && z <= 17) return true
   if (x < -17 && x > -23 && Math.abs(z - 5) < 2.11) return true
   if (x >= 25 && x <= 67 && Math.abs(z) <= 17) return Math.abs(x - 52) > 2.3 || Math.abs(z - 1) < 1.75
-  if (abs < TOWN.width && z > TOWN.entryZ && z < origins.town.z + TOWN.back) return true
+  if (inGorge(x, z)) return true
+  if (x >= TOWN.width && z >= TOWN.entryZ) return onRidge(x, z)
+  if (abs < TOWN.width && z >= TOWN.entryZ && z < origins.town.z + TOWN.back) return !bayWater(x, z)
   if (abs < 2.12 && z > 14.38 && z <= 20.1) return true
-  return (
-    (Math.abs(abs - 34) <= 2.16 && z >= 17 && z <= 29.12) ||
-    (abs >= TOWN.width && abs <= 34 && Math.abs(z - 27) < 2.12)
-  )
+  return z >= 17 && z < TOWN.entryZ && (Math.abs(abs - 34) <= 2.16 || Math.abs(x - 62) <= 2)
 }

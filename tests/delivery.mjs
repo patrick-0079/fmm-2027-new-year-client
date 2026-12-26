@@ -20,7 +20,9 @@ const types = {
 const server = createServer(async (req, res) => {
   const path = req.url.split('?')[0]
   const name = path.split('/').at(-1)
-  if (!/^\/packs\/preview-(garden|town|courage|hill|meadow)-[0-9a-f]{64}\.pack$/.test(path)) {
+  if (
+    !/^\/packs\/preview-(garden|town|courage|hill|meadow|ridge|dream|tide)-[0-9a-f]{64}\.pack$/.test(path)
+  ) {
     if (!/^\/(?:assets\/[\w.-]+|star\.svg)?$/.test(path)) return res.writeHead(404).end()
     const file = name ? path.slice(1) : 'index.html'
     try {
@@ -71,17 +73,17 @@ try {
     await page.goto(url)
     await page.waitForSelector('#hud', { state: 'visible' })
     await page.keyboard.press('F3')
-    await page.waitForFunction(() => document.querySelector('#stats').innerText.includes('5/5'), null, {
+    await page.waitForFunction(() => document.querySelector('#stats').innerText.includes('8/8'), null, {
       timeout: 24500,
     })
     const info = await page.locator('#stats').innerText()
     console.log(
       mode,
-      info.split('\n').find((line) => line.includes('5/5')),
+      info.split('\n').find((line) => line.includes('8/8')),
       '站内请求',
       hits.length
     )
-    assert.ok(info.replace(/\s+/g, ' ').includes('5/5 ' + source), info + ' 预期 ' + source)
+    assert.ok(info.replace(/\s+/g, ' ').includes('8/8 ' + source), info + ' 预期 ' + source)
     assert.ok(await page.evaluate(() => !window.game))
     assert.deepEqual(errors, [])
   }
@@ -94,9 +96,9 @@ try {
     await load(source)
     assert.equal(hits.length, n, state)
   }
-  await check('good', '站内包', 5, false)
+  await check('good', '站内包', 8, false)
   await page.screenshot({ path: output + 'local-pack.png' })
-  await check('slow', '站内包', 5)
+  await check('slow', '站内包', 8)
   await check('down', '缓存', 0, false)
   await page.evaluate(async () => {
     const cache = await caches.open('fufu-new-year-2027-v1')
@@ -104,9 +106,9 @@ try {
       if (req.url.includes('garden')) await cache.put(req, new Response('bad-cache'))
   })
   await check('good', '站内包', 1, false)
-  await check('retry', '站内包', 10)
-  for (const fault of ['corrupt', 'partial', 'down']) await check(fault, '生成回退', 10)
-  for (const fault of ['missing', 'stalled']) await check(fault, '生成回退', 5)
+  await check('retry', '站内包', 16)
+  for (const fault of ['corrupt', 'partial', 'down']) await check(fault, '生成回退', 16)
+  for (const fault of ['missing', 'stalled']) await check(fault, '生成回退', 8)
   await page.addInitScript(() => {
     if (sessionStorage.blockedCache) return
     sessionStorage.blockedCache = '1'
@@ -120,7 +122,7 @@ try {
     Object.defineProperty(window, 'caches', { value: { open: () => new Promise(() => {}) } })
   })
 
-  await check('good', '站内包', 5)
+  await check('good', '站内包', 8)
   await page.addInitScript(() => Object.defineProperty(window, 'DecompressionStream', { value: undefined }))
   await check('good', '生成回退', 0, false)
   console.log('PASS 站内加载、缓存复用与修复、失败重试、下载停滞、缓存不可用及本地生成')

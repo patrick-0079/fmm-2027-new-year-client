@@ -34,6 +34,23 @@ body:not(.photographing) #hud #notice:not([hidden]) + #tip {
 #hud #hints {
   gap: 18px;
 }
+@media (max-width: 604px) {
+  #hud #speech,
+  .touch #hud #speech {
+    width: max-content;
+    max-width: calc(100vw - var(--edge) * 2 - 16px);
+    bottom: calc(var(--belt-height) + 102px);
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  .touch #hud #speech {
+    bottom: min(36vh, 202px);
+  }
+  #hud #speech > i {
+    width: 28px;
+    height: 28px;
+  }
+}
 @media (max-width: 947px) {
   #hud #hints .motion-hint {
     display: none;

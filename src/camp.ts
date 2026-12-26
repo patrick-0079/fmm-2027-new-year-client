@@ -4,8 +4,8 @@ import type { Motion } from './district.ts'
 import { lantern, bench, pennants, parcel } from './props.ts'
 import { smooth } from './rules.ts'
 
-export const hearth = { x: 4.166, z: 10.44 }
-export const tentOffset = { x: -2.845, z: -4.896, angle: 0.558 }
+import { hearth, tentOffset } from './bloom-plan.ts'
+export { hearth, tentOffset }
 function canopy(p: Part) {
   return p.at(tentOffset.x, 0, tentOffset.z, tentOffset.angle)
 }

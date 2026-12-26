@@ -87,6 +87,8 @@ function roof(p: Part) {
         if (j === 16) p.solid(x, y + 0.226, z + 0.219 * side, 0.59, 0.216 * p.rnd() + 0.1, 0.17, snow, SNOW)
       }
       for (const i of [-1, 1]) {
+        // The west gable opens onto the switchback gallery under the ridge.
+        if (i < 0 && j < 5) continue
         const q = p.at(7.727 * i, 0, z)
         q.solid(0, (y + 3.18) / 2, 0, 0.172, y - 3.17, 0.433, 0xe4ad80, BEAM)
         q.box(0.217 * i, y - 0.139, 0, 0.454, 0.245, 0.441, cream, WOOD)

@@ -11,6 +11,9 @@ import { isPiece, isStamp } from './core/collection.ts'
 import type { Toy } from './core/flight.ts'
 import type { Item, Slot } from './core/items.ts'
 import type { Carry, Dress, Notice, Pose, VisibleItem } from './core/events.ts'
+import { samePage } from './rules.ts'
+import { isDreamAction } from './dream-layout.ts'
+import { isKeepsake } from './keepsake-plan.ts'
 
 // Game-specific application of accepted events. Neither messages nor the
 // authority need access to meshes, audio, storage, dialogs or key bindings.
@@ -152,7 +155,7 @@ export class Play {
   pose(): Pose | undefined {
     const g = this.g
     if (g.away) return
-    const { x, y, z } = g.seated ? g.standAt : g.pos
+    const { x, y, z } = g.seated && !g.rides?.active ? g.standAt : g.pos
     const yaw = g.eyeMode && !g.seated ? g.yaw : g.facing - Math.PI
     return {
       x,
@@ -178,6 +181,7 @@ export class Play {
     )
   }
   hideStation = (id: string) => {
+    if (this.g.passport.collected.has(id) && isKeepsake(id)) return true
     if (!this.visitOnly(id)) return false
     const prize = souvenir(id)
     return !(isStamp(id) && !this.g.pack.stamps.has(id)) && (!prize || this.g.pack.rewards.has(prize))
@@ -194,6 +198,27 @@ export class Play {
       s = g.session
     if (g.seated) {
       g.stand()
+      return true
+    }
+    if (a.id === 'bayBook' || a.id === 'dreamDismount' || isDreamAction(a.id)) return g.dreamBook.act(g, a.id)
+    if (isKeepsake(a.id)) {
+      if (!g.passport.collect(a.id)) return false
+      g.passport.pin(a.id)
+      g.animateSwing()
+      return true
+    }
+    if (a.id === 'bayMine' || a.id === 'ridgeStation') {
+      const toMine = a.id === 'bayMine'
+      if (toMine) g.go('ridge', 83, 43, -Math.PI / 2, -0.08, 4)
+      else {
+        g.addDistrict('town')
+        g.teleport(21, 80.3, 0, -0.1, 0.08)
+      }
+      g.session.note({ type: 'travel', zone: g.zone })
+      g.expeditionNotice(
+        toMine ? '星光矿道' : '钟楼总站',
+        toMine ? '顺着蓝灯下行，转动三枚棱镜，把星光送上山顶。' : '穿过大厅往南，就能看见海湾广场。'
+      )
       return true
     }
     const scope = actionScope(a.id)
@@ -230,6 +255,7 @@ export class Play {
     return this.g.session.dispatch({ type: 'use', item }, this.g.away)
   }
   launch(id: Toy) {
+    if (this.g.rides?.active || this.g.dreamBook?.busy) return '抵达后再燃放或投掷吧'
     if (!this.g.away && this.g.pack.quantity(id) === 0) return '这件道具已经用完了'
     const g = this.g,
       flight = g.toys.plan(g, id)
@@ -271,12 +297,17 @@ export class Play {
   private apply({ scope, actor, event: e, at }: Notice) {
     const g = this.g
     const self = actor === g.session.actor
+    if (e.type === 'fable') {
+      g.showFable(e, self, Math.max(0, (g.session.time - at) / 1000))
+      return
+    }
     if (e.type === 'tend') {
       if (self) g.animateSwing()
       if (g.away === (scope === 'private')) g.toys.tend(g, e, Math.max(0, (g.session.time - at) / 1000))
       return
     }
     if (e.type === 'launch') {
+      if (!self && !g.away && !samePage(g.pos, e.flight.pos)) return
       if (self) g.animateSwing()
       if (g.away === (scope === 'private'))
         g.toys.replay(
@@ -293,6 +324,11 @@ export class Play {
       if (e.type === 'tripod') g.tripod.setGuest(actor, e.stand)
       if (e.type === 'leave' || (e.type === 'presence' && !e.visible)) g.tripod.setGuest(actor, null)
       return
+    }
+    if (!g.trialVisit && (e.type === 'interact' || e.type === 'impact')) {
+      if (e.outcome !== 'repeat') g.passport.collect(e.target)
+      if (e.outcome === 'win' && (e.target.startsWith('ridgePrism') || e.target === 'ridgeSummit'))
+        g.passport.collect('constellationMine')
     }
     switch (e.type) {
       case 'dress':
@@ -357,7 +393,7 @@ export class Play {
     }
     if (id === 'gift' || id === 'craft') g.wardrobe.toggle('clip')
     if (id === 'wreath') g.toggleCrown()
-    if (id === 'range') g.pack.equip('snowball')
+    if (id === 'range' || id === 'ridgeRange') g.pack.equip('snowball')
     if (
       buds.some((b) => b.id === id) ||
       (id === 'constellation' && litBuds(g.session.scenes.courage) < buds.length)

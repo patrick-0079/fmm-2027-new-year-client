@@ -5,9 +5,8 @@ import { type Burst, bursts, gold, lilac } from './core/new-year.ts'
 import * as T from 'three'
 import { type Uniforms, color3 } from './lighting.ts'
 import { horizon } from './meadow-material.ts'
-import { shopData, SHOP } from './surfaces.ts'
-import { globalPoint, TOWER, origins, HOUSE_Z, THIRD, FLOOR } from './rules.ts'
-import { seeded, clamp, smooth, SHOW } from './rules.ts'
+import { roofCoordinates } from './shelter.ts'
+import { seeded, clamp, smooth, SHOW, samePage, type Point } from './rules.ts'
 
 function sky(scene: T.Scene, u: Uniforms) {
   const material = new T.ShaderMaterial({
@@ -21,7 +20,7 @@ function sky(scene: T.Scene, u: Uniforms) {
         gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);
       }`,
     fragmentShader: `
-      varying vec3 v;uniform vec3 uFlash;uniform float uDay,uDusk,uHour,uTime,uMeadow,uAurora;uniform sampler2D uNoise;
+      varying vec3 v;uniform vec3 uFlash;uniform float uDay,uDusk,uHour,uTime,uMeadow,uAurora,uSea;uniform sampler2D uNoise;
       ${horizon}
       void main(){
         vec3 n=normalize(v);
@@ -72,7 +71,9 @@ function sky(scene: T.Scene, u: Uniforms) {
           }
           sky=mix(horizonColor(uDay,uDusk),sky,smoothstep(-.084,.202,n.y))+uFlash*.09;
         }
-        gl_FragColor=vec4(sky,1.);
+        vec3 under=mix(vec3(.025,.275,.419),vec3(.044,.501,.648),uDay);
+        under+=vec3(.041,.169,.182)*smoothstep(.0,.96,n.y);
+        gl_FragColor=vec4(mix(sky,under,uSea),1.);
       }`,
   })
   const dome = new T.Mesh(new T.SphereGeometry(125, 24, 16), material)
@@ -110,22 +111,25 @@ function weather(scene: T.Scene, u: Uniforms) {
     uniforms: {
       ...u,
       pixels: { value: 1 },
-      roofs: {
-        value: shopData.map(([x, z, angle]) => {
-          const center = globalPoint('town', x, z)
-          return new T.Vector4(center.x, center.z, Math.cos(angle), Math.sin(angle))
-        }),
-      },
     },
     vertexShader: `
       attribute float scale;
       varying vec4 ink;
-      uniform float uTime,pixels,uDay,uCottage,uMeadow;
+      uniform float uTime,pixels,uDay,uCottage,uMeadow,uSea;
       uniform vec2 uShift;
-      uniform vec4 roofs[${shopData.length}];
+      uniform sampler2D uRoof;
       uniform vec3 uCamp;
       void main(){
-        if(scale>0.){
+        if(uSea>0. && scale<0.){
+          vec3 p=position;
+          p.xz=mod(position.xz-cameraPosition.xz+12.,24.)+cameraPosition.xz-12.;
+          p.y=mod(position.y+uTime*(.34-7.6*scale),11.1)-11.93;
+          p.x+=.29*sin(uTime*1.04+p.y+p.z);
+          vec4 v=viewMatrix*vec4(p,1.);
+          gl_Position=projectionMatrix*v;
+          gl_PointSize=clamp(-scale*pixels*1.84/max(.36,-v.z),1.4,13.);
+          ink=vec4(.53,.87,1.,uSea*.38*smoothstep(.78,3.,-v.z)*(1.-smoothstep(7.,12.,-v.z)));
+        }else if(scale>0.){
           vec4 v=viewMatrix*vec4(position,0.);
           gl_Position=projectionMatrix*vec4(v.xyz*109.,1.);
           gl_PointSize=max(2.,5.8*scale*pixels/850.);
@@ -136,7 +140,8 @@ function weather(scene: T.Scene, u: Uniforms) {
           p.xz=mod(position.xz-shift-cameraPosition.xz+23.,46.)+cameraPosition.xz-23.;
           p.x+=.66*sin(.72*uTime+position.x+position.z);
           p.z+=.56*sin(.47*uTime+position.y);
-          p.y=mod(position.y-uTime*(.48-5.6*scale),mix(18.,14.,uMeadow))-uMeadow*3.64;
+          float lift=max(0.,floor(cameraPosition.y*.48)*2.-9.)*(1.-uMeadow);
+          p.y=mod(position.y-uTime*(.48-5.6*scale)-lift,mix(20.,14.,uMeadow))+lift-uMeadow*3.64;
           vec4 v=viewMatrix*vec4(p,1.);
           gl_Position=projectionMatrix*v;
           float size=clamp(-scale*pixels/max(.21,-v.z),1.1,7.);
@@ -148,24 +153,17 @@ function weather(scene: T.Scene, u: Uniforms) {
             q=mat2(.848,.529,-.529,.848)*q;
             if(abs(q.y)<2.411&&p.y<4.168-abs(q.x)*1.337)ink.a=0.;
           }
-          if(uMeadow<.5&&p.z>20.&&abs(p.x)>4.&&p.y<10.95){
-            for(int i=0;i<${shopData.length};i++){
-              vec4 r=roofs[i];
-              vec2 local=mat2(-r.z,-r.w,r.w,-r.z)*(p.xz-r.xy);
-              if(abs(local.x)<${(SHOP.width / 2 + 0.24).toFixed(2)}&&abs(local.y)<${(SHOP.depth / 2 + 0.34).toFixed(2)}&&p.y<10.36-.626*abs(local.x))ink.a=0.;
-              if(abs(local.x)<7.16&&local.y>5.72&&local.y<7.5&&p.y<4.31)ink.a=0.;
-            }
-          }
-          if(uMeadow<.5&&abs(p.x)<5.59&&abs(p.z-${(origins.town.z - TOWER.z).toFixed(2)})<5.59&&p.y<14.44)ink.a=0.;
-          if(uMeadow<.5 && uCottage>.5 && abs(p.x)<8.22 && p.z< ${(HOUSE_Z + 1.52).toFixed(2)} && p.z> ${(HOUSE_Z - 13.64).toFixed(2)} && p.y<${(FLOOR + THIRD + 7.44).toFixed(2)}-.465*abs(p.z+${(6.46 - HOUSE_Z).toFixed(2)})) ink.a=0.;
+          if(uMeadow<.5 && p.y<31.875*texture2D(uRoof,${roofCoordinates}).r)ink.a=0.;
         }
       }`,
     fragmentShader: `
       varying vec4 ink;
+      uniform float uSea;
       void main(){
         vec2 q=gl_PointCoord-.5;
         float r=dot(q,q);
         float f=ink.a>0.?(.412*exp(-r*14.)+step(max(abs(q.x),abs(q.y)),.153)):1.;
+        if(uSea>0.) f=.83*exp(-abs(r-.121)*28.)+.35*exp(-r*8.);
         gl_FragColor=vec4(ink.rgb,abs(ink.a)*f);
       }`,
   })
@@ -173,16 +171,23 @@ function weather(scene: T.Scene, u: Uniforms) {
   points.frustumCulled = false
   points.renderOrder = 3
   scene.add(points)
-  return (height: number, reduced: boolean, lower: boolean, level: number) => {
+  return (height: number, reduced: boolean, lower: boolean, level: number, book: boolean) => {
+    points.visible = !book
     mat.uniforms.pixels.value = height
-    geo.setDrawRange(0, stars + (reduced ? 0 : level === 2 ? 550 : lower || level === 1 ? 1000 : flakes))
+    if (u.uSea.value > 0) geo.setDrawRange(stars, reduced ? 38 : lower || level >= 1 ? 148 : 365)
+    else geo.setDrawRange(0, stars + (reduced ? 0 : level === 2 ? 550 : lower || level === 1 ? 1000 : flakes))
   }
 }
 
 export function stream(scene: T.Scene, u: Uniforms, x = 18.2, z = -10, width = 4.61, depth = 57) {
+  const ocean = width > 100
   const water = new T.Mesh(
     new T.PlaneGeometry(width, depth),
     new T.ShaderMaterial({
+      defines: ocean ? { OCEAN: 1 } : {},
+      side: ocean ? T.DoubleSide : T.FrontSide,
+      transparent: ocean,
+      forceSinglePass: true,
       uniforms: u,
       vertexShader: `
       varying vec3 v;
@@ -193,7 +198,7 @@ export function stream(scene: T.Scene, u: Uniforms, x = 18.2, z = -10, width = 4
       }`,
       fragmentShader: `
       varying vec3 v;
-      uniform float uTime,uDay,uCottage;
+      uniform float uTime,uDay,uCottage,uSea;
       uniform vec3 uFlash;
       uniform sampler2D uNoise;
       float streak(vec3 eye,vec3 L,vec2 p,float chop){
@@ -204,6 +209,19 @@ export function stream(scene: T.Scene, u: Uniforms, x = 18.2, z = -10, width = 4
       }
       void main(){
         vec2 p=v.xz;
+        #ifdef OCEAN
+        if ((abs(p.x+18.)<2.68 && p.y>136.9 && p.y<144.74) ||
+            (abs(p.y-172.)<2.61 && p.x>12.91 && p.x<20.17)) discard;
+        if (!gl_FrontFacing) {
+          vec2 d=p-cameraPosition.xz;
+          float shaft=sin(p.x*1.13+uTime*.24+1.1*sin(p.y*.47+uTime*.38));
+          float crest=smoothstep(.24,.98,shaft*.49+.51*sin(p.y*1.59-p.x*.87-uTime*.35));
+          vec3 deeper=mix(vec3(.025,.275,.419),vec3(.044,.501,.648),uDay);
+          vec3 surface=mix(vec3(.067,.567,.692),vec3(.301,.772,.881),uDay)+crest*vec3(.17,.225,.23);
+          gl_FragColor=vec4(mix(surface,deeper,smoothstep(0.,33.,length(d)))+uFlash*.13,1.);
+          return;
+        }
+        #endif
         vec2 uv=floor(p*vec2(6.,13.));
         float t=floor(uTime*9.)/128.;
         vec3 r=texture2D(uNoise,uv/128.+vec2(.0,-t)).rgb;
@@ -216,7 +234,19 @@ export function stream(scene: T.Scene, u: Uniforms, x = 18.2, z = -10, width = 4
         col+=vec3(1.,.514,.19)*lamps*(.48+r.x)*uCottage*(1.-uDay);
         col=mix(col,vec3(.307,.645,.744)+vec3(.065,.094,.086)*w,uDay*.774);
         col+=uFlash*(.56+r.g)*(.47+.53*cos(uv.x*1.95+chop));
+        // Blend subpixel glitter into broad ocean swells at the horizon.
+        float footprint=max(length(dFdx(p)),length(dFdy(p)));
+        float farWater=smoothstep(.034,.177,footprint);
+        float swell=sin(p.x*.213+uTime*.296)*.034+sin(p.y*.28-uTime*.63)*.046;
+        vec3 sea=mix(vec3(.043,.179,.306),vec3(.262,.556,.734),uDay)+swell+uFlash*.47;
+        col=mix(col,sea,farWater);
+        col=mix(col,mix(vec3(.124,.218,.47),vec3(.671,.809,.968),uDay),smoothstep(26.,139.,distance(p,cameraPosition.xz)));
+        #ifdef OCEAN
+        float transparency=(1.-smoothstep(2.,17.,distance(p,cameraPosition.xz)))*.18;
+        gl_FragColor=vec4(col,1.-transparency);
+        #else
         gl_FragColor=vec4(col,1.);
+        #endif
       }`,
     })
   )
@@ -349,10 +379,10 @@ function fireworks(scene: T.Scene, u: Uniforms) {
       }
     }
   }
-  return (t: number, height: number, low: boolean, reduced: boolean) => {
+  return (t: number, height: number, low: boolean, reduced: boolean, book: boolean, view: Point) => {
     count = 0
     u.uFlash.value.set(0, 0, 0)
-    parade(t)
+    parade(t, book)
     cloud.visible = t >= 0 && t < SHOW
     if (!cloud.visible) {
       geo.setDrawRange(0, 0)
@@ -361,13 +391,14 @@ function fireworks(scene: T.Scene, u: Uniforms) {
     if (u.uMeadow.value) cloud.position.set(u.uHero.value.x, 0, u.uHero.value.z)
     else cloud.position.set(0, 0, 0)
     mat.uniforms.pixels.value = height
-    program(t, low, reduced)
+    program(t, low, reduced, view)
     for (const q of plans) {
       const age = t - q.t
       if (age < -0.959) break
       if (age > 3.25) continue
-      const x = u.uMeadow.value ? 0 : u.uHero.value.x,
-        z = u.uMeadow.value ? 0 : u.uHero.value.z
+      if (!u.uMeadow.value && !samePage(view, q)) continue
+      const x = u.uMeadow.value ? 0 : view.x,
+        z = u.uMeadow.value ? 0 : view.z
       const distance = Math.hypot(x - q.x, z - q.z)
       const weight = 1 - smooth(59, 87, distance)
       if (weight < 0.02) continue
@@ -396,12 +427,23 @@ function fireworks(scene: T.Scene, u: Uniforms) {
 export function night(scene: T.Scene, u: Uniforms) {
   sky(scene, u)
   const river = stream(scene, u)
+  const bay = stream(scene, u, 26, 241, 660, 290)
+  bay.position.y = -0.57
   const snow = weather(scene, u),
     show = fireworks(scene, u)
-  return (t: number, seconds: number, height: number, low: boolean, reduced: boolean, level = 0) => {
-    river.visible = !u.uMeadow.value
+  return (
+    t: number,
+    seconds: number,
+    height: number,
+    low: boolean,
+    reduced: boolean,
+    level = 0,
+    book = false,
+    view: Point = u.uHero.value
+  ) => {
+    river.visible = bay.visible = !u.uMeadow.value && !book
     u.uTime.value = reduced ? 0 : t
-    snow(height, reduced, low, level)
-    show(seconds, height, low || level === 2, reduced)
+    snow(height, reduced, low, level, book)
+    show(seconds, height, low || level === 2, reduced, book, view)
   }
 }

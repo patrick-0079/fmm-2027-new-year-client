@@ -4,6 +4,9 @@ import { launch, output, watch } from './browser-support.mjs'
 import { loadWorld, survey } from './routes.mjs'
 import { arrival } from '../src/wild.ts'
 import { MIDNIGHT } from '../src/rules.ts'
+import { isRide } from '../src/rides.ts'
+import { isDreamAction } from '../src/dream-layout.ts'
+import { isKeepsake } from '../src/keepsake-plan.ts'
 
 const server = await createServer({
   mode: 'debug',
@@ -21,7 +24,7 @@ try {
   await page.addInitScript(() => {
     localStorage.setItem('fufu2027.seed', '2027')
   })
-  const ready = () => page.waitForFunction(() => window.game?.sources.size === 5)
+  const ready = () => page.waitForFunction(() => window.game?.worldLoaded)
   const shot = async (name) => {
     await page.waitForTimeout(210)
     await page.screenshot({ path: output + name + '.png' })
@@ -170,9 +173,17 @@ try {
   const actions = await page.evaluate(
     (points) => {
       const failed = []
-      for (const [id, { x, y, z, yaw }] of points) {
+      const act = game.play.act
+      let accepted
+      game.play.act = function (a) {
+        const ok = act.call(this, a)
+        if (ok) accepted = a.id
+        return ok
+      }
+      for (const [id, { x, y, z, yaw }, ride, dream, keepsake] of points) {
         game.teleport(x, z, yaw, -0.17, y)
         game.watchAction = ''
+        accepted = undefined
         const a = game.near()
         if (a?.id !== id) {
           failed.push([id, a?.id])
@@ -190,14 +201,24 @@ try {
           document.getElementById('leave-post').click()
           continue
         }
-        if (/^(seat|bed|bench)/.test(id)) {
+        if (ride) {
+          if (!game.seated || game.rides.active !== id) failed.push([id, 'not riding'])
+          game.stand()
+        } else if (keepsake) {
+          if (!game.passport.collected.has(id)) failed.push([id, 'not pocketed'])
+        } else if (dream || id === 'bayBook') {
+          if (accepted !== id) failed.push([id, 'book did not respond'])
+        } else if (id === 'bayMine' || id === 'ridgeStation') {
+          if (game.zone !== (id === 'bayMine' ? 'ridge' : 'town')) failed.push([id, 'wrong station'])
+        } else if (/^(seat|bed|bench)/.test(id)) {
           if (!game.seated) failed.push([id, 'not seated'])
           game.stand()
         } else if (!game.pieces.has(id) && !game.motion.state.count(id)) failed.push([id, 'not triggered'])
       }
+      game.play.act = act
       return failed
     },
-    [...paths]
+    [...paths].map(([id, pose]) => [id, pose, isRide(id), isDreamAction(id), isKeepsake(id)])
   )
   assert.deepEqual(actions, [])
   assert.ok(await page.evaluate(() => game.ready))
@@ -388,7 +409,7 @@ try {
   })
   const touchErrors = watch(tablet)
   await tablet.goto(url)
-  await tablet.waitForFunction(() => window.game?.sources.size === 5)
+  await tablet.waitForFunction(() => window.game?.worldLoaded)
   assert.ok(!(await tablet.isVisible('#notice')) && (await tablet.isVisible('#joystick')))
   const cdp = await tablet.context().newCDPSession(tablet)
   const box = await tablet.locator('#joystick').boundingBox()
@@ -513,7 +534,7 @@ try {
     Object.defineProperty(navigator, 'deviceMemory', { value: 2 })
   })
   await compact.goto(url)
-  await compact.waitForFunction(() => window.game?.sources.size === 5)
+  await compact.waitForFunction(() => window.game?.worldLoaded)
   await compact.evaluate(() => game.travel(true))
   await compact.waitForFunction(() => game.field.tiles.size === 25)
   assert.ok(await compact.evaluate(() => game.compact && game.u.uDepth.value?.image?.width === 1024))

@@ -7,6 +7,7 @@ import { hangable, strands, isStrand } from './hanging.ts'
 import { tendables, reachFor } from './tending.ts'
 import { boxes, lanterns, trinkets, launchers } from './items.ts'
 import { collectibles } from './collection.ts'
+import { readFable } from './fable.ts'
 import { suits } from '../wardrobe.ts'
 import { hoops, hoopRadius, rangeSpot, minThrow } from './hoops.ts'
 import { buds, sightDistance, aperture, parcels, focusDuration } from './trials.ts'
@@ -30,6 +31,7 @@ export function capabilities() {
       stamps: [...collectibles.stamps],
       rewards: [...collectibles.rewards],
       secrets: [...collectibles.secrets],
+      journey: [...collectibles.journey],
     },
   }
 }
@@ -97,6 +99,8 @@ export class Catalog {
   }
   allows(m: GameCommand, from?: Point3, margin = 0) {
     switch (m.type) {
+      case 'fable':
+        return !!readFable(m, from)
       case 'tripod':
         return (
           !m.stand ||

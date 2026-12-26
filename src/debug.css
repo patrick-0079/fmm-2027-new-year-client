@@ -23,7 +23,8 @@
   overscroll-behavior: contain;
   touch-action: pan-y;
   font:
-    500 13px/1.6 'Microsoft YaHei UI',
+    500 13px/1.6 'Starbay Round',
+    'Microsoft YaHei UI',
     'PingFang SC',
     sans-serif;
   background: #101932f5;

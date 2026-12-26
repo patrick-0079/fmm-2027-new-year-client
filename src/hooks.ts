@@ -14,6 +14,7 @@ import type { Mark } from './core/timeline.ts'
 import { landZones, clamp, zoneAt, type LandZone } from './rules.ts'
 import { Visitors } from './presentation/visitors.ts'
 import { sceneKey } from './core/events.ts'
+import { isRide, rideDocks } from './rides.ts'
 export type {
   Listener,
   Topic,
@@ -128,6 +129,17 @@ export function createHooks(
     visitors ??= new Visitors(g)
     return visitors.setPose(actor, value, at)
   }
+  function loadSeat(key: string, pose?: Pose) {
+    const seats = g.play.catalog.seats
+    if (!seats.has(key)) {
+      // A ship may already be flying above another district when its
+      // passenger enters the roster. The booking still belongs to the dock.
+      const ride = /^seatRide([a-zA-Z]+)\/[0-9]$/.exec(key)?.[1]
+      const dock = ride && isRide(ride) ? rideDocks[ride].start : pose
+      if (dock) g.addDistrict(zoneAt(dock.x, dock.z))
+    }
+    return seats.has(key)
+  }
   function setPeer(id: PeerId, update: ActorUpdate, at = state.time) {
     const existing = peers.get(id)
     const actor = existing ?? nextActor
@@ -135,9 +147,7 @@ export function createHooks(
     const next = updatePlayer(actor, before, update, at)
     if (!next) return false
     if (next.seat) {
-      if (next.pose && !g.play.catalog.seats.has(next.seat))
-        g.addDistrict(zoneAt(next.pose.pose.x, next.pose.pose.z))
-      if (!g.play.catalog.seats.has(next.seat) || (before?.seat !== next.seat && state.occupied(next.seat)))
+      if (!loadSeat(next.seat, next.pose?.pose) || (before?.seat !== next.seat && state.occupied(next.seat)))
         return false
     }
     if (resolve(id) !== actor || !state.replacePlayer(next)) return false
@@ -157,7 +167,7 @@ export function createHooks(
   function apply(id: PeerId, event: RoomEvent, stamp?: number) {
     if (!event || typeof event !== 'object') return false
     if (event.type === 'leave') return remove(id)
-    if (event.type === 'sit' && !g.play.catalog.seats.has(event.key)) return false
+    if (event.type === 'sit' && !loadSeat(event.key, readPeer(id)?.pose)) return false
     const at = stamp ?? ('at' in event ? event.at : state.time)
     if (!peers.has(id) && (!validTime(at) || !readEvent(event, at) || event.type === 'rise')) return false
     const actor = resolve(id)
@@ -234,6 +244,23 @@ export function createHooks(
     districts: () => [...g.sources.keys()],
     now: () => state.time,
     readPose: () => g.play.pose(),
+    // Network interpolation uses the live passenger pose. Restoring a session
+    // needs a walkable spot independent of the old seat reservation.
+    readResumePose(): Pose | undefined {
+      const p = g.play.pose()
+      if (!p) return
+      const reader = g.dreamBook.boardingPoint
+      const dock = reader ?? (g.rides.active ? g.standAt : undefined)
+      if (!dock) return p
+      return {
+        x: dock.x,
+        y: dock.y,
+        z: dock.z,
+        yaw: p.yaw,
+        grounded: true,
+        crouching: reader?.crouching ?? false,
+      }
+    },
     correctPose: (pose: Pose) => validPose(pose) && g.correctPose(pose),
     project(id: PeerId) {
       const key = peers.get(id)

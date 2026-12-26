@@ -48,6 +48,11 @@ export const defaults: Binding[] = [
     ['bag', '背包', 'KeyB', 'backpack'],
     ['closet', '衣橱', 'KeyY', 'backpack', 'wardrobe'],
     ['map', '地图', 'KeyG', 'map-page'],
+    ['passport', '游园册', 'End', 'passport'],
+    ['playTrinket', '逗一逗纪念玩具', 'Quote'],
+    ['keepsake', '使用常用藏品', 'PageUp'],
+    ['parade', '召唤星鲸巡游', 'PageDown'],
+    ['watchFireworks', '跨年倒数与烟花观景', 'Insert'],
     ['home', '回出生点', 'Home'],
     ['hide', '显示或隐藏界面', 'KeyH'],
     ['audio', '声音', 'KeyM'],
@@ -127,6 +132,7 @@ const names: Record<string, string> = {
   Delete: 'Del',
   PageUp: 'PgUp',
   PageDown: 'PgDn',
+  Insert: 'Ins',
   'Control+Enter': 'Ctrl+Enter',
   'Shift+Enter': 'Shift+↵',
 }
@@ -172,7 +178,7 @@ export function physicalKey(e: { code: string; key: string }) {
 function supported(b: Binding, code: string) {
   if (code === b.code) return true
   if (
-    !/^(?:Key[A-Z]|Digit[0-9]|Arrow(?:Up|Down|Left|Right)|Space|Home|End|Backquote|BracketLeft|BracketRight|Minus|Equal|Comma|Period|Slash|Backslash|Semicolon|Quote)$/.test(
+    !/^(?:Key[A-Z]|Digit[0-9]|Arrow(?:Up|Down|Left|Right)|Space|Home|End|PageUp|PageDown|Insert|F8|Backquote|BracketLeft|BracketRight|Minus|Equal|Comma|Period|Slash|Backslash|Semicolon|Quote)$/.test(
       code
     )
   )
@@ -180,6 +186,8 @@ function supported(b: Binding, code: string) {
   // Standard navigation, typing, wardrobe drawing and stamp selection retain
   // their native/local shortcuts. Don't let a shared action steal them.
   const all = b.contexts.includes('*')
+  if ((code === 'PageUp' || code === 'PageDown') && b.contexts.some((c) => c !== 'play' && c !== 'camera'))
+    return false
   if (
     (all || b.contexts.includes('wardrobe')) &&
     /^(Key[ABDEQRSVZ]|Digit[1-6]|Arrow.+|Space|Home|End)$/.test(code)
@@ -213,6 +221,16 @@ export class Keymap {
         const code = (raw as Record<string, unknown>)[b.id]
         if (typeof code === 'string' && code !== b.code && supported(b, code)) this.overrides.set(b.id, code)
       }
+      // End was a free remapping target before the passport existed. Preserve
+      // that saved action (notably invitation acceptance) across the upgrade.
+      const passport = actions.find((b) => b.id === 'passport')
+      if (
+        passport &&
+        !this.overrides.has(passport.id) &&
+        this.conflict(passport, passport.code) &&
+        !this.conflict(passport, 'F8')
+      )
+        this.overrides.set(passport.id, 'F8')
       while (this.overrides.size) {
         const invalid = actions.find((b) => this.overrides.has(b.id) && this.conflict(b, this.key(b)))
         if (!invalid) break

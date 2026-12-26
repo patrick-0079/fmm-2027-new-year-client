@@ -145,7 +145,7 @@ test('边缘节点暂时保留旧版时只重试验收，持续不一致时明�
       }),
   })
   assert.equal(events.filter((v) => v === 'deploy').length, 1)
-  assert.equal(events.filter((v) => v.startsWith('/packs/')).length, 5)
+  assert.equal(events.filter((v) => v.startsWith('/packs/')).length, zoneKeys.length)
   web.set('/', stale)
   let failures = 0
   await assert.rejects(
@@ -174,7 +174,7 @@ test('发布前拒绝其他站点、异常路径、缺失和损坏的包', async
     await assert.rejects(publish(args))
     assert.deepEqual(events, [])
   }
-  assert.equal(releaseFiles(build('preview').index, 'preview').length, 5)
+  assert.equal(releaseFiles(build('preview').index, 'preview').length, zoneKeys.length)
 })
 test('发布或验收失败时返回错误', async () => {
   const { args, events } = setup()

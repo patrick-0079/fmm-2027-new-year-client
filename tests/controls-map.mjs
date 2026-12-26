@@ -26,7 +26,7 @@ try {
   }
   await page.goto(live || server.resolvedUrls.local[0])
   await show('hud')
-  if (!live) await page.waitForFunction(() => window.game?.sources.size === 5)
+  if (!live) await page.waitForFunction(() => window.game?.worldLoaded)
   await snap('garden')
   assert.equal(
     await page.locator('#journal,#bell,#timer,#cancel-capture,#shortcuts,#pocket-pages,#route-note').count(),

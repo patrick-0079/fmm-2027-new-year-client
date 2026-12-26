@@ -26,7 +26,14 @@ import { byId, bindControls } from './input.ts'
 import { GardenSound } from './audio.ts'
 import { paint, paintAll } from './icons.ts'
 import { deviceNotice, SHOW, zoneKeys, type Zone } from './rules.ts'
+import { loadType } from './type.ts'
 import { atlas } from './atlas.ts'
+import { passportUI } from './passport-ui.ts'
+import { keepsakeItems } from './keepsake-plan.ts'
+import { keepsakeUse } from './souvenirs.ts'
+import { galaTime } from './gala.ts'
+import { fableUses } from './fable-plan.ts'
+import { souvenirIcon } from './passport-art.ts'
 import { load, save } from './journal.ts'
 import { toolbar } from './toolbar.ts'
 import { postOffice } from './postcard.ts'
@@ -50,6 +57,7 @@ export type RuntimeOptions = { ready?: (hooks: Hooks) => void }
 export async function start(options: RuntimeOptions = {}) {
   // The reload shortcut also needs its label when WebGL initialization fails.
   initKeycaps()
+  const fonts = loadType()
   const resetRecording = setupBindings()
   const canvas = byId<HTMLCanvasElement>('world')
   if (!canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' })) {
@@ -67,6 +75,7 @@ export async function start(options: RuntimeOptions = {}) {
         : '正在铺上初雪　' + Math.floor((100 * received) / total) + '%'
   })
   byId('loading').textContent = '正在布置跨年花园…'
+  await Promise.race([fonts, new Promise<void>((resolve) => setTimeout(resolve, 850))])
   const game = new Game(canvas, initial)
   const pending = new Map<Zone, Promise<void>>()
   function loadDistrict(id: Zone) {
@@ -92,6 +101,21 @@ export async function start(options: RuntimeOptions = {}) {
   const canSave = save('seed', String(game.seed))
   for (const id of load('pieces').split(',')) if (isPiece(id)) game.pieces.add(id)
   game.pack = new Backpack(load('inventory'), game.pieces)
+  try {
+    game.passport.restore(JSON.parse(load('passport', 'null')))
+  } catch {
+    /* The rest of the save is still usable. */
+  }
+  try {
+    game.dreamBook.restore(JSON.parse(load('dream', 'null')))
+  } catch {
+    /* Ignore just the unreadable bookmark, not the rest of the save. */
+  }
+  const previousRevision = game.passport.revision
+  game.passport.dream(game.dreamBook.save(), true)
+  let bookmark = game.dreamBook.revision,
+    passRevision = game.passport.revision === previousRevision ? -1 : previousRevision
+  game.dreamBook.reconcile(game)
   const hooks = createHooks(
     game,
     (blocked) => {
@@ -204,6 +228,57 @@ export async function start(options: RuntimeOptions = {}) {
     clearTimeout(speechTimer)
     speechTimer = window.setTimeout(() => (speech.hidden = true), 6350)
   }
+  game.expeditionNotice = (title, detail) => say(title, detail, 'moon')
+  const favorite = byId('use-keepsake')
+  game.fableNotice = (msg) => {
+    if (!notice.hidden) byId('accept').click()
+    tip(msg, msg.includes(' · ') ? 850 : 2200)
+    audio.action('gift')
+  }
+  game.useSouvenir = () => {
+    const id = game.passport.pinned
+    if (!id || !game.passport.collected.has(id) || game.play.inputBlocked || transitioning) return
+    if (game.rides.active || game.dreamBook.busy) return tip('抵达后再玩藏品吧')
+    speech.hidden = true
+    if (Object.hasOwn(fableUses, id)) return game.lightFable(id)
+    const msg = game.charms.play(game, id)
+    if (msg) tip(msg)
+    audio.action('swing')
+  }
+  const icon = document.createElement('canvas')
+  icon.setAttribute('aria-hidden', 'true')
+  favorite.replaceChildren(icon)
+  game.passport.onMark = ({ page, goal, current, complete, unlocked }) => {
+    if (goal.kind === 'find') {
+      audio.action('gift', true)
+      const ready = game.passport.ready(page.id)
+      say('拾到' + goal.name, keepsakeUse(goal.id) + '按 PageUp 试试。', 'passport')
+      tip(ready ? page.name + '已集齐，按 End 去合成' + page.reward : '按 End 打开游园册，查看收藏与线索。')
+    } else if (complete && game.passport.ready(page.id) && !unlocked) {
+      tip(page.name + '已集齐，按 End 去合成' + page.reward, 4900)
+    } else tip('游园册 · ' + goal.name + '　' + (complete ? '已盖章' : current + ' / ' + goal.needed))
+  }
+  function syncPassport() {
+    const p = game.passport
+    if (passRevision === p.revision) return
+    const changed = passRevision >= 0
+    passRevision = p.revision
+    byId('play-trinket').hidden = !p.equipped
+    byId('parade-wish').hidden = !p.complete
+    const selected = keepsakeItems.find((item) => item.id === p.pinned)
+    favorite.hidden = !selected
+    if (selected) {
+      titleFor(favorite, '使用' + selected.name, 'PageUp')
+      souvenirIcon(
+        icon,
+        selected.group,
+        keepsakeItems.filter((a) => a.group === selected.group).indexOf(selected)
+      )
+    }
+    passport.refresh()
+    if (changed && !game.pack.temporary && !save('passport', JSON.stringify(p.save())))
+      tip('游园册只能暂存在当前页面')
+  }
   function resize() {
     game.resize()
     const touch = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0
@@ -300,11 +375,13 @@ export async function start(options: RuntimeOptions = {}) {
       open('options')
       return
     }
+    passport.hide()
     panel.close()
     game.session.note({ type: 'menu', page: null })
     canvas.focus({ preventScroll: true })
     controls.resume()
   }
+  const passport = passportUI(game, byId('passport'), close, tip)
   const closet = wardrobeUI(game, portrait, (changed, pending) => {
     if (changed && !pending) audio.action('dress')
     const saved = pockets.sync()
@@ -326,13 +403,31 @@ export async function start(options: RuntimeOptions = {}) {
   })
   let transitioning = false,
     trip = 0
+  const returnBook = byId<HTMLButtonElement>('bookmark')
+  const balcony = byId<HTMLButtonElement>('watch-sky')
+  const finale = byId('sky-count')
+  let countdown = ''
+  let skyTime = Infinity
+  const skiScore = byId('ski-score')
+  let skiing = false
+  returnBook.onclick = () => run('Home')
+  const nameReturn = () => {
+    titleFor(returnBook, '收好书签，回到书屋', 'Home')
+    returnBook.querySelector('kbd')!.textContent = keyName('Home')
+  }
+  onBindings(nameReturn)
+  nameReturn()
   function displayBell() {
-    byId('home').hidden = game.away
+    const inside = game.zone === 'dream'
+    byId('home').hidden = game.away || inside
+    returnBook.hidden = !inside
     document.body.classList.toggle('in-field', game.away)
   }
   displayBell()
   function ring(trial = false) {
     if (transitioning) return
+    if (game.zone === 'dream') return tip('点红书签回到书屋，就可以摇铃前往花海')
+    if (game.rides.active) return tip('请先下车再摇铃')
     if (!trial && (game.pack.hand !== 'moonbell' || !game.ready)) return
     controls.clearMotion()
     photos.cancel()
@@ -376,6 +471,7 @@ export async function start(options: RuntimeOptions = {}) {
   function open(section = 'options', returning = false) {
     flushPhoto()
     collapseTools()
+    if (section !== 'passport') passport.hide()
     controls.suspend()
     game.halt()
     panel.querySelectorAll('section').forEach((el) => (el.hidden = el.id !== section))
@@ -400,6 +496,7 @@ export async function start(options: RuntimeOptions = {}) {
     panel.classList.toggle('photo-mode', section === 'photo-page')
     const headings: Record<string, [string, string]> = {
       'emote-page': ['表情动作', 'heart'],
+      passport: ['星湾游园册', 'passport'],
       'key-page': ['按键指南', 'keys'],
       'photo-page': ['本机相册', 'lens'],
       backpack: ['旅行背包', 'bag'],
@@ -413,6 +510,7 @@ export async function start(options: RuntimeOptions = {}) {
     panel.querySelector('h2')!.textContent = heading[0]
     paint(byId('panel-icon'), heading[1])
     if (!panel.open) panel.showModal()
+    if (section === 'passport') passport.show()
     if (section === 'backpack') pockets.open(returning)
     if (section === 'map-page') map.open()
     if (section === 'photo-page') void photos.load()
@@ -429,6 +527,10 @@ export async function start(options: RuntimeOptions = {}) {
   })
   function act(swingOnMiss = false) {
     if (game.play.inputBlocked) return
+    if (game.rides.active) {
+      game.stand()
+      return
+    }
     const toy = game.toys.target(game)
     if (toy) {
       game.session.dispatch(toy.command, game.away)
@@ -495,6 +597,10 @@ export async function start(options: RuntimeOptions = {}) {
     pockets.sync()
   }
   function dismissOverlay() {
+    if (game.gala.active) {
+      game.gala.close()
+      return true
+    }
     if (collapseTools()) return true
     if (inspector?.isOpen()) inspector.toggle()
     else if (!speech.hidden) speech.hidden = true
@@ -507,6 +613,17 @@ export async function start(options: RuntimeOptions = {}) {
   }
   function run(key: string) {
     if (transitioning || game.play.inputBlocked) return
+    if (key === 'Insert') {
+      if (!galaTime(skyTime)) return tip('跨年倒数开始后，就能切换观景镜头')
+      if (game.dreamBook.turning || game.takingPhoto) return
+      controls.clearMotion()
+      game.gala.toggle(game, skyTime)
+      return
+    }
+    if (game.gala.active && key !== 'KeyM' && key !== 'KeyZ') {
+      game.gala.close()
+      if (key === 'KeyX' || key.startsWith('Mouse')) return
+    }
     if (/^Digit[1-9]$/.test(key)) return pockets.select(Number(key.slice(-1)) - 1)
     switch (key) {
       case 'BracketLeft':
@@ -567,6 +684,7 @@ export async function start(options: RuntimeOptions = {}) {
         open('photo-page')
         break
       case 'KeyU':
+        if (game.rides.active || game.dreamBook.busy) return tip('到站后再架设相机')
         photos.stand()
         break
       case 'NumpadAdd':
@@ -606,6 +724,26 @@ export async function start(options: RuntimeOptions = {}) {
         break
       case 'KeyG':
         open('map-page')
+        break
+      case 'End':
+        open('passport')
+        break
+      case 'Quote':
+        if (!game.passport.equipped) return tip('按 End 打开游园册，合成并佩戴一件玩具')
+        if (game.rides.active || game.dreamBook.busy) return tip('抵达后再和玩具互动吧')
+        game.trinkets.play(game, game.passport.equipped)
+        audio.action('gift')
+        break
+      case 'PageUp':
+        if (!game.passport.pinned) return tip('按 End 打开游园册，选一件已拾到的藏品')
+        game.useSouvenir()
+        break
+      case 'PageDown':
+        if (!game.passport.complete) return tip('合成七件玩具后，就能召唤星鲸巡游')
+        if (skyTime >= 12 && skyTime < 46) return tip('跨年巡游正在进行，散场后再召唤星鲸吧')
+        if (game.celebrationAge < 34) return tip('星鲸还在夜空中，抬头找一找')
+        game.celebrationAge = 0
+        tip('星鲸巡游开始了，抬头看看吧！')
         break
       case 'KeyH':
         hud.hidden = !hud.hidden
@@ -713,6 +851,52 @@ export async function start(options: RuntimeOptions = {}) {
     const time = hooks.clock(Date.now())
     if (game.takingPhoto) inspector?.hideLines()
     const f = game.step(dt, input, time, hooks.contacts())
+    skyTime = f.seconds
+    const gazing = game.gala.active
+    const remaining = gazing && skyTime < 0 ? String(Math.ceil(-skyTime)) : ''
+    if (countdown !== remaining) {
+      countdown = remaining
+      finale.hidden = !remaining
+      finale.querySelector('b')!.textContent = remaining
+    }
+    balcony.hidden = !galaTime(skyTime) || game.play.inputBlocked || game.takingPhoto
+    if (hud.classList.contains('overlook') !== gazing) {
+      hud.classList.toggle('overlook', gazing)
+      balcony.setAttribute('aria-pressed', String(gazing))
+      balcony.querySelector('span')!.textContent = gazing ? '返回角色' : '烟花观景'
+    }
+    hud.classList.toggle('turning', game.dreamBook.turning)
+    const runSki = game.rides.active === 'hillSki'
+    if (runSki || skiing) {
+      const { score, total, time, next, finished, best } = game.rides.ski
+      skiScore.hidden = !runSki
+      if (runSki) {
+        const gate = next === '冲线' ? next : '下一道 · ' + next
+        if (skiScore.firstElementChild!.textContent !== gate) skiScore.firstElementChild!.textContent = gate
+        const result = score + ' / ' + total + '　' + time.toFixed(1) + ' 秒'
+        if (skiScore.lastElementChild!.textContent !== result) skiScore.lastElementChild!.textContent = result
+      } else if (finished)
+        say(
+          '追风雪道',
+          '用时 ' +
+            time.toFixed(2) +
+            ' 秒，穿过 ' +
+            score +
+            ' / ' +
+            total +
+            ' 道旗门。本次游玩最佳 ' +
+            best +
+            ' 道。',
+          'moon'
+        )
+      skiing = runSki
+    }
+    if (bookmark !== game.dreamBook.revision) {
+      bookmark = game.dreamBook.revision
+      if (!game.pack.temporary && !save('dream', JSON.stringify(game.dreamBook.save())))
+        tip('这次的书签只能暂存在当前页面')
+    }
+    syncPassport()
     if (panel.open && !byId('wardrobe').hidden) closet.check(now)
     photos.finishFrame()
     map.tick(now)
@@ -750,7 +934,15 @@ export async function start(options: RuntimeOptions = {}) {
     const a = game.near(),
       action =
         game.toys.target(game)?.label ??
-        (a ? (game.seated ? '起身' : game.play.visitOnly(a.id) ? '收集到访纪念' : a.title) : '')
+        (a
+          ? game.rides.active
+            ? '下车'
+            : game.seated
+              ? '起身'
+              : game.play.visitOnly(a.id)
+                ? '收集到访纪念'
+                : (game.dreamBook.title(a.id) ?? a.title)
+          : '')
     if (action !== prompt) {
       button.hidden = !action
       button.querySelector('span')!.textContent = action

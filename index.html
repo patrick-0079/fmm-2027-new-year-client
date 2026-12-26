@@ -20,6 +20,12 @@
     </div>
     <div id="restore-hud" class="glass" role="status" hidden></div>
     <main id="hud" hidden>
+      <button type="button" class="glass" id="watch-sky" hidden aria-pressed="false">
+        <span>烟花观景</span><kbd></kbd>
+      </button>
+      <div id="sky-count" hidden aria-label="跨年倒数" role="timer">
+        <span>星 湾 跨 年 夜</span><b></b><i>✦　2 0 2 7　✦</i>
+      </div>
       <aside id="trail-cue" hidden><strong></strong><span></span></aside>
       <div id="crosshair" aria-hidden="true"></div>
       <div id="viewfinder" hidden>
@@ -100,6 +106,49 @@
             </button>
             <button type="button" id="map" class="glass icon" title="地图（G）" aria-label="地图">
               <i data-icon="map"></i>
+            </button>
+            <button
+              type="button"
+              id="open-passport"
+              class="glass icon"
+              data-priority="4"
+              title="游园册"
+              aria-label="游园册"
+            >
+              <i data-icon="passport"></i>
+            </button>
+            <button
+              type="button"
+              id="use-keepsake"
+              class="glass icon"
+              data-priority="0.5"
+              title="使用常用藏品"
+              aria-label="使用常用藏品"
+              hidden
+            >
+              <i data-icon="ribbon"></i>
+            </button>
+            <button
+              type="button"
+              id="parade-wish"
+              class="glass icon"
+              data-priority="5"
+              title="召唤星鲸巡游"
+              aria-label="召唤星鲸巡游"
+              hidden
+            >
+              <i data-icon="moon"></i>
+            </button>
+            <button
+              type="button"
+              id="play-trinket"
+              class="glass icon"
+              data-priority="3"
+              title="逗一逗纪念玩具"
+              aria-label="逗一逗纪念玩具"
+              hidden
+            >
+              <i data-icon="pinwheel"></i>
             </button>
             <button type="button" id="show-emotes" class="glass icon" title="表情动作" aria-label="表情动作">
               <i data-icon="heart"></i>
@@ -188,6 +237,10 @@
       <div id="belt" class="slots" role="group" aria-label="快捷栏"></div>
       <div id="hand-label" hidden></div>
       <div id="stance" class="glass" hidden><i data-icon="crouch"></i>下蹲中</div>
+      <button type="button" id="bookmark" aria-label="收好书签，回到书屋" hidden>
+        <span aria-hidden="true">✦</span> 回书屋 <kbd></kbd>
+      </button>
+      <div class="glass" id="ski-score" hidden><b></b><span></span></div>
       <button class="glass" id="action" hidden><kbd>E</kbd><span></span></button>
       <div id="speech" role="status" class="glass" hidden>
         <i data-icon="heart"></i>
@@ -278,6 +331,7 @@
         </div>
       </section>
       <section id="emote-page" hidden></section>
+      <section id="passport" hidden></section>
       <section id="bindings" hidden>
         <div class="binding-tools">
           <p id="bindings-status" role="status" aria-live="polite"></p>

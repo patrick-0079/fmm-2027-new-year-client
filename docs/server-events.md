@@ -48,7 +48,7 @@
 | 左键或 E 照看道具 | `tend = { type, item, pos, seed }` | 用原物品 ID、原放置坐标和原种子匹配仍在场的对象，允许其他人触发。核验距离、遮挡、次数和时刻。点火只接受一次，不重复消耗物品。 |
 | 提灯、拨浪鼓、签筒 | `use` | 回填 `item` 与完整 `carry`。亮灯时 `lamp = true`，省略款式表示普通提灯。同款再次使用熄灭，切换款式保持亮灯，熄灭时去掉 `lampStyle`。两件手摇道具保留原持有效果。 |
 | 雪球和手持礼花命中 | `launch` 的飞行结果 | 两端按同一轨迹和场内道具解析互动，不再为同一颗弹重复提交 `tend`。场景靶标仍由发射人提交 `impact`。 |
-| 零点演出 | `clock` 与本机 `festival` | 统一到毫秒时钟。44 处场景挂鞭、喷花和空中图案按[演出时间表](../src/core/new-year.ts)直接定位到相应秒数。它们不占用玩家的道具槽和库存。奶蛙只会出现在个人燃放中。 |
+| 零点演出 | `clock` 与本机 `festival` | 统一到毫秒时钟。83 处场景挂鞭、喷花和空中图案按[演出时间表](../src/core/new-year.ts)直接定位到相应秒数。它们不占用玩家的道具槽和库存。奶蛙只会出现在个人燃放中。 |
 
 ### 同步细节
 
@@ -82,7 +82,7 @@ function bindGame(api, { observePose, publishChange, decide }) {
 
 - `decide` 返回 `true` 使用本机规则立即确认，返回 `false` 拒绝。返回 `undefined` 表示稍后调用一次 `finish.accept(result, at)` 或 `finish.cancel()`。异步投递函数如果返回的是“投递成功”，需要在外层包一层无返回值的函数，以免误判为动作已获批准。
 - 广播中自己发起的动作与本人回执关联。执行结果只有一次，别人用 `api.apply(id, result, at)`。自己已生效的 `change` 不回灌，也不调用 `apply` 为自己再创建一个角色。数量由最新的本人库存副本更新。
-- 初始状态、重新进入、漏掉中间动作时用 `setPeer`、`setSelf` 和 `setScene` 恢复，不补放过去的礼花。场景数组是某个分区的全部公开标记。坐着时的 `pose` 表示站起来的脚底位置。若要同时移走本人和释放座位，可用 `setSelf({ pose, seat: null })`。
+- 初始状态、重新进入、漏掉中间动作时用 `setPeer`、`setSelf` 和 `setScene` 恢复，不补放过去的礼花。场景数组是某个分区的全部公开标记。普通座位的 `pose` 表示站起来的脚底位置。移动载具的 `pose` 表示实时乘客位置，恢复连接使用 `readResumePose()` 的安全落点。若要同时移走本人和释放座位，可用 `setSelf({ pose, seat: null })`。
 - 失去同步时先 `suspendInput()` 和 `cancelPending()`。重连先确认哪些角色仍在，用 `remove` 释放已经离开者的座位。交换座位要先释放旧占用，再放新快照。整房重建可先 `clearPeers()`。当处理函数卸载时，旧的完成回调会失效。
 - 只保留最新位置样本即可。连续更新用 `setPose`，跳变与首次加载才用 `setPeer`。默认远端插值 70 ms，按需调用 `setInterpolation`。晚到的发射会补算一小段时间，过期特效会跳过。`trace` 接到的 `shooter` 指明要排除的投掷者。除非自己需要做碰撞扩展，无需注册逐帧回调。
 
@@ -140,6 +140,10 @@ const special = {
 
 普通角色与特殊角色的数量差异直接由 `stock` 表示。旧分支将特殊角色的配额放大十倍，客户端无需知道倍数。`api.useProfile` 只允许在主地图挂载一份配置。非法配置、重入或体型放不下时会抛出错误。调用返回的函数还原单机角色、库存、信物和出发点。切换会清理旧试穿草稿、相机支架、飞行物和未完成申请。
 
+### 纪念烟花
+
+`fable` 把藏品编号、中心坐标、朝向和大小交给房间确认。对应藏品已保存在该玩家档案中且处于室外时，可与附近玩家分享烟花。室内微缩版、书中、海底、花海和个人召唤的星鲸巡游只在当前设备绘制。多人零点巡游与公共灯光按统一时钟演出。
+
 ## 个人收集
 
 **一件信物在每个角色的世界里各有一份。** 同一角色不论按多少次互动键，第一次拾取才记入进度。其他人仍能在原处看到、拾取自己的那一份。服务端只需保存每个人已完成的项目。房间的公共场景状态、占位表、可见角色资料、地图资源包和随机种子均不保存拾取结果。
@@ -151,10 +155,11 @@ const special = {
 | `pieces` | `ribbon` 绯色丝带、`silver` 银铃壳、`stone` 月光石 | 只隐藏本人已经拾取的模型、地图标记与操作提示。三件齐全自动合成唯一一枚 `moonbell`。完成后保留三项记录，不再单独显示材料。摇铃没有次数限制，每次进入花海都在营地，回来时返回出发点 |
 | `stamps` | `fox balloons sparks post bell baker water apple tree wreath camp moon` | 12 枚到访印章。共享机关可反复玩，每人每种印章只记一次。无气球或仙女棒使用权限也可到访盖章 |
 | `secrets` | `echo choir flock aurora foxnote calendar midbell` | 7 项手帐发现。海螺从 `echo` 恢复，水母合唱 `choir` 可在得到授权时解锁 `tide`。无法搭齐狐狸装时可蹲下和狐狸互动 |
+| `journey` | 见 `api.catalog().collectibles.journey` | 本人的游园册、挑战进度、书签和合成记录。缺省为空。只回填到当前玩家，不能用附近玩家发来的场景快照补盖章。 |
 | `rewards` | `flowers helium clip crown` | 花束、气球、星星发饰、花环。不同地点发放同一纪念只计一次。角色没有使用权限时只保留到访记录，不赋予装备权限 |
 
-- `api.catalog().collectibles` 提供上述完整清单。`api.readCollection()` 返回本人四个分类的数组副本。`api.on('collection', fn)` 只在首次收集时回调，参数含 `type, category, id`，上下文为 `private`。`collect` 和 `secret` 是原有的本地提示，不用再记一份。
-- 挂载 `useProfile` 时，`collection` 初始值取自本人进度，默认四类均为空。它不会继承浏览器里的单机存档或上一位玩家的成果。退出后恢复之前的单机状态。
+- `api.catalog().collectibles` 提供上述完整清单。`api.readCollection()` 返回本人各个分类的数组副本，空游园册可以省略。`api.on('collection', fn)` 只在首次收集时回调，参数含 `type, category, id`，上下文为 `private`。`collect` 和 `secret` 是原有的本地提示，不用再记一份。
+- 挂载 `useProfile` 时，`collection` 初始值取自本人进度，默认各类均为空。它不会继承浏览器里的单机存档或上一位玩家的成果。退出后恢复之前的单机状态。
 - `api.restoreCollection(partial)` 只在挂载角色时生效。传全部或部分分类都可以，重复条目合并，不删除较新的成果，不重放动画、奖励、提示或向外回调。包含未知分类或编号时整次失败并返回 `false`。切换玩家要先释放上一个角色，不能把另一个人的进度合并过来。
 - `setPeer`、`readPeer`、`readSelf`、`apply` 和 `setScene` 不携带个人收集列表。手上拿的道具和身上正穿的衣物仍按外观公开。旁人投影或广播动作不会触发本人的奖励。调试试游不写进度。
 

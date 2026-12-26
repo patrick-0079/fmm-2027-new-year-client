@@ -12,7 +12,7 @@ import {
   type Station,
 } from './core/new-year.ts'
 import type { Uniforms } from './lighting.ts'
-import { seeded, smooth, SHOW } from './rules.ts'
+import { seeded, smooth, SHOW, samePage, type Point } from './rules.ts'
 import { drawShell, makeShell, type Shell } from './shells.ts'
 import { Sparks, sun, pearl, rose, mint, aqua, scarlet, amber, tau, type Dot } from './spark-art.ts'
 
@@ -22,7 +22,7 @@ function salute(site: Station, t: number, dot: Dot, low: boolean, reduced: boole
   const start = Math.max(0, Math.floor(step - 3.45))
   for (let i = start; i <= step && i < links; i++) {
     const side = i % 2 === 0 ? -1 : 1
-    const y = linkBase + i * linkPitch,
+    const y = site.y + linkBase + i * linkPitch,
       u = x + 0.078 * side * c - 0.046 * s,
       v = z - 0.078 * side * s - 0.046 * c
     const age = t - i * linkStep
@@ -33,7 +33,7 @@ function salute(site: Station, t: number, dot: Dot, low: boolean, reduced: boole
       const a = tau * rng(),
         d = (0.44 + rng() * 1.47) * age
       const h = y + (0.59 + rng() * 1.32 - 5 * age) * age
-      if (h < 0.012) continue
+      if (h < site.y + 0.012) continue
       dot(
         u + Math.sin(a) * d,
         h,
@@ -90,8 +90,8 @@ function fountain(
     for (let j = 0; j < trails; j++) {
       const t = dt - j * 0.018
       if (t < 0) break
-      const y = 0.41 + t * (h - 5.72 * t)
-      if (y < 0.09) break
+      const y = q.y + 0.41 + t * (h - 5.72 * t)
+      if (y < q.y + 0.09) break
       const u = 0.245 * side + t * vx,
         v = 0.09 + t * vz
       dot(x + c * u + s * v, y, z + c * v - s * u, size * (1 - j * 0.214), col, fade * (1 - 0.256 * j))
@@ -102,10 +102,10 @@ function fountain(
 export function midnight(u: Uniforms, dot: Dot) {
   const cache = new Map<Feature, Shell>()
   let detail = -1
-  return (time: number, low: boolean, reduced: boolean) => {
+  return (time: number, low: boolean, reduced: boolean, view: Point = u.uHero.value) => {
     const meadow = !!u.uMeadow.value,
-      px = meadow ? 0 : u.uHero.value.x,
-      pz = meadow ? 0 : u.uHero.value.z
+      px = meadow ? 0 : view.x,
+      pz = meadow ? 0 : view.z
     const quality = reduced ? 0 : low ? 1 : 2
     if (detail !== quality) {
       detail = quality
@@ -118,16 +118,19 @@ export function midnight(u: Uniforms, dot: Dot) {
       // Prevent the adjacent district's lettering from doubling up at the
       // edge of the frame. Fade through boundary crossings on foot.
       let closest = Infinity
-      for (const mark of greetings) closest = Math.min(closest, Math.hypot(px - mark.px, pz - mark.pz))
+      for (const mark of greetings)
+        if (meadow || samePage(view, mark))
+          closest = Math.min(closest, Math.hypot(px - mark.px, pz - mark.pz))
       for (const mark of greetings) {
+        if (!meadow && !samePage(view, mark)) continue
         const { x, y, z, scale } = mark
         const gain =
-          (1 - smooth(58, 82, Math.hypot(px - x, pz - z))) *
+          (1 - smooth(65, 95, Math.hypot(px - x, pz - z))) *
           (1 - smooth(0.6, 12, Math.hypot(px - mark.px, pz - mark.pz) - closest))
         if (gain < 0.012) continue
         const dx = mark.px - x,
           dz = mark.pz - z
-        const tilt = Math.atan2(y - 2, Math.hypot(dx, dz))
+        const tilt = Math.atan2(y - 2 - (mark.py ?? 0), Math.hypot(dx, dz))
         greeting(
           new Sparks(dot, x, y, z, Math.atan2(dx, dz), tilt, scale, low ? 0.529 : 1, reduced, gain),
           message
@@ -142,6 +145,7 @@ export function midnight(u: Uniforms, dot: Dot) {
         continue
       }
       const { id, x, y, z, scale, yaw, tilt, seed } = plan
+      if (!meadow && !samePage(view, plan)) continue
       const distance = Math.hypot(x - px, z - pz)
       const gain = (1 - smooth(54, 81, distance)) * (1 - smooth(SHOW - 1.4, SHOW, time))
       if (gain < 0.012) continue
@@ -175,6 +179,7 @@ export function midnight(u: Uniforms, dot: Dot) {
     }
     if (meadow) return
     for (const q of stations) {
+      if (!samePage(view, q)) continue
       const distance = Math.hypot(q.x - px, q.z - pz)
       if (distance > 36) continue
       const weight = 1 - smooth(14, 36, distance)
