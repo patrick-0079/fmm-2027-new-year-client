@@ -365,10 +365,18 @@ export async function start(options: RuntimeOptions = {}) {
       game.reduced ? 0 : 277
     )
   }
+  // A panel or a pause can arrive before the next render, especially with
+  // a frame cap. Take the requested frame without advancing the simulation.
+  function flushPhoto() {
+    if (!game.takingPhoto || locked) return
+    inspector?.hideLines()
+    game.present(0, hooks.clock(Date.now()))
+    photos.finishFrame()
+  }
   function open(section = 'options', returning = false) {
+    flushPhoto()
     collapseTools()
     controls.suspend()
-    photos.cancel()
     game.halt()
     panel.querySelectorAll('section').forEach((el) => (el.hidden = el.id !== section))
     panel.classList.toggle('settings-mode', section === 'options')
@@ -758,7 +766,7 @@ export async function start(options: RuntimeOptions = {}) {
     const active = !document.hidden && !locked && !lifecycle?.suspended()
     audio.focus(active)
     if (!active) {
-      photos.cancel()
+      flushPhoto()
       cancelAnimationFrame(raf)
       raf = 0
     } else if (!raf) {

@@ -143,7 +143,13 @@ export function cameraUI(game: Game, actions: Actions) {
     clearPreview()
     byId('photo-empty').hidden = byId('photo-sheet').hidden = true
     byId('photo-count').textContent = '…'
-    message.textContent = busy ? '正在保存新照片…' : '正在打开相册…'
+    // The save will refresh the album. Don't briefly offer the previous
+    // photo for deletion or export while the new one is being encoded.
+    if (busy) {
+      message.textContent = '正在保存新照片…'
+      return
+    }
+    message.textContent = '正在打开相册…'
     const { keys, readable } = await album.list()
     if (v !== version || !isOpen()) return
     ids = keys
@@ -151,11 +157,9 @@ export function cameraUI(game: Game, actions: Actions) {
     byId('photo-empty').hidden = !empty
     for (const el of [byId('photo-pager'), download, remove]) el.hidden = empty
     if (!empty) return show(Math.min(at ?? ids.length - 1, ids.length - 1))
-    message.textContent = busy
-      ? '正在保存新照片…'
-      : readable
-        ? '相册中还没有照片。'
-        : '本机存储不可用，拍照后请' + exportAction + '保存。'
+    message.textContent = readable
+      ? '相册中还没有照片。'
+      : '本机存储不可用，拍照后请' + exportAction + '保存。'
   }
   function navigate(direction: number) {
     if (index + direction >= 0 && index + direction < ids.length) void show(index + direction)
@@ -367,8 +371,10 @@ export function cameraUI(game: Game, actions: Actions) {
     } catch {
       game.session.note({ type: 'camera', action: 'error' })
       busy = false
-      if (isOpen()) message.textContent = '未能拍下照片，请重试。'
-      else actions.tip('未能拍下照片，请重试')
+      if (isOpen()) {
+        await load()
+        if (isOpen()) message.textContent = '未能拍下新照片，请重试。'
+      } else actions.tip('未能拍下照片，请重试')
       return
     }
     const photo: Photo = { ...frame, blob }
