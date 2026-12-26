@@ -1,7 +1,3 @@
-/* One multiplayer reminder covers the login screen, the town and all games. */
-body.room-landscape #notice {
-  display: none;
-}
 #screen-shape {
   box-sizing: border-box;
   pointer-events: auto;
