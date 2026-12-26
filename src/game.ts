@@ -393,7 +393,7 @@ export class Game {
     this.trinkets = new Trinkets(this.scene, this.actorUniforms)
     this.charms = new Charms(this.scene, this.actorUniforms)
     this.passport.onRecord = (id) => this.session.note({ type: 'collection', category: 'journey', id })
-    this.dreamBook.onProgress = (p) => this.passport.dream(p)
+    this.dreamBook.onProgress = (id) => this.passport.collect(id)
     this.play = new Play(this)
     this.play.catalog.add(districtIndex('garden', this.land.actions, this.land.blocks))
     this.tripod = new Tripod(this.scene, this.actorUniforms)
@@ -411,7 +411,8 @@ export class Game {
       this.session.note({ type: 'district', zone })
       return
     }
-    const u = build.finish(scene, zone, pack?.data?.baked, this.compact)
+    const textureLimit = this.renderer.capabilities.maxTextureSize
+    const u = build.finish(scene, zone, pack?.data?.baked, this.compact, textureLimit)
     const o = origins[zone]
     u.uOrigin.value.set(o.x, o.z, o.d)
     scene.position.set(o.x, 0, o.z)

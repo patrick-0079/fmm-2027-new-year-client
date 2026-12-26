@@ -5,6 +5,7 @@ import type { Timeline } from './core/timeline.ts'
 import { fair } from './fair-models.ts'
 import * as T from 'three'
 import { Build } from './blocks.ts'
+import { fitFaces } from './fit-faces.ts'
 import { garden } from './garden.ts'
 import { cottage } from './cottage.ts'
 import { garret } from './garret.ts'
@@ -67,6 +68,9 @@ export function construct(zone: Zone, skipGeometry = false, timeline?: Timeline)
     lampWalkway(build.root.at(-9, 0, -8.4))
     lampWalkway(build.root.at(10.5, 0, 1), true)
   }
+  // The site and app pack these positions at build time. A downloaded
+  // district already has resolved faces and skips this work entirely.
+  if (!skipGeometry) fitFaces(build.bricks)
   return { scene, build, motion, screens }
 }
 

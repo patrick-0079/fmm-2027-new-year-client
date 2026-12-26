@@ -18,6 +18,7 @@ import { stageFor, unfoldPaper, type DreamStage } from './dream-stage.ts'
 import { DreamCurl } from './dream-curl.ts'
 import { WhaleVisit } from './dream-whale.ts'
 
+type DreamMark = 'bookTaken' | 'paperStairs' | 'bookPage2' | 'treeStar' | 'bookPage3' | 'whaleHome'
 type Progress = {
   version: 1
   taken: boolean
@@ -166,11 +167,13 @@ export class DreamBook {
   private clearLetter(g: Game) {
     this.warp(g, dreamPose(1, folds.x, 0, folds.start + 1.38, 0, 0.11))
   }
-  onProgress?: (value: Progress) => void
+  // A later bookmark opens earlier pages even if an individual receipt was
+  // lost. Send only the action just played, including on a reread. The
+  // passport deduplicates it without crediting other inferred milestones.
+  onProgress?: (mark: DreamMark) => void
   private remember(patch: Partial<Progress>) {
     this.progress = { ...this.progress, ...patch }
     this.revision++
-    if (patch.lamp === undefined) this.onProgress?.(this.progress)
   }
   // The level can load either before or after the local reader's profile.
   // Restore both colliders and artwork before a saved pose is tested, even
@@ -297,6 +300,7 @@ export class DreamBook {
     this.warp(g, dreamSpawns[to])
     this.bind(g)
     if (to > this.progress.page) this.remember({ page: to })
+    if (to === 2 || to === 3) this.onProgress?.(`bookPage${to}`)
     g.session.note({ type: 'travel', zone: g.zone })
   }
   private open(g: Game, to: DreamChapter | 0) {
@@ -338,6 +342,7 @@ export class DreamBook {
       const book = g.land.actions.find((a) => a.id === 'bayBook')
       if (g.zone !== 'town' || !book || !withinReach(book, g.pos)) return false
       this.bind(g)
+      this.onProgress?.('bookTaken')
       if (!p.taken) {
         this.remember({ taken: true })
         return tell('拾到《雪国立体书》', '书脊里滑出一条红丝带。再打开一次，沿着它走进书里。')
@@ -358,7 +363,8 @@ export class DreamBook {
     if (id === 'dreamIndex3')
       return p.page >= 3 ? this.open(g, 3) : tell('没翻过的书页', p.page === 1 ? intro[0] : intro[1])
     if (id === 'dreamFold') {
-      if (!p.folded) {
+      if (p.folded) this.onProgress?.('paperStairs')
+      else {
         // Do not unfold a solid tread through the reader, even if they
         // triggered the letter while standing in the middle of the paper.
         if (g.pos.z < dreamZ[1] + folds.start + g.body.radius) {
@@ -452,9 +458,11 @@ export class DreamBook {
     if (id === 'dreamWheel') {
       stage.star = true
       if (!this.progress.star) this.remember({ star: true })
+      this.onProgress?.('treeStar')
       g.expeditionNotice('星树亮了', '从摩天轮旁的星星门翻到最后一页。')
     } else if (id === 'dreamWhale') {
       if (!this.progress.completed) this.remember({ completed: true })
+      this.onProgress?.('whaleHome')
       this.open(g, 0)
     }
   }
@@ -493,6 +501,7 @@ export class DreamBook {
         this.folding = 0
         unfoldPaper(g.land.blocks, true)
         if (!this.progress.folded) this.remember({ folded: true })
+        this.onProgress?.('paperStairs')
       }
       return true
     }

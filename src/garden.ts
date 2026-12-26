@@ -115,7 +115,7 @@ function paving(p: Part) {
   for (let z = -36; z <= 16; z += 2) {
     for (let x = -18; x < 16; x += 2) {
       const v = p.rnd()
-      p.box(x + 1, -0.175 - v * 0.022, z + 1, 2.005, 0.329, 2.004, tint(0xcad5ff, 0.965 + v * 0.055), SNOW)
+      p.box(x + 1, -0.175 - v * 0.022, z + 1, 2, 0.329, 2, tint(0xcad5ff, 0.965 + v * 0.055), SNOW)
     }
   }
   for (let j = 0; j < 1760; j++) {
