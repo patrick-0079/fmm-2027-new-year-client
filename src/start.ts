@@ -392,6 +392,7 @@ export async function start(options: RuntimeOptions = {}) {
     panel.classList.toggle('emote-mode', section === 'emote-page')
     panel.classList.toggle('guide-mode', section === 'key-page')
     panel.classList.toggle('map-mode', section === 'map-page')
+    panel.classList.toggle('mail-mode', section === 'mailbox')
     panel.classList.toggle('bag-mode', section === 'backpack')
     panel.classList.toggle('wardrobe-mode', section === 'wardrobe')
     if (section === 'wardrobe') closet.open()
