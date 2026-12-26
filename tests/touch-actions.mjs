@@ -112,6 +112,56 @@ async function landscape(page) {
   await page.waitForSelector('#photo-sheet')
 }
 
+async function postcard(page) {
+  await page.reload()
+  await page.waitForFunction(() => window.game?.sources.size === 5)
+  await page.evaluate(() => game.teleport(24, 60.75, -Math.PI / 2))
+  await page.waitForFunction(() => game.near()?.id === 'post')
+  await page.tap('#action')
+  await page.waitForSelector('#mailbox')
+  const check = async (width, height) => {
+    await page.setViewportSize({ width, height })
+    const clipped = await page.evaluate(() => {
+      const controls = document.querySelectorAll(
+        document.querySelector('#wish-text').readOnly
+          ? '#wish-text, #card-close'
+          : '#wish-text, #choose-stamp button, #leave-post, #seal'
+      )
+      return [...controls]
+        .filter((el) => {
+          if (!el.offsetWidth) return true
+          const r = el.getBoundingClientRect()
+          return (
+            r.top < 0 ||
+            r.bottom > innerHeight ||
+            r.left < 0 ||
+            r.right > innerWidth ||
+            !el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+          )
+        })
+        .map((el) => el.id || el.title)
+    })
+    assert.deepEqual(clipped, [], 'postcard controls at ' + width + '×' + height)
+  }
+  for (const width of [866, 674, 568, 480]) {
+    for (const height of [320, 151, 83]) await check(width, height)
+  }
+  await page.fill('#wish-text', '元旦快乐！'.repeat(20))
+  await check(568, 83)
+  await page.tap('#choose-stamp button:last-child')
+  await check(568, 320)
+  await page.tap('#seal')
+  await page.waitForSelector('#mailbox', { state: 'hidden' })
+  if (!(await page.isVisible('#open-card'))) await page.tap('#more-tools')
+  await page.tap('#open-card')
+  await page.waitForSelector('#card-close')
+  await check(480, 320)
+  await check(568, 320)
+  assert.equal(await page.getAttribute('#stationery', 'data-stamp'), '3')
+  assert.equal(await page.inputValue('#wish-text'), '元旦快乐！'.repeat(20))
+  await page.tap('#card-close')
+}
+
 async function world() {
   const server = await createServer({
     mode: 'debug',
@@ -201,6 +251,7 @@ async function world() {
     await page.click('#belt [data-item="sakura"]')
     assert.equal(await page.evaluate(() => game.pack.hand), 'sakura', 'mouse still works after touch')
     await landscape(page)
+    await postcard(page)
     assert.deepEqual(errors, [])
     console.log(
       'OK world touch: joystick, crouch, lantern, slots, camera, jump, independent release, cancel, single taps, mouse'
