@@ -63,8 +63,9 @@ test('existing bag and wave keys survive both new defaults, including a second s
     assert.equal(current.command('End'), 'KeyF')
     assert.equal(current.command('Backslash'), 'KeyP')
     assert.equal(current.command('F8'), 'End')
-    assert.equal(current.command('KeyB'), 'Quote')
-    assert.equal(current.code('Quote'), 'KeyB')
+    assert.equal(current.command('F2'), 'Quote')
+    assert.equal(current.code('Quote'), 'F2')
+    assert.equal(current.command('KeyB'), '')
   }
   keys.reset()
   assert.equal(keys.command('Quote'), 'Quote')
