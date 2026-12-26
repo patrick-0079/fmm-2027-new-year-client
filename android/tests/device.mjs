@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { strict as assert } from 'node:assert'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { choose, getHome, journey, accountCount } from '../../app/tests/journey.mjs'
+import { choose, getHome, journey, accountCount, takePhoto } from '../../app/tests/journey.mjs'
 import { watch } from '../../tests/browser-support.mjs'
 
 const serial = process.env.ANDROID_SERIAL || ''
@@ -112,6 +112,20 @@ async function native() {
   )
   console.log('PASS Android Keystore, album export, system Back, full screen, pause and resume')
 }
+function gardenPhotos() {
+  return adb(
+    'shell',
+    'content',
+    'query',
+    '--uri',
+    'content://media/external/images/media',
+    '--projection',
+    '_id:width:height:_size:relative_path:is_pending:mime_type'
+  )
+    .split(/\r?\n/)
+    .filter((line) => line.includes('relative_path=Pictures/芙芙的跨年夜/') && line.includes('is_pending=0'))
+    .map((line) => line.slice(line.indexOf('_id=')))
+}
 async function touchGame(view) {
   await view.waitForSelector('#joystick')
   await view.waitForSelector('#jump')
@@ -144,6 +158,14 @@ async function touchGame(view) {
   }
   await view.waitForFunction(() => !document.querySelector('#knob').style.transform)
   console.log('PASS two-finger movement and jump, touch release')
+  const before = gardenPhotos()
+  const [width, height] = await takePhoto(view)
+  const added = gardenPhotos().filter((line) => !before.includes(line))
+  assert.equal(added.length, 1)
+  assert(added[0].includes('width=' + width + ', height=' + height + ','))
+  assert(added[0].includes('mime_type=image/png'))
+  assert(Number(added[0].match(/_size=(\d+)/)?.[1]) > 0)
+  console.log('PASS shutter writes one full-resolution PNG to the system photo album')
 }
 async function exitGame() {
   await back()
