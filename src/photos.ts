@@ -44,6 +44,9 @@ export function cameraUI(game: Game, actions: Actions) {
   const previous = byId<HTMLButtonElement>('older')
   const next = byId<HTMLButtonElement>('newer')
   const download = byId<HTMLButtonElement>('download-photo')
+  const savePhoto = getHost()?.savePhoto
+  const exportAction = savePhoto ? '导出' : '下载'
+  if (savePhoto) download.querySelector('span')!.textContent = '导出 PNG'
   const remove = byId<HTMLButtonElement>('remove-photo')
   const isOpen = () => panel.open && !byId('photo-page').hidden
   let url = '',
@@ -118,8 +121,10 @@ export function cameraUI(game: Game, actions: Actions) {
     byId('photo-size').textContent = photo.width + ' × ' + photo.height
     download.disabled = remove.disabled = false
     message.textContent = album.temporary(id)
-      ? '未能写入浏览器存储，这张照片仅本次可见，请及时下载。'
-      : '照片保存在此浏览器中，清除网站数据前请先下载。'
+      ? '这张照片仅本次可见，请及时' + exportAction + '。'
+      : savePhoto
+        ? '照片保存在应用内。清除数据或卸载前请先导出。'
+        : '照片保存在此浏览器中，清除网站数据前请先下载。'
   }
   async function load(at?: number) {
     reset()
@@ -139,7 +144,7 @@ export function cameraUI(game: Game, actions: Actions) {
       ? '正在保存新照片…'
       : readable
         ? '相册中还没有照片。'
-        : '浏览器存储不可用，拍照后请下载保存。'
+        : '本机存储不可用，拍照后请' + exportAction + '保存。'
   }
   function navigate(direction: number) {
     if (index + direction >= 0 && index + direction < ids.length) void show(index + direction)
@@ -176,11 +181,10 @@ export function cameraUI(game: Game, actions: Actions) {
       '-' +
       selected.time.replaceAll(':', '-').replace('T', '_') +
       '.png'
-    const save = getHost()?.savePhoto
-    if (save) {
+    if (savePhoto) {
       const current = selected
       download.disabled = true
-      void save(current.blob, filename)
+      void savePhoto(current.blob, filename)
         .then((saved) => {
           if (selected === current) message.textContent = saved ? '已导出这张照片。' : '已取消导出。'
         })
@@ -361,12 +365,16 @@ export function cameraUI(game: Game, actions: Actions) {
         if (isOpen()) return load()
         clearPreview()
         if (finder.hidden || byId('hud').hidden) {
-          actions.tip(permanent ? '已拍下照片，按 K 查看' : '照片仅本次可见，按 K 下载保存')
+          const touch = document.body.classList.contains('touch')
+          if (permanent) actions.tip(touch ? '已拍下照片，可在相册查看' : '已拍下照片，按 K 查看')
+          else actions.tip('照片仅本次可见，' + (touch ? '请到相册' : '按 K ') + exportAction + '保存')
           return
         }
         thumbURL = URL.createObjectURL(blob)
         thumb.src = thumbURL
-        preview.querySelector('span')!.textContent = permanent ? '已存入相册' : '仅本次可见 · 请下载'
+        preview.querySelector('span')!.textContent = permanent
+          ? '已存入相册'
+          : '仅本次可见 · 请' + exportAction
         preview.hidden = false
         fade = window.setTimeout(clearPreview, permanent ? 3480 : 8150)
       }, 'image/png')
