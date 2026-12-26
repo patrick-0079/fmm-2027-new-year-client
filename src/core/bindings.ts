@@ -178,7 +178,7 @@ export function physicalKey(e: { code: string; key: string }) {
 function supported(b: Binding, code: string) {
   if (code === b.code) return true
   if (
-    !/^(?:Key[A-Z]|Digit[0-9]|Arrow(?:Up|Down|Left|Right)|Space|Home|End|PageUp|PageDown|Insert|F8|Backquote|BracketLeft|BracketRight|Minus|Equal|Comma|Period|Slash|Backslash|Semicolon|Quote)$/.test(
+    !/^(?:Key[A-Z]|Digit[0-9]|Arrow(?:Up|Down|Left|Right)|Space|Home|End|PageUp|PageDown|Insert|F[28]|Backquote|BracketLeft|BracketRight|Minus|Equal|Comma|Period|Slash|Backslash|Semicolon|Quote)$/.test(
       code
     )
   )
@@ -228,7 +228,7 @@ export class Keymap {
         if (!action || this.overrides.has(id)) continue
         const old = this.conflict(action, action.code)
         if (!old) continue
-        const free = ['F8', 'Backslash', old.code, ...actions.map((b) => b.code)].find(
+        const free = ['F8', 'F2', old.code, ...actions.map((b) => b.code)].find(
           (code) => supported(action, code) && !this.conflict(action, code)
         )
         if (free) this.overrides.set(id, free)
