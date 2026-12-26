@@ -63,7 +63,8 @@ async function spectator(wears) {
   await p.waitForSelector('#hud:visible', { timeout: 25000 })
   assert.deepEqual(client.gifts, [wears, wears])
   await p.waitForFunction(() => window.game?.worldLoaded && game.syncWorldTime)
-  await p.keyboard.press('m')
+  assert.equal(await p.getAttribute('#sound', 'aria-pressed'), 'true')
+  await p.keyboard.press('ArrowUp')
   await p.waitForFunction(() => audio.synth?.ctx.state === 'running')
   await p.evaluate((wears) => {
     game.go('garden', wears ? 0 : 1.65, wears ? 6 : 9.6, wears ? Math.PI : -0.25, 0.038)

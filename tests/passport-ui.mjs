@@ -129,6 +129,9 @@ try {
     }
   })
   await click('#pass-play')
+  assert.equal(await page.innerText('#item-name'), first.goals[2].name)
+  assert.equal(await page.evaluate(() => window.souvenirCount), 0)
+  await click('#use-slot')
   await closed()
   assert.equal(await page.evaluate(() => game.passport.pinned), first.goals[2].id)
   assert.equal(await page.evaluate(() => window.souvenirCount), 1)
@@ -172,7 +175,7 @@ try {
     assert.equal(await page.evaluate(() => game.passport.equipped), chapter.id)
     await key('Quote')
     await open()
-    assert.equal(await page.innerText(prize), '取下')
+    assert.equal(await page.innerText(prize), '看背包')
   }
   assert.ok(await page.evaluate(() => game.passport.complete))
   for (const [width, height] of [
@@ -193,6 +196,8 @@ try {
     game.pitch = 0.26
   })
   await page.tap('#pass-parade')
+  assert.equal(await page.innerText('#item-name'), '星鲸巡游')
+  await page.tap('#use-slot')
   await closed()
   await page.waitForFunction(() => game.celebrationAge < 4)
   await page.waitForFunction(
@@ -203,13 +208,16 @@ try {
   assert.ok(await page.evaluate(() => game.celebrationAge >= 1.86))
   await open()
   await click(prize)
+  assert.equal(await page.innerText('#item-name'), chapters.at(-1).reward)
+  await click('#stow-slot')
   assert.equal(await page.evaluate(() => game.passport.equipped), null)
-  await click(prize)
+  await click('#use-slot')
   await closed()
   await open()
   await click('#pass-hare')
   await click(goal(chapters[0].goals[0].id))
   await click('#pass-play')
+  await click('#use-slot')
   await closed()
   await page.waitForFunction(() => !!JSON.parse(localStorage.getItem('fufu2027.passport'))?.pinned)
   await enter()

@@ -165,6 +165,8 @@ export function playerHooks(
         if (g.wardrobe.wearProblem === fn) g.wardrobe.wearProblem = undefined
       }
     },
+    readPack: () => g.pack.layout(),
+    arrangePack: (layout: unknown) => g.pack.temporary && g.pack.arrange(layout),
     readCollection: () => {
       const items = g.pack.readCollection(g.pieces)
       const journey = g.passport.save().marks
@@ -173,6 +175,7 @@ export function playerHooks(
     restoreCollection: (value: Partial<Collection>) => {
       if (!g.pack.temporary || !g.pack.restoreCollection(value, g.pieces)) return false
       for (const mark of value.journey ?? []) g.passport.collect(mark, true)
+      g.pack.syncJourney(g.passport)
       g.dreamBook.reconcile(g)
       onProgress?.()
       return true

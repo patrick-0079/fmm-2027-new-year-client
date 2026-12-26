@@ -55,7 +55,7 @@ try {
   await key('b')
   await show('backpack')
   await snap('bag')
-  assert.equal(await page.locator('#storage .slot').count(), 54)
+  assert.equal(await page.locator('#storage .slot').count(), 90)
   assert(!((await page.innerText('#backpack')) + (await page.innerText('#belt'))).includes('∞'))
   await key('PageDown')
   await key('PageDown')

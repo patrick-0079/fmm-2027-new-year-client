@@ -27,6 +27,7 @@ import {
   isLantern,
   isWand,
   isTrinket,
+  isJourneyItem,
   type Lantern,
   type Slot,
 } from './inventory.ts'
@@ -413,20 +414,24 @@ export function player(scene: T.Scene, camera: T.Camera, u: Uniforms) {
       }
       const sway = reduced ? 0 : bob
       const arm = limbs[0]
+      const offer = !spark && isJourneyItem(held)
       if (held || spark) {
-        arm.rotation.x = -1.154 + 0.094 * stride
+        arm.rotation.x = (offer ? -1.281 : -1.154) + 0.094 * stride
         // Swing the right wrist clear of the hair in the chase camera.
-        arm.rotation.z -= spark ? 0.439 : 0.248
+        arm.rotation.z -= spark ? 0.439 : offer ? 0.49 : 0.248
       }
       arm.rotation.x = arm.rotation.x * (1 - arc) - arc * 1.679 - 0.322 * cross
       arm.rotation.y = arc * 0.367
       arm.rotation.z -= 0.241 * arc
       const hx = Math.min(0.42, aspect * 0.18)
-      hand.position.set(hx - 0.147 * arc, -0.367 + sway * 0.17 + 0.069 * arc, -0.074 - 0.146 * arc)
+      // Offer a souvenir forward. The full sideways punching arc would
+      // take it past the left edge of a portrait view.
+      const swing = offer ? 0.286 * arc : arc
+      hand.position.set(hx - 0.147 * swing, -0.367 + sway * 0.17 + 0.069 * swing, -0.074 - 0.146 * arc)
       hand.rotation.set(
-        1.881 + sway * 0.42 + wave * 0.261 - 0.209 * arc + 0.158 * cross,
-        -0.303 + 0.466 * arc,
-        0.074 - 0.401 * arc
+        1.881 + sway * 0.42 + wave * 0.261 - 0.209 * swing + (offer ? 0.028 : 0.158) * cross,
+        -0.303 + 0.466 * swing,
+        0.074 - 0.401 * swing
       )
       tool.visible = !!held && !first && !spark
       toolFirst.visible = !!held && first && !spark
@@ -436,6 +441,14 @@ export function player(scene: T.Scene, camera: T.Camera, u: Uniforms) {
           .applyEuler(arm.rotation)
           .add(arm.position)
         tool.rotation.set(-0.262 - 0.632 * arc, 0.21 * arc, 0.153 - 0.137 * arc)
+        if (offer && first) {
+          // Keep the grip inside the frustum even with short arms, long
+          // legs or a wide screen. Move the whole sleeve with the hand.
+          const reach = hand.scale.y - 0.815
+          hand.position.x -= Math.min(0.062, Math.max(0, (aspect - 1) * 0.055))
+          hand.position.y += Math.min(0.019, Math.max(0, (aspect - 1) * 0.031)) - reach * 0.177
+          hand.position.z += reach * 0.53 - 0.071
+        }
         toolFirst.position
           .set(0, -0.553, 0.046)
           .multiply(hand.scale)
@@ -444,7 +457,16 @@ export function player(scene: T.Scene, camera: T.Camera, u: Uniforms) {
         toolFirst.rotation.set(-0.328 - 0.691 * arc, -0.147 + arc * 0.41, -0.154 + arc * 0.22)
         toolFirst.scale.setScalar(isRocket(held) ? 0.492 : 0.62)
         if (isDisplay(held)) toolFirst.scale.setScalar(0.53)
-        if (isTrinket(held)) {
+        if (offer) {
+          // Tilt the keepsake towards the eyes while its grip stays on the
+          // wrist. Leave the centre of the view clear for aiming a charm.
+          tool.rotation.set(-0.14 - 0.45 * arc, -0.31 + 0.43 * arc, 0.115 - 0.14 * arc)
+          toolFirst.position.x -= 0.026
+          toolFirst.position.y += 0.04
+          toolFirst.position.z -= 0.024
+          toolFirst.rotation.set(-0.157 - 0.23 * arc, -0.31 + 0.16 * arc, 0.066 - 0.19 * arc)
+          toolFirst.scale.setScalar(Math.min(0.557, aspect * 0.983, 0.365 + 0.109 * aspect))
+        } else if (isTrinket(held)) {
           const twist = (held === 'drum' ? 1.07 : 0.66) * Math.sin(6 * Math.PI * arc) * arc
           tool.rotation.y += twist
           toolFirst.rotation.y += twist

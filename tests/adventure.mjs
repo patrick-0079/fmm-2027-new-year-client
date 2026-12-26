@@ -74,9 +74,8 @@ try {
     game.quality = 'low'
     game.resize()
   })
-  await key('m')
-  await wait(() => audio.synth?.ctx.state === 'running')
   await p.mouse.click(540, 336)
+  await wait(() => audio.synth?.ctx.state === 'running')
   await wait(() => document.pointerLockElement === document.querySelector('#world'))
   // The browser may set pointerLockElement one task before it emits
   // pointerlockchange. Wait for the game's event handler to show the reticle.
@@ -173,8 +172,8 @@ try {
       .getImageData(0, 0, 338, 442)
       .data.some((v) => v > 10)
   )
-  assert.equal(await p.locator('#storage .slot:visible').count(), 54)
-  assert.equal(await p.locator('#storage .slot').count(), 54)
+  assert.equal(await p.locator('#storage .slot:visible').count(), 90)
+  assert.equal(await p.locator('#storage .slot').count(), 90)
   assert.equal(await p.locator('#hotbar .slot').count(), 9)
   console.log('PASS 鼠标锁定、移动、双视角挥手、~ 释放、全屏、跳跃、C 切换和 Ctrl 按住潜行')
   await put(1, 20)
@@ -241,13 +240,13 @@ try {
     game.quality = 'low'
     game.resize()
   })
-  await key('m')
+  assert.equal(await p.getAttribute('#sound', 'aria-pressed'), 'true')
   await visit('pyro')
   assert.equal(await p.innerText(qty), '')
   await visit('tailor')
   assert.ok(await p.isVisible('#wardrobe'))
   await key('y')
-  console.log('PASS 63 格拖动和快捷键，试穿、穿戴、无限物品、持久化，烟花避障与三层小屋')
+  console.log('PASS 99 格拖动和快捷键，试穿、穿戴、无限物品、持久化，烟花避障与三层小屋')
   await warp('钟楼大门')
   await walk('w', () => game.pos.z > 72.533)
   await walk('d', () => game.pos.x < -3.729)

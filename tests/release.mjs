@@ -60,7 +60,7 @@ try {
   await page.waitForSelector('#options:visible')
   await key('x')
   await key('b')
-  assert.equal(await page.locator('#backpack .slot').count(), 63)
+  assert.equal(await page.locator('#backpack .slot').count(), 99)
   assert.equal(await page.locator('#backpack [data-item="spring"]').count(), 0)
   await key('y')
   await key('ArrowRight')

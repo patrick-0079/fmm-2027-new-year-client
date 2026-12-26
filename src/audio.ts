@@ -50,32 +50,68 @@ export class GardenSound {
   private variant = 0
   private lastAction = -1
   private rng = seeded(20270101)
+  private focused = false
+  // A page may be waiting for a gesture even though the player wants sound.
+  private wanted: boolean
+  constructor(enabled = true) {
+    this.wanted = enabled
+  }
   get enabled() {
-    return !!this.synth
+    return this.wanted
+  }
+  private get audible() {
+    return this.focused && this.synth?.ctx.state === 'running' ? this.synth : undefined
   }
   toggle() {
-    if (this.synth) {
-      this.synth.off()
-      this.synth = undefined
+    if (this.wanted) {
+      this.wanted = false
+      this.release()
     } else {
-      const s = (this.synth = new Synth())
-      s.levels(this.music, this.sfx)
-      this.last = NaN
-      this.lastAction = -1
-      this.nextBed = 0
-      this.nextBeat = 0.45
-      this.air = this.steps = 0
-      void s.ctx.resume()
+      this.play()
+      this.wanted = true
       this.action('on')
     }
     return this.enabled
   }
+  release(immediate = false) {
+    const s = this.synth
+    if (!s) return
+    this.synth = undefined
+    s.ctx.onstatechange = null
+    s.off(immediate || s.ctx.state !== 'running')
+  }
+  private play() {
+    if (!this.focused) return
+    if (!this.synth || this.synth.ctx.state === 'closed') {
+      const s = (this.synth = new Synth())
+      s.levels(this.music, this.sfx)
+      s.ctx.onstatechange = () => {
+        // A pending autoplay request can finish after the app goes to sleep.
+        if (!this.focused && s.ctx.state === 'running') void s.ctx.suspend().catch(() => {})
+      }
+      this.last = NaN
+      this.lastAction = -1
+      this.nextBed = this.echo = this.musicBoxEnds = 0
+      this.nextBeat = 0.45
+      this.air = this.steps = 0
+    }
+    void this.synth.ctx.resume().catch(() => {})
+  }
+  unlock(resuming = false) {
+    if (!this.wanted || !this.focused || (!resuming && this.audible)) return
+    try {
+      this.play()
+    } catch {
+      // Some WebViews defer even the AudioContext constructor until a gesture.
+    }
+  }
   focus(visible: boolean) {
-    if (!this.synth) return
+    this.focused = visible
     if (visible) {
       this.last = NaN
-      void this.synth.ctx.resume()
-    } else void this.synth.ctx.suspend()
+      // Queue the resume behind a suspend that may still be in flight.
+      this.unlock(true)
+    } else void this.synth?.ctx.suspend().catch(() => {})
   }
   levels(music: number, sfx: number) {
     this.music = music / 100
@@ -84,7 +120,7 @@ export class GardenSound {
   }
   private musicBoxEnds = 0
   action(id: string, win = false, state?: State) {
-    const s = this.synth
+    const s = this.audible
     if (!s || s.now - this.lastAction < 0.103) return
     this.lastAction = s.now
     if (state && activitySound(s, id, state)) return
@@ -236,7 +272,7 @@ export class GardenSound {
   }
 
   discovery(key: Secret) {
-    const s = this.synth
+    const s = this.audible
     if (!s) return
     if (key === 'aurora') {
       for (let i = 0; i < 3; i++) {
@@ -253,7 +289,7 @@ export class GardenSound {
   }
   // One sample per cue, shared across repeated bursts.
   toy(cue: Cue, pan: number, v: number, remote = false) {
-    const s = this.synth
+    const s = this.audible
     if (s && this.sfx > 0) s.fireworks.play(cue, pan, v, s.now, remote ? 'visitor' : 'local')
   }
 
@@ -385,11 +421,12 @@ export class GardenSound {
     return true
   }
   interlude(g: Game) {
-    if (this.synth) this.playScore(this.synth, g)
+    const s = this.audible
+    if (s) this.playScore(s, g)
   }
   frame(g: Game, seconds: number, dt: number) {
-    const s = this.synth
-    if (!s || s.ctx.state !== 'running') return
+    const s = this.audible
+    if (!s) return
     const { x, z } = g.gala?.camera?.position ?? g.pos
     this.ambience(s, g)
     this.feet(s, g, dt)
