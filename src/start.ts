@@ -612,14 +612,16 @@ export async function start(options: RuntimeOptions = {}) {
     return true
   }
   function run(key: string) {
-    if (transitioning || game.play.inputBlocked) return
+    if (transitioning) return
     if (key === 'Insert') {
+      if (game.gala.blocked(game)) return
       if (!galaTime(skyTime)) return tip('跨年倒数开始后，就能切换观景镜头')
       if (game.dreamBook.turning || game.takingPhoto) return
       controls.clearMotion()
       game.gala.toggle(game, skyTime)
       return
     }
+    if (game.play.inputBlocked) return
     if (game.gala.active && key !== 'KeyM' && key !== 'KeyZ') {
       game.gala.close()
       if (key === 'KeyX' || key.startsWith('Mouse')) return
@@ -859,7 +861,7 @@ export async function start(options: RuntimeOptions = {}) {
       finale.hidden = !remaining
       finale.querySelector('b')!.textContent = remaining
     }
-    balcony.hidden = !galaTime(skyTime) || game.play.inputBlocked || game.takingPhoto
+    balcony.hidden = !galaTime(skyTime) || game.gala.blocked(game) || game.takingPhoto
     if (hud.classList.contains('overlook') !== gazing) {
       hud.classList.toggle('overlook', gazing)
       balcony.setAttribute('aria-pressed', String(gazing))

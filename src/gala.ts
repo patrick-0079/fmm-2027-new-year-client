@@ -109,6 +109,13 @@ export class Gala {
   private last = Infinity
   private previous = Infinity
 
+  // An intermission can keep the player's hands locked while yielding just
+  // the sky camera. Any other input lock still takes priority.
+  intermission?: () => boolean
+  blocked(g: Game) {
+    return g.play.inputBlocked && !this.intermission?.()
+  }
+
   get active() {
     return !!this.seat
   }
@@ -150,7 +157,7 @@ export class Gala {
     if (
       !galaTime(seconds) ||
       seconds < this.last - 0.5 ||
-      g.play.inputBlocked ||
+      this.blocked(g) ||
       g.takingPhoto ||
       g.dreamBook.turning
     ) {
