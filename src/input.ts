@@ -2,6 +2,7 @@ import { gameKeys } from './keyboard.ts'
 import { command, textInput } from './bindings.ts'
 import { neutral } from './game.ts'
 import { bindPress } from './press.ts'
+import { getHost } from './host.ts'
 import { clamp } from './rules.ts'
 
 export const byId = <E extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as E
@@ -30,7 +31,7 @@ export function bindControls(
   const menu = () => panel.open || overlay || document.getElementById('debug')?.hidden === false
   // The browser does not expose its gesture preference. Warn on a risky
   // hold or drag, including relative motion while the pointer is locked.
-  let warned = false
+  let warned = getHost()?.native === true
   let right: { x: number; y: number; timer: number } | undefined
   function endRight() {
     if (right) clearTimeout(right.timer)
@@ -57,7 +58,7 @@ export function bindControls(
     pending = false
     freeLook = true
     sight()
-    if (!quiet) tip('浏览器限制了鼠标锁定。按 ~ 释放，也可以拖动画面或用方向键')
+    if (!quiet) tip('未能锁定鼠标。按 ~ 释放，也可以拖动画面或用方向键')
   }
   function lock(fromPointer = false, silent = false) {
     if (menu() || document.hidden || aiming() || pending) return
@@ -92,10 +93,22 @@ export function bindControls(
     stick.hidden = jumpButton.hidden = !active
   }
   touch(hasTouch())
+  // A keyboard shortcut may have hidden movement controls. A tap on a HUD
+  // button should restore them without requiring a second tap on the world.
+  // Wait for click so changing the layout cannot move a target mid-press.
+  window.addEventListener(
+    'click',
+    (event) => {
+      if (stick.hidden && event instanceof PointerEvent && event.pointerType === 'touch') touch(true)
+    },
+    true
+  )
   window.addEventListener(
     'keydown',
     (e) => {
-      if (!e.isComposing && !e.ctrlKey && !e.altKey && !e.metaKey && stickId === -1 && !stick.hidden)
+      // An IME or a physical keyboard used to edit a field is not a switch
+      // away from the on-screen movement controls.
+      if (!textInput(e) && !e.ctrlKey && !e.altKey && !e.metaKey && stickId === -1 && !stick.hidden)
         touch(false)
     },
     true

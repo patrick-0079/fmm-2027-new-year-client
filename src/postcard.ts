@@ -82,7 +82,7 @@ export function postOffice(open: (page: string) => void, close: () => void, post
     info.textContent = view
       ? stored
         ? '这张贺卡已保存在本机。回到迎新小镇的邮局可以重写。'
-        : '浏览器未允许保存，贺卡会保留到这次散步结束。'
+        : '无法保存到本机，贺卡会保留到这次散步结束。'
       : (card ? '再次投递会替换上一张贺卡。' : '写几句话，选一枚喜欢的邮票。') +
         '贺卡只保存在本机，点击上方的信封即可重读。'
     open('mailbox')

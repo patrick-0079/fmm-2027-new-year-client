@@ -9,8 +9,8 @@ import './guide.css'
 const seen = new Set<GameId>()
 let opened: { game: GameId; close: (remember?: boolean) => void } | undefined
 export const readingGuide = () => !!opened
-export function closeGuide(id?: GameId) {
-  if (opened && (!id || opened.game === id)) opened.close()
+export function closeGuide(id?: GameId, remember = false) {
+  if (opened && (!id || opened.game === id)) opened.close(remember)
 }
 export function firstVisit(game: GameId) {
   if (seen.has(game) || opened || document.querySelector('dialog[open]')) return
