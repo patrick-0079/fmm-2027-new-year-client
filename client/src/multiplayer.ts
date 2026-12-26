@@ -174,29 +174,30 @@ export function multiplayer(platform: MultiplayerPlatform): GameHandle {
   const cancelExit = () => {
     clearInterval(checking)
     clearTimeout(enableExit)
+    force.onclick = null
     if (saving.open) saving.close()
   }
   stay.onclick = cancelExit
   saving.oncancel = cancelExit
-  function finishExit() {
-    cancelExit()
-    const panel = document.querySelector<HTMLDialogElement>('#panel')
-    if (panel?.open) panel.close()
-    signOut()
-  }
   function unsaved() {
     if (pack.pending && finds.size) return '收集进度和背包布局尚未保存'
     if (pack.pending) return '背包布局尚未保存'
     return finds.size ? '还有 ' + finds.size + ' 项收集未确认保存' : ''
   }
-  force.onclick = finishExit
-  reconnect.querySelector('button')!.onclick = leave.onclick = () => {
+  function requestExit(proceed: () => void) {
     if (saving.open) return
+    const finishExit = () => {
+      cancelExit()
+      const panel = document.querySelector<HTMLDialogElement>('#panel')
+      if (panel?.open) panel.close()
+      proceed()
+    }
     room?.flushProgress()
     if (!unsaved()) return finishExit()
     const current = session
     const title = saving.querySelector('strong')!
     force.disabled = true
+    force.onclick = finishExit
     enableExit = window.setTimeout(() => (force.disabled = false), 1200)
     const check = () => {
       if (session !== current || !saving.open) return cancelExit()
@@ -209,6 +210,7 @@ export function multiplayer(platform: MultiplayerPlatform): GameHandle {
     check()
     checking = window.setInterval(check, 100)
   }
+  reconnect.querySelector('button')!.onclick = leave.onclick = () => requestExit(signOut)
   button.onclick = () => {
     if (!room?.ready) return
     unblock ??= api.suspendInput()
@@ -423,6 +425,7 @@ export function multiplayer(platform: MultiplayerPlatform): GameHandle {
   door.show()
   screenNotice(() => api?.suspendInput())
   return {
+    requestExit,
     back() {
       if (saving.open) {
         cancelExit()

@@ -30,5 +30,7 @@ export type LaunchOptions =
 export interface GameHandle {
   // Give the current room first refusal before a host leaves the game.
   back?(): boolean
+  // Voluntary navigation waits for personal saves. Teardown itself cannot wait for user input.
+  requestExit?(proceed: () => void): void
   stop(): Promise<void>
 }
