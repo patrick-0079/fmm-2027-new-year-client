@@ -80,11 +80,11 @@ export class Monitor {
       panel.append(line)
       this.info.set(caption, value)
     }
-    const refresh = () => {
-      panel.querySelector('small')!.textContent = '只读　' + keyName('F3') + ' 收起'
-    }
-    onBindings(refresh)
-    refresh()
+    panel.addEventListener('click', () => {
+      if (panel.hasAttribute('data-tappable')) this.dismiss()
+    })
+    onBindings(() => this.caption())
+    this.caption()
     document.body.append(panel)
     window.addEventListener(
       'keydown',
@@ -112,15 +112,7 @@ export class Monitor {
         event.preventDefault()
         event.stopImmediatePropagation()
         if (event.repeat) return
-        this.active = !this.active
-        if (this.active) {
-          this.draw()
-          panel.hidden = false
-          panel.showPopover?.()
-        } else {
-          panel.hidePopover?.()
-          panel.hidden = true
-        }
+        if (!this.dismiss()) this.show()
       },
       true
     )
@@ -145,6 +137,26 @@ export class Monitor {
       }
       if (this.active) this.draw()
     }, 250)
+  }
+  private caption() {
+    this.panel.querySelector('small')!.textContent = this.panel.hasAttribute('data-tappable')
+      ? '只读　点按面板收起'
+      : '只读　' + keyName('F3') + ' 收起'
+  }
+  show(tappable = false) {
+    this.active = true
+    this.panel.toggleAttribute('data-tappable', tappable)
+    this.caption()
+    this.draw()
+    this.panel.hidden = false
+    this.panel.showPopover?.()
+  }
+  dismiss() {
+    if (!this.active) return false
+    this.active = false
+    this.panel.hidePopover?.()
+    this.panel.hidden = true
+    return true
   }
   attach(api: Hooks) {
     api.on('frame', () => this.frame())
@@ -193,9 +205,7 @@ export class Monitor {
     put('大厅 / 观战', this.refreshRate + ' / ' + this.spectatorRate)
     put(
       '网络',
-      navigator.onLine
-        ? ['浏览器在线', link?.effectiveType?.toUpperCase()].filter(Boolean).join(' · ')
-        : '离线'
+      navigator.onLine ? ['设备在线', link?.effectiveType?.toUpperCase()].filter(Boolean).join(' · ') : '离线'
     )
     put('在线人数', this.online ? String(this.online) + ' 人' : '—')
     put(

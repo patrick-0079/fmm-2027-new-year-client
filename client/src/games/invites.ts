@@ -161,10 +161,7 @@ export class RoomInvites {
     if (command(e, scope) === 'KeyX') {
       e.preventDefault()
       e.stopImmediatePropagation()
-      if (!e.repeat) {
-        if (this.dialog.open) this.close()
-        else this.reply(false)
-      }
+      if (!e.repeat) this.back()
     } else if (this.dialog.open && e.code !== 'F3') {
       // Native Tab, Enter and Space still work in the dialog. Suppress game controls underneath it.
       e.stopImmediatePropagation()
@@ -182,6 +179,12 @@ export class RoomInvites {
   }
   get isOpen() {
     return this.dialog.open
+  }
+  back() {
+    if (this.dialog.open) this.close()
+    else if (this.offer && this.access.available()) this.reply(false)
+    else return false
+    return true
   }
   open(game: GameId, key: number, code: number) {
     if (this.dialog.open) return

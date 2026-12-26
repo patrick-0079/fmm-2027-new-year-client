@@ -202,6 +202,11 @@ export function createDoor(stats: Monitor, platform: MultiplayerPlatform, action
   return {
     show,
     hide,
+    back() {
+      if (!dialog.open) return false
+      cancel()
+      return true
+    },
     settled: saved.settled,
     edit,
     renamed,

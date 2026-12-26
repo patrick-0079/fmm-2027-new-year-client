@@ -178,12 +178,19 @@ export class Arcade {
     }
   }
   private hideRanking = () => this.seats.removeAttribute('data-ranking')
+  back() {
+    if (this.directory.active) this.directory.close()
+    else if (!this.active || this.paused) return false
+    else if (this.seats.hasAttribute('data-ranking')) this.hideRanking()
+    else this.stop()
+    return true
+  }
   private key = (e: KeyboardEvent) => {
     if (readingGuide() || e.isComposing || isRebinding() || e.metaKey || e.altKey || e.ctrlKey) return
     if (this.directory.active) {
       if (!textInput(e) && command(e, contextOf(this.directory.root.dataset.game as GameId)) === 'KeyX') {
         e.preventDefault()
-        if (!e.repeat) this.directory.close()
+        if (!e.repeat) this.back()
       }
       e.stopImmediatePropagation()
       return
@@ -208,10 +215,7 @@ export class Arcade {
     if (k === 'KeyX') {
       e.preventDefault()
       e.stopImmediatePropagation()
-      if (!e.repeat) {
-        if (this.seats.hasAttribute('data-ranking')) this.hideRanking()
-        else this.stop()
-      }
+      if (!e.repeat) this.back()
     } else if (k === 'Tab' && this.painted?.ranking) {
       e.preventDefault()
       e.stopImmediatePropagation()
