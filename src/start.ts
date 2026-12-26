@@ -291,7 +291,7 @@ export async function start(options: RuntimeOptions = {}) {
     if (!byId('wardrobe').hidden && returnFromCloset) {
       const page = returnFromCloset
       returnFromCloset = ''
-      open(page)
+      open(page, true)
       return
     }
     if (goesToSettings()) {
@@ -365,7 +365,7 @@ export async function start(options: RuntimeOptions = {}) {
       game.reduced ? 0 : 277
     )
   }
-  function open(section = 'options') {
+  function open(section = 'options', returning = false) {
     collapseTools()
     controls.suspend()
     photos.cancel()
@@ -390,7 +390,6 @@ export async function start(options: RuntimeOptions = {}) {
           : '返回游戏'
     titleFor(byId('back'), backLabel, 'KeyX', section)
     panel.classList.toggle('photo-mode', section === 'photo-page')
-    if (section === 'backpack') pockets.open()
     const headings: Record<string, [string, string]> = {
       'emote-page': ['表情动作', 'heart'],
       'key-page': ['按键指南', 'keys'],
@@ -406,6 +405,7 @@ export async function start(options: RuntimeOptions = {}) {
     panel.querySelector('h2')!.textContent = heading[0]
     paint(byId('panel-icon'), heading[1])
     if (!panel.open) panel.showModal()
+    if (section === 'backpack') pockets.open(returning)
     if (section === 'map-page') map.open()
     if (section === 'photo-page') void photos.load()
     focusPage(byId(section))
@@ -659,6 +659,7 @@ export async function start(options: RuntimeOptions = {}) {
     close()
   }
   byId('bag-wardrobe').onclick = () => {
+    pockets.cancelDrag()
     returnFromCloset = 'backpack'
     open('wardrobe')
   }
