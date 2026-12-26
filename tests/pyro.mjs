@@ -22,6 +22,9 @@ try {
     game.clock.pause(true, Date.now())
     game.first = true
     game.quality = 'high'
+    // Particle feedback is independent of resolution. Keep screenshot cost
+    // out of the two controlled slow windows at the end of this test.
+    game.particles = 'high'
     game.resize()
   })
   for (const id of boxes) {
@@ -195,6 +198,8 @@ try {
     // Keep the same seven shells, poses, seeds and time. Feed only frame
     // cost samples to the automatic quality controller.
     game.quality = 'auto'
+    game.particles = 'auto'
+    const initialLevel = game.effectLevel
     const measure = (fps, frames) => {
       for (let n = 0; n < frames; n++) game.adapt(1 / fps)
       game.step(0, neutral(), Date.now())
@@ -205,8 +210,9 @@ try {
     const cap = game.toys.launch(game, 'sakura')
     const after = game.toys.active.map((q) => q.id)
     game.toys.clear()
-    return { max, cap, pressure, after }
+    return { max, cap, pressure, after, initialLevel }
   })
+  assert.equal(maximum.initialLevel, 0)
   assert.ok(maximum.max < 6144 && maximum.max > 700, maximum.max)
   assert.equal(maximum.cap, '')
   assert.deepEqual(maximum.after, ['comet', 'willow', 'frost', 'peony', 'willow', 'peony', 'sakura'])
