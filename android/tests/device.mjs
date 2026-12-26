@@ -167,6 +167,7 @@ try {
     offlineOnly: !online,
     two: !!process.env.FMM_TEST_B,
     onSolo: touchGame,
+    back,
     capture: shot,
   })
   assert.deepEqual(errors, [])
