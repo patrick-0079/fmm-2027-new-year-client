@@ -548,6 +548,36 @@
 .ice-code button {
   width: 100%;
 }
+@media (orientation: landscape) and (max-height: 340px) {
+  .ice-sheet.ice-code {
+    display: grid;
+    top: calc(50% + 14px);
+    width: min(520px, 94vw);
+    max-height: calc(100dvh - 30px);
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px 12px;
+    padding: 8px 12px 12px;
+  }
+  .ice-code :is(small, h2) {
+    display: none;
+  }
+  .ice-code label {
+    grid-column: 1 / -1;
+  }
+  #ice-code {
+    height: 44px;
+    margin: 0;
+    padding-block: 4px;
+    font-size: 20px;
+  }
+  .ice-code .arc-code button {
+    width: auto;
+    white-space: nowrap;
+    min-height: 44px;
+    font-size: 14px;
+  }
+}
 @media (max-width: 970px) {
   .ice-maps {
     grid-template-columns: repeat(3, 1fr);
