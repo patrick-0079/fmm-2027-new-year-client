@@ -303,6 +303,7 @@ export async function start(options: RuntimeOptions = {}) {
     tipBox.hidden = speech.hidden = true
   })
   let returnFromCloset = ''
+  const goesToSettings = () => !byId('bindings').hidden || (!byId('key-page').hidden && returnToOptions)
   const close = () => {
     if (!byId('wardrobe').hidden && returnFromCloset) {
       const page = returnFromCloset
@@ -310,7 +311,7 @@ export async function start(options: RuntimeOptions = {}) {
       open(page)
       return
     }
-    if (!byId('bindings').hidden || (!byId('key-page').hidden && returnToOptions)) {
+    if (goesToSettings()) {
       returnToOptions = false
       resetRecording()
       open('options')
@@ -396,7 +397,15 @@ export async function start(options: RuntimeOptions = {}) {
     panel.classList.toggle('bag-mode', section === 'backpack')
     panel.classList.toggle('wardrobe-mode', section === 'wardrobe')
     if (section === 'wardrobe') closet.open()
-    byId('back').setAttribute('aria-label', section === 'wardrobe' ? '取消试穿' : '返回游戏')
+    const backLabel =
+      section === 'wardrobe'
+        ? returnFromCloset
+          ? '取消试穿，返回背包'
+          : '取消试穿'
+        : goesToSettings()
+          ? '返回设置'
+          : '返回游戏'
+    titleFor(byId('back'), backLabel, 'KeyX', section)
     panel.classList.toggle('photo-mode', section === 'photo-page')
     if (section === 'backpack') pockets.open()
     const headings: Record<string, [string, string]> = {

@@ -62,6 +62,7 @@ try {
   assert.ok(!original.slots.some((s) => [...suits, 'clip', 'crown'].includes(s)))
   await keys('y')
   await visible('wardrobe')
+  assert.equal(await p.getAttribute('#back', 'title'), '取消试穿（X）')
   await p.waitForFunction(() => document.querySelectorAll('#ensemble-list canvas[width="208"]').length >= 11)
   assert.equal(await p.locator('#ensemble-list button:enabled').count(), 11)
   assert.ok(await choice('set', 'tide').isDisabled())
@@ -91,6 +92,7 @@ try {
 
   await keys('b', 'y')
   await visible('wardrobe')
+  assert.equal(await p.getAttribute('#back', 'aria-label'), '取消试穿，返回背包')
   await pick('set', 'plum')
   await keys('2')
   for (const [id, v] of Object.entries({
