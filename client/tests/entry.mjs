@@ -30,13 +30,33 @@ async function aboveKeyboard(page, selectors, minHeight = 0) {
   }
 }
 
-async function roomCodes(page) {
+async function roomCodes(page, input) {
   for (const game of ['mahjong', 'doudizhu', 'property', 'snow']) {
-    await page.click('#games-open')
+    const r = await page.locator('#games-open').boundingBox()
+    await input.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: r.x + r.width / 2, y: r.y + r.height / 2 }],
+    })
+    await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     await page.click('.game-choice[data-game=' + game + ']')
-    await page.click('.winter-book [data-wb=skip]')
     const snow = game === 'snow'
     const section = snow ? '.frost-lobby' : '.mj.' + game
+    const manual = page.locator('.winter-book[open]')
+    await manual.waitFor()
+    const pages = await manual.locator('.wb-dots i').count()
+    assert(pages > 1)
+    for (let i = 0; i < pages; i++) {
+      assert.doesNotMatch(await manual.innerText(), /WASD|鼠标|[左右]键|滚轮|按住 Tab|空格/)
+      await manual.locator('[data-wb=next]').click()
+    }
+    await page.click(section + (snow ? ' [data-ice=help]' : ' [data-mj=rules]'))
+    await manual.getByText('触屏操作', { exact: true }).click()
+    assert.equal(await manual.locator('kbd').count(), 0)
+    assert.match(
+      await manual.locator('article').innerText(),
+      { snow: /摇杆/, property: /双指/ }[game] ?? /计分按钮/
+    )
+    await manual.locator('[data-wb=close]').click()
     if (snow) await page.click('[data-mode=duel]')
     if (game === 'mahjong') {
       await page.click(section + ' [data-arc=browse]')
@@ -200,7 +220,7 @@ try {
     await page.setViewportSize({ width: 1280, height: 720 })
     await page.click('#room-cancel')
     console.log('PASS nickname field, validation and actions fit above landscape keyboard')
-    await roomCodes(page)
+    await roomCodes(page, keyboard)
     await keyboard.detach()
     await page.keyboard.press('F3')
     await page.waitForSelector('#network-monitor:visible')

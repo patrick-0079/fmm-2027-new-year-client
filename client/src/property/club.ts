@@ -288,7 +288,12 @@ export class PropertyClub {
     this.hidden = !this.hidden
     this.root.classList.toggle('st-clean', this.hidden)
     this.stage?.targets(-1, this.owners && !this.hidden)
-    if (this.hidden) this.note('按 ' + keyName('KeyH', 'property') + ' 或点右上角恢复界面')
+    if (this.hidden)
+      this.note(
+        document.body.classList.contains('touch')
+          ? '点右上角恢复界面'
+          : '按 ' + keyName('KeyH', 'property') + ' 或点右上角恢复界面'
+      )
   }
   back() {
     if (this.panel || this.aim >= 0) {
