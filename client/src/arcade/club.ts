@@ -33,6 +33,7 @@ type Access = {
   now: () => number
   notify: (message: string) => void
   dismiss: () => void
+  dismissWatchOverlay: (game: GameId) => boolean
   beforeBreak: () => void
   suspend: () => () => void
 }
@@ -182,7 +183,9 @@ export class Arcade {
     if (this.directory.active) this.directory.close()
     else if (!this.active || this.paused) return false
     else if (this.seats.hasAttribute('data-ranking')) this.hideRanking()
-    else this.stop()
+    // Native Back and the spectator shortcut must dismiss the current view
+    // before sending a request to leave the match.
+    else if (!this.access.dismissWatchOverlay(this.active.game)) this.stop()
     return true
   }
   private key = (e: KeyboardEvent) => {
