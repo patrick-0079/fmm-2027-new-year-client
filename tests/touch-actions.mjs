@@ -199,6 +199,10 @@ async function landscape(page) {
   await checkCameraLayout(page, '#tip')
   await page.setViewportSize({ width: 480, height: 320 })
   await page.waitForSelector('#tip', { state: 'hidden' })
+  if (await page.isVisible('#notice')) {
+    assert.match(await page.innerText('#notice'), /720p/)
+    await page.tap('#accept')
+  }
   await checkCameraLayout(page, '#camera-guide')
   await page.tap('#shutter')
   await page.waitForSelector('#last-shot')

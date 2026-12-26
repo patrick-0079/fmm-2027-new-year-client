@@ -304,7 +304,20 @@ export function cameraLimit(
   return max
 }
 
-export function deviceNotice(width: number, height: number, touch: boolean, phone: boolean) {
+export function deviceNotice(
+  width: number,
+  height: number,
+  touch: boolean,
+  phone: boolean,
+  display?: { width: number; height: number; scale: number }
+) {
+  // Browser chrome and split windows shrink the viewport. Judge HD against
+  // the screen itself, in device pixels and independent of orientation.
+  if (display && display.width > 0 && display.height > 0 && display.scale > 0) {
+    const short = Math.round(Math.min(display.width, display.height) * display.scale)
+    const long = Math.round(Math.max(display.width, display.height) * display.scale)
+    if (short < 720 || long < 1280) return 'resolution'
+  }
   if (phone) return 'phone'
   if (touch && height > width) return 'rotate'
   if (width / height < 4 / 3 - 0.005) return 'narrow'
