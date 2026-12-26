@@ -1,4 +1,4 @@
-import { hints, keyName, onBindings } from './bindings.ts'
+import { hints, keyName, onBindings, playHints } from './bindings.ts'
 import type { Portrait } from './fitting.ts'
 import { byId } from './input.ts'
 import { bindPress } from './press.ts'
@@ -169,7 +169,11 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     byId('item-name').textContent = id
       ? pack.name(id) + (pack.amount(id) ? ' × ' + pack.amount(id) : '')
       : '空格'
-    byId('item-info').textContent = hints(id ? describe(id)[1] : '把物品拖到这里。按 Y 打开衣橱换装。')
+    byId('item-info').textContent = id
+      ? playHints(describe(id)[1])
+      : document.body.classList.contains('touch')
+        ? '选中物品，再点这里放入。'
+        : hints('把物品拖到这里。按 Y 打开衣橱换装。')
     byId('item-info').hidden = id === 'camera'
     use.querySelector('span')!.textContent =
       id === 'camera'
