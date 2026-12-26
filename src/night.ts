@@ -198,14 +198,19 @@ export function stream(scene: T.Scene, u: Uniforms, x = 18.2, z = -10, width = 4
       }`,
       fragmentShader: `
       varying vec3 v;
-      uniform float uTime,uDay,uCottage,uSea;
+      uniform float uTime,uDay,uCottage,uSea,uHour,uDusk;
       uniform vec3 uFlash;
       uniform sampler2D uNoise;
-      float streak(vec3 eye,vec3 L,vec2 p,float chop){
-        vec2 ray=normalize(L.xz-eye.xz);
-        vec2 d=p-eye.xz;
-        float off=abs(d.x*ray.y-d.y*ray.x+chop*.69);
-        return exp(-off*6.)*smoothstep(0.,2.2,dot(d,ray))*max(0.,1.-abs(length(d)-distance(eye.xz,L.xz)*.69)*.103);
+      float streak(vec2 lamp,vec2 p,float chop){
+        vec2 toLight=lamp-cameraPosition.xz;
+        float reach=length(toLight);
+        vec2 ray=toLight/max(.05,reach);
+        vec2 d=p-cameraPosition.xz;
+        float off=d.x*ray.y-d.y*ray.x;
+        #ifdef OCEAN
+        off/=1.+.076*reach;
+        #endif
+        return exp(-abs(off+chop*.69)*6.)*smoothstep(0.,2.2,dot(d,ray))*max(0.,1.-abs(length(d)-reach*.69)*.103);
       }
       void main(){
         vec2 p=v.xz;
@@ -221,7 +226,46 @@ export function stream(scene: T.Scene, u: Uniforms, x = 18.2, z = -10, width = 4
           gl_FragColor=vec4(mix(surface,deeper,smoothstep(0.,33.,length(d)))+uFlash*.13,1.);
           return;
         }
-        #endif
+        // The first mip is bilinear even though the same noise texture uses
+        // nearest sampling on the blocks. Break the current into swells,
+        // crossing ripples and short, pixel-sized highlights as we fly over.
+        vec2 d=p-cameraPosition.xz;
+        float radius=length(d);
+        float footprint=max(length(dFdx(p)),length(dFdy(p)));
+        float near=1.-smoothstep(.043,.17,footprint);
+        float mid=1.-smoothstep(.18,.84,footprint);
+        vec2 cell=floor(p*vec2(6.,12.))/vec2(6.,12.);
+        vec3 swell=textureLod(uNoise,(p+vec2(.18,-.23)*uTime)/452.,1.).rgb-.5;
+        vec2 q=mix(p,cell,near)+swell.gb*1.83;
+        vec2 currents=textureLod(uNoise,(q*vec2(.39,1.46)+vec2(.23,.57)*uTime)/64.,1.).rg-.5;
+        vec2 chop=textureLod(uNoise,(cell*vec2(1.31,4.7)+vec2(-.38,1.16)*uTime)/64.,1.).gb-.5;
+        float ridge=currents.x*mid+chop.y*near;
+        float light=clamp(.49+1.33*swell.r+.62*ridge+.44*currents.y*mid,0.,1.);
+        vec3 night=mix(vec3(.029,.086,.263),vec3(.059,.48,.575),light);
+        vec3 noon=mix(vec3(.069,.366,.658),vec3(.313,.857,.863),light);
+        vec3 col=mix(night,noon,uDay);
+        float pearl=smoothstep(.218,.379,ridge+.34*chop.x*near);
+        col+=vec3(.234,.392,.379)*pearl;
+        // Reflected moon/sun and the lighthouse and ship's cabin lights.
+        float tilt=abs(cameraPosition.y-v.y)/max(radius,.05);
+        vec2 ray=d/max(radius,.05);
+        vec2 sun=normalize(vec2(cos((uHour-6.)*.262),-.63));
+        vec2 sky=normalize(mix(vec2(.043,-.999),sun,uDay));
+        float shine=max(0.,1.-4.7*length(ray-sky)+ridge*.6);
+        float mirrored=shine*shine*(1.-smoothstep(.12,.65,tilt));
+        float glitter=clamp(.18+ridge*1.1+chop.x*near+.91*pearl,0.,1.);
+        col+=vec3(.905,.78,.61)*mirrored*glitter;
+        float lamps=streak(vec2(-36.,129.),p,ridge)
+                   +streak(vec2(35.,162.),p,ridge);
+        col+=vec3(.975,.534,.205)*lamps*(.26+glitter)*(1.-uDay);
+        vec3 haze=mix(vec3(.122,.212,.47),vec3(.682,.809,.962),uDay);
+        haze=mix(haze,vec3(.966,.643,.569),.78*uDusk);
+        col=mix(col,haze,smoothstep(20.,133.,radius));
+        col+=uFlash*(.34+glitter);
+        // Blend into the actual sky before the far clip cuts across the bay.
+        float opacity=.82+.18*smoothstep(2.,17.,radius);
+        gl_FragColor=vec4(col,opacity*(1.-smoothstep(86.,153.,radius)));
+        #else
         vec2 uv=floor(p*vec2(6.,13.));
         float t=floor(uTime*9.)/128.;
         vec3 r=texture2D(uNoise,uv/128.+vec2(.0,-t)).rgb;
@@ -230,21 +274,17 @@ export function stream(scene: T.Scene, u: Uniforms, x = 18.2, z = -10, width = 4
         float chop=r.b-.5+.35*w;
         vec3 col=mix(vec3(.013,.117,.317),vec3(.034,.735,.834),wave+.18);
         col+=step(.65,wave)*vec3(.36,.51,.42);
-        float lamps=streak(cameraPosition,vec3(15.52,2.,-7.03),p,chop)+streak(cameraPosition,vec3(21.28,2.,-7.03),p,chop);
+        float lamps=streak(vec2(15.52,-7.03),p,chop)+streak(vec2(21.28,-7.03),p,chop);
         col+=vec3(1.,.514,.19)*lamps*(.48+r.x)*uCottage*(1.-uDay);
         col=mix(col,vec3(.307,.645,.744)+vec3(.065,.094,.086)*w,uDay*.774);
         col+=uFlash*(.56+r.g)*(.47+.53*cos(uv.x*1.95+chop));
-        // Blend subpixel glitter into broad ocean swells at the horizon.
+        // Fade fine stream ripples into the distance.
         float footprint=max(length(dFdx(p)),length(dFdy(p)));
         float farWater=smoothstep(.034,.177,footprint);
         float swell=sin(p.x*.213+uTime*.296)*.034+sin(p.y*.28-uTime*.63)*.046;
         vec3 sea=mix(vec3(.043,.179,.306),vec3(.262,.556,.734),uDay)+swell+uFlash*.47;
         col=mix(col,sea,farWater);
         col=mix(col,mix(vec3(.124,.218,.47),vec3(.671,.809,.968),uDay),smoothstep(26.,139.,distance(p,cameraPosition.xz)));
-        #ifdef OCEAN
-        float transparency=(1.-smoothstep(2.,17.,distance(p,cameraPosition.xz)))*.18;
-        gl_FragColor=vec4(col,1.-transparency);
-        #else
         gl_FragColor=vec4(col,1.);
         #endif
       }`,
