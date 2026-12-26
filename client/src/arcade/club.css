@@ -672,6 +672,15 @@ body.arc-paused
 body.arc-viewing:not(.arc-paused) #hud {
   visibility: hidden;
 }
+/* The status of the frozen table stays at the top, even on a short screen. */
+body.arc-paused > #watch-sky {
+  top: auto;
+  bottom: calc(15px + env(safe-area-inset-bottom, 0px));
+  z-index: 144;
+}
+body.arc-paused > #sky-count {
+  z-index: 143;
+}
 .ice-paths [data-arc='browse'] {
   --accent: #a0f6cf;
 }
