@@ -6,6 +6,12 @@
 
 按 B 打开背包，在「游园道具」里找到藏品、玩具和奇异烟花。支持快捷栏和触屏操作。每个账号的背包布局、选中位置、书页和合成进度单独保存。
 
+## 下载客户端
+
+[Android 10 及以上 · APK](https://github.com/patrick-0079/fmm-2027-new-year-client/releases/download/v2.0.0-main/FMM-Garden-2.0.0-android.apk)　·　[Windows x64 · MSI](https://github.com/patrick-0079/fmm-2027-new-year-client/releases/download/v2.0.0-main/FMM-Garden-2.0.0-windows-x64.msi)　·　[2.0.0 发布说明与 SHA-256 校验值](https://github.com/patrick-0079/fmm-2027-new-year-client/releases/tag/v2.0.0-main)
+
+安装后可直接选择「单机游玩」。多人同游时，向管理员获取 HTTPS 服务器地址和个人账号，在联机入口添加服务器。两个客户端都需要支持 WebGL 2。Android 包使用项目正式密钥签名，Windows 安装包未做代码签名，下载后请对照发布页校验文件。
+
 ## 运行应用
 
 安装 Node.js 24.12+，在项目根目录执行 `npm ci` 和 `npm run dev:app`。在本机浏览器打开 `http://127.0.0.1:4394`。使用 `npm run build:app` 构建离线资源。详见[连接服务器、账号管理与应用测试](app/README.md)。

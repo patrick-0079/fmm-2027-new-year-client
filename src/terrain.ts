@@ -80,6 +80,37 @@ export function paths(m: Motion) {
   landscape(p)
 }
 
+// The two streams meet the town below the north rail. Close the exposed
+// banks as far as the three approach bridges, below every walking surface.
+function streamBanks(p: Part) {
+  function bank(left: number, right: number, back: number, front: number) {
+    p.box((left + right) / 2, -0.44, (back + front) / 2, right - left, 0.728, front - back, 0xcbdaf3, SNOW)
+  }
+  bank(2.55, 16.12, 17.93, 19.92)
+  bank(20.23, 25.03, 15.43, 19.92)
+  bank(25.03, 31.44, 17.24, 19.92)
+  bank(36.56, 49.81, 17.24, 19.92)
+  bank(54.19, 59.44, 17.24, 19.92)
+  bank(15.73, 20.14, -70, -67.64)
+
+  // A stepped lip joins the pine inlet, whose surface is 9 cm lower.
+  p.box(15.82, -0.246, -50.4, 0.24, 0.182, 3.38, 0x70bbd4)
+  function rock(x: number, z: number, w: number, d: number) {
+    p.box(x, -0.236, z, w, 0.326 + w * 0.13, d, 0x727f95)
+    p.box(x, -0.054 + w * 0.065, z, w * 0.91, 0.072, d * 0.94, snow, SNOW)
+  }
+  for (const side of [-1, 1]) {
+    rock(18.12 + side * 1.42, -67.62, 1.73, 1.62)
+    rock(18.12 + side * 1.78, -66.48, 1.02, 1.14)
+    rock(16.19, -50.4 + side * 1.64, 0.72, 0.91)
+    for (let j = 0; j < 4; j++) {
+      const w = 0.7 + 0.24 * Math.cos(j * 1.72 + side)
+      rock(18.18 + 2.16 * side, 16.56 + 0.935 * j, w, 1.04)
+      rock(52 + 2.37 * side, 17.53 + 0.71 * j, 1.53 - w, 0.77)
+    }
+  }
+}
+
 function landscape(p: Part) {
   // Keep the harbour open to the south. The rear snowbanks and ridgeline
   // are beyond the walkable limits, including the long east-west walks.
@@ -112,6 +143,7 @@ function landscape(p: Part) {
   bank(-66, 60, 19, 81)
   bank(133, 41, 15, 88)
   bank(116, -3, 20, 42)
+  streamBanks(p)
   // A split arc leaves a low saddle behind the cottage and an unobstructed
   // southern horizon, even when viewed from a ferris wheel cabin.
   for (let j = 0; j < 2; j++) {
