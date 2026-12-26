@@ -75,7 +75,7 @@ export function createHooks(
   g: Game,
   blockInput: (blocked: boolean) => void,
   tip?: (message: string) => void,
-  onProfileChange?: () => void,
+  onProfileChange?: (scope?: object) => void,
   onProgress?: () => void
 ) {
   let pauses = 0

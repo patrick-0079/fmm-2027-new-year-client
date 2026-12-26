@@ -174,7 +174,7 @@ i[data-icon] {
 }
 #watch-sky {
   position: absolute;
-  top: calc(var(--safe-t, env(safe-area-inset-top, 0px)) + 83px);
+  top: calc(max(var(--edge), var(--safe-t, env(safe-area-inset-top, 0px))) + 56px);
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -200,9 +200,15 @@ i[data-icon] {
 .touch #watch-sky kbd {
   display: none;
 }
+@media (max-width: 600px) {
+  #hud:has(> :is(#bookmark, #ski-score):not([hidden])) #watch-sky[aria-pressed='false'] {
+    left: auto;
+    right: max(var(--edge), env(safe-area-inset-right));
+    transform: none;
+  }
+}
 @media (max-height: 490px) {
   #watch-sky {
-    top: calc(54px + env(safe-area-inset-top, 0px));
     padding: 6px 12px;
   }
 }

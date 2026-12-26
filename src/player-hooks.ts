@@ -10,8 +10,14 @@ import { withinReach } from './core/seats.ts'
 
 // Registrations apply to game actions only. A snapshot does not replay rewards,
 // sounds, dialogue, receipts or outbound commands.
-export function playerHooks(g: Game, bus: HooksBus, onProfileChange?: () => void, onProgress?: () => void) {
+export function playerHooks(
+  g: Game,
+  bus: HooksBus,
+  onProfileChange?: (scope?: object) => void,
+  onProgress?: () => void
+) {
   const state = g.session
+  const selections = new WeakMap<object, Pick<Game['passport'], 'pinned' | 'equipped'>>()
   const me = () => state.roster.get(state.actor)!
   function current(): Player {
     return { ...me(), hand: g.pack.hand, dress: publicDress(g.wardrobe.worn()) }
@@ -85,7 +91,7 @@ export function playerHooks(g: Game, bus: HooksBus, onProfileChange?: () => void
     g.play.adopt(next.carry)
     return true
   }
-  function resetPlayer() {
+  function resetPlayer(scope?: object) {
     bus.cancelPending()
     g.leaveSeat()
     g.tripod.clear()
@@ -96,9 +102,12 @@ export function playerHooks(g: Game, bus: HooksBus, onProfileChange?: () => void
     g.trinkets.update(g, null, 0)
     g.play.resetTrials()
     g.halt()
-    onProfileChange?.()
+    onProfileChange?.(scope)
   }
-  function useProfile(profile: Profile) {
+  // A host may reuse the same opaque object during a short reconnect.
+  // Without one, even two identical profiles are separate visits.
+  function useProfile(profile: Profile, scope: object = {}) {
+    if (!scope || typeof scope !== 'object') throw Error('Invalid profile scope')
     const next = readProfile(profile)
     if (!next || g.away || (g.zone !== 'dream' && !g.rides.active && g.modelProblem(next.dress.form)))
       throw Error('Invalid or obstructed player profile')
@@ -116,9 +125,11 @@ export function playerHooks(g: Game, bus: HooksBus, onProfileChange?: () => void
     g.trail.bestMs = 0
     const resumeBook = g.dreamBook.park(g)
     const before = g.play.pose()!
-    g.passport.restore({ version: 1, marks: next.collection.journey ?? [] })
+    // Restore validates pin and equip against the newly issued marks. Never
+    // cache progress here, even if the previous visit was still saving it.
+    g.passport.restore({ version: 1, marks: next.collection.journey ?? [], ...selections.get(scope) })
     g.dreamBook.restore(g.passport.bookmark())
-    resetPlayer()
+    resetPlayer(scope)
     state.replacePlayer({ ...current(), seat: null, tripod: null, carry: emptyCarry() })
     g.play.adopt(me().carry, true)
     let active = true
@@ -126,6 +137,8 @@ export function playerHooks(g: Game, bus: HooksBus, onProfileChange?: () => void
       if (!active) return
       active = false
       if (g.away) g.travel()
+      const { pinned, equipped } = g.passport
+      selections.set(scope, { pinned, equipped })
       release()
       g.passport.restore(journal)
       g.dreamBook.restore(book)
