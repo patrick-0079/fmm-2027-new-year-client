@@ -97,7 +97,7 @@ export async function capture() {
       'bag',
       '旅行背包',
       '初雪花园 · 整理行囊',
-      'B 或 I 打开背包，方向键选格，空格拿起或放下。按 Y 可直接进入衣橱。'
+      '按 B 打开背包，方向键选格，空格拿起或放下。按 Y 可直接进入衣橱。'
     )
     await key('PageDown')
     await still(
@@ -155,8 +155,10 @@ export async function capture() {
       '角色衣橱 · 定制',
       '选择上衣、裤裙、鞋子、帽子或背饰，自选款式、底色和花纹。用画笔点缀或直接用方向键和空格绘画，按 Z 撤销。'
     )
-    await key('f')
-    await key('f')
+    await key('x')
+    await p.waitForSelector('#backpack:visible')
+    await key('x')
+    await p.waitForSelector('#panel', { state: 'hidden' })
     await view(['garden', 0, 10, 0, 1.06], { suit: 'nova', slot: 1 })
     await key('q')
     await wait(() => game.toys.active.length > 0)
@@ -316,14 +318,14 @@ export async function capture() {
       'camera',
       '雪夜取景',
       '照相机 · 第一人称',
-      '按 P 拿出相机，右键或再按 P 拍照。保存的照片里不会出现取景框和第一人称手臂。'
+      '按 P 拿出相机，按 Q 拍照。保存的照片里不会出现取景框和第一人称手臂。'
     )
     await key('q')
     await p.waitForSelector('#last-shot:visible')
     await key('t')
     await wait(() => game.selfie && game.hero.root.visible)
     await p.waitForTimeout(500)
-    await key('p')
+    await key('q')
     await key('k')
     await wait(
       () =>
@@ -344,19 +346,18 @@ export async function capture() {
     })
     await key('u')
     await wait(() => game.tripod.viewing)
-    await key('n')
-    await key('p')
-    await p.waitForSelector('#cancel-capture:visible')
+    await p.waitForSelector('#tripod[aria-pressed=true]')
     await p.evaluate(() => {
       document.querySelector('#tip').hidden = true
     })
     await still(
       'tripod',
       '三脚架合影',
-      '照相机 · 定时拍照',
-      'U 架好相机，方向键调整取景。用 N 选定时，按 P 后可以走进画面。'
+      '照相机 · 支架取景',
+      '按 U 架好相机，方向键调整取景。用 WASD 走进画面，按 Q 拍照，按 T 切换机位。'
     )
-    await key('p')
+    await key('q')
+    await p.waitForSelector('#last-shot:visible')
     await key('u')
     await p.evaluate((source) => game.pack.swap(game.pack.slots.indexOf('camera'), source), cameraSlot)
     for (const [id, title, place, description, pose] of [
@@ -591,21 +592,26 @@ export async function capture() {
       '按 G 找到青色菱形标记的三件信物。靠近按 E 拾取，集齐后自动合成月光铃。'
     )
     await key('g')
-    await key('Tab')
+    await key('o')
+    await p.waitForSelector('#options:visible')
     await still(
       'settings',
       '画面与声音',
       '本机调试版 · 游戏设置',
-      'Tab 或 O 打开设置。用上下键选择，左右键调节。按 Tab 切换焦点，Enter 确认。'
+      '按 O 打开设置。用上下键选择，左右键调节。按 Tab 切换焦点，Enter 确认。'
     )
     await key('/')
+    await p.waitForSelector('#key-page:visible')
     await still(
       'keys',
       '按键指南',
       '本机调试版 · 快捷键',
-      '按 / 或 ? 查看按键指南，按 F 回到游戏。长面板可以用 Page Up 和 Page Down 翻页。'
+      '按 / 查看按键指南，按 X 返回上一级。长面板可以用 Page Up 和 Page Down 翻页。'
     )
-    await key('f')
+    await key('x')
+    await p.waitForSelector('#options:visible')
+    await key('x')
+    await p.waitForSelector('#panel', { state: 'hidden' })
     await key('F3')
     await wait(() => document.getElementById('stats').textContent.includes('8/8'))
     await still(
@@ -625,7 +631,8 @@ export async function capture() {
       await key('e')
     }
     await wait(() => game.ready)
-    await key('l')
+    await equip('moonbell')
+    await key('q')
     await wait(() => game.away && !document.getElementById('crossfade').classList.contains('active'))
     await p.evaluate(() => {
       document.getElementById('hud').hidden = true
@@ -635,7 +642,7 @@ export async function capture() {
       'camp',
       '摇铃抵达营地',
       '花海 · 固定落点',
-      '每次进入都从这座营地出发。按 L 或再次使用月光铃，回到出发的位置和朝向。',
+      '每次进入都从这座营地出发。拿着月光铃再按 Q，就能回到出发的位置和朝向。',
       750
     )
     await p.evaluate(() => game.teleport(-672714.7, 1280007.35, 0.441, -0.029))
