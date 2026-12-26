@@ -139,6 +139,43 @@ async function landscape(page) {
           assert(await picked.evaluate((b) => document.activeElement === b))
           assert(Math.abs((await offset()) - before) < 1, 'restore inventory scroll after ' + finish)
         }
+        if (width === 866) {
+          const visible = async () => {
+            // Let the browser deliver this resize before changing size again.
+            await page.evaluate(
+              () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+            )
+            const inView = await page.evaluate(() => {
+              const grid = document.querySelector('#storage').getBoundingClientRect()
+              const item = document.querySelector('#storage .picked').getBoundingClientRect()
+              return item.top >= grid.top - 1 && item.bottom <= grid.bottom + 1
+            })
+            assert(inView, 'full selected row after resize')
+          }
+          await page.tap('#bag-wardrobe')
+          await page.setViewportSize({ width: 740, height: 360 })
+          await page.tap('#back')
+          await visible()
+          assert.equal(await picked.getAttribute('aria-current'), 'true')
+          await page.setViewportSize({ width, height })
+          await visible()
+          await page.setViewportSize({ width: 740, height: 360 })
+          await visible()
+          await page.locator('#storage').evaluate((grid) => grid.scrollTo(0, 0))
+          await page.tap('#bag-wardrobe')
+          await page.tap('#save-look')
+          assert.equal(await offset(), 0, 'keep a deliberate scroll away from the inspected item')
+          await page.setViewportSize({ width, height })
+          await visible()
+          const hot = page.locator('#hotbar [data-slot="4"]')
+          await hot.tap()
+          await page.keyboard.press('Space')
+          assert(await page.isVisible('#bag-status'))
+          assert(await hot.evaluate((b) => b.classList.contains('carried')))
+          await page.keyboard.press('x')
+          assert(await page.isHidden('#bag-status'))
+          assert(await page.isVisible('#backpack'))
+        }
         await page.tap('#back')
         await tool('#bag')
         await page.waitForSelector('#backpack')

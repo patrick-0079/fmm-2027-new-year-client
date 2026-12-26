@@ -284,7 +284,8 @@ export function focusPage(section: HTMLElement) {
     panel.querySelector<HTMLElement>('#back')!.focus({ preventScroll: true })
   } else {
     target.focus({ preventScroll: true })
-    if (clipped) target.scrollIntoView({ block: 'nearest' })
+    // The inventory grid restores its own scroll position on return.
+    if (clipped && !target.closest('#storage')) target.scrollIntoView({ block: 'nearest' })
   }
 }
 
