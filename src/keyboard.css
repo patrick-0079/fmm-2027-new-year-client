@@ -29,6 +29,13 @@
 #hud #notice {
   top: calc(max(var(--edge), env(safe-area-inset-top)) + 112px);
 }
+#hud #notice {
+  right: max(var(--edge), env(safe-area-inset-right));
+}
+#hud #notice #accept {
+  min-height: 34px;
+  min-width: 34px;
+}
 body:not(.photographing) #hud #notice:not([hidden]) + #tip {
   top: calc(max(var(--edge), env(safe-area-inset-top)) + 227px);
 }
@@ -564,7 +571,7 @@ body:not(.touch) #guide .touch-label,
     height: 35px;
   }
   body:not(.touch) #belt {
-    width: min(90vw, 395px);
+    width: min(90vw, 395px, calc(100vw - 2 * max(env(safe-area-inset-left), env(safe-area-inset-right))));
   }
   body:not(.touch) #belt .slot small,
   body:not(.touch) #panel .slot small {
@@ -573,22 +580,6 @@ body:not(.touch) #guide .touch-label,
   }
 }
 @media (max-width: 460px) {
-  #hud #tip,
-  #hud #notice {
-    top: calc(var(--edge) + 136px);
-  }
-  #hud #camera-bar {
-    top: calc(var(--edge) + 136px);
-  }
-  #hud #last-shot {
-    top: calc(var(--edge) + 187px);
-  }
-  body.photographing #hud #notice {
-    top: calc(var(--edge) + 190px);
-  }
-  body:not(.photographing) #hud #notice:not([hidden]) + #tip {
-    top: calc(var(--edge) + 295px);
-  }
   #panel #compose {
     flex-wrap: wrap;
     gap: 9px;
@@ -597,7 +588,14 @@ body:not(.touch) #guide .touch-label,
     min-width: max-content;
   }
 }
-@media (max-width: 355px) {
+@media (max-width: 460px) and (orientation: portrait) {
+  #hud #tip,
+  #hud #notice {
+    top: calc(max(var(--edge), env(safe-area-inset-top)) + 136px);
+  }
+  body:not(.photographing) #hud #notice:not([hidden]) + #tip {
+    top: calc(max(var(--edge), env(safe-area-inset-top)) + 260px);
+  }
 }
 .touch #hud header kbd,
 .touch #hud #notice kbd,
@@ -656,24 +654,52 @@ body.photographing #trail-cue {
 
 body.photographing #hud #last-shot {
   top: calc(max(var(--edge), env(safe-area-inset-top)) + 167px);
+  left: max(var(--edge), calc(env(safe-area-inset-left) + 3px));
 }
-@media (min-width: 461px) and (max-height: 540px) {
-  body.touch.photographing #hud #last-shot {
+@media (orientation: landscape) and (max-height: 540px) {
+  /* Keep the message close button between the two thumb controls. */
+  .touch #hud #speech {
+    top: calc(max(var(--edge), env(safe-area-inset-top)) + 105px);
+    bottom: auto;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0 4px;
+    min-width: 0;
+    max-width: clamp(202px, 100vw - 368px, 370px);
+    padding: 2px 7px 7px;
+    font-size: 12px;
+    line-height: 1.35;
+  }
+  .touch #hud #speech > i,
+  .touch #hud #speech:not([hidden]) ~ #notice,
+  body.touch.photographing #hud:has(> #speech:not([hidden])) #camera-guide {
+    display: none;
+  }
+  .touch #hud #speech > div {
+    display: contents;
+  }
+  .touch #hud #speech strong {
+    font-size: 16px;
+  }
+  .touch #hud #speech p {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+  .touch #hud #dismiss {
+    min-height: 34px;
+  }
+  body.photographing #hud #last-shot {
     top: calc(max(var(--edge), env(safe-area-inset-top)) + 56px);
     left: auto;
-    right: max(var(--edge), env(safe-area-inset-right));
+    right: max(var(--edge), calc(env(safe-area-inset-right) + 3px));
     width: clamp(96px, 14vw, 125px);
   }
   body.touch.photographing:has(#last-shot:not([hidden])) #trail-cue {
     top: calc(max(var(--edge), env(safe-area-inset-top)) + 163px);
   }
 }
-@media (min-width: 461px) and (max-height: 390px) {
-  body:not(.touch).photographing #hud #last-shot {
-    top: calc(max(var(--edge), env(safe-area-inset-top)) + 138px);
-  }
+@media (orientation: landscape) and (max-height: 390px) {
   #hud #camera-bar,
-  body.touch.photographing #hud #last-shot {
+  body.photographing #hud #last-shot {
     top: calc(max(var(--edge), env(safe-area-inset-top)) + 44px);
   }
   #hud #camera-guide,
@@ -683,13 +709,25 @@ body.photographing #hud #last-shot {
     font-size: 12px;
     line-height: 1.33;
   }
-  .touch #hud #last-shot img {
+  #hud #last-shot img {
     max-height: 12dvh;
   }
 }
-@media (max-width: 460px) {
-  body.photographing #hud #last-shot {
-    top: calc(var(--edge) + 189px);
+@media (max-height: 540px), (max-width: 600px) {
+  #hud #notice,
+  body.photographing #hud #notice {
+    top: calc(max(var(--edge), env(safe-area-inset-top)) + 106px);
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    width: max-content;
+    gap: 8px;
+    padding: 2px 4px 2px 12px;
+    font-size: 13px;
+  }
+  #hud #notice p,
+  body.photographing #hud:has(> #notice:not([hidden])) #camera-guide {
+    display: none;
   }
 }
 

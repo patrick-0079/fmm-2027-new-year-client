@@ -716,17 +716,17 @@ body:has(#hand-label:not([hidden])) #hints {
   }
   .touch #jump {
     bottom: 85px;
-    right: 18px;
+    right: max(18px, env(safe-area-inset-right));
     width: 58px;
     height: 58px;
   }
   .touch #use {
     bottom: 88px;
-    right: 89px;
+    right: calc(max(18px, env(safe-area-inset-right)) + 71px);
   }
   .touch #action {
     bottom: 164px;
-    right: 18px;
+    right: max(18px, env(safe-area-inset-right));
   }
   .touch #joystick {
     bottom: 89px;
@@ -758,12 +758,7 @@ body:has(#hand-label:not([hidden])) #hints {
     height: 20px;
   }
 }
-@media (max-width: 411px) {
-  #hud #notice {
-    top: 136px;
-  }
-}
-@media (min-width: 461px) and (max-height: 460px) {
+@media (orientation: landscape) and (max-height: 460px) {
   .touch #joystick {
     left: max(12px, env(safe-area-inset-left));
     bottom: 55px;
@@ -774,10 +769,19 @@ body:has(#hand-label:not([hidden])) #hints {
     bottom: min(104px, calc(50dvh - 88px));
   }
   .touch :is(#use, #jump) {
-    bottom: 64px;
+    bottom: max(64px, calc(var(--bar-bottom) + 49px));
   }
   .touch #hud #action {
     bottom: 135px;
+    max-width: clamp(101px, calc(50vw - 126px), 230px);
+    padding: 4px 8px;
+    font-size: 14px;
+    line-height: 1.35;
+  }
+}
+@media (min-width: 641px) and (max-height: 460px) {
+  .touch #hud #action {
+    bottom: max(142px, calc(var(--bar-bottom) + 125px));
   }
 }
 @media (max-height: 640px) and (min-width: 550px) {
