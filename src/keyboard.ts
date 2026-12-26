@@ -1,5 +1,7 @@
 import { keys, hints, command, titleFor, onBindings } from './bindings.ts'
 import { aria, label } from './core/bindings.ts'
+import { getHost } from './host.ts'
+import { paint } from './icons.ts'
 export { physicalKey } from './core/bindings.ts'
 // The HUD and the game both use these bindings. The dialog also uses its
 // visible data-key attributes when dispatching commands. No hidden shortcuts
@@ -63,10 +65,13 @@ export function keycap(button: HTMLElement, key: string) {
   cap.setAttribute('aria-hidden', 'true')
 }
 
-const guide = [
+type GuideScope = 'camera' | 'backpack' | 'photo-page' | 'fixed'
+type GuideRow = [key: string, description: string, scope?: GuideScope]
+const guide: [string, string, GuideScope, GuideRow[]][] = [
   [
     '移动与互动',
     'crouch',
+    'camera',
     [
       ['W A S D', '移动'],
       ['↑ ↓ ← →', '环顾四周'],
@@ -82,6 +87,7 @@ const guide = [
   [
     '散步与拍照',
     'lens',
+    'camera',
     [
       ['B', '旅行背包'],
       ['G', '散步地图'],
@@ -97,6 +103,7 @@ const guide = [
   [
     '视角与设置',
     'keys',
+    'camera',
     [
       ['O', '打开设置，再按返回'],
       ['X', '返回或关闭界面'],
@@ -105,19 +112,19 @@ const guide = [
       ['Z', '全屏开关'],
       ['H', '隐藏或显示界面'],
       ['/', '按键指南'],
-      ['Tab', '菜单切换焦点'],
-      ['Shift+Tab', '反向切换焦点'],
+      ['Tab', '菜单切换焦点', 'fixed'],
+      ['Shift+Tab', '反向切换焦点', 'fixed'],
     ],
   ],
   [
     '背包与快捷栏',
     'bag',
+    'backpack',
     [
       ['1–9', '切换快捷格'],
-      ['[  ]', '上一格、下一格'],
+      ['[  ]', '上一格、下一格', 'camera'],
       ['↑ ↓ ← →', '背包选格'],
       ['空格', '拿起或放下，X 取消'],
-
       ['Enter / Q', '使用物品'],
       ['1–9', '背包内放入快捷格'],
       ['Shift+Enter', '快速转移'],
@@ -128,12 +135,13 @@ const guide = [
   [
     '照片与取景',
     'gallery',
+    'photo-page',
     [
       ['← →', '上一张、下一张'],
       ['S', '下载照片'],
       ['Del', '删除，再按一次确认'],
       ['P', '返回拍照'],
-      ['左键 / Q', '手持或支架取景时拍照'],
+      ['左键 / Q', '手持或支架取景时拍照', 'camera'],
       ['滚轮', '相机取景时变焦'],
       ['PgUp / PgDn', '面板上下翻页'],
     ],
@@ -141,8 +149,9 @@ const guide = [
   [
     '设置与邮局',
     'letter',
+    'fixed',
     [
-      ['Y', '角色衣橱（1–6 分页）'],
+      ['Y', '角色衣橱（1–6 分页）', 'camera'],
       ['↑ ↓', '选择设置项'],
       ['← →', '调节数值或画质'],
       ['空格', '切换勾选'],
@@ -152,38 +161,59 @@ const guide = [
       ['Ctrl+Enter', '投递贺卡'],
     ],
   ],
-] as const
+]
+
+function showGuide(touch: boolean) {
+  document.getElementById('panel-title')!.textContent = touch ? '触控指南' : '按键指南'
+  paint(document.getElementById('panel-icon')!, touch ? 'book' : 'keys')
+  document.getElementById('touch-groups')!.hidden = !touch
+  document.getElementById('key-groups')!.hidden = touch
+  document.getElementById('mouse-guide')!.hidden = touch
+  const toggle = document.getElementById('guide-switch')!
+  toggle.hidden = !touch && !navigator.maxTouchPoints && !matchMedia('(any-pointer: coarse)').matches
+  toggle.textContent = touch ? '按键指南' : '触控指南'
+  document.getElementById('guide-body')!.scrollTop = 0
+}
 
 export function initKeycaps() {
   const root = document.getElementById('key-groups')!
+  const gestures = document.getElementById('touch-groups')!
+  const body = document.getElementById('guide-body')!
+  const scrollHint = document.getElementById('guide-scroll')!
+  const observer = new ResizeObserver(() => {
+    scrollHint.hidden = !!gestures.hidden || body.scrollHeight <= body.clientHeight + 1
+  })
+  observer.observe(body)
+  observer.observe(gestures)
+  document.getElementById('guide-switch')!.onclick = () => showGuide(!!gestures.hidden)
+  const host = getHost()
+  if (host?.savePhoto) {
+    const destination = host.screen?.handheld ? '系统相册' : '图片文件夹'
+    document.getElementById('touch-photo-save')!.textContent =
+      '拍照会自动保存到' + destination + '。保存失败时，可在游戏相册点「导出 PNG」。'
+  }
   const updates: (() => void)[] = []
-  for (const [name, icon, rows] of guide) {
+  for (const [name, icon, groupScope, rows] of guide) {
     const group = document.createElement('div')
     group.innerHTML = '<h3><i data-icon="' + icon + '"></i>' + name + '</h3>'
-    for (const [key, desc] of rows) {
+    for (const [key, desc, scope = groupScope] of rows) {
       const row = document.createElement('p'),
         cap = document.createElement('kbd'),
         text = document.createElement('span')
       row.append(cap, text)
       group.append(row)
       updates.push(() => {
-        const scope =
-          name === '背包与快捷栏' && !desc.startsWith('上一格')
-            ? 'backpack'
-            : name === '照片与取景'
-              ? 'photo-page'
-              : 'camera'
-        const fixed = key.includes('Tab') || key.includes('Enter') || (name === '设置与邮局' && key !== 'Y')
-        cap.textContent = fixed
-          ? key
-          : key === '/'
-            ? label(keys.code('Slash'))
-            : key === 'Del'
-              ? label(keys.code('Delete', scope))
-              : key === 'F / .'
-                ? label(keys.code('KeyF')) + ' / ' + label(keys.code('Period'))
-                : hints(key, scope)
-        text.textContent = hints(desc, scope)
+        cap.textContent =
+          scope === 'fixed'
+            ? key
+            : key === '/'
+              ? label(keys.code('Slash'))
+              : key === 'Del'
+                ? label(keys.code('Delete', scope))
+                : key === 'F / .'
+                  ? label(keys.code('KeyF')) + ' / ' + label(keys.code('Period'))
+                  : hints(key, scope)
+        text.textContent = host?.savePhoto && desc === '下载照片' ? '导出照片' : hints(desc, scope)
       })
     }
     root.append(group)
@@ -226,6 +256,9 @@ export function focusNext(root: HTMLElement, backward: boolean) {
 }
 
 export function focusPage(section: HTMLElement) {
+  // Choose the active input only on entry. A tap on the switch must not
+  // immediately switch a hybrid device back to the touch instructions.
+  if (section.id === 'key-page') showGuide(document.body.classList.contains('touch'))
   const selector: Record<string, string> = {
     'emote-page': 'button',
     options: '#quality [aria-pressed=true]',
@@ -323,7 +356,8 @@ export function bindDialog(panel: HTMLDialogElement, { close, bagKey }: DialogCo
       if (section.id === 'backpack' && bagKey(code, e)) return consume()
       if ((code === 'PageUp' || code === 'PageDown') && !(e.target instanceof HTMLInputElement)) {
         consume()
-        panel.scrollBy(0, (code === 'PageDown' ? 1 : -1) * panel.clientHeight * 0.82)
+        const scroller = section.id === 'key-page' ? document.getElementById('guide-body')! : panel
+        scroller.scrollBy(0, (code === 'PageDown' ? 1 : -1) * scroller.clientHeight * 0.82)
         return
       }
       if (code === 'KeyX') {
