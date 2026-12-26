@@ -76,11 +76,15 @@ try {
           p95: +elapsed[56].toFixed(1),
         })
       }
+      const offsets = { 大屏观赏位: 1680, 海湾广场: 41300, 灯塔观景台: -43200000 }
       for (const q of ['high', 'low']) {
         quality(q)
         for (const [name, ...coordinates] of points) {
           game.go(...coordinates)
-          clock(name === '大屏观赏位' ? 1680 : name === '海湾广场' ? 41300 : -7200000)
+          // Face the ocean from the airfield. At the default pitch the
+          // departure hall and sky hide most of the animated surface.
+          if (name === '浮鲸空港') game.pitch = -0.64
+          clock(offsets[name] ?? -7200000)
           await take(name)
         }
         // Leave the book first. Page travel deliberately blocks meadow portals.
@@ -159,8 +163,10 @@ try {
           '风车山脊',
           '星环摩天轮',
           '流光水晶洞',
+          '灯塔观景台',
           '玻璃海廊',
           '晨钟云岛',
+          '浮鲸空港',
           '灯火小屋',
           '树梢乐园',
           '倒悬鲸海',
@@ -172,7 +178,7 @@ try {
   console.table(report.checkpoints)
   await writeFile('artifacts/frame-check.json', JSON.stringify(report, null, 2))
   assert.deepEqual(errors, [])
-  assert.equal(report.rows.length, 36)
+  assert.equal(report.rows.length, 40)
   assert.ok(report.rows.every((row) => row.calls > 5 && row.triangles > 5000))
   assert.equal(report.remaining, 0)
   const start = report.checkpoints[1],
@@ -185,7 +191,7 @@ try {
   console.log(
     'PASS 连续换装和变更体型',
     report.dresses,
-    '次、快捷栏 108 次、花海往返 6 次、跨区 60 次、重访 17 处地标各 6 次，检查 GPU 资源回收'
+    '次、快捷栏 108 次、花海往返 6 次、跨区 60 次、重访 19 处地标各 6 次，检查 GPU 资源回收'
   )
 } finally {
   await browser?.close()
