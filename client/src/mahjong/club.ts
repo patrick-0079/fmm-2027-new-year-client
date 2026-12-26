@@ -37,6 +37,12 @@ export class MahjongClub extends TableClub<Table, Act> {
     this.stage.querySelector<HTMLElement>('#mj-wait-info')!.hidden = !expanded
   }
   protected cancelSelection() {
+    if (this.touch) {
+      this.touch.classList.remove('selected')
+      this.touch = undefined
+      this.preview(null)
+      return true
+    }
     const toggle = this.stage.querySelector<HTMLElement>('[data-mj="waits"]')
     if (this.expanded && toggle && !this.riichi) {
       this.showWaits(toggle, false)

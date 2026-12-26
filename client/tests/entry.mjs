@@ -3,6 +3,77 @@ import { fileURLToPath } from 'node:url'
 import { preview } from 'vite'
 import { launch, watch } from '../../tests/browser-support.mjs'
 
+async function aboveKeyboard(page, selectors, minHeight = 0) {
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+  const controls = await page.locator(selectors).all()
+  assert(controls.length, 'missing form: ' + selectors)
+  for (const el of controls) {
+    const issue = await el.evaluate((element, min) => {
+      const r = element.getBoundingClientRect()
+      const center = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+      const fits =
+        r.top >= 0 &&
+        r.bottom <= innerHeight + 0.5 &&
+        r.left >= 0 &&
+        r.right <= innerWidth + 0.5 &&
+        r.height >= min &&
+        element.contains(center)
+      return fits
+        ? null
+        : {
+            tag: element.tagName,
+            size: [r.x, r.y, r.width, r.height],
+            coveredBy: center?.id || center?.tagName,
+          }
+    }, minHeight)
+    assert.equal(issue, null, 'control too small or covered by landscape keyboard: ' + selectors)
+  }
+}
+
+async function roomCodes(page) {
+  for (const game of ['mahjong', 'doudizhu', 'property', 'snow']) {
+    await page.click('#games-open')
+    await page.click('.game-choice[data-game=' + game + ']')
+    await page.click('.winter-book [data-wb=skip]')
+    const snow = game === 'snow'
+    const section = snow ? '.frost-lobby' : '.mj.' + game
+    if (snow) await page.click('[data-mode=duel]')
+    if (game === 'mahjong') {
+      await page.click(section + ' [data-arc=browse]')
+      await page.focus('#arc-rooms input')
+      await page.setViewportSize({ width: 568, height: 151 })
+      await aboveKeyboard(
+        page,
+        '#arc-rooms .arc-search :is(input, button), #arc-rooms .arc-heading [data-arc=back]',
+        40
+      )
+      await page.setViewportSize({ width: 1280, height: 720 })
+      await page.click('#arc-rooms [data-arc=back]')
+    }
+    await page.click(section + (snow ? ' [data-path=code]' : ' [data-mj=code]'))
+    const form = section + (snow ? ' .ice-code' : ' .mj-join')
+    await page.fill(form + ' input', '123')
+    for (const [width, height] of [
+      [866, 192],
+      [568, 151],
+    ]) {
+      await page.setViewportSize({ width, height })
+      await aboveKeyboard(page, form + ' :is(input, button)', 40)
+      assert(await page.isHidden('#screen-shape'))
+      assert.equal(await page.inputValue(form + ' input'), '123')
+    }
+    await page.setViewportSize({ width: 1280, height: 720 })
+    if (snow) {
+      for (let i = 0; i < 3; i++) await page.click('[data-ice=back]')
+    } else {
+      await page.click(form + ' [data-mj=back]')
+      await page.click(section + ' [data-mj=back]')
+    }
+    await page.click('#games-menu [data-games=back]')
+  }
+  console.log('PASS all four room code forms and the room directory fit above the keyboard')
+}
+
 const server = await preview({
   root: fileURLToPath(new URL('../../', import.meta.url)),
   configFile: false,
@@ -50,6 +121,7 @@ try {
   await mobile.keyboard.type('keyboard_test')
   assert.equal(await mobile.inputValue('[name=account]'), 'keyboard_test')
   assert(await mobile.isHidden('#screen-shape'))
+  await aboveKeyboard(mobile, '#room-login input:visible, #room-submit')
   await emulation.detach()
   await mobile.setViewportSize({ width: 412, height: 866 })
   await mobile.waitForSelector('#screen-shape[open][data-shape=portrait]')
@@ -124,14 +196,12 @@ try {
     await page.press('#room-rename input', 'Enter')
     await page.waitForSelector('#room-error')
     assert(await page.isHidden('#screen-shape'))
-    for (const selector of ['#room-rename input', '#room-error', '#room-submit', '#room-cancel']) {
-      const r = await page.locator(selector).boundingBox()
-      assert(r && r.y >= 0 && r.y + r.height <= 151, selector + ' covered by keyboard')
-    }
+    await aboveKeyboard(page, '#room-rename input, #room-error, #room-submit, #room-cancel')
     await page.setViewportSize({ width: 1280, height: 720 })
-    await keyboard.detach()
     await page.click('#room-cancel')
     console.log('PASS nickname field, validation and actions fit above landscape keyboard')
+    await roomCodes(page)
+    await keyboard.detach()
     await page.keyboard.press('F3')
     await page.waitForSelector('#network-monitor:visible')
     await page.evaluate(() => document.querySelector('#leave-room').click())
