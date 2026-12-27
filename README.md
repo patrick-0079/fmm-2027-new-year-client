@@ -4,11 +4,11 @@
 
 ## 下载客户端
 
-[Android 10 及以上 · APK](https://github.com/patrick-0079/fmm-2027-new-year-client/releases/download/v2.1.0-main/FMM-Garden-2.1.0-android.apk)　·　[Windows x64 · MSI](https://github.com/patrick-0079/fmm-2027-new-year-client/releases/download/v2.1.0-main/FMM-Garden-2.1.0-windows-x64.msi)　·　[2.1.0 发布说明与 SHA-256 校验值](https://github.com/patrick-0079/fmm-2027-new-year-client/releases/tag/v2.1.0-main)
+[Android 10 及以上 · APK](https://github.com/patrick-0079/fmm-2027-new-year-client/releases/download/v2.1.1-main/FMM-Garden-2.1.1-android.apk)　·　[Windows x64 · MSI](https://github.com/patrick-0079/fmm-2027-new-year-client/releases/download/v2.1.1-main/FMM-Garden-2.1.1-windows-x64.msi)　·　[2.1.1 发布说明与 SHA-256 校验值](https://github.com/patrick-0079/fmm-2027-new-year-client/releases/tag/v2.1.1-main)
 
 安装后可直接选择「单机游玩」。多人同游时，向管理员获取 HTTPS 服务器地址和个人账号，在联机入口添加服务器。两个客户端都需要支持 WebGL 2。Android 包使用项目正式密钥签名，Windows 安装包未做代码签名，下载后请对照发布页校验文件。
 
-2.1.0 使用 `fmm-v7` 联机协议。2.0.0 用户请先下载新版安装包覆盖安装。新版会在登录前检查协议、道具目录与雪场数据。单机游玩不受服务器版本影响。
+2.1.1 与 2.1.0 使用相同的 `fmm-v7` 联机协议。地图可标记目的地，箭头始终指向标记，距离按水平直线计算。2.0.0 用户请先下载新版安装包覆盖安装。新版会在登录前检查协议、道具目录与雪场数据。单机游玩不受服务器版本影响。
 
 Windows 安装向导可选择安装位置、桌面和开始菜单快捷方式。两端启动页均可检查更新，也可开启每天一次的启动检查。点击下载后，客户端会核对安装包，等你确认后才打开系统安装程序。
 
@@ -51,7 +51,7 @@ npm run dev
 | --- | --- |
 | `npm test` | 核心规则、输入、场景、资源与发布检查 |
 | `npm run build` | 生成 `dist/`，含八个同源资源包、两份字体子集和依赖许可 |
-| `npm run test:starbay` | 验证寻路、书中三章、换档、游园册、合成与跨年观景 |
+| `npm run test:starbay` | 验证地标方位、书中三章、换档、游园册、合成与跨年观景 |
 | `npm run test:touch` | 验证多指移动、背包拖放、取景、贺卡和触控后切回鼠标 |
 | `npm run preview` | 在本机查看生产构建 |
 | `npm run test:release` | 用浏览器验证正式版交互和调试隔离 |
