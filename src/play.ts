@@ -400,8 +400,11 @@ export class Play {
     }
     if (id === 'gift' || id === 'craft' || id === 'wreath') {
       const applied = () => g.session.note({ type: 'accessory', target: id })
-      if (id === 'wreath') g.toggleCrown(applied)
-      else g.wardrobe.toggle('clip', applied)
+      const requested = id === 'wreath' ? g.toggleCrown(applied) : g.wardrobe.toggle('clip', applied)
+      if (!requested) {
+        const reason = g.wardrobe.wearProblem?.()
+        if (reason) g.expeditionNotice(id === 'wreath' ? '七色花环' : '星星发饰', reason)
+      }
     }
     if (id === 'range' || id === 'ridgeRange') g.pack.equip('snowball')
     if (

@@ -66,6 +66,7 @@ export class Room {
   private name = ''
   private gates = itemGates()
   private outfit = new Cooldown(0, 5000)
+  private waitingDress?: { command: Extract<Action, { type: 'dress' }>; finish: Finish<'action'> }
   private readonly service: ServiceState
   private committed?: Dress
   private readonly pictures = new PictureCache()
@@ -156,6 +157,7 @@ export class Room {
     })
   }
   private get commandsPending() {
+    if (this.waitingDress) return true
     for (const request of this.pending.values()) if (!request.layout) return true
     return false
   }
@@ -190,7 +192,10 @@ export class Room {
     this.finds.set(key, find)
     this.countUnsaved()
     this.retryFinds.delete(key)
-    const retry = () => this.retryFinds.set(key, performance.now() + 5000)
+    const retry = () => {
+      this.retryFinds.set(key, performance.now() + 5000)
+      queueMicrotask(this.flushDress)
+    }
     const sent = this.request({ type: 'find', category: find.category, id: find.id }, (r) => {
       if (r.error) {
         if (this.retryFinds.size === 0) this.api.notify('收集进度暂未保存，稍后自动重试')
@@ -203,6 +208,7 @@ export class Room {
     this.retryFinds.delete(key)
     this.finds.delete(key)
     this.countUnsaved()
+    this.flushDress()
     if (!this.finds.size) this.flushHand()
   }
   private flushHand = () => {
@@ -240,12 +246,40 @@ export class Room {
   }
   private action = (m: Action, finish: Finish<'action'>) => {
     this.flushHand()
-    const dressing = m.type === 'dress'
-    if (dressing && this.service.saving) {
+    if (m.type !== 'dress') return this.submit(m, finish)
+    if (this.service.saving) {
       this.api.notify(this.service.saving)
       return false
     }
-    if (dressing && !this.outfit.begin(this.time())) return false
+    if (!this.outfit.begin(this.time())) return false
+    // A reward is announced at the end of the current interaction. Reserve
+    // the outfit now, then let the collection listeners send its unlock.
+    this.waitingDress = { command: m, finish }
+    queueMicrotask(this.flushDress)
+  }
+  private flushDress = () => {
+    if (!this.mounted || !this.waitingDress) return
+    const { command, finish } = this.waitingDress
+    const { look } = command.dress
+    // Stamps may be batched for seconds. Only wait for the permissions
+    // actually needed by this outfit, including a manual wardrobe save.
+    const needs = []
+    if (look.pin === 'clip') needs.push('rewards/clip')
+    if (look.crown) needs.push('rewards/crown')
+    if (needs.some((key) => this.retryFinds.has(key))) {
+      // Retry the unlock, never an outdated outfit after the player moved on.
+      this.waitingDress = undefined
+      this.outfit.sync()
+      finish.cancel()
+      this.api.notify('配饰解锁尚未保存，保存后可在衣橱里穿戴')
+      return
+    }
+    if (needs.some((key) => this.finds.has(key))) return
+    this.waitingDress = undefined
+    if (this.submit(command, finish) === false) finish.cancel()
+  }
+  private submit(m: Action, finish: Finish<'action'>) {
+    const dressing = m.type === 'dress'
     const index = bucket(m)
     const gate = index === undefined ? undefined : this.gates[index]
     if (index !== undefined && this.service.block(index)) {
@@ -922,6 +956,7 @@ export class Room {
     this.activity = undefined
     this.stats.snow = undefined
     this.pending.clear()
+    this.waitingDress = undefined
     if (this.mounted) this.api.cancelPending()
     this.mounted = false
     while (this.off.length) this.off.pop()!()
