@@ -233,10 +233,12 @@
       </div>
       <div id="tip" role="status" hidden></div>
     </main>
+    <div id="touch-bounds" aria-hidden="true"></div>
     <dialog closedby="none" id="panel" aria-labelledby="panel-title">
       <div class="title">
         <i id="panel-icon" data-icon="firework"></i>
         <h2 id="panel-title">芙芙的跨年夜</h2>
+        <button id="edit-touch" type="button">触控布局</button>
         <small id="guide-scroll" hidden>上下滑动查看</small>
         <button id="back" data-key="KeyX" aria-label="返回游戏"><i data-icon="close"></i></button>
       </div>
@@ -293,7 +295,7 @@
           <span><kbd>Tab</kbd> 切换焦点</span><span><kbd>Enter</kbd> 确认</span
           ><span><kbd>X</kbd> 返回游戏</span>
         </div>
-        <p class="touch-guide">左手推摇杆，右手拖动转向。选好道具，点「用」使用。</p>
+        <p class="touch-guide">推摇杆移动，拖动空白处转向。点「触控布局」调整按钮位置。</p>
         <div class="menu-actions">
           <button id="customize"><i data-icon="keys"></i>自定义键位</button>
           <button id="guide" data-key="Slash">
@@ -303,6 +305,33 @@
           </button>
           <button id="resume" class="accent" data-key="KeyX">继续散步</button>
         </div>
+      </section>
+      <section id="touch-editor" hidden>
+        <div class="layout-tools">
+          <div class="layout-commands">
+            <div id="layout-scenes" role="group" aria-label="布局场景"></div>
+            <button id="layout-mirror" type="button">左右互换</button>
+            <button id="layout-reset" type="button">恢复默认</button>
+            <button id="layout-cancel" type="button">取消</button>
+            <button id="layout-save" type="button" class="accent">保存</button>
+          </div>
+          <div class="layout-sliders">
+            <strong id="layout-selected"></strong>
+            <label
+              >大小<input id="layout-size" type="range" min="80" max="140" step="5" /><output
+                for="layout-size"
+              ></output
+            ></label>
+            <label
+              >透明度<input id="layout-fade" type="range" min="0" max="70" step="5" /><output
+                for="layout-fade"
+              ></output
+            ></label>
+          </div>
+        </div>
+        <div id="layout-keys" role="group" aria-label="拖动按钮调整位置"></div>
+        <div id="layout-belt" hidden>快捷栏</div>
+        <p id="layout-hint" role="status"></p>
       </section>
       <section id="emote-page" hidden></section>
       <section id="passport" hidden></section>
@@ -324,7 +353,7 @@
           <div id="touch-groups" hidden>
             <div>
               <h3><i data-icon="crouch"></i>移动与互动</h3>
-              <p>左手推摇杆移动，推到边缘快跑。右手拖动画面转向。</p>
+              <p>推摇杆移动，推到边缘快跑。拖动空白处转向。到游戏设置里点「触控布局」可拖动按钮。</p>
               <p>点上箭头跳跃，点「蹲」切换潜行。靠近物品后点互动按钮。</p>
             </div>
             <div>
