@@ -2,12 +2,15 @@ import { getHost } from './host.ts'
 import { emotes, type Emote } from './core/emotes.ts'
 import { FrameLimit } from './core/effect-load.ts'
 import { setupBindings, playHints, isRebinding, keyName, titleFor, onBindings } from './bindings.ts'
+import { setupTouchEditor } from './touch-editor.ts'
+import type { TouchScene } from './touch-layout.ts'
 import { trialHud } from './presentation/trial-hud.ts'
 import { createHooks, type Hooks } from './hooks.ts'
 import { stationItem } from './core/profile.ts'
 import { stampFor } from './core/scene-events.ts'
 import { feedback } from './presentation/feedback.ts'
 import { bindDialog, focusPage, hudBindings, initKeycaps, keycap } from './keyboard.ts'
+import { bindPress } from './press.ts'
 import { discoveryText } from './wonders.ts'
 import { Game } from './game.ts'
 import './backpack.css'
@@ -67,7 +70,7 @@ function graphics(canvas: HTMLCanvasElement, fallback = false) {
   }
 }
 
-export type RuntimeOptions = { ready?: (hooks: Hooks) => void }
+export type RuntimeOptions = { ready?: (hooks: Hooks) => void; touchScenes?: TouchScene[] }
 export async function start(options: RuntimeOptions = {}) {
   // The reload shortcut also needs its label when WebGL initialization fails.
   initKeycaps()
@@ -197,7 +200,7 @@ export async function start(options: RuntimeOptions = {}) {
   const panel = byId<HTMLDialogElement>('panel'),
     hud = byId('hud'),
     controlHints = byId('hints')
-  const button = byId('action'),
+  const button = byId<HTMLButtonElement>('action'),
     area = byId('area')
   const notice = byId('notice'),
     speech = byId('speech'),
@@ -426,11 +429,13 @@ export async function start(options: RuntimeOptions = {}) {
   function leavePanel() {
     if (!menuActive) return
     menuActive = false
+    if (!byId('touch-editor').hidden) touchEditor.stop()
     passport.hide()
     if (panel.open) panel.close()
     game.session.note({ type: 'menu', page: null })
   }
-  const goesToSettings = () => !byId('bindings').hidden || (!byId('key-page').hidden && returnToOptions)
+  const goesToSettings = () =>
+    !byId('bindings').hidden || !byId('touch-editor').hidden || (!byId('key-page').hidden && returnToOptions)
   const close = () => {
     if (!byId('wardrobe').hidden && returnFromCloset) {
       const page = returnFromCloset
@@ -448,6 +453,7 @@ export async function start(options: RuntimeOptions = {}) {
     canvas.focus({ preventScroll: true })
     controls.resume()
   }
+  const touchEditor = setupTouchEditor(options.touchScenes, close)
   const passport = passportUI(game, byId('passport'), close, (id) => {
     game.pack.syncJourney(game.passport)
     if (!game.pack.allows(id)) return
@@ -548,9 +554,11 @@ export async function start(options: RuntimeOptions = {}) {
     if (section !== 'passport') passport.hide()
     controls.suspend()
     game.halt()
+    if (!byId('touch-editor').hidden) touchEditor.stop()
     panel.querySelectorAll('section').forEach((el) => (el.hidden = el.id !== section))
     panel.classList.toggle('settings-mode', section === 'options')
     panel.classList.toggle('bindings-mode', section === 'bindings')
+    panel.classList.toggle('layout-mode', section === 'touch-editor')
     panel.classList.toggle('emote-mode', section === 'emote-page')
     panel.classList.toggle('guide-mode', section === 'key-page')
     panel.classList.toggle('map-mode', section === 'map-page')
@@ -576,6 +584,7 @@ export async function start(options: RuntimeOptions = {}) {
       backpack: ['旅行背包', 'bag'],
       wardrobe: ['角色衣橱', 'coat'],
       bindings: ['自定义键位', 'keys'],
+      'touch-editor': ['触控布局', 'keys'],
       options: ['游戏设置', 'firework'],
       mailbox: ['元旦贺卡', 'letter'],
       'map-page': [game.away ? '花海' : '花园地图', 'map'],
@@ -584,6 +593,7 @@ export async function start(options: RuntimeOptions = {}) {
     panel.querySelector('h2')!.textContent = heading[0]
     paint(byId('panel-icon'), heading[1])
     if (!panel.open) panel.showModal()
+    if (section === 'touch-editor') touchEditor.start()
     if (section === 'passport') passport.show()
     if (section === 'backpack') pockets.open(returning)
     if (section === 'map-page') map.open()
@@ -902,10 +912,12 @@ export async function start(options: RuntimeOptions = {}) {
     keycap(button, button.dataset.key)
   }
   for (const [id, code] of Object.entries(hudBindings)) {
-    byId(id).onclick = () => {
+    const press = () => {
       run(code)
       if (!panel.open) canvas.focus({ preventScroll: true })
     }
+    if (id === 'action') bindPress(button, press)
+    else byId(id).onclick = press
   }
   for (const id of ['resume', 'back']) byId(id).onclick = close
   byId('guide').onclick = () => {
@@ -917,6 +929,7 @@ export async function start(options: RuntimeOptions = {}) {
     open('bindings')
   }
   byId('bindings-return').onclick = close
+  byId('edit-touch').onclick = () => open('touch-editor')
   byId('guide-settings').onclick = () => open()
   byId('guide-return').onclick = () => {
     returnToOptions = false
