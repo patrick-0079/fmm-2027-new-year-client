@@ -58,7 +58,7 @@ export function bubbleStep(i: number) {
 }
 
 const fixed = [
-  [1, 'dreamHome1', '回到相册书屋', 3.75, 1, 18.35],
+  [1, 'dreamHome1', '回到出发地', 3.75, 1, 18.35],
   [1, 'dreamIndex2', '翻到树梢乐园', 8, 1, 17.5],
   [1, 'dreamIndex3', '翻到倒悬鲸海', 12, 1, 17.5],
   [1, 'dreamFold', '折起信纸', -4, 0.84, 10.65],
@@ -66,7 +66,7 @@ const fixed = [
   [1, 'dreamBoat', '坐上茶杯纸船', -8.3, deskTop + 1, -5.9],
   [1, 'dreamLight', '点亮桌边的小夜灯', -3.25, deskTop + 0.97, -10.1],
   [1, 'dreamWindow', '从窗台跃入云海', 15, 7.45, -20.2],
-  [2, 'dreamHome2', '回到相册书屋', 3.75, 1, 18.35],
+  [2, 'dreamHome2', '回到出发地', 3.75, 1, 18.35],
   [2, 'dreamBack1', '回到灯火小屋', -4, 1, 18.35],
   [2, 'dreamSeed', '抓住蒲公英升空', 9, 1.25, 13.7],
   [2, 'dreamLeaf', '乘树叶滑翔', 9.4, treetop + 1.04, 4.6],
@@ -74,12 +74,12 @@ const fixed = [
   [2, 'dreamWind', '给风车吹一口气', -16.5, treetop / 2 + 1, -10.15],
   [2, 'dreamNest', '打开云端信箱', -17.5, 1.06, 12.1],
   [2, 'dreamSea', '沿星光去鲸海', 13.8, treetop + 1.2, 3.65],
-  [3, 'dreamHome3', '回到相册书屋', 3.75, 1, 18.35],
+  [3, 'dreamHome3', '回到出发地', 3.75, 1, 18.35],
   [3, 'dreamBack2', '回到树梢乐园', -4, 1, 18.35],
   [3, 'dreamBubble', '跳进上升的气泡', 2.2, 1.1, 11.35],
   [3, 'dreamJelly', '唤醒水母灯群', 13.9, 1.2, 3.7],
   [3, 'dreamEcho', '听听海螺里的声音', -18.5, 1, -6],
-  [3, 'dreamWhale', '登上白鲸回到书屋', cloudDock.x, cloudDock.y + 1.12, cloudDock.z - 1.5],
+  [3, 'dreamWhale', '乘白鲸回到出发地', cloudDock.x, cloudDock.y + 1.12, cloudDock.z - 1.5],
 ] as const
 
 export type DreamAction = (typeof fixed)[number][1]

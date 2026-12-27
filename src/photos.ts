@@ -279,8 +279,10 @@ export function cameraUI(game: Game, actions: Actions) {
     }
   }
   function expose() {
-    if (game.selfie && game.hideActor) return actions.tip('请先显示人物再自拍')
-    if (game.selfie && game.distance < game.nearView) return actions.tip('离墙稍远一点，再试试自拍吧')
+    if (game.selfie && !game.gala.active) {
+      if (game.hideActor) return actions.tip('请先显示人物再自拍')
+      if (game.distance < game.nearView) return actions.tip('离墙稍远一点，再试试自拍吧')
+    }
     game.session.note({ type: 'camera', action: 'shutter' })
     game.takingPhoto = true
   }
@@ -342,7 +344,8 @@ export function cameraUI(game: Game, actions: Actions) {
   function finishFrame() {
     if (!game.takingPhoto) return
     game.takingPhoto = false
-    if (game.selfie && !game.hero.root.visible) return actions.tip('离墙稍远一点，再试试自拍吧')
+    if (game.selfie && !game.gala.active && !game.hero.root.visible)
+      return actions.tip('离墙稍远一点，再试试自拍吧')
     const frame = {
       id: new Date().toISOString() + '-' + Math.random().toString(36).slice(2),
       location: game.location,

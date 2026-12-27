@@ -63,9 +63,9 @@ function district(
 }
 
 const bookTips: Record<DreamAction, [string, string]> = {
-  dreamHome1: ['红丝带书签', '合上立体书，回到相册书屋。'],
-  dreamHome2: ['红丝带书签', '合上立体书，回到相册书屋。'],
-  dreamHome3: ['红丝带书签', '合上立体书，回到相册书屋。'],
+  dreamHome1: ['红丝带书签', '合上立体书，回到出发地。'],
+  dreamHome2: ['红丝带书签', '合上立体书，回到出发地。'],
+  dreamHome3: ['红丝带书签', '合上立体书，回到出发地。'],
   dreamIndex2: ['第二页', '第一次要从窗台前往，之后可以从这里重读。'],
   dreamIndex3: ['第三页', '第一次要从星星门前往，之后可以从这里重读。'],
   dreamFold: ['信纸阶梯', '在星星蜡烛间折起信纸，再走上书桌。'],

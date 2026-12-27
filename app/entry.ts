@@ -352,8 +352,14 @@ async function start() {
   window.addEventListener(
     'keydown',
     (e) => {
+      // The dialog makes the page inert, but window shortcuts still see
+      // its keys. Keep native Tab, Enter, Space and Escape on the dialog.
+      if (confirm.open) {
+        e.stopImmediatePropagation()
+        return
+      }
       if (e.isComposing || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
-      if (e.key === 'Escape' && (!busy || document.body.classList.contains('at-door') || confirm.open)) {
+      if (e.key === 'Escape' && (!busy || document.body.classList.contains('at-door'))) {
         e.preventDefault()
         e.stopImmediatePropagation()
         back()
