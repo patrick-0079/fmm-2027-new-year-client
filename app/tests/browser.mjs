@@ -443,7 +443,7 @@ try {
     }
     await page.close()
   }
-  page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
+  page = await browser.newPage({ viewport: { width: 1280, height: 720 }, hasTouch: true })
   const errors = watch(page)
   await page.route('**/*', (route) => {
     const host = new URL(route.request().url()).hostname
