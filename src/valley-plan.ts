@@ -7,6 +7,11 @@ export const cellarSteps = 17
 export const cellarEnd = 5.4 + cellarRun * cellarSteps
 export const pineStream = -50.4
 export const pineBridges = [-10, 5.5]
+// Centre and size of the two reaches under the Moon Hill footbridges.
+export const hillCreek: [number, number, number, number][] = [
+  [-29.5, 18.6, 54, 2.8],
+  [-21.9, 0.7, 2.6, 33],
+]
 export const millTop = 8.8
 export const treeTop = 6.8
 export const grottoY = -8.4
