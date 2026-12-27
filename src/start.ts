@@ -479,7 +479,8 @@ export async function start(options: RuntimeOptions = {}) {
   const balcony = byId<HTMLButtonElement>('watch-sky')
   const finale = byId('sky-count')
   let countdown = ''
-  let skyTime = Infinity
+  let skyTime = -Infinity
+  let frameTime = 0
   const skiScore = byId('ski-score')
   let skiing = false
   returnBook.onclick = () => run('Home')
@@ -537,7 +538,8 @@ export async function start(options: RuntimeOptions = {}) {
   function flushPhoto() {
     if (!game.takingPhoto || locked) return
     inspector?.hideLines()
-    game.present(0, hooks.clock(Date.now()))
+    // Keep the visible fireworks instant even at the last frame of the show.
+    game.present(0, game.gala.active ? frameTime : hooks.clock(Date.now()))
     photos.finishFrame()
   }
   function open(section = 'options', returning = false) {
@@ -630,22 +632,26 @@ export async function start(options: RuntimeOptions = {}) {
   function playJourney(id: JourneyItem) {
     if (!game.pack.allows(id) || !game.pack.slots.includes(id)) return
     if (game.rides.active || game.dreamBook.busy) return tip('抵达后再玩吧')
-    if (panel.open) {
-      game.pack.equip(id)
-      pockets.sync()
-      close()
-    }
     if (id === 'bookTaken') {
+      if (panel.open) close()
       if (game.away) return tip('摇响月光铃，离开花海后再翻开书吧')
       if (!game.sources.has('dream')) {
         void loadDistrict('dream')
         return tip('书页正在展开，稍后再翻一次吧')
       }
+      if (!game.dreamBook.readFromPack(game)) return tip('请起身，站稳以后再翻书')
+      // A refused read must not swap the return bell out of a full belt.
+      game.pack.equip(id)
+      pockets.sync()
       photos.cancel()
       controls.clearMotion()
-      if (!game.dreamBook.readFromPack(game)) return tip('请起身，站稳以后再翻书')
       audio.action('travel')
       return
+    }
+    if (panel.open) {
+      game.pack.equip(id)
+      pockets.sync()
+      close()
     }
     if (id === 'parade') {
       if (!game.passport.complete) return
@@ -732,6 +738,7 @@ export async function start(options: RuntimeOptions = {}) {
     if (transitioning) return
     if (key === 'Insert') {
       if (game.gala.blocked(game)) return
+      if (skyTime >= SHOW) return tip('本次跨年演出已结束')
       if (!galaTime(skyTime)) return tip('跨年倒数开始后，就能切换观景镜头')
       if (game.dreamBook.turning || game.takingPhoto) return
       controls.clearMotion()
@@ -739,7 +746,12 @@ export async function start(options: RuntimeOptions = {}) {
       return
     }
     if (game.play.inputBlocked) return
-    if (game.gala.active && key !== 'KeyM' && key !== 'KeyZ') {
+    if (game.gala.active && key !== 'KeyM' && key !== 'KeyZ' && key !== 'KeyH') {
+      if (game.pack.hand === 'camera' && (key === 'KeyQ' || key === 'Use' || key === 'MousePrimary')) {
+        photos.shoot()
+        flushPhoto()
+        return
+      }
       game.gala.close()
       if (key === 'KeyX' || key.startsWith('Mouse')) return
     }
@@ -954,9 +966,9 @@ export async function start(options: RuntimeOptions = {}) {
     game.adapt(delta)
     if (transitioning) controls.clearMotion()
     const input = controls.read(dt, value('sensitivity').valueAsNumber / 10)
-    const time = hooks.clock(Date.now())
+    frameTime = hooks.clock(Date.now())
     if (game.takingPhoto) inspector?.hideLines()
-    const f = game.step(dt, input, time, hooks.contacts())
+    const f = game.step(dt, input, frameTime, hooks.contacts())
     skyTime = f.seconds
     const gazing = game.gala.active
     const remaining = gazing && skyTime < 0 ? String(Math.ceil(-skyTime)) : ''
