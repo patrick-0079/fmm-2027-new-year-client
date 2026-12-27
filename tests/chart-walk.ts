@@ -1,4 +1,6 @@
-import type { Hull } from './avatar-models.ts'
+// Test-only collision audit. Build an actual walk for each avatar body and
+// replay it in chart-routes.mjs. The player-facing atlas never imports this.
+import type { Hull } from '../src/avatar-models.ts'
 import {
   type Box,
   type LandZone,
@@ -11,11 +13,11 @@ import {
   support,
   stride,
   zoneAt,
-} from './rules.ts'
-import { atticDeck, cellarEnd, millTop } from './valley-plan.ts'
-import { bubbleStep, deskTop, dreamChapter, dreamX, dreamZ, folds, treeStairs } from './dream-layout.ts'
-import type { Site } from './chart-sites.ts'
-import type { Spot } from './chart-navigation.ts'
+} from '../src/rules.ts'
+import { atticDeck, cellarEnd, millTop } from '../src/valley-plan.ts'
+import { bubbleStep, deskTop, dreamChapter, dreamX, dreamZ, folds, treeStairs } from '../src/dream-layout.ts'
+import type { Site } from '../src/chart-sites.ts'
+import { pin, type Spot } from '../src/chart-navigation.ts'
 
 // Most stair treads are wider than 25 cm. The shortest indoor treads may
 // span two risers per grid edge, so validate those edges in four substeps.
@@ -38,8 +40,8 @@ type Node = Spot & {
   priority: number
   parent?: Node
 }
-export type Floor = Pick<Site, 'x' | 'z' | 'y'>
-export type Near = (x: number, z: number) => Box[] | undefined
+type Floor = Pick<Site, 'x' | 'z' | 'y'>
+type Near = (x: number, z: number) => Box[] | undefined
 
 const reach = 1.42
 function targetGap(p: Spot, end: Floor) {
@@ -48,7 +50,7 @@ function targetGap(p: Spot, end: Floor) {
 
 // A small binary heap, local to one active request. Cells are discovered once.
 // A floor index prevents the lamp river from joining the surface above it.
-export class WalkSearch {
+class WalkSearch {
   readonly start: Spot
   readonly end: Floor
   readonly body: Hull
@@ -158,10 +160,8 @@ export class WalkSearch {
   }
   // Stop at the first playable distance. Some named landmarks are solid
   // props, so keep a slightly wider fallback if their centre is inaccessible.
-  advance(budget = 1.35) {
-    if (this.done) return
-    const until = performance.now() + budget
-    do {
+  walk() {
+    while (!this.done) {
       const p = this.take()
       this.expanded++
       const gap = targetGap(p, this.end)
@@ -178,7 +178,7 @@ export class WalkSearch {
         return this.finish()
       this.visit(p)
       if (!this.queue.length) return this.finish()
-    } while (performance.now() < until)
+    }
   }
 }
 
@@ -231,7 +231,7 @@ function crossings(start: Floor, end: Floor) {
 // Entries to stacked rooms disambiguate the upper floor from a walkable
 // surface at the same coordinates below. Every leg still checks live solids.
 function itinerary(start: Spot, target: Site) {
-  const end = { ...target, ...target.approach }
+  const end = { ...pin(target), y: target.y }
   const legs: Floor[] = []
   let prev: Floor = start
   function add(x: number, z: number, y?: number) {
@@ -325,68 +325,13 @@ function itinerary(start: Spot, target: Site) {
   return [...legs, end]
 }
 
-// Only one search can own a heap. The already verified prefix can be shown
-// while a more distant leg is being calculated.
-export class WalkingRoute {
-  private legs: Floor[]
-  private readonly destination: Floor
-  private search?: WalkSearch
-  private body: Hull
-  private near: Near
-  readonly points: Spot[]
-  readonly target: Site
-  first = 0
-  done = false
-  failed = false
-  constructor(start: Spot, target: Site, body: Hull, near: Near) {
-    this.target = target
-    this.legs = itinerary(start, target)
-    this.destination = this.legs.at(-1)!
-    this.body = body
-    this.near = near
-    this.points = [{ ...start }]
+export function testWalk(start: Spot, target: Site, body: Hull, near: Near) {
+  const points = [{ ...start }]
+  for (const end of itinerary(start, target)) {
+    const search = new WalkSearch(points.at(-1)!, end, body, near)
+    search.walk()
+    if (!search.path) return
+    points.push(...search.path.slice(1))
   }
-  advance(budget = 1.35) {
-    if (this.done) return
-    this.search ??= new WalkSearch(this.points.at(-1)!, this.legs[0], this.body, this.near)
-    this.search.advance(budget)
-    if (!this.search.done) return
-    const leg = this.search.path
-    this.search = undefined
-    this.legs.shift()
-    if (!leg) {
-      this.failed = this.done = true
-      this.points.length = 0
-      return
-    }
-    for (let i = 1; i < leg.length; i++) this.points.push(leg[i])
-    this.done = !this.legs.length
-  }
-  locate(walker: Spot) {
-    if (!this.points.length) return
-    // Include height: the player can be standing directly above a tunnel.
-    let closest = Infinity
-    for (let i = 0; i < this.points.length; i++) {
-      const p = this.points[i]
-      const d = (p.x - walker.x) ** 2 + (p.z - walker.z) ** 2 + 2 * (p.y - walker.y) ** 2
-      if (d <= closest) {
-        closest = d
-        this.first = i
-      }
-    }
-    const left = this.points.length - this.first - 1
-    if (!this.done && left < 6) return
-    let remaining = Math.sqrt(closest)
-    for (let i = this.first + 1; i < this.points.length; i++)
-      remaining += distance(this.points[i], this.points[i - 1])
-    // The path stops short of the actual destination. Keep the last waypoint
-    // as a fallback for solid landmarks but never point back to it on arrival.
-    const arrived = this.done && targetGap(walker, this.destination) <= reach
-    return {
-      off: !arrived && closest > 2.25 ** 2,
-      aim: arrived ? this.destination : this.points[Math.min(this.first + 6, this.points.length - 1)],
-      remaining: arrived ? 0 : remaining,
-      near: arrived || (this.done && remaining <= 1.04),
-    }
-  }
+  return points
 }

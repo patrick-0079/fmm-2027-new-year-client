@@ -1,17 +1,15 @@
 import { chart, type Tile } from './chart.ts'
 import { renderChart, type Hit } from './chart-overlay.ts'
-import { WalkingRoute } from './chart-route.ts'
-import { zoneAt } from './rules.ts'
 import { type Point, type Sheet, type District } from './chart-sites.ts'
 import {
   areas,
-  bearing,
   connected,
   constrain,
   extent,
   inside,
   magnify,
-  nextStop,
+  markerBearing,
+  pin,
   pinnable,
   sheetAt,
   type Destination,
@@ -36,7 +34,7 @@ function controls() {
       <p id="atlas-hint"></p>
       <div>
         <button type="button" id="atlas-follow" aria-pressed="false"></button>
-        <button type="button" id="atlas-fit" hidden>查看路线</button>
+        <button type="button" id="atlas-fit" hidden>查看两点</button>
       </div>
     </div>
     <div id="atlas-picks" aria-label="常用地点"></div>
@@ -48,7 +46,7 @@ function controls() {
   guide.id = 'atlas-guide'
   guide.hidden = true
   guide.className = 'glass'
-  guide.innerHTML = `<i></i><div><strong></strong><span></span></div><button type="button" aria-label="结束地图指引">×</button>`
+  guide.innerHTML = `<i></i><div><strong></strong><span></span></div><button type="button" aria-label="取消地图标记">×</button>`
   byId('hud').append(guide)
   return {
     page,
@@ -82,16 +80,9 @@ export function atlas(game: Game) {
   let view: View
   let selected: Destination | undefined, guide: Destination | undefined
   const guides = new WeakMap<object, Destination>()
-  let route: WalkingRoute | undefined
-  let blocks = 0,
-    revision = 0,
-    height = 0,
-    radius = 0
-  let started: Spot
   let choices: Destination[] = []
   let hits: ReturnType<typeof renderChart> | undefined
-  let next = 0,
-    compass = 0
+  let next = 0
 
   function focus(sheet: Sheet, p: Point, span?: number) {
     const bounds = extent(sheet, p)
@@ -107,112 +98,48 @@ export function atlas(game: Game) {
   function guideToggle() {
     ui.follow.hidden = !selected
     const following = !!guide && guide.site === selected?.site
-    ui.follow.textContent = following ? '结束指引' : '在画面中指路'
+    ui.follow.textContent = following ? '取消标记' : '标记目的地'
     ui.follow.setAttribute('aria-pressed', String(following))
-    ui.fit.hidden = !following || game.away
+    ui.fit.hidden = !following || game.away || guide?.district.sheet !== local()
   }
   function guideTo(a?: Destination) {
-    route = undefined
     guide = a
     guideToggle()
-    next = compass = 0
-    // Closing the map in the same frame must show the new bearing, even
-    // while the walking route is still being calculated.
-    if (a) nav(performance.now(), position())
+    next = 0
+    if (a) nav(position())
     else ui.guide.hidden = true
   }
   ui.cancel.onclick = () => guideTo()
   ui.follow.onclick = () => guideTo(guide?.site === selected?.site ? undefined : selected)
   ui.fit.onclick = () => {
-    if (!guide) return
     const sheet = local()
+    if (!guide || guide.district.sheet !== sheet) return
     const p = position()
-    const aim = nextStop(sheet, guide, p, typeof sheet === 'number' ? game.dreamBook.save() : undefined)
-    if (!aim) return
-    const destination = aim.approach ?? aim
-    let x0 = Math.min(p.x, destination.x),
-      x1 = Math.max(p.x, destination.x)
-    let z0 = Math.min(p.z, destination.z),
-      z1 = Math.max(p.z, destination.z)
-    if (route)
-      for (let i = route.first; i < route.points.length; i++) {
-        const a = route.points[i]
-        x0 = Math.min(x0, a.x)
-        x1 = Math.max(x1, a.x)
-        z0 = Math.min(z0, a.z)
-        z1 = Math.max(z1, a.z)
-      }
+    const goal = pin(guide.site)
+    const span = Math.max(Math.abs(p.x - goal.x), Math.abs(p.z - goal.z)) * 1.3 + 10
     group = sheet === 'main' ? undefined : areas(sheet).find((a) => a.sheet === sheet)
-    focus(sheet, { x: (x0 + x1) / 2, z: (z0 + z1) / 2 }, Math.max(x1 - x0, z1 - z0) * 1.3 + 10)
+    focus(sheet, { x: (p.x + goal.x) / 2, z: (p.z + goal.z) / 2 }, span)
     refresh()
   }
-  function nav(now: number, p: Spot) {
+  function nav(p: Spot) {
     if (!guide) return
-    const sheet = sheetAt(p, game.away)
-    const target = nextStop(sheet, guide, p, typeof sheet === 'number' ? game.dreamBook.save() : undefined)
-    ui.guide.hidden = !target
-    if (!target) {
-      route = undefined
-      compass = 0
-      return
+    const dir = markerBearing(sheetAt(p, game.away), p, guide, game.yaw)
+    const hidden = !dir
+    if (ui.guide.hidden !== hidden) ui.guide.hidden = hidden
+    if (!dir) return
+    if (ui.title.textContent !== guide.site.name) ui.title.textContent = guide.site.name
+    if (ui.distance.textContent !== dir.label) {
+      ui.distance.textContent = dir.label
+      if (selected?.site === guide.site && panel.open && !ui.page.hidden) ui.metric.textContent = dir.label
     }
-    // Do not load a district to satisfy a route query. A compass bearing is
-    // always available while the player is in transit or a pack is pending.
-    const walking = !game.away && !game.rides.active && !game.dreamBook.busy && !game.seated
-    const body = game.body
-    const loaded = game.districts.has(zoneAt(target.x, target.z))
-    if (
-      !walking ||
-      !loaded ||
-      route?.target !== target ||
-      blocks !== game.land.blocks.length ||
-      revision !== game.dreamBook.revision ||
-      body.height !== height ||
-      body.radius !== radius
-    )
-      route = undefined
-    if (walking && loaded && game.grounded && !route) {
-      blocks = game.land.blocks.length
-      revision = game.dreamBook.revision
-      height = body.height
-      radius = body.radius
-      started = p
-      route = new WalkingRoute(p, target, body, (x, z) =>
-        game.districts.has(zoneAt(x, z)) ? game.nearby(x, z) : undefined
-      )
-    }
-    route?.advance(game.lightMode ? 0.93 : 1.35)
-    if (now < compass) return
-    compass = now + 62
-    const path = route?.locate(p)
-    if (
-      game.grounded &&
-      (path?.off || (route?.failed && Math.hypot(p.x - started.x, p.y - started.y, p.z - started.z) > 4))
-    )
-      route = undefined
-    const active = route && path
-    const dir = bearing(p, target.approach ? { ...target, ...target.approach } : target, game.yaw)
-    const turn = active ? bearing(p, active.aim, game.yaw) : dir
-    const arrived = active ? active.near : dir.close
-    ui.title.textContent = target === guide.site ? target.name : '先到' + target.name
-    ui.distance.textContent = arrived
-      ? '已到附近'
-      : active && route?.done
-        ? '沿路约 ' + Math.ceil(active.remaining) + ' m'
-        : dir.label
-    ui.arrow.style.transform = 'rotate(' + turn.angle + 'rad)'
-    ui.guide.classList.toggle('arrived', arrived)
-    ui.guide.dataset.route = active ? 'walking' : route && !route.done ? 'searching' : 'bearing'
+    ui.arrow.style.transform = 'rotate(' + dir.angle + 'rad)'
+    ui.guide.classList.toggle('arrived', dir.close)
   }
 
   function choose(target: Destination) {
     group = target.district
     selected = target
-    focus(
-      group.sheet,
-      target.site.approach ?? target.site,
-      group.sheet === 'main' ? 65 : Math.min(52, group.span * 0.7)
-    )
+    focus(group.sheet, pin(target.site), group.sheet === 'main' ? 65 : Math.min(52, group.span * 0.7))
     refresh()
   }
   function show(region?: District) {
@@ -247,7 +174,10 @@ export function atlas(game: Game) {
     ui.key.hidden = tile?.sheet !== 'main'
     guideToggle()
     const { x, z } = position()
-    const byDistance = (a: Destination) => Math.hypot(a.site.x - x, a.site.z - z)
+    const byDistance = ({ site }: Destination) => {
+      const p = pin(site)
+      return Math.hypot(p.x - x, p.z - z)
+    }
     const nearby = choices
       .filter((a) => a.site !== selected?.site)
       .sort((a, b) => byDistance(a) - byDistance(b))
@@ -328,7 +258,7 @@ export function atlas(game: Game) {
         ...point,
         y: floor,
         major: true,
-        tip: '开启指引后，沿金线前往标记。道路不通时，箭头指向标记的方位。',
+        tip: '标记后，箭头始终指向这里，距离按水平直线计算。',
       },
     }
     refresh()
@@ -378,7 +308,7 @@ export function atlas(game: Game) {
   }
 
   function tick(now: number) {
-    if (guide) nav(now, position())
+    if (guide) nav(position())
     if (now < next || !panel.open || ui.page.hidden || !canvas.clientWidth || !tile) return
     const actual = local()
     if (current !== actual) {
@@ -393,29 +323,16 @@ export function atlas(game: Game) {
     next = now + 100
     const p = position()
     if (selected) {
-      const dir = bearing(p, { ...selected.site, ...selected.site.approach }, game.yaw)
+      const dir = markerBearing(actual, p, selected, game.yaw)
       ui.name.textContent = selected.site.name
-      const guiding = guide?.site === selected.site
-      ui.metric.textContent = guiding && !ui.guide.hidden ? ui.distance.textContent : dir.label
-      const intermediate = guiding && route && route.target !== selected.site ? route.target : undefined
-      ui.hint.textContent = intermediate
-        ? '先到' + intermediate.name + '。' + intermediate.tip
-        : selected.site.tip
-      if (guiding) ui.fit.textContent = route?.failed ? '查看方位' : '查看路线'
+      ui.metric.textContent = dir?.label ?? ''
+      ui.hint.textContent = selected.site.tip
     } else {
       ui.name.textContent = game.location
       ui.metric.textContent = '当前位置'
       ui.hint.textContent = '轻点图上的名字寻找地标，拖动或缩放查看小路。'
     }
-    hits = renderChart(
-      game,
-      canvas,
-      scale,
-      tile,
-      view,
-      selected,
-      guide?.site === selected?.site ? route : undefined
-    )
+    hits = renderChart(game, canvas, scale, tile, view, selected)
   }
   return {
     switchProfile(from: object, to: object) {
@@ -424,8 +341,7 @@ export function atlas(game: Game) {
       touches.clear()
       tap = hits = selected = group = undefined
       guideTo()
-      // The returning player's pose is restored after the profile. Wait
-      // until the next frame to calculate a route from that position.
+      // The returning player’s pose is restored before the next tick.
       guide = guides.get(to)
     },
     open() {
