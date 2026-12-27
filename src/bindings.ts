@@ -60,7 +60,7 @@ const symbols: Record<string, string> = {
 // Only apply to game-authored help, never to chat, nicknames or player text.
 export function hints(text: string, scope = 'play') {
   return text.replace(
-    /WASD|方向键|1–9|空格|(?<![A-Za-z0-9])(?:Shift|Ctrl|Home|End|PageUp|PageDown|[A-Z]|[~↑↓←→\[\]−+'])(?![a-zA-Z0-9])/gu,
+    /WASD|方向键|1–9|空格|(?<![A-Za-z0-9])(?:Shift|Ctrl|Home|End|PageUp|PageDown|Insert|[A-Z]|[~↑↓←→\[\]−+'])(?![a-zA-Z0-9])/gu,
     (token) => {
       const key = (code: string) => keyName(code, scope)
       if (token === '方向键') {
