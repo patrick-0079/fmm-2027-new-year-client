@@ -4,13 +4,18 @@ import { canonicalOrigin } from './target.ts'
 
 export const clientVersion = client.version
 export const protocol = spec.protocol
+export const compatibilityHeaders = Object.freeze({
+  'X-FMM-Protocol': protocol,
+  'X-FMM-Catalog': spec.catalogSha256,
+  'X-FMM-Rink': spec.rinkSha256,
+})
 export type Compatibility = 'ready' | 'outdated' | 'catalog' | 'offline'
 export function compatible(headers: Headers): Compatibility {
   if (!headers.has('x-fmm-protocol')) return 'offline'
   if (headers.get('x-fmm-protocol') !== protocol) return 'outdated'
-  // The server can omit the digest. Reject any supplied mismatch.
-  const catalog = headers.get('x-fmm-catalog')
-  return catalog !== null && catalog !== spec.catalogSha256 ? 'catalog' : 'ready'
+  if (headers.get('x-fmm-catalog') !== spec.catalogSha256 || headers.get('x-fmm-rink') !== spec.rinkSha256)
+    return 'catalog'
+  return 'ready'
 }
 
 export async function probe(origin: string, signal: AbortSignal) {
