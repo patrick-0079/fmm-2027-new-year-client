@@ -63,6 +63,19 @@ for (const body of models) {
       assert.ok(!r.failed && r.points.length, name)
       replay(start, r.points, body, name)
       assert.ok(r.locate(r.points.at(-1)).near, name)
+      if (site.name === '爱心广场') {
+        for (const z of [2.3, 1.98, 1.3, 1, 0.992, 0]) {
+          const walker = { x: 0, y: 0, z }
+          const path = r.locate(walker)
+          assert.ok(path.near && !path.off, name + ' z=' + z)
+          assert.equal(path.aim.z, site.z)
+          const restarted = new WalkingRoute(walker, site, body, near)
+          while (!restarted.done) restarted.advance()
+          assert.equal(restarted.locate(walker).near, path.near)
+        }
+        assert.ok(!r.locate({ x: 0, y: 4, z: 1 }).near)
+        assert.ok(!r.locate(origin).near)
+      }
       const end = site.approach ?? site
       const p = r.points.at(-1)
       assert.ok(Math.hypot(end.x - p.x, end.z - p.z, (site.y ?? p.y) - p.y) < 2.71, name)
