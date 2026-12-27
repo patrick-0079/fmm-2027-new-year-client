@@ -10,8 +10,24 @@ import { tideActivities } from '../tide-plan.ts'
 import { skyActivities } from '../sky-plan.ts'
 import { ridgeReply } from '../ridge-events.ts'
 
+export function accessoryReply(
+  game: Pick<Game, 'wardrobe' | 'wreath'>,
+  target: 'gift' | 'craft' | 'wreath'
+): Reply {
+  if (target === 'wreath')
+    return ['七色花环', game.wreath ? '编好了七色花环，轻轻戴在头上。' : '小心地摘下了花环。', 'flower']
+  const clip = game.wardrobe.look.pin === 'clip'
+  if (target === 'gift')
+    return [
+      '新年礼物',
+      clip ? '星星发饰已放入衣橱，也别在了头发上。' : '摘下了星星发饰，收进衣橱。',
+      'firework',
+    ]
+  return ['星饰工坊', clip ? '戴上了金色星星发饰。' : '轻轻摘下了星星。', 'firework']
+}
+
 export function response(
-  game: Pick<Game, 'ready' | 'pieces' | 'balloon' | 'wardrobe' | 'bouquet' | 'wreath'>,
+  game: Pick<Game, 'ready' | 'pieces' | 'balloon' | 'wardrobe' | 'bouquet'>,
   s: SceneRead,
   event: SceneEvent
 ): Reply | undefined {
@@ -119,12 +135,6 @@ export function response(
       return ['草莓蛋糕', '挑走最上面的一颗草莓。第一口有点酸，第二口全是奶油。', 'cake']
     case 'bunny':
       return ['床头的小兔子', '软乎乎的。它的口袋里藏了一张写着「明年见」的糖纸。', 'rabbit']
-    case 'gift':
-      return [
-        '新年礼物',
-        game.wardrobe.look.pin === 'clip' ? '星星发饰已放入衣橱，也别在了头发上。' : '星星发饰已收进衣橱。',
-        'firework',
-      ]
     case 'cinema':
       return [
         '跨年烟花夜',
@@ -145,12 +155,6 @@ export function response(
       return ['新年邮局', '贺卡滑进了邮筒。点击上方的信封，就能再读一遍。', 'letter']
     case 'baker':
       return ['栗栗烘焙屋', '呼，蜡烛熄了。把刚刚许的愿望留给自己吧。', 'cake']
-    case 'craft':
-      return [
-        '星饰工坊',
-        game.wardrobe.look.pin === 'clip' ? '戴上了金色星星发饰。' : '轻轻摘下了星星。',
-        'firework',
-      ]
     case 'books':
       return [
         '相册书屋',
@@ -189,8 +193,6 @@ export function response(
           : '新添一根木柴，火星又跳了起来。',
         'firework',
       ]
-    case 'wreath':
-      return ['七色花环', game.wreath ? '把七种颜色编成了一个小小的花环。' : '小心地摘下了花环。', 'flower']
     case 'moon':
       return ['月牙亭', '每一颗升起的小星星，都带走了一个新年愿望。', 'moon']
   }

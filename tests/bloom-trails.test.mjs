@@ -6,7 +6,8 @@ import { Meadow } from '../src/meadow.ts'
 import { lightUniforms } from '../src/lighting.ts'
 import { avatarModels } from '../src/avatar-models.ts'
 import { stride, ceiling } from '../src/rules.ts'
-import { nearestAction } from '../src/core/seats.ts'
+import { nearestAction, slotsFor } from '../src/core/seats.ts'
+import { bloomPlots } from '../src/bloom-gardens.ts'
 import { Session } from '../src/core/session.ts'
 import { actionScope } from '../src/core/scene-events.ts'
 import { bloomActivities, bloomLocations, bloomRoutes, nearTrail } from '../src/bloom-plan.ts'
@@ -118,6 +119,19 @@ test('trails exclude random obstacles while the first animals, wreath and shell 
       }
   }
 })
+test('the landmark catalog uses the same seat positions as both rendered meadow qualities', () => {
+  const seats = [...bloomPlots()].flatMap(({ motion }) => motion.b.actions.flatMap(slotsFor))
+  assert.equal(new Set(seats.map((a) => a.key)).size, 6)
+  const field = setup(31337)
+  for (const low of [true, false]) {
+    for (const seat of seats) {
+      field.stream(new T.Vector3(seat.x - field.ox, seat.y, seat.z - field.oz), low)
+      const match = field.build.actions.flatMap(slotsFor).filter((a) => a.key === seat.key)
+      assert.deepEqual(match, [{ ...seat, x: seat.x - field.ox, z: seat.z - field.oz }])
+    }
+  }
+})
+
 test('private flower actions replay after travelling far, changing quality and revisiting camp', () => {
   const s = new Session({ intercept: () => assert.fail('private action sent outside meadow') })
   const f = setup(0, s)

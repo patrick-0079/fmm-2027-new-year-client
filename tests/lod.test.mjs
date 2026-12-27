@@ -6,8 +6,8 @@ import { dreamChapter } from '../src/dream-layout.ts'
 import { Motion } from '../src/district.ts'
 import { lightUniforms } from '../src/lighting.ts'
 import { tracks } from '../src/ridge-track.ts'
-import { vehicles } from '../src/rides-art.ts'
-import { wheel, wheelSeat, trackPose } from '../src/rides.ts'
+import { bindRides, vehicles } from '../src/rides-art.ts'
+import { Rides, wheel, wheelSeat, trackPose } from '../src/rides.ts'
 import { construct } from '../src/world.ts'
 
 const baked = { light: new Uint8Array(4), contact: new Uint8Array(1), occupancy: new Uint8Array(1) }
@@ -135,20 +135,38 @@ test('the rotating wheel has a single beam per spoke and every cabin stays on it
   const motion = new Motion(new Build(), new T.Scene())
   vehicles(motion)
   motion.init(lightUniforms(baked, 'ridge'))
-  const frame = motion.scene.children.find(
+  const rims = motion.scene.children.filter(
     (mesh) => mesh.position.y === wheel.y && mesh.position.x === wheel.x
   )
-  const { extent, offset } = frame.geometry.attributes
-  assert(extent.count < 1000)
+  assert.equal(rims.length, 2)
+  assert(count(rims) < 1000)
   for (const time of [0, 3.7, 9.2, 32]) {
     motion.update(time, 0.016, wheel.x, wheel.z, 23, 0, false)
-    frame.updateMatrixWorld()
-    let bars = 0
-    for (let i = 0; i < extent.count; i++) {
-      if (Math.abs(extent.getY(i) - 2.4) > 0.001) continue
-      const anchor = new T.Vector3().fromBufferAttribute(offset, i).applyMatrix4(frame.matrixWorld)
-      assert(anchor.distanceTo(wheelSeat(bars++, time)) < 0.00001)
+    for (const [side, frame] of rims.entries()) {
+      const { extent, offset } = frame.geometry.attributes
+      frame.updateMatrixWorld()
+      let bars = 0
+      for (let i = 0; i < extent.count; i++) {
+        if (Math.abs(extent.getY(i) - 1.2) > 0.001) continue
+        const anchor = new T.Vector3().fromBufferAttribute(offset, i)
+        anchor.y += ((side ? 1 : -1) * extent.getY(i)) / 2
+        assert(anchor.applyMatrix4(frame.matrixWorld).distanceTo(wheelSeat(bars++, time)) < 0.00001)
+      }
+      assert.equal(bars, wheel.buckets)
     }
-    assert.equal(bars, wheel.buckets)
   }
+  const rides = new Rides()
+  bindRides(motion, rides)
+  const visible = (dx) => {
+    motion.state.view = new T.Vector3(wheel.x + dx, wheel.y, wheel.z)
+    motion.update(0, 0.016, wheel.x, wheel.z, 23, 0, false)
+    return rims.map((mesh) => mesh.visible)
+  }
+  assert.deepEqual(visible(4), [true, true])
+  rides.start('ridgeWheel')
+  assert.deepEqual(visible(4), [true, false])
+  assert.deepEqual(visible(-4), [false, true])
+  assert.deepEqual(visible(0), [true, true])
+  rides.stop()
+  assert.deepEqual(visible(-4), [true, true])
 })

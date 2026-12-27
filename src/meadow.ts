@@ -87,12 +87,14 @@ export class Meadow {
     const fixed = this.shelter
     fixed.skipGeometry = true
     camp(this.campMotion, fixed.root.at(hearth.x, 0, hearth.z))
-    for (const q of fixed.actions.flatMap(slotsFor)) this.seats.set(q.key, q)
     this.campMotion.init(u)
     const model = this.models[CAMP]
     model.position.set(hearth.x, 0, hearth.z)
     this.campsite.add(model, halos(fixed.flares, u))
     this.gardens = new BloomGardens(u, this.field, timeline, seed)
+    // Keep all seats in world coordinates, even when their tiles are not
+    // streamed. The local origin is applied only when looking up a key.
+    for (const q of [...fixed.actions, ...this.gardens.actions].flatMap(slotsFor)) this.seats.set(q.key, q)
     this.gardens.group.add(this.campsite)
     this.scene.add(this.gardens.group)
     this.scene.visible = false
