@@ -5,7 +5,8 @@ import { connect, construct } from '../src/world.ts'
 import { CollisionGrid, heightAt, landZones, stride, fitsHull } from '../src/rules.ts'
 import { bodyFor, preset, standardBody } from '../src/avatar-models.ts'
 import { chapterDistrict, districts } from '../src/chart-sites.ts'
-import { WalkingRoute } from '../src/chart-route.ts'
+import { testWalk } from './chart-walk.ts'
+import { markerBearing, pin } from '../src/chart-navigation.ts'
 import { dreamChapters, dreamSpawns } from '../src/dream-layout.ts'
 import { unfoldPaper } from '../src/dream-stage.ts'
 
@@ -57,28 +58,20 @@ for (const body of models) {
   for (const district of spots) {
     const start = typeof district.sheet === 'number' ? dreamSpawns[district.sheet] : origin
     for (const site of district.sites) {
-      const r = new WalkingRoute(start, site, body, near)
-      while (!r.done) r.advance()
+      const points = testWalk(start, site, body, near)
       const name = [body.name, district.name, site.name].join(' · ')
-      assert.ok(!r.failed && r.points.length, name)
-      replay(start, r.points, body, name)
-      assert.ok(r.locate(r.points.at(-1)).near, name)
-      if (site.name === '爱心广场') {
-        for (const z of [2.3, 1.98, 1.3, 1, 0.992, 0]) {
-          const walker = { x: 0, y: 0, z }
-          const path = r.locate(walker)
-          assert.ok(path.near && !path.off, name + ' z=' + z)
-          assert.equal(path.aim.z, site.z)
-          const restarted = new WalkingRoute(walker, site, body, near)
-          while (!restarted.done) restarted.advance()
-          assert.equal(restarted.locate(walker).near, path.near)
-        }
-        assert.ok(!r.locate({ x: 0, y: 4, z: 1 }).near)
-        assert.ok(!r.locate(origin).near)
-      }
-      const end = site.approach ?? site
-      const p = r.points.at(-1)
+      assert.ok(points?.length, name)
+      replay(start, points, body, name)
+      const end = pin(site)
+      const p = points.at(-1)
       assert.ok(Math.hypot(end.x - p.x, end.z - p.z, (site.y ?? p.y) - p.y) < 2.71, name)
+      const target = { district, site }
+      assert.ok(markerBearing(district.sheet, p, target, 0).close, name)
+      for (const pos of [start, points[Math.floor(points.length / 2)], p]) {
+        const dir = markerBearing(district.sheet, pos, target, 0)
+        assert.equal(dir.distance, Math.hypot(end.x - pos.x, end.z - pos.z), name)
+        if (!dir.close) assert.equal(dir.angle, Math.atan2(end.x - pos.x, pos.z - end.z), name)
+      }
       checked++
     }
   }

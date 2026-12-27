@@ -5,11 +5,11 @@ import { inkFont, uiFont } from './type.ts'
 import type { Game } from './game.ts'
 import { paper, type Tile } from './chart.ts'
 import type { District, Sheet } from './chart-sites.ts'
-import type { WalkingRoute } from './chart-route.ts'
 import {
   areas,
   edgeMarker,
   fitLabel,
+  pin,
   sheetAt,
   type Bounds,
   type Destination,
@@ -26,8 +26,7 @@ export function renderChart(
   scale: HTMLElement,
   tile: Tile,
   view: View,
-  selected?: Destination,
-  route?: WalkingRoute
+  selected?: Destination
 ) {
   const size = canvas.clientWidth
   const dpr = Math.min(2, window.devicePixelRatio || 1)
@@ -57,30 +56,6 @@ export function renderChart(
     c.arc(x, y, r, 0, Math.PI * 2)
     c.fillStyle = fill
     c.fill()
-  }
-  if (route && route.points.length > 1) {
-    c.save()
-    c.beginPath()
-    c.lineCap = c.lineJoin = 'round'
-    let pen = false
-    for (let i = route.first; i < route.points.length; i++) {
-      const waypoint = route.points[i]
-      if (!visibleOn(tile.sheet, sheetAt(waypoint, false))) {
-        pen = false
-        continue
-      }
-      if (pen) c.lineTo(px(waypoint.x), py(waypoint.z))
-      else c.moveTo(px(waypoint.x), py(waypoint.z))
-      pen = true
-    }
-    c.strokeStyle = '#772b50'
-    c.lineWidth = 5.2
-    c.stroke()
-    c.strokeStyle = '#ffe794'
-    c.setLineDash([4.7, 4.7])
-    c.lineWidth = 2.49
-    c.stroke()
-    c.restore()
   }
   if (tile.sheet === 'main' && u >= 7) {
     for (const piece of pieces) {
@@ -124,7 +99,7 @@ export function renderChart(
   function label(target: Destination | District, featured = false) {
     const area = !('site' in target)
     const place = area ? target : target.site
-    const pos = area ? target : (target.site.approach ?? target.site)
+    const pos = area ? target : pin(target.site)
     const x = px(pos.x),
       y = py(pos.z)
     if (x < 0 || y < 0 || x > size || y > size) return
@@ -168,7 +143,7 @@ export function renderChart(
     c.fillText(text, cx, cy)
   }
   if (selected && visibleOn(tile.sheet, selected.district.sheet)) {
-    const pos = selected.site.approach ?? selected.site
+    const pos = pin(selected.site)
     const x = px(pos.x),
       y = py(pos.z)
     dot(x, y, 10.5, '#7c2846')

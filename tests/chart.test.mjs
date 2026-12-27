@@ -1,19 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  districts,
-  meadow,
-  chapterDistrict,
-  reef,
-  sky,
-  mine,
-  westStair,
-  eastStair,
-  skyStair,
-  grotto,
-  northFlight,
-  southFlight,
-} from '../src/chart-sites.ts'
+import { districts, meadow, chapterDistrict, reef, sky, mine, grotto } from '../src/chart-sites.ts'
 import {
   areas,
   bearing,
@@ -25,7 +12,8 @@ import {
   inside,
   magnify,
   mainland,
-  nextStop,
+  markerBearing,
+  pin,
   overlaps,
   pinnable,
   sheetAt,
@@ -36,9 +24,7 @@ import { skyMarks } from '../src/sky-plan.ts'
 import { bayLandmarks, bayMarks } from '../src/bay-plan.ts'
 import { ridgeMarks } from '../src/ridge-layout.ts'
 import { bloomLocations } from '../src/bloom-plan.ts'
-import { collider, globalPoint } from '../src/rules.ts'
-import { standardBody } from '../src/avatar-models.ts'
-import { WalkingRoute, WalkSearch } from '../src/chart-route.ts'
+import { globalPoint } from '../src/rules.ts'
 import { shopData } from '../src/surfaces.ts'
 
 test('all published landmarks have a distinct, reachable map pin and a human hint', () => {
@@ -110,37 +96,105 @@ test('upper and lower levels do not share markers with neighbouring pages or the
   assert.equal(connected('bloom', 'main'), false)
 })
 
-test('guidance uses the appropriate stair or tunnel before pointing to the final floor', () => {
+test('an atlas pin stays fixed across stairs, tunnels and unfinished book puzzles', () => {
   const origin = { x: 0, y: 0, z: 11 }
-  const aim = (district, index) => ({ district, site: district.sites[index] })
-  assert.equal(nextStop('main', aim(reef, 0), origin), westStair)
-  assert.equal(nextStop('main', aim(reef, 3), origin), eastStair)
-  assert.equal(nextStop('main', aim(sky, 0), origin), skyStair)
-  assert.equal(nextStop('main', aim(mine, 2), origin).x, 77)
-  assert.equal(nextStop('reef', aim(reef, 3), origin), reef.sites[3])
-  assert.equal(nextStop('mine', aim(reef, 0), origin), mine.sites[0])
-  assert.equal(nextStop('main', aim(grotto, 0), origin), northFlight)
-  assert.equal(nextStop('main', aim(grotto, 1), origin), southFlight)
-  assert.equal(nextStop('grotto', aim(reef, 1), { x: 101, y: -8.4, z: 0 }), southFlight)
-  assert.equal(nextStop('bloom', aim(mine, 0), origin), undefined)
-  const first = areas(1)[0],
-    second = areas(2)[0]
-  const windowTarget = aim(
-    first,
-    first.sites.findIndex((a) => a.name === '星光窗台')
-  )
-  const gate = aim(
-    second,
-    second.sites.findIndex((a) => a.name === '星星门')
-  )
-  const unopened = { folded: false, star: false }
-  assert.equal(nextStop(1, windowTarget, dreamSpawns[1], unopened).name, '信纸阶梯')
-  assert.equal(nextStop(2, gate, dreamSpawns[2], unopened).name, '星星摩天轮')
-  assert.equal(nextStop(2, gate, dreamSpawns[2], { folded: true, star: true }), gate.site)
-  assert.equal(bearing(origin, { x: 0, z: 0 }, 0).angle, 0)
-  assert.equal(bearing(origin, { x: 8, z: 11 }, -Math.PI / 2).angle, 0)
-  assert.equal(bearing(origin, { x: 0, z: 11, y: 5 }, 0).close, false)
-  assert.equal(bearing(origin, origin, 0).close, true)
+  const target = (district, name) => ({ district, site: district.sites.find((s) => s.name === name) })
+  for (const [district, name, expected] of [
+    [reef, '玻璃海廊', '低处'],
+    [sky, '浮鲸空港', '高处'],
+    [mine, '地下星湖'],
+    [grotto, '灯河码头', '低处'],
+  ]) {
+    const aim = target(district, name)
+    const goal = pin(aim.site)
+    for (const from of ['main', 'sky', 'reef', 'grotto', 'mine']) {
+      const dir = markerBearing(from, origin, aim, 0)
+      assert.equal(dir.angle, Math.atan2(goal.x, origin.z - goal.z))
+      assert.equal(dir.distance, Math.hypot(goal.x, goal.z - origin.z))
+      if (expected) assert.ok(dir.label.endsWith(expected))
+    }
+    assert.equal(markerBearing('bloom', origin, aim, 0), undefined)
+    assert.equal(markerBearing(1, origin, aim, 0), undefined)
+  }
+  for (const [page, name] of [
+    [1, '星光窗台'],
+    [2, '星星门'],
+    [3, '白鲸码头'],
+  ]) {
+    const aim = target(areas(page)[0], name)
+    const start = dreamSpawns[page]
+    assert.deepEqual(markerBearing(page, start, aim, 0), bearing(start, aim.site, 0))
+    assert.equal(markerBearing((page % 3) + 1, start, aim, 0), undefined)
+    assert.equal(markerBearing('main', start, aim, 0), undefined)
+  }
+})
+
+test('bookshop pin has a single horizontal bearing along the entire southward walk', () => {
+  const district = districts.find((d) => d.name === '迎新小镇')
+  const site = district.sites.find((s) => s.name === '相册书屋')
+  const end = pin(site)
+  assert.deepEqual(end, { x: -20.59, z: 53.1 })
+  let previous
+  for (let i = 0; i <= 240; i++) {
+    const z = 11.09 + i / 10
+    const dir = markerBearing('main', { x: 0, z, y: 0 }, { district, site }, 0)
+    assert.equal(dir.distance, Math.hypot(end.x, end.z - z))
+    assert.equal(dir.angle, Math.atan2(end.x, z - end.z))
+    assert.ok(dir.label.includes('直线 ' + Math.round(dir.distance) + ' m'))
+    if (previous) {
+      assert.ok(dir.distance < previous.distance)
+      assert.ok(dir.angle > previous.angle && dir.angle - previous.angle < 0.005)
+    }
+    previous = dir
+  }
+  const at = { ...end, y: 0 }
+  assert.equal(bearing(at, site, 0).close, true)
+})
+
+test('yaw changes only the arrow, height changes only floor and arrival hints', () => {
+  const start = { x: 0, y: 0, z: 0 }
+  for (const [x, z, heading, name] of [
+    [0, -5, 0, '北'],
+    [5, 0, Math.PI / 2, '东'],
+    [0, 5, Math.PI, '南'],
+    [-5, 0, -Math.PI / 2, '西'],
+  ]) {
+    for (const yaw of [0, Math.PI, -Math.PI / 2, Math.PI * 6.75]) {
+      const dir = bearing(start, { x, z }, yaw)
+      assert.equal(dir.angle, heading + yaw)
+      assert.equal(dir.label, name + ' · 直线 5 m')
+    }
+  }
+  for (const [y, floor] of [
+    [5, '高处'],
+    [-8, '低处'],
+  ]) {
+    const dir = bearing(start, { x: 3, z: -4, y }, 0)
+    assert.equal(dir.distance, 5)
+    assert.equal(dir.label, '东北 · 直线 5 m · ' + floor)
+    const above = bearing(start, { ...start, y }, 1)
+    assert.equal(above.close, false)
+    assert.equal(above.label, '在' + floor + ' · 直线 0 m')
+    assert.equal(above.angle, y > 0 ? 0 : Math.PI)
+  }
+  const goal = { site: { x: 0, z: 0 }, district: { sheet: 'main' } }
+  for (const sheet of ['mine', 'grotto', 'reef', 'sky']) {
+    const dir = markerBearing(sheet, start, goal, 1)
+    assert.equal(dir.close, false)
+    assert.equal(dir.label, sheet === 'sky' ? '在低处 · 直线 0 m' : '在高处 · 直线 0 m')
+  }
+})
+
+test('the plaza centre stays arrived across the last steps and turns, except on a different floor', () => {
+  const site = districts.flatMap((d) => d.sites).find((s) => s.name === '爱心广场')
+  for (const z of [2.3, 1.98, 1.3, 1, 0.992, 0]) {
+    const dir = bearing({ x: 0, y: 0, z }, site, 2.3)
+    assert.ok(dir.close)
+    assert.match(dir.label, /已到附近/)
+    assert.equal(dir.angle, 0)
+  }
+  assert.equal(bearing({ x: 0, y: 4, z: 1 }, site, 0).close, false)
+  assert.equal(bearing({ x: 0, y: 0, z: 11 }, site, 0).close, false)
 })
 
 test('pinch follows the midpoint and clamps the crop to the current paper', () => {
@@ -159,28 +213,6 @@ test('pinch follows the midpoint and clamps the crop to the current paper', () =
             assert.ok(Math.abs(view[k] - bounds[k]) + view.span / 2 <= bounds.span / 2)
         }
   }
-})
-
-test('the incremental route bends around solid walls and never crosses an unloaded area or a page seam', () => {
-  const start = { x: 0, y: 0, z: 8 }
-  const end = { name: '目的地', x: 9, z: 8 }
-  const wall = [collider(4, 8, 1, 4)]
-  const near = () => wall
-  const q = new WalkSearch(start, end, standardBody, near)
-  q.advance(0)
-  assert.equal(q.expanded, 1)
-  assert.equal(q.done, false)
-  const route = new WalkingRoute(start, end, standardBody, near)
-  while (!route.done) route.advance(0.3)
-  assert.ok(!route.failed && route.points.some((a) => Math.abs(a.z - 8) > 2))
-  assert.ok(route.locate(start).remaining > 8)
-  assert.equal(route.locate({ ...start, y: 5 }).off, true)
-  assert.equal(route.locate(route.points.at(-1)).near, true)
-  const pending = new WalkSearch(start, end, standardBody, () => undefined)
-  pending.advance()
-  assert.ok(pending.done && !pending.path)
-  const seam = new WalkSearch(dreamSpawns[1], dreamSpawns[2], standardBody, near)
-  assert.ok(seam.done && !seam.path)
 })
 
 test('dense mobile label placement never intersects the compass, buttons, player or another label', () => {
