@@ -1,0 +1,10 @@
+[
+  { "name": "unidentified", "omitAll": true },
+  { "name": "legacy protocol", "header": "X-FMM-Protocol", "value": "fmm-v6" },
+  { "name": "unknown protocol", "header": "X-FMM-Protocol", "value": "fmm-unknown" },
+  { "name": "missing protocol", "header": "X-FMM-Protocol" },
+  { "name": "missing catalog", "header": "X-FMM-Catalog" },
+  { "name": "wrong catalog", "header": "X-FMM-Catalog", "value": "bad" },
+  { "name": "missing rink", "header": "X-FMM-Rink" },
+  { "name": "wrong rink", "header": "X-FMM-Rink", "value": "bad" }
+]

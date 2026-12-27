@@ -1,4 +1,4 @@
-import { protocol } from '../src/network/version.ts'
+import { compatibilityHeaders, protocol } from '../src/network/version.ts'
 // Node-only test client. No credentials are logged or written to files.
 import { apiFrame, apiValue, media } from '../src/protocol/binary.ts'
 import { once } from 'node:events'
@@ -17,6 +17,9 @@ export function driver(backend, origin) {
       headers: {
         Origin: from,
         'Content-Type': media,
+        ...(method === 'POST' && (path === '/api/login' || path === '/api/ticket')
+          ? compatibilityHeaders
+          : {}),
         ...(token ? { Authorization: 'Bearer ' + token } : {}),
         ...headers,
       },

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { preview } from 'vite'
 import { launch, watch } from '../../tests/browser-support.mjs'
+import { compatibilityHeaders } from '../src/network/version.ts'
 
 async function aboveKeyboard(page, selectors, minHeight = 0) {
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
@@ -169,18 +170,21 @@ try {
   await mobile.waitForSelector('#screen-shape', { state: 'hidden' })
   await mobile.close()
   console.log('PASS soft keyboard keeps input focus, portrait notice follows rotation')
-  for (const mismatch of ['protocol', 'catalog']) {
-    await page.route('**/api/login', (route) =>
-      route.fulfill({
+  for (const mismatch of ['protocol', 'catalog', 'rink', 'missing']) {
+    await page.route('**/api/login', (route) => {
+      assert.equal(route.request().method(), 'HEAD')
+      const headers = { ...compatibilityHeaders }
+      if (mismatch === 'missing') delete headers['X-FMM-Catalog']
+      else headers['X-FMM-' + mismatch[0].toUpperCase() + mismatch.slice(1)] = 'unknown'
+      return route.fulfill({
         status: 204,
         headers: {
           'Access-Control-Allow-Origin': '*',
-          'Access-Control-Expose-Headers': 'X-FMM-Protocol, X-FMM-Catalog',
-          'X-FMM-Protocol': mismatch === 'protocol' ? 'unknown' : 'fmm-v6',
-          'X-FMM-Catalog': 'bad',
+          'Access-Control-Expose-Headers': Object.keys(compatibilityHeaders).join(', '),
+          ...headers,
         },
       })
-    )
+    })
     await page.goto(site)
     await page.waitForSelector('#room-submit[type=button]')
     assert.match(await page.innerText('#room-error'), mismatch === 'protocol' ? /协议/ : /游戏数据/)
