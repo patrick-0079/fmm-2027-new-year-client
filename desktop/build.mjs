@@ -47,8 +47,9 @@ await writeFile(
   join(dir, 'package.json'),
   JSON.stringify({ name, productName, version, description, main, private: true })
 )
-for (const file of ['main.cjs', 'preload.cjs', 'policy.cjs'])
+for (const file of ['main.cjs', 'preload.cjs', 'policy.cjs', 'updater.cjs'])
   await copyFile(join(root, 'desktop', file), join(dir, file))
+await copyFile(join(root, 'app', 'release.json'), join(dir, 'release.json'))
 for (const file of ['LICENSE', 'THIRD_PARTY.md']) await copyFile(join(root, file), join(dir, file))
 for (const file of [
   'index.html',

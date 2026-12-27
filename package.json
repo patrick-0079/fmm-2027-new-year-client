@@ -73,6 +73,7 @@
     "dev:win": "npm run build:app && node desktop/node_modules/electron/cli.js desktop",
     "build:win": "npm run build:app && node desktop/build.mjs",
     "test:win": "node --test desktop/tests/*.test.mjs && node desktop/tests/desktop.mjs",
+    "test:win:installer": "pwsh -NoProfile -File desktop/tests/installer.ps1",
     "test:win:package": "node desktop/tests/desktop.mjs --packaged"
   },
   "dependencies": {

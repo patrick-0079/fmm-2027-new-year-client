@@ -80,6 +80,9 @@ test('the HTTPS relay identifies only the bundled origin and forwards only API h
   const check = (headers, method = 'HEAD') => relayHeaders(new Request(url, { method, headers }))
   assert.equal(check({}).get('origin'), origin)
   assert.equal(check({ origin }).get('origin'), origin)
+  for (const name of ['x-fmm-protocol', 'x-fmm-catalog', 'x-fmm-rink']) {
+    assert.equal(check({ [name]: 'expected' }, 'POST').get(name), 'expected')
+  }
   assert(!check({ origin: 'https://foreign.invalid' }))
   assert(!check({}, 'GET'))
   const request = check(

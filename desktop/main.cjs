@@ -3,6 +3,9 @@ const { join } = require('node:path')
 const { mkdir, open, unlink, writeFile } = require('node:fs/promises')
 const { origin, entry, gameRequest, relayHeaders, resource, png } = require('./policy.cjs')
 
+const { createUpdater } = require('./updater.cjs')
+const { repository } = app.isPackaged ? require('./release.json') : require('../app/release.json')
+let update
 const site = app.isPackaged ? join(__dirname, 'site') : join(__dirname, '../tmp/app')
 let window
 let suspended = false
@@ -51,6 +54,12 @@ async function system(event, command) {
     throw Error('应用窗口不可用')
   const text = command?.value
   switch (command?.action) {
+    case 'updateCheck':
+    case 'updateStatus':
+    case 'updateDownload':
+    case 'updateCancel':
+    case 'updateInstall':
+      return update(command)
     case 'info':
       return JSON.stringify({
         runtime: 'windows',
@@ -241,6 +250,12 @@ else {
   app
     .whenReady()
     .then(() => {
+      update = createUpdater({
+        repository,
+        version: app.getVersion(),
+        folder: join(app.getPath('userData'), 'updates'),
+        onLaunch: () => app.quit(),
+      })
       ipcMain.handle('garden:system', system)
       return createWindow()
     })

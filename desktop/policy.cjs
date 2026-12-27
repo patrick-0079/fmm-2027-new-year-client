@@ -77,6 +77,9 @@ function relayHeaders(request) {
     'accept',
     'content-type',
     'authorization',
+    'x-fmm-protocol',
+    'x-fmm-catalog',
+    'x-fmm-rink',
     'access-control-request-method',
     'access-control-request-headers',
   ]) {

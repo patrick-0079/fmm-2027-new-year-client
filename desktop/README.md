@@ -14,7 +14,7 @@ $dir = (Get-Content artifacts/windows/latest.txt -Raw).Trim()
 & (Join-Path $dir 'FMM Garden.exe')
 ```
 
-保留程序所在的整个目录，包含运行库、资源和许可文件。构建脚本在 `artifacts/windows` 下按次生成新目录，`latest.txt` 记录最后一次成功的位置。产物未签名，没有安装程序、后台服务或自动更新。开发时可用 `npm run dev:win` 打开本机构建。
+保留程序所在的整个目录，包含运行库、资源和许可文件。构建脚本在 `artifacts/windows` 下按次生成新目录，`latest.txt` 记录最后一次成功的位置。这个命令输出未签名的便携目录。正式 MSI 由维护者从核验过的目录另外打包。开发时可用 `npm run dev:win` 打开本机构建。
 
 八个区域的场景包和两款 Starbay 字体均可离线加载。字体只在游戏内使用，无需在 Windows 上安装。在启动页打开「关于」里的「许可与第三方组件」可以查看游戏、组件和字体的完整许可。程序目录同时保留 `LICENSE-game.txt`、`LICENSES-game-components.md`、`starbay-script-OFL.txt` 和 `starbay-round-OFL.txt`。
 
@@ -27,14 +27,23 @@ $dir = (Get-Content artifacts/windows/latest.txt -Raw).Trim()
 - 自动保存失败或需要另存到其他目录时，在游戏内相册选择「导出 PNG」。删除程序目录与清理用户数据是两个独立操作，清理数据前请检查本机照片。
 - `https://app.fmm.invalid` 由客户端在本机映射到随附资源。自建服务需要把这个来源添加到 `FMM_CLIENT_ORIGINS`。远程连接使用可信 HTTPS 和 WSS。回环调试请用 `127.0.0.1` 或 `localhost`。应用不携带服务器列表。
 
+## 安装与更新
+
+MSI 仅为当前 Windows 用户安装。默认目录是本机应用数据下的 `Programs\FMM Garden`。可输入完整路径或点「浏览」，选择其他可写入的独立目录。桌面快捷方式默认关闭，开始菜单默认开启，两项可分别选择。升级时向导会读取旧安装位置并迁移已有的选项。修复和卸载保留用户数据。
+
+[安装向导](installer.ps1) 为打包工具提供标准 Windows Installer 界面、目录检查和可选功能。调用方提供基础的文件、目录、Full 功能、图标和注册表表格，以及写表和生成组件标识的函数。执行序列需要在 CostInitialize 前运行 AppSearch（条件为 `NOT INSTALLDIR`），在 CostFinalize 后运行 MigrateFeatureStates，并在 Upgrade 表启用功能迁移。无需自定义可执行操作。
+
+启动页的「检查更新」可以开启每日首次启动检查。未开启时不会自动访问更新服务。[主进程](updater.cjs) 只读取固定仓库的稳定发布信息，下载 Windows x64 MSI，校验长度、文件头和 SHA-256。用户确认后复核同一文件，交给系统 Windows Installer 打开，并退出游戏。取消安装后可重新启动旧版本。便携版使用此功能会安装独立的 MSI 版本。更新使用 HTTPS 和发布资产的校验值，当前安装包没有 Authenticode 签名。
+
 ## 自动化验证
 
 ```powershell
 npm run test:win
 npm run test:win:package
+npm run test:win:installer
 ```
 
-运行前先完成构建。第一条检查路径、请求和照片策略并运行 Electron 开发版。第二条直接运行最近一次生成的 EXE。可用 `FMM_WINDOWS_DIR` 选择其他已构建目录。测试每次使用独立临时用户目录，在其内验证系统保护、窗口状态、相册写入、离线场景与退出。保存对话框在测试中指定临时文件，日常运行由用户选择目标。
+运行前先完成构建。第一条检查路径、请求和照片策略并运行 Electron 开发版。第二条直接运行最近一次生成的 EXE。第三条需要 PowerShell 7.2 以上，在内存中检查原生安装表和向导按钮，不会实际安装。可用 `FMM_WINDOWS_DIR` 选择其他已构建目录。测试每次使用独立临时用户目录，在其内验证系统保护、窗口状态、相册写入、离线场景与退出。保存对话框在测试中指定临时文件，日常运行由用户选择目标。
 
 两种运行方式都会打开许可页，核对协议版本和许可全文，确认两款字体已加载、八个区域的资源包通过游戏校验，并把窗口缩到最小尺寸，检查键盘操作和地图、游园册的布局。EXE 测试还会检查程序目录中的许可副本。
 

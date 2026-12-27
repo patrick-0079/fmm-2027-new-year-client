@@ -69,6 +69,12 @@ async function open() {
       }
     })
   )
+  const updater = await page.evaluate(async () => {
+    const command = (action) => window.fmmNative.request({ action }).then(JSON.parse)
+    const status = await command('updateStatus')
+    return [status.phase, (await command('updateInstall')).phase, (await command('updateDownload')).phase]
+  })
+  assert.deepEqual(updater, ['idle', 'idle', 'idle'])
   const roundtrip = await page.evaluate(async () => {
     const input = crypto.randomUUID()
     const sealed = await window.fmmNative.request({ action: 'protect', value: input })
