@@ -50,6 +50,47 @@ try {
   await p.click('#customize')
   await show('bindings')
   await backLabel('返回设置')
+  const list = p.locator('#bindings-list')
+  const scroll = () => list.evaluate((el) => el.scrollTop)
+  const focused = () =>
+    list.evaluate((el) => {
+      const rect = document.activeElement.getBoundingClientRect()
+      const bounds = el.getBoundingClientRect()
+      return rect.top >= bounds.top && rect.bottom <= bounds.bottom && document.activeElement.dataset.bind
+    })
+  for (const code of ['PageDown', 'PageDown', 'PageUp']) {
+    if (code === 'PageUp') await list.evaluate((el) => (el.scrollTop = el.scrollHeight))
+    const top = await scroll()
+    await key(code)
+    assert.ok(code === 'PageUp' ? (await scroll()) < top : (await scroll()) > top)
+    assert.ok(await focused())
+  }
+  await list.evaluate((el) => (el.scrollTop = el.scrollHeight))
+  await key('x')
+  await p.click('#customize')
+  assert.equal(await scroll(), 0)
+  assert.equal(await focused(), 'forward')
+  await key('Enter')
+  assert.match(await p.innerText('#bindings-status'), /为「向前」/)
+  await key('x')
+  await bind('watchFireworks', 'j')
+  await key('x')
+  await key('x')
+  for (const reload of [false, true]) {
+    if (reload) {
+      await p.reload()
+      await p.waitForFunction(() => window.game?.worldLoaded)
+    }
+    await key('/')
+    await show('key-page')
+    const watchKey = p.locator('#key-groups p').filter({ hasText: '切换观景镜头' }).locator('kbd')
+    assert.equal(await watchKey.innerText(), 'J')
+    assert.equal(await p.getAttribute('#watch-sky', 'aria-keyshortcuts'), 'J')
+    await key('x')
+  }
+  await key('o')
+  await p.click('#customize')
+  await p.click('#bindings-reset')
   await bind('bag', 'w')
   assert.match(await p.innerText('#bindings-status'), /已用于.*向前/)
   assert.equal(await p.isVisible('#backpack'), false)
