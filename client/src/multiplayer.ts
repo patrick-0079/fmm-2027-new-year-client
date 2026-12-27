@@ -266,6 +266,11 @@ export function multiplayer(platform: MultiplayerPlatform): GameHandle {
   }
   function loginFailed(current: Session, error: unknown) {
     if (session !== current) return
+    if (error instanceof ApiError && error.status === 412)
+      return signOut(
+        error.message +
+          (platform.home ? '，请返回启动页检查更新或更换服务器。' : '，请刷新页面或联系管理员。')
+      )
     // A native document is bound to one save namespace. After the engine
     // starts, a failed first ticket must release it before another account.
     if (platform.home && starting) return signOut('入场未完成，请重新选择服务器。')
@@ -405,8 +410,8 @@ export function multiplayer(platform: MultiplayerPlatform): GameHandle {
       )
     } catch (e) {
       if (session !== current) return
-      if (!retry) return loginFailed(current, e)
       const status = e instanceof ApiError ? e.status : 0
+      if (!retry || status === 412) return loginFailed(current, e)
       disconnected(
         current,
         status === 401 ? 4001 : status === 409 ? 4003 : status === 503 || status === 429 ? 1013 : 1006,
