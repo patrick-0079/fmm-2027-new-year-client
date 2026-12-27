@@ -391,8 +391,11 @@ export class Play {
       g.session.note({ type: 'collection', category: 'pieces', id })
       g.session.note({ type: 'collect', piece: id, ready: g.ready })
     }
-    if (id === 'gift' || id === 'craft') g.wardrobe.toggle('clip')
-    if (id === 'wreath') g.toggleCrown()
+    if (id === 'gift' || id === 'craft' || id === 'wreath') {
+      const applied = () => g.session.note({ type: 'accessory', target: id })
+      if (id === 'wreath') g.toggleCrown(applied)
+      else g.wardrobe.toggle('clip', applied)
+    }
     if (id === 'range' || id === 'ridgeRange') g.pack.equip('snowball')
     if (
       buds.some((b) => b.id === id) ||

@@ -80,7 +80,7 @@ export class Wardrobe {
   allows(key: Part, value: unknown) {
     return this.grants?.canPart(key, value) ?? true
   }
-  propose?: (next: WardrobeState) => boolean
+  propose?: (next: WardrobeState, applied?: () => void) => boolean
   revision = 0
   private current: WardrobeState
   private profile
@@ -145,20 +145,20 @@ export class Wardrobe {
   canEarn(key: Unlock) {
     return !this.grants || this.grants.earnable.has(key)
   }
-  toggle(key: 'clip' | 'crown') {
+  toggle(key: 'clip' | 'crown', applied?: () => void) {
     this.unlock(key)
     const change =
       key === 'clip'
         ? { pin: this.look.pin === 'clip' ? ('none' as const) : ('clip' as const) }
         : { crown: !this.look.crown }
-    return this.commit({ ...this.current, look: { ...this.look, ...change } })
+    return this.commit({ ...this.current, look: { ...this.look, ...change } }, false, applied)
   }
   wearSet(suit: Suit) {
     if (!this.has(suit)) return false
     return this.commit({ ...this.current, look: this.outfit(suit) })
   }
   // Only Game.tryDress can approve a changed hull at the player's position.
-  commit(next: WardrobeState, confirmed = false) {
+  commit(next: WardrobeState, confirmed = false, applied?: () => void) {
     if (
       (this.fixed && !sameForm(this.current.form, next.form)) ||
       !this.permits(next.look) ||
@@ -174,12 +174,13 @@ export class Wardrobe {
         this.current = saved
         this.revision++
       }
-      return this.propose(next)
+      return this.propose(next, applied)
     }
     const form = resize ? readForm(next.form) : this.current.form
     if (resize) this.profile = bodyFor(form)
     this.current = { form, look: next.look, favorites: next.favorites.slice(0, savedSlots) }
     this.revision++
+    applied?.()
     return true
   }
 }

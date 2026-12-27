@@ -39,10 +39,10 @@ export function playerHooks(
       !g.modelProblem(e.dress.form)
     )
   }
-  const propose = (next: typeof g.wardrobe.state) => {
+  const propose = (next: typeof g.wardrobe.state, applied?: () => void) => {
     // Wearing an outfit is an account change even in the private meadow.
     // The request carries no camera, map or position data.
-    return state.dispatch({ type: 'dress', dress: g.wardrobe.worn(next) })
+    return bus.proposeDress(g.wardrobe.worn(next), applied)
   }
   function refresh() {
     g.wardrobe.propose = bus.handles('dress') ? propose : undefined
