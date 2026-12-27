@@ -9,17 +9,11 @@ import {
   chapterDistrict,
   districts,
   mine,
-  mineDoor,
   meadow,
   underground,
   sky,
   reef,
-  eastStair,
-  westStair,
-  skyStair,
   grotto,
-  northFlight,
-  southFlight,
 } from './chart-sites.ts'
 
 export type Spot = Point & { y: number }
@@ -77,57 +71,50 @@ export function magnify(view: View, bounds: View, factor: number, anchor: Point,
 }
 
 const cardinals = ['北', '东北', '东', '东南', '南', '西南', '西', '西北']
-export function bearing(start: Spot, end: Point & { y?: number }, yaw: number) {
-  const dx = end.x - start.x,
-    dz = end.z - start.z
+// Named landmarks and their map symbols share one fixed point. For solid
+// buildings this is the published doorstep, not the centre of the model.
+export function pin(site: Point & { approach?: Point }) {
+  return site.approach ?? site
+}
+export function bearing(
+  start: Spot,
+  end: Point & { y?: number; approach?: Point },
+  yaw: number,
+  layer: '高处' | '低处' | '' = ''
+) {
+  const point = pin(end)
+  const dx = point.x - start.x,
+    dz = point.z - start.z
   const distance = Math.hypot(dx, dz)
-  const angle = Math.atan2(dx, -dz)
-  const direction = cardinals[(Math.round((angle * 4) / Math.PI) + 8) % 8]
+  const heading = Math.atan2(dx, -dz)
+  const direction = cardinals[(Math.round((heading * 4) / Math.PI) + 8) % 8]
   const height = (end.y ?? start.y) - start.y
-  const floor = height > 2.45 ? '高处' : height < -2.45 ? '低处' : ''
-  const close = distance < 2.8
-  const label = close
-    ? floor
-      ? '在' + floor
-      : '已到附近'
-    : direction + ' · ' + Math.round(distance) + ' m' + (floor ? ' · ' + floor : '')
-  return { angle: angle + yaw, distance, label, close: close && !floor }
+  const floor = end.y === undefined ? layer : height > 2.45 ? '高处' : height < -2.45 ? '低处' : ''
+  const near = distance < 2.8
+  const close = near && !floor
+  const label =
+    (near ? (floor ? '在' + floor : '已到附近') : direction) +
+    ' · 直线 ' +
+    Math.round(distance) +
+    ' m' +
+    (!near && floor ? ' · ' + floor : '')
+  // Keep the arrival checkmark level. Directly above or below the pin
+  // there is no horizontal heading, so show the vertical direction.
+  const angle = close ? 0 : distance === 0 ? (floor === '高处' ? 0 : Math.PI) : heading + yaw
+  return { angle, distance, label, close }
 }
 export function connected(from: Sheet, to: Sheet) {
   const mainland = (a: Sheet) => typeof a === 'string' && a !== 'bloom'
   return from === to || (mainland(from) && mainland(to))
 }
-// A surface pin above a tunnel must never point through its ceiling.
-export function nextStop(
-  sheet: Sheet,
-  target: Destination,
-  p: Spot,
-  story?: { folded: boolean; star: boolean }
-) {
+export function markerBearing(from: Sheet, start: Spot, target: Destination, yaw: number) {
   const to = target.district.sheet
-  if (!connected(sheet, to)) return
-  if (sheet === to) {
-    if (story && sheet === 1 && !story.folded && (target.site.y ?? 0) > 1.4)
-      return chapters[1].sites.find((a) => a.name === '信纸阶梯')!
-    if (story && sheet === 2 && !story.star && target.site.name === '星星门')
-      return chapters[2].sites.find((a) => a.name === '星星摩天轮')!
-    return target.site
-  }
-  if (sheet === 'sky') return skyStair
-  if (sheet === 'mine') return mine.sites[0]
-  if (sheet === 'grotto') return p.x < 96.5 ? northFlight : southFlight
-  if (sheet === 'reef') return p.x < -9 ? westStair : eastStair
-  if (to === 'grotto') {
-    const gate = target.site.z < -5 ? northFlight : southFlight
-    return p.y < -0.05 || Math.hypot(p.x - gate.x, p.z - gate.z) < 2.6 ? target.site : gate
-  }
-  if (to === 'mine') return Math.hypot(p.x - mineDoor.x, p.z - mineDoor.z) < 2 ? mine.sites[1] : mineDoor
-  if (to === 'reef') {
-    const gate = target.site.x < -9 ? westStair : eastStair
-    return p.y < -0.05 || Math.hypot(p.x - gate.x, p.z - gate.z) < 3 ? target.site : gate
-  }
-  if (to === 'sky' && p.x < 54) return skyStair
-  return target.site
+  if (!connected(from, to)) return
+  // For pins without a known altitude, compare map layers only. A pin
+  // directly over a lower room must not register as an arrival below it.
+  const level = (s: Sheet) => (s === 'sky' ? 1 : s === 'main' ? 0 : -1)
+  const delta = level(to) - level(from)
+  return bearing(start, target.site, yaw, delta > 0 ? '高处' : delta < 0 ? '低处' : '')
 }
 export function pinnable(sheet: Sheet, p: Point) {
   if (sheet === 'bloom') return true
