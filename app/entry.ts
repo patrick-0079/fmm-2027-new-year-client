@@ -6,6 +6,7 @@ import { canonicalOrigin } from '../client/src/network/target.ts'
 import type { GameHandle, ServerTarget } from '../client/src/platform/contracts.ts'
 import { device } from './device.ts'
 import { layout, listRow, button } from './layout.ts'
+import { updatePanel } from './update.ts'
 import { serverList, androidServerList, accountVault } from './storage.ts'
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -16,6 +17,7 @@ async function start() {
     if (event === 'fullscreen' || event === 'windowed') screenState()
   })
   const { root, about, confirm } = layout(system.info)
+  const updates = port && updatePanel(root, system.info, port)
   const vault = accountVault(port)
   const localServers = serverList(
     {
@@ -140,6 +142,7 @@ async function start() {
       about.close()
       return
     }
+    if (updates?.back()) return
     if (saving) return
     if (busy) {
       const notice = document.querySelector<HTMLButtonElement>('#screen-shape[open] button')
@@ -294,6 +297,7 @@ async function start() {
   }
   async function play(server?: ServerTarget, user?: string) {
     if (busy) return
+    updates?.stop()
     busy = true
     revision++
     root.hidden = true
@@ -374,6 +378,7 @@ async function start() {
   window.addEventListener(
     'pagehide',
     () => {
+      updates?.stop()
       system.dispose()
       void game?.stop()
     },

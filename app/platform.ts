@@ -13,9 +13,14 @@ export interface DeviceInfo {
 }
 
 export type SystemCommand =
+  | { action: UpdateCommand }
   | { action: 'info' | 'fullscreen' | 'exit' }
   | { action: 'protect' | 'unprotect'; value: string }
   | { action: 'photo'; name: string; value: string; automatic: boolean }
+
+// Native code owns the release endpoint, paths, digest and installer.
+export type UpdateCommand =
+  'updateCheck' | 'updateStatus' | 'updateDownload' | 'updateCancel' | 'updateInstall' | 'updatePermission'
 
 // A narrow message channel. Hosts serve the bundled UI and accept commands
 // only from its main frame. No generic file, process, URL or network access.
