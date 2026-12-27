@@ -302,7 +302,16 @@ export function bindControls(
     if (e.pointerType === 'mouse' && stickId === -1) touch(false)
     if (e.pointerType !== 'mouse') {
       touch(true)
-      if (e.clientX < innerWidth * 0.37 && e.clientY > innerHeight * 0.51) return
+      if (stick.hasAttribute('data-positioned')) {
+        const rect = stick.getBoundingClientRect()
+        // Leave a little space for a thumb that just missed the stick,
+        // including after the player moved it to the other side.
+        if (
+          Math.hypot(e.clientX - rect.x - rect.width / 2, e.clientY - rect.y - rect.height / 2) <
+          rect.width / 2 + 10
+        )
+          return
+      } else if (e.clientX < innerWidth * 0.37 && e.clientY > innerHeight * 0.51) return
     }
     canvas.focus({ preventScroll: true })
     canvas.setPointerCapture(e.pointerId)
@@ -339,10 +348,12 @@ export function bindControls(
     const r = stick.getBoundingClientRect()
     const x = e.clientX - (r.x + r.width / 2),
       y = e.clientY - (r.y + r.height / 2)
-    const scale = Math.max(43, Math.hypot(x, y))
+    const radius = stick.hasAttribute('data-positioned') ? r.width * 0.31 : 43
+    const scale = Math.max(radius, Math.hypot(x, y))
     axis.x = x / scale
     axis.y = y / scale
-    knob.style.transform = 'translate(' + axis.x * 42 + 'px,' + axis.y * 42 + 'px)'
+    const travel = stick.hasAttribute('data-positioned') ? radius : 42
+    knob.style.transform = 'translate(' + axis.x * travel + 'px,' + axis.y * travel + 'px)'
   }
   stick.addEventListener('pointerdown', (e) => {
     if (stickId !== -1) return

@@ -11,6 +11,7 @@ import { Monitor } from './monitor.ts'
 import { createDoor, type SaveLogin } from './door.ts'
 import './style.css'
 import { screenNotice } from './viewport.ts'
+import { snowTouch } from './snow/touch-layout.ts'
 
 import type { GameHandle, MultiplayerPlatform } from './platform/contracts.ts'
 import { canonicalOrigin } from './network/target.ts'
@@ -51,6 +52,7 @@ export function multiplayer(platform: MultiplayerPlatform): GameHandle {
           .then(({ boot }) =>
             boot({
               exposeHooks: false,
+              touchScenes: [snowTouch],
               startPaused: true,
               // The room owns the screen warning. A CSS-only hide would still consume Back.
               showDeviceNotice: false,

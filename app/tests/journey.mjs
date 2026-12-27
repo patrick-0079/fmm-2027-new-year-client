@@ -151,6 +151,17 @@ export async function journey(
   await onOnline?.(page)
   if (back) await nativeBack(page, back)
   await page.click('#menu')
+  const touch = await page.isVisible('#edit-touch')
+  if (touch) {
+    assert.equal(await page.locator('#joystick[data-positioned]').count(), 0)
+    await page.click('#edit-touch')
+    await page.click('#layout-mirror')
+    await page.click('[data-scene=snow]')
+    await page.click('#layout-mirror')
+    await page.click('#layout-save')
+    await shown(page, '#options')
+    assert.equal(await page.locator('#joystick[data-positioned]').count(), 1)
+  }
   await page.click('#customize')
   await page.click('[data-bind=bag]')
   if (back) {
@@ -181,6 +192,24 @@ export async function journey(
   await shown(page, '#hud')
   await page.waitForSelector('#room-identity strong:not(:empty)', { state: 'attached' })
   assert.equal(await page.getAttribute('#bag', 'data-shortcut'), 'F8')
+  if (touch) {
+    await page.click('#menu')
+    await page.click('#edit-touch')
+    for (const [scene, pad] of [
+      ['garden', 'joystick'],
+      ['snow', 'stick'],
+    ]) {
+      await page.click('[data-scene=' + scene + ']')
+      assert(
+        await page
+          .locator('[data-pad=' + pad + ']')
+          .evaluate((el) => el.getBoundingClientRect().x > innerWidth / 2)
+      )
+    }
+    await page.click('#layout-cancel')
+    await page.click('#resume')
+    console.log('PASS garden and snow layouts restored after signing in again')
+  }
   await page.keyboard.press('F8')
   await shown(page, '#backpack')
   await page.click('#back')
@@ -192,6 +221,18 @@ export async function journey(
     await page.click('#welcome-list .welcome-action')
     await enter(page, FMM_TEST_B, FMM_PASS_B, true)
     assert.equal(await page.getAttribute('#bag', 'data-shortcut'), 'B')
+    if (touch) {
+      assert.equal(await page.locator('#joystick[data-positioned]').count(), 0)
+      await page.click('#menu')
+      await page.click('#edit-touch')
+      await page.click('[data-scene=snow]')
+      assert(
+        await page.locator('[data-pad=stick]').evaluate((el) => el.getBoundingClientRect().x < innerWidth / 2)
+      )
+      await page.click('#layout-cancel')
+      await page.click('#resume')
+      console.log('PASS another account keeps both default layouts')
+    }
     await page.waitForTimeout(1000)
     assert.equal(await accountCount(page), 2)
     await returnHome(page)
