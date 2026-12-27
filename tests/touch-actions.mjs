@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'vite'
 import { checkCameraLayout, launch, output, watch } from './browser-support.mjs'
+import { touchLayout } from './touch-layout.mjs'
 
 export const tablet = {
   hasTouch: true,
@@ -353,6 +354,7 @@ async function world() {
     assert.equal(await page.evaluate(() => game.pack.hand), 'sakura', 'mouse still works after touch')
     await landscape(page)
     await postcard(page)
+    await touchLayout(page, touch)
     assert.deepEqual(errors, [])
     console.log(
       'OK world touch: joystick, crouch, lantern, slots, camera, jump, independent release, cancel, single taps, mouse'

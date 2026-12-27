@@ -656,6 +656,11 @@ body.photographing #hud #last-shot {
   top: calc(max(var(--edge), env(safe-area-inset-top)) + 167px);
   left: max(var(--edge), calc(env(safe-area-inset-left) + 3px));
 }
+@media (orientation: portrait) and (max-width: 420px) {
+  body.touch.photographing #hud #last-shot {
+    max-width: calc(50vw - max(var(--edge), env(safe-area-inset-left)) - 46px);
+  }
+}
 @media (orientation: landscape) and (max-height: 540px) {
   /* Keep the message close button between the two thumb controls. */
   .touch #hud #speech {

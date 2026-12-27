@@ -1,0 +1,335 @@
+/* Keep room for the toolbar, camera and cutouts. The game and editor read
+   the same safe rectangle, including when Android returns from fullscreen. */
+#touch-bounds,
+#touch-editor {
+  --pad-left: max(9px, env(safe-area-inset-left));
+  --pad-right: max(9px, env(safe-area-inset-right));
+  --pad-top: calc(max(8px, env(safe-area-inset-top)) + 120px);
+}
+#touch-bounds {
+  position: fixed;
+  visibility: hidden;
+  pointer-events: none;
+  inset: var(--pad-top) var(--pad-right) max(9px, env(safe-area-inset-bottom)) var(--pad-left);
+}
+#hud[data-measure] {
+  display: block !important;
+  visibility: hidden;
+}
+#hud[data-measure] :is(#joystick, #jump, #action) {
+  display: flex !important;
+}
+#hud[data-measure] #action {
+  width: clamp(114px, 22vw, 158px);
+  height: 50px;
+  max-width: none;
+}
+#layout-keys button,
+#layout-belt,
+.touch #hud:not([data-measure]) [data-positioned] {
+  position: absolute;
+  inset: var(--pad-y) auto auto var(--pad-x);
+  width: var(--pad-w);
+  height: var(--pad-h);
+  opacity: var(--pad-opacity);
+  translate: none;
+  scale: none;
+}
+.touch #hud:not([data-measure]) #action[data-positioned] {
+  min-height: 0;
+  max-width: none;
+  font-size: clamp(12px, calc(var(--pad-w) * 0.11), 16px);
+  padding: 2px 6px;
+  line-height: 1.25;
+}
+.touch #action[data-positioned] span {
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.touch #jump[data-positioned] i {
+  width: 45%;
+  height: 45%;
+}
+.touch #hud :is(#crouch, #use)[data-positioned] {
+  font-size: calc(var(--pad-w) * 0.31);
+}
+.touch #hud:not([data-measure]) #joystick[data-positioned] #knob {
+  inset: 28%;
+}
+.touch #hud:not([data-measure]) #joystick[data-positioned]::before,
+.touch #hud:not([data-measure]) #joystick[data-positioned]::after {
+  top: calc(50% - 3px);
+  left: calc(50% - 3px);
+  transform-origin: center;
+  background: none;
+  box-shadow:
+    calc(var(--pad-w) * 0.41) 0 #fff9df,
+    calc(var(--pad-w) * -0.41) 0 #fff9df;
+}
+#edit-touch {
+  display: none;
+  margin-left: auto;
+  border-radius: 10px;
+  padding: 0 13px;
+  min-height: 36px;
+  background: #384d80;
+  border: 1px solid #90b0e878;
+  color: #ffe4ac;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.touch #panel.settings-mode #edit-touch {
+  display: inline-flex;
+}
+.touch #panel.settings-mode #back {
+  margin-left: 0;
+}
+@media (any-pointer: coarse) {
+  #panel.settings-mode #edit-touch {
+    display: inline-flex;
+  }
+  #panel.settings-mode #back {
+    margin-left: 0;
+  }
+}
+#panel.layout-mode {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  max-width: none;
+  border: none;
+  border-radius: 0;
+  background: none;
+  overflow: hidden;
+  touch-action: none;
+}
+#panel.layout-mode::backdrop {
+  background: #060f2c75;
+  backdrop-filter: none;
+}
+#panel.layout-mode .title {
+  display: none;
+}
+body:has(#panel.layout-mode[open]) #hud {
+  opacity: 0;
+}
+#touch-editor {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(#0915389c, transparent 55%),
+    radial-gradient(#d5ddff38 1px, transparent 1.25px) center / 24px 24px;
+}
+.layout-tools {
+  position: absolute;
+  left: var(--pad-left);
+  right: var(--pad-right);
+  top: max(8px, env(safe-area-inset-top));
+  margin: auto;
+  max-width: 626px;
+  background: linear-gradient(160deg, #243970f5, #111b3af5);
+  border: 1px solid #b2caff61;
+  border-radius: 17px;
+  padding: 7px 9px;
+  box-shadow: 0 6px 24px #080d3066;
+}
+.layout-commands,
+#layout-scenes,
+.layout-sliders,
+.layout-sliders label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  white-space: nowrap;
+}
+.layout-commands button {
+  padding: 0 12px;
+  font-size: 15px;
+  min-height: 37px;
+  background-color: #3b507fed;
+  border: 1px solid #b4c5fb42;
+  border-radius: 10px;
+}
+#layout-scenes {
+  margin-right: auto;
+  background: #101a3c;
+  gap: 2px;
+  border-radius: 10px;
+}
+#layout-scenes button {
+  background: none;
+  border-color: transparent;
+  color: #c3d5fc;
+}
+#layout-scenes [aria-pressed='true'] {
+  background: #566a9b;
+  color: #fff;
+  border-color: #adc5fc80;
+}
+#layout-save {
+  background: #ffda99;
+  padding-inline: 19px;
+  color: #4b2c40;
+  font-weight: 700;
+}
+.layout-sliders {
+  font-size: 14px;
+  padding: 3px 6px 0;
+  gap: 16px;
+}
+#layout-selected {
+  color: var(--gold);
+  min-width: 2.1em;
+  text-align: center;
+}
+.layout-sliders label {
+  flex: 1;
+  min-width: 0;
+}
+.layout-sliders input[type='range'] {
+  margin: 0;
+  flex: 1;
+  min-width: 24px;
+  height: 34px;
+  accent-color: #ffce87;
+}
+.layout-sliders output {
+  font-variant-numeric: tabular-nums;
+  min-width: 3em;
+  text-align: right;
+  color: #ffe2b8;
+}
+#layout-hint {
+  position: absolute;
+  pointer-events: none;
+  top: calc(var(--pad-top) - 24px);
+  left: 50%;
+  translate: -50% 0;
+  background: #09142ea8;
+  border-radius: 9px;
+  padding: 2px 9px;
+  font-size: 13px;
+  white-space: nowrap;
+  text-shadow: 0 1px 3px #081634;
+}
+#layout-belt {
+  display: grid;
+  place-items: center;
+  border: 1px dashed #e2ebffd6;
+  border-radius: 10px;
+  color: #eff4ff;
+  background: #111b37a1;
+  font-size: 13px;
+}
+#layout-keys button {
+  touch-action: none;
+  cursor: grab;
+  color: #fff4da;
+  background: #182952d9;
+  font-size: clamp(14px, calc(var(--pad-h) * 0.3), 20px);
+  border: 2px solid #e9f5ffdb;
+  border-radius: 50%;
+  box-shadow:
+    0 4px 12px #04091e66,
+    inset 0 0 12px #b2cefa30;
+}
+#layout-keys button[data-pad='action'] {
+  border-radius: 14px;
+}
+#layout-keys button i {
+  width: 45%;
+  height: 45%;
+}
+#layout-keys .layout-stick {
+  background: radial-gradient(circle, #ffedc8 0 30%, #fff8ef 30% 32%, #162851aa 33%);
+  color: #4d3040;
+  font-weight: bold;
+  font-size: clamp(12px, calc(var(--pad-w) * 0.16), 17px);
+}
+#layout-keys button[aria-pressed='true'] {
+  border-color: #ffe3a9;
+  outline: 2px solid #ffce7d;
+  outline-offset: 2px;
+  box-shadow:
+    0 0 14px #ffb15099,
+    inset 0 0 16px #ffce863f;
+}
+#layout-keys button:active {
+  cursor: grabbing;
+  transform: none;
+}
+@media (max-height: 390px), (max-width: 620px) {
+  #touch-bounds,
+  #touch-editor {
+    --pad-top: calc(max(6px, env(safe-area-inset-top)) + 101px);
+  }
+  .layout-tools {
+    top: max(6px, env(safe-area-inset-top));
+    padding: 4px 6px;
+    border-radius: 13px;
+  }
+  .layout-commands {
+    gap: 4px;
+  }
+  .layout-commands button,
+  #layout-save {
+    padding: 0 9px;
+    font-size: 13px;
+    min-height: 34px;
+  }
+  .layout-sliders {
+    padding: 0 3px;
+    gap: 10px;
+    font-size: 13px;
+  }
+  .layout-sliders input[type='range'] {
+    height: 30px;
+  }
+  #layout-hint {
+    font-size: 12px;
+    top: calc(var(--pad-top) - 23px);
+  }
+}
+@media (max-width: 460px) {
+  #touch-bounds,
+  #touch-editor {
+    --pad-top: calc(max(6px, env(safe-area-inset-top)) + 142px);
+  }
+  .layout-commands {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  #layout-scenes {
+    flex-basis: 100%;
+  }
+  #layout-scenes button {
+    flex: 1;
+  }
+  .layout-commands button,
+  #layout-save {
+    padding: 0 6px;
+    flex: 1;
+  }
+  .layout-sliders {
+    font-size: 12px;
+    gap: 6px;
+    padding-inline: 0;
+  }
+  .layout-sliders label {
+    gap: 3px;
+  }
+  #panel.settings-mode .title {
+    gap: 6px;
+  }
+  #panel.settings-mode #edit-touch {
+    padding-inline: 8px;
+    font-size: 13px;
+  }
+}
