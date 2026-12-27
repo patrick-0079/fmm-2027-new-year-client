@@ -4,6 +4,7 @@ import { mkdir } from 'node:fs/promises'
 import { launch, watch } from '../../tests/browser-support.mjs'
 import { checked, media } from '../src/protocol/binary.ts'
 import { Decoder } from '../src/protocol/wire.ts'
+import { compatibilityHeaders } from '../src/network/version.ts'
 const { FMM_SITE, FMM_TEST_A, FMM_TEST_B, FMM_PASS_A, FMM_PASS_B } = process.env
 assert(FMM_SITE && ['127.0.0.1', 'localhost'].includes(new URL(FMM_SITE).hostname))
 assert(FMM_TEST_A && FMM_TEST_B && FMM_PASS_A && FMM_PASS_B && FMM_TEST_A !== FMM_TEST_B)
@@ -29,12 +30,16 @@ function checkApi(response) {
   const req = response.request()
   if (!new URL(response.url()).pathname.startsWith('/api/') || req.method() === 'OPTIONS') return
   if (req.method() === 'HEAD') {
-    assert.equal(response.headers()['x-fmm-protocol'], 'fmm-v6')
+    for (const [name, value] of Object.entries(compatibilityHeaders))
+      assert.equal(response.headers()[name.toLowerCase()], value)
     return
   }
   assert.equal(response.headers()['content-type'], media)
   if (req.method() === 'POST') {
     assert.equal(req.headers()['content-type'], media)
+    if (!req.url().endsWith('/api/logout'))
+      for (const [name, value] of Object.entries(compatibilityHeaders))
+        assert.equal(req.headers()[name.toLowerCase()], value)
     assert.equal(checked(req.postDataBuffer(), 2048)[0], 0x60)
   }
   wire.api++

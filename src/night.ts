@@ -7,6 +7,7 @@ import * as T from 'three'
 import { type Uniforms, color3 } from './lighting.ts'
 import { horizon } from './meadow-material.ts'
 import { roofCoordinates } from './shelter.ts'
+import { hillCreek } from './valley-plan.ts'
 import { seeded, clamp, smooth, SHOW, samePage, type Point } from './rules.ts'
 
 function sky(scene: T.Scene, u: Uniforms) {
@@ -544,6 +545,12 @@ function fireworks(scene: T.Scene, u: Uniforms) {
 export function night(scene: T.Scene, u: Uniforms) {
   sky(scene, u)
   const river = stream(scene, u)
+  // Reuse the garden water, including reduced motion and page visibility.
+  for (const [x, z, w, d] of hillCreek) {
+    const reach = new T.Mesh(new T.PlaneGeometry(w, d).rotateX(-Math.PI / 2), river.material)
+    reach.position.set(x - river.position.x, 0, z - river.position.z)
+    river.add(reach)
+  }
   const bay = stream(scene, u, 'bay')
   const snow = weather(scene, u),
     show = fireworks(scene, u)

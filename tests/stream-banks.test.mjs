@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import * as T from 'three'
 import { Build } from '../src/blocks.ts'
 import { Motion } from '../src/district.ts'
-import { galleryReach, stream } from '../src/night.ts'
+import { galleryReach, night, stream } from '../src/night.ts'
 import { TOWN, globalPoint, origins } from '../src/rules.ts'
 import { tunnels } from '../src/tide-glass.ts'
 import { construct } from '../src/world.ts'
@@ -26,26 +26,110 @@ function surface(zone) {
 }
 
 // Include only near-ground terrain and the actual post-fit deck faces.
+const terrain = ['garden', 'courage'].flatMap((zone) =>
+  construct(zone).build.bricks.map((b) => ({ ...b, ...globalPoint(zone, b.x, b.z) }))
+)
 function banks() {
   const slices = new Map()
-  for (const zone of ['garden', 'courage']) {
-    for (const b of construct(zone).build.bricks) {
-      if (b.y + b.h / 2 <= -0.16 || b.y + b.h / 2 >= 1) continue
-      const { x, z } = globalPoint(zone, b.x, b.z)
-      const c = Math.cos(b.angle),
-        s = Math.sin(b.angle)
-      const depth = (Math.abs(b.w * s) + Math.abs(b.d * c)) / 2
-      const covers = (u, v) =>
-        Math.abs((u - x) * c - (v - z) * s) <= b.w / 2 && Math.abs((u - x) * s + (v - z) * c) <= b.d / 2
-      for (let i = Math.floor(z - depth); i <= z + depth; i++) {
-        if (!slices.has(i)) slices.set(i, [])
-        slices.get(i).push(covers)
-      }
+  for (const b of terrain) {
+    if (b.y + b.h / 2 <= -0.16 || b.y + b.h / 2 >= 1) continue
+    const { x, z } = b
+    const c = Math.cos(b.angle),
+      s = Math.sin(b.angle)
+    const depth = (Math.abs(b.w * s) + Math.abs(b.d * c)) / 2
+    const covers = (u, v) =>
+      Math.abs((u - x) * c - (v - z) * s) <= b.w / 2 && Math.abs((u - x) * s + (v - z) * c) <= b.d / 2
+    for (let i = Math.floor(z - depth); i <= z + depth; i++) {
+      if (!slices.has(i)) slices.set(i, [])
+      slices.get(i).push(covers)
     }
   }
   return (x, z) => slices.get(Math.floor(z))?.some((covers) => covers(x, z))
 }
 const land = banks()
+
+test('the valley has continuous ground from the mountain ring to the sea, even between districts', () => {
+  // Sweep every slab boundary after face fitting. A sampling grid can miss
+  // slivers. Ignore small decorations and the distant plane at y=-16.
+  const slabs = terrain
+    .filter(
+      ({ y, h, w, d, angle }) =>
+        y + h / 2 >= -9 && y + h / 2 <= 0.6 && w * d >= 0.52 && Math.abs(Math.sin(angle)) < 1e-6
+    )
+    .map(({ x, z, w, d, y, h }) => [x - w / 2, x + w / 2, z - d / 2, z + d / 2, y + h / 2])
+    .sort((a, b) => a[0] - b[0])
+  const boundaries = new Set([-120, 96])
+  for (const [, , back, front] of slabs) {
+    for (const z of [back, front]) if (z > -120 && z < 96) boundaries.add(z)
+  }
+  const rows = [...boundaries].sort((a, b) => a - b)
+  const epsilon = 0.00001
+  for (let i = 1; i < rows.length; i++) {
+    if (rows[i] - rows[i - 1] < epsilon) continue
+    const z = (rows[i] + rows[i - 1]) / 2
+    let x = -126
+    for (const [left, right, back, front] of slabs) {
+      if (z < back || z > front || right <= x) continue
+      if (left > x + epsilon) break
+      x = right
+      if (x >= 174) break
+    }
+    assert.ok(x >= 174 - epsilon, 'exposed valley floor at ' + [x, z])
+  }
+  for (const [x, z] of [
+    [8, -41],
+    [92, -18],
+    [101, 10],
+  ]) {
+    assert.ok(
+      !slabs.some(([l, r, b, f, top]) => x > l && x < r && z > b && z < f && top > -1),
+      'covered stairwell at ' + [x, z]
+    )
+  }
+})
+
+test('Moon Hill creek turns under both footbridges and leaves the book and meadow dry', () => {
+  const scene = new T.Scene()
+  const u = {
+    uTime: { value: 0 },
+    uHero: { value: new T.Vector3() },
+    uFlash: { value: new T.Vector3() },
+    uSea: { value: 0 },
+    uMeadow: { value: 0 },
+  }
+  const frame = night(scene, u)
+  const visible = (x, z) => {
+    const ray = new T.Raycaster(new T.Vector3(x, 1, z), new T.Vector3(0, -1, 0), 0, 1.2)
+    const surfaces = []
+    scene.traverseVisible((o) => {
+      if (o.isMesh) surfaces.push(o)
+    })
+    return ray.intersectObjects(surfaces, false).length > 0
+  }
+  scene.updateMatrixWorld()
+  for (const [x, z] of [
+    [-49, 18.4],
+    [-34, 18.4],
+    [-29, 18.4],
+    [-21.9, 17.2],
+    [-21.9, 5],
+    [-21.9, -13],
+  ]) {
+    assert.ok(visible(x, z), 'missing water at ' + [x, z])
+  }
+  for (const [x, z] of [
+    [-34, 18.4],
+    [-21.9, 5],
+  ])
+    assert.ok(land(x, z))
+  assert.ok(!visible(-34, 16))
+  assert.ok(!visible(-30, 20.2))
+  frame(11, -12, 720, false, false, 0, true)
+  assert.ok(!visible(-29, 18.4))
+  u.uMeadow.value = 1
+  frame(11, -12, 720, false, false)
+  assert.ok(!visible(-21.9, 5))
+})
 
 test('both creeks meet the town quay without exposed corners or water on the approaches', () => {
   for (const [zone, centre, crossing, lo, hi] of [

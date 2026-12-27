@@ -6,7 +6,16 @@
     "trailer": "CRC-32/ISO-HDLC",
     "maxInput": 24576,
     "maxApiInput": 2048,
-    "maxApiOutput": 4096
+    "maxApiOutput": 4096,
+    "compatibility": {
+      "headers": {
+        "X-FMM-Protocol": "protocol",
+        "X-FMM-Catalog": "catalogSha256",
+        "X-FMM-Rink": "rinkSha256"
+      },
+      "requiredOn": ["POST /api/login", "POST /api/ticket"],
+      "rejected": 412
+    }
   },
   "games": [
     "mahjong",

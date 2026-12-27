@@ -177,6 +177,69 @@
 #welcome-version {
   white-space: nowrap;
 }
+#welcome #check-update {
+  min-height: 36px;
+  padding: 6px 13px;
+  background: #192348e6;
+  color: #ffe2a8;
+  border: 1px solid #edcc904d;
+  border-radius: 18px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+#welcome #check-update.available {
+  background: #ffdaa0;
+  color: #432043;
+}
+#update-dialog {
+  width: min(410px, 93vw);
+  max-height: 92dvh;
+  overflow-y: auto;
+  text-align: left;
+  touch-action: pan-y;
+}
+#update-dialog small {
+  display: block;
+  color: #cbd5f9;
+  margin: 6px 0 18px;
+}
+#update-dialog strong {
+  color: var(--gold);
+  font-size: 17px;
+}
+#update-dialog progress {
+  width: 100%;
+  margin-top: 10px;
+  accent-color: #ffcb82;
+}
+#update-dialog p {
+  margin: 8px 0;
+  line-height: 1.6;
+  font-size: 14px;
+  color: #dae4ff;
+}
+#update-dialog label {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  font-size: 15px;
+  padding: 10px 0;
+  cursor: pointer;
+}
+#update-dialog input {
+  appearance: auto;
+  width: 18px;
+  height: 18px;
+  accent-color: #ffcb82;
+}
+#update-dialog .welcome-answers {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+#welcome:has(#welcome-panel:not([hidden])) #check-update {
+  display: none;
+}
 #welcome-status {
   color: #ffe3b1;
   background: #411d38ee;

@@ -1,7 +1,9 @@
 import { media, apiFrame, apiValue } from '../protocol/binary.ts'
 
 import { canonicalOrigin } from './target.ts'
-import { protocol } from './version.ts'
+import { compatibilityHeaders, probe, protocol } from './version.ts'
+
+const incompatible = () => new ApiError(412, '客户端与服务器版本不兼容')
 
 export class ApiError extends Error {
   readonly status: number
@@ -32,6 +34,7 @@ export class Session {
       cache: 'no-store',
       headers: {
         'Content-Type': media,
+        ...(path === 'logout' ? {} : compatibilityHeaders),
         ...(session ? { Authorization: 'Bearer ' + session } : {}),
       },
       body: apiFrame(body),
@@ -39,6 +42,7 @@ export class Session {
       signal: path === 'logout' ? timeout : AbortSignal.any([this.lifetime.signal, timeout]),
     })
     if (!response.ok) {
+      if (response.status === 412) throw incompatible()
       const body = await apiValue(response).catch(() => undefined)
       const retryMs =
         typeof body?.retryAfter === 'number' ? Math.min(30_000, Math.max(0, body.retryAfter * 1000)) : 0
@@ -98,6 +102,13 @@ export class Session {
   }
   async open(reconnecting = false) {
     if (!this.token) throw new ApiError(401, '请重新登录')
+    // A restarted endpoint can be running a different build. Check before
+    // sending a session token or attempting to rotate a recovery credential.
+    if (reconnecting) {
+      const { status } = await probe(this.backend, this.lifetime.signal)
+      if (status === 'offline') throw new ApiError(503, '暂时无法连接花园')
+      if (status !== 'ready') throw incompatible()
+    }
     const { ticket } = await this.ticket(reconnecting)
     if (!this.token || typeof ticket !== 'string' || !/^[a-f0-9]{64}$/.test(ticket))
       throw new ApiError(401, '入场凭证失效')
