@@ -232,6 +232,11 @@
   height: 18px;
   accent-color: #ffcb82;
 }
+/* Progress and errors resize this dialog under a stationary pointer.
+   Keep the action's hit area fixed even at its bottom edge. */
+#update-dialog .welcome-answers button {
+  transform: none;
+}
 #update-dialog .welcome-answers {
   flex-wrap: wrap;
   gap: 8px;
