@@ -277,6 +277,7 @@ export function focusPage(section: HTMLElement) {
     passport: 'button[aria-selected=true], button[aria-current=true]',
     options: '#quality [aria-pressed=true]',
     bindings: '[data-bind]',
+    'touch-editor': '#layout-scenes [aria-pressed=true]',
     backpack: '.slot.picked',
     wardrobe: '#ensemble-list [tabindex="0"]',
 
