@@ -37,8 +37,7 @@ export type Site = Point & {
 }
 export type District = Point & { name: string; span: number; sites: Site[]; sheet: Sheet }
 
-// The ink symbol may sit on a solid fountain, building or tree. Guide the
-// walker to the interaction or doorstep without moving the cartographic pin.
+// The map pin and compass use the same fixed entrance for solid landmarks.
 const approaches: Record<string, Point> = {
   古树花环: { x: 35.14, z: -2 },
   风车山脊: { x: -65.96, z: -2 },
@@ -205,7 +204,7 @@ const ridge = ridgeMarks.map(([name, x, z, , , y]) =>
   place(name, x, z, ridgeTips[name], y, ['山顶星树', '星环摩天轮', '星灯山索道', '山谷过山车'].includes(name))
 )
 const mineSite = ({ x, y, z }: Site) => underground(x, y ?? 0, z)
-export const mineDoor = place('星晶矿洞', 77, 43, '从松林营地往东，走山腰亮着灯的拱门。', 4, true)
+const mineDoor = place('星晶矿洞', 77, 43, '从松林营地往东，走山腰亮着灯的拱门。', 4, true)
 export const mine = district(
   '矿洞地下层',
   95,
@@ -237,7 +236,6 @@ const seaTips: Record<string, string> = {
 }
 const tide = tideMarks.map(([name, x, z, , , y]) => place(name, x, z, seaTips[name], y, y <= 0))
 const clouds = skyMarks.map(([name, x, z, , , y]) => place(name, x, z, seaTips[name], y, true))
-export const skyStair = clouds.find((a) => a.name === '登云长阶')!
 export const sky = district(
   '云上航线',
   89,
@@ -254,10 +252,10 @@ export const reef = district(
   tide.filter((a) => (a.y ?? 0) < 0),
   'reef'
 )
-export const westStair = place('西侧入海阶梯', -18, 137, '从守岁灯塔东侧下到玻璃海廊。', 0)
-export const eastStair = place('东侧入海阶梯', 20, 172, '沿东栈道走到星帆号南边，从台阶向西下海。', 0)
-export const northFlight = place('瀑后石阶', 92, -21.97, '瀑后遗迹西侧，沿灯笼往南下到灯河码头。', 0)
-export const southFlight = place('东岸石阶', 101, 13.24, '从峡谷石桥往东南走，沿石阶向北下到灯河。', 0)
+const westStair = place('西侧入海阶梯', -18, 137, '从守岁灯塔东侧下到玻璃海廊。', 0)
+const eastStair = place('东侧入海阶梯', 20, 172, '沿东栈道走到星帆号南边，从台阶向西下海。', 0)
+const northFlight = place('瀑后石阶', 92, -21.97, '瀑后遗迹西侧，沿灯笼往南下到灯河码头。', 0)
+const southFlight = place('东岸石阶', 101, 13.24, '从峡谷石桥往东南走，沿石阶向北下到灯河。', 0)
 export const grotto = district(
   '地下灯河',
   96.5,
