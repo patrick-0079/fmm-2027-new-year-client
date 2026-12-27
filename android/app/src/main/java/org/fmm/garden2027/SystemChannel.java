@@ -20,13 +20,16 @@ final class SystemChannel implements WebViewCompat.WebMessageListener {
     private final GardenActivity activity;
     private final ThreadPoolExecutor worker = new ThreadPoolExecutor(1, 1, 30, TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(12));
+    private final GardenUpdater updates;
     private boolean exporting;
 
     SystemChannel(GardenActivity activity) {
         this.activity = activity;
+        updates = new GardenUpdater(activity);
     }
 
     void close() {
+        updates.close();
         worker.shutdownNow();
     }
 
@@ -49,6 +52,9 @@ final class SystemChannel implements WebViewCompat.WebMessageListener {
             return;
         }
         switch (action) {
+            case "updateCheck", "updateStatus", "updateDownload", "updateCancel", "updateInstall",
+                    "updatePermission" -> respond(view, reply, id,
+                    command.length() == 2 ? updates.command(action) : null);
             case "info" -> respond(view, reply, id, activity.info());
             case "fullscreen" -> respond(view, reply, id, Boolean.toString(activity.toggle()));
             case "exit" -> {
