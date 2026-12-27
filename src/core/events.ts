@@ -101,6 +101,7 @@ export type LocalEvent =
   | { type: 'postcard'; action: 'write' | 'send' }
   | { type: 'shell' }
   | { type: 'wardrobe'; target: string }
+  | { type: 'accessory'; target: 'gift' | 'craft' | 'wreath' }
   | { type: 'festival'; phase: 'countdown' | 'midnight' | 'finish' }
 export type Notice =
   Envelope | Readonly<{ scope: 'private'; actor: number; at: number; event: LocalEvent | RoomEvent }>

@@ -3,6 +3,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { Build } from '../../src/blocks.ts'
 import { campFurniture, hearth } from '../../src/camp.ts'
+import { bloomPlots } from '../../src/bloom-gardens.ts'
 import { slotsFor } from '../../src/core/seats.ts'
 import { layout, ridgeBalloons } from '../../scripts/catalog.mjs'
 import * as w from '../../src/wardrobe.ts'
@@ -29,6 +30,7 @@ const parts = {
 const field = new Build()
 field.skipGeometry = true
 campFurniture(field.root.at(hearth.x, 0, hearth.z))
+for (const { motion } of bloomPlots()) field.actions.push(...motion.b.actions)
 const catalog = {
   meadowSeats: table(field.actions.flatMap(slotsFor), (s) => [s.key, spot(s)]),
   ...shared,

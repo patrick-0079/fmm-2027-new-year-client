@@ -25,6 +25,17 @@ import {
 } from '../src/rules.ts'
 
 const loaded = new Map(landZones.map((zone) => [zone, construct(zone).build]))
+test('both bed views stop before the pennants, which never block a throw', () => {
+  const { blocks, actions } = loaded.get('garden')
+  const bed = actions.find((a) => a.id === 'bed')
+  for (const side of [-1, 1]) {
+    const ray = [bed.x + side * 0.57, bed.y + 0.4, bed.z, 0, Math.sin(0.65), Math.cos(0.65), 4.38, blocks]
+    const reach = cameraLimit(...ray)
+    assert.ok(reach > 2 && bed.z + reach * Math.cos(0.65) < -30.54)
+    assert.ok(cameraLimit(...ray, 'aim') > reach + 0.2)
+  }
+})
+
 function at(x, z, angle, u, v) {
   return [x + Math.cos(angle) * u + Math.sin(angle) * v, z - Math.sin(angle) * u + Math.cos(angle) * v]
 }

@@ -6,9 +6,18 @@ import { Motion } from '../src/district.ts'
 import { ridge } from '../src/ridge.ts'
 import { onRidge, ridgeLaunches, ridgeMarks, stationPath } from '../src/ridge-layout.ts'
 import { balloons, prisms, ridgeDecide, ridgeRelated } from '../src/ridge-events.ts'
-import { Rides, isRide, rideDocks, rink } from '../src/rides.ts'
+import { Rides, carouselSeat, isRide, rideDocks, rink, trackPose } from '../src/rides.ts'
 import { bodyFor, avatarModels, preset } from '../src/avatar-models.ts'
-import { ceiling, CollisionGrid, fitsHull, heightAt, onMap, stride, support } from '../src/rules.ts'
+import {
+  cameraLimit,
+  ceiling,
+  CollisionGrid,
+  fitsHull,
+  heightAt,
+  onMap,
+  stride,
+  support,
+} from '../src/rules.ts'
 import { Timeline, Transaction } from '../src/core/timeline.ts'
 import { districtIndex, Catalog } from '../src/core/catalog.ts'
 import { fly, hits, planFlight } from '../src/core/flight.ts'
@@ -27,6 +36,37 @@ const near = (x, z) => grid.near(b.blocks, x, z)
 const biggest = bodyFor({ ...preset('lumi'), stature: 105, breadth: 108, head: 107, legs: 108 })
 const neutral = { forward: 0, right: 0 }
 const parkDocks = Object.fromEntries(Object.entries(rideDocks).filter(([id]) => id.startsWith('ridge')))
+
+test('the camera stays under the carousel canopy and above descending roller coaster rails', () => {
+  for (let i = 0; i < 90; i++) {
+    const { x, y, z, heading } = carouselSeat(i % 9, (i / 90) * rideDocks.ridgeLamb.seconds)
+    const dy = Math.sin(0.44),
+      horizontal = Math.cos(0.44)
+    const start = y + 1.33
+    const d = cameraLimit(
+      x,
+      start,
+      z,
+      -Math.sin(heading) * horizontal,
+      dy,
+      -Math.cos(heading) * horizontal,
+      4.38,
+      b.blocks
+    )
+    assert.ok(start + dy * d < 3.375, 'canopy at ' + i)
+  }
+  for (const t of [11.7, 18.9]) {
+    const ride = new Rides()
+    ride.start('ridgeCoaster')
+    const { x, y, z, heading } = ride.update(t, neutral, 0)
+    const d = cameraLimit(x, y + 1.47, z, -Math.sin(heading), 0, -Math.cos(heading), 5.17, b.blocks)
+    assert.ok(d > 1.4 && d < 4, 'descent at ' + t)
+  }
+  for (let j = 0; j < 253; j++) {
+    const { x, y, z } = trackPose('ridgeCoaster', (j + 0.5) / 253)
+    assert.ok(cameraLimit(x, y + 1, z, 0, -1, 0, 3, b.blocks) < 2, 'rail gap at ' + j)
+  }
+})
 
 test('ridge pack and generated scene share every collider, action, booking and shooting target', () => {
   const lite = make(true)
@@ -178,6 +218,7 @@ test('each ride carries a seated passenger continuously and exits on the selecte
       rides.clock += dt
       const pose = rides.update(dt, neutral, 0)
       const { x, y, z, heading, pitch } = pose
+      if (id.startsWith('ridgeLift')) assert.equal(pitch, 0)
       assert.ok(onRidge(x, z) && y >= 0 && y < 38, id)
       assert.ok(Number.isFinite(heading + pitch), id)
       // Legs swing forward while seated. The lower 42 cm include shoes

@@ -1,5 +1,19 @@
 import * as T from 'three'
-import { type Part, WOOD, LIGHT, SOFT, SNOW, R, cream, gold, walnut, oak, star, snow } from './blocks.ts'
+import {
+  type Part,
+  WOOD,
+  LIGHT,
+  SPRAY,
+  SOFT,
+  SNOW,
+  R,
+  cream,
+  gold,
+  walnut,
+  oak,
+  star,
+  snow,
+} from './blocks.ts'
 import type { Motion } from './district.ts'
 import { bench, festoon } from './props.ts'
 import { year } from './festive.ts'
@@ -131,7 +145,7 @@ function fountain(m: Motion, p: Part) {
           const stream = q.at(0, 0, 0, ((j + i * 0.25) * Math.PI) / 3)
           for (let k = 0; k < 16; k++) {
             const u = (k + 0.5) / 16
-            stream.box(0, 4 * u * (1 - u), 0.962 + 1.689 * u, 0.071, 0.047, 0.122, colors[i], LIGHT)
+            stream.box(0, 4 * u * (1 - u), 0.962 + 1.689 * u, 0.071, 0.047, 0.122, colors[i], SPRAY)
           }
         }
       },
