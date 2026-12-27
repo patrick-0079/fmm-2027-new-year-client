@@ -506,7 +506,6 @@ export class Rides {
       s = trackPose(path, back ? 1 - travelled : travelled, back)
       if (path === 'ridgeLift') {
         s.z += this.offset % 2 ? 0.43 : -0.43
-        s.pitch = back ? -0.52 : 0.46
       }
       s.slope = s.pitch
       if (path === 'skyShip') {

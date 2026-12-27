@@ -1,4 +1,8 @@
 // Dimensions shared by the level builder, movement, snow cover and the atlas.
+export const HOUSE_Z = -23
+export function inHouse(x: number, z: number) {
+  return Math.abs(x) < 7.8 && z < HOUSE_Z && z > HOUSE_Z - 12.96
+}
 export const atticDeck = 13.66
 export const roofDeck = 17.26
 export const cellarDepth = 3.4
@@ -94,14 +98,16 @@ export const valleyRoofs: [number, number, number, number, number, string][] = [
 ]
 
 export function valleyName(x: number, y: number, z: number) {
-  if (z < -35 && x >= -17 && x < 16) {
+  // The north windows extend into the pine district on the map.
+  const house = inHouse(x, z) && y >= -0.35
+  if (!house && z < -35 && x >= -17 && x < 16) {
     if (y < -0.35) return '岁末储藏室'
     if (z < -54 && x > 0) return '冬青温室'
     if (z < -56 && x < -4.5) return '雪兔地洞'
     if (Math.abs(z - pineStream) < 3) return '松针溪'
     return '初雪松林'
   }
-  if (x >= -17 && x <= 8 && z < -18 && z >= -35 && y > 13.23)
+  if (x >= -17 && x <= 8 && z < -18 && (z >= -35 || house) && y > 13.23)
     return y >= 17 || x < -7.8 ? '屋顶星台' : '秘密阁楼'
   if (x <= -47 && z < 18) {
     if (z < -15 && x > -70) return '月相天文台'

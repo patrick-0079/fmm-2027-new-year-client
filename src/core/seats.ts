@@ -111,7 +111,11 @@ export function nearestAction(
       continue
     const dist = Math.hypot(dx, dz)
     const dot = (dx * sx + dz * sz) / Math.max(0.1, dist)
-    const score = dist - 0.51 * dot - (a.id === current ? 0.054 : 0)
+    // Adjacent cinema cushions overlap. Only use facing to break close ties
+    // there, so the previous prompt cannot pull the player back a seat.
+    const score = a.id.startsWith('seat')
+      ? dist - 0.12 * dot
+      : dist - 0.51 * dot - (a.id === current ? 0.054 : 0)
     if (score < best) {
       best = score
       found = a

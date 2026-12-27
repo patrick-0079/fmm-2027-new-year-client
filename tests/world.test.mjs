@@ -15,6 +15,43 @@ import {
 } from '../src/rules.ts'
 import { construct } from '../src/world.ts'
 import { surface } from '../src/surfaces.ts'
+import { Game } from '../src/game.ts'
+import { nearestAction } from '../src/core/seats.ts'
+
+test('the north window stays in the cottage on every floor, without swallowing the pines or cellar', () => {
+  const pos = { x: -7, y: FLOOR, z: -35.27 }
+  const game = Object.assign(Object.create(Game.prototype), { pos, away: false })
+  for (const [y, label] of [
+    [FLOOR, '晚安小屋'],
+    [5.74, '小屋二楼'],
+    [9.7, '小屋三楼'],
+    [13.66, '秘密阁楼'],
+    [17.26, '屋顶星台'],
+    [-3.4, '岁末储藏室'],
+  ]) {
+    pos.y = y
+    assert.equal(game.location, label)
+  }
+  pos.y = FLOOR
+  pos.z = -36.1
+  assert.equal(game.location, '初雪松林')
+})
+
+test('cinema cushions prefer the nearer place even after looking back at the previous prompt', () => {
+  const pads = construct('garden', true).build.actions.filter((a) => a.id.startsWith('seat'))
+  assert.equal(pads.length, 21)
+  for (const a of pads) {
+    for (const b of pads) {
+      const dx = b.x - a.x,
+        dz = b.z - a.z
+      if (a === b || Math.hypot(dx, dz) > a.range) continue
+      const at = (t) => ({ x: a.x + dx * t, y: a.y - 0.21, z: a.z + dz * t })
+      const back = Math.atan2(dx, dz)
+      assert.equal(nearestAction(pads, at(0.7), back, false, undefined, a.id)?.id, b.id)
+      assert.equal(nearestAction(pads, at(0.5), back, false, undefined, b.id)?.id, a.id)
+    }
+  }
+})
 
 test('all interactions and debug markers have walkable approaches in one continuous world', () => {
   const world = loadWorld()

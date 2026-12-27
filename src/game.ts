@@ -332,9 +332,11 @@ export class Game {
   get wreath() {
     return this.trialVisit ? this.trialCrown : !!this.pack?.wardrobe?.look.crown
   }
-  toggleCrown() {
-    if (this.trialVisit) this.trialCrown = !this.trialCrown
-    else this.wardrobe.toggle('crown')
+  toggleCrown(applied?: () => void) {
+    if (!this.trialVisit) return this.wardrobe.toggle('crown', applied)
+    this.trialCrown = !this.trialCrown
+    applied?.()
+    return true
   }
   pos = new T.Vector3(0, 0, 11.09)
   yaw = 0
@@ -890,18 +892,15 @@ export class Game {
     // Lift the boom as the player looks up. Keep hats and shoulders below
     // the centre of the sky, still subject to overhead beams and railings.
     const lift = 1.326 * smooth(0.016, 0.529, this.pitch) + 0.376 * smooth(0.5, 1.07, this.pitch)
-    const pivot = Math.min(
-      cap,
-      eye +
-        (resting(this.seated?.id)
-          ? -0.22
-          : this.selfie
-            ? -0.24
-            : this.first
-              ? 0
-              : (room ? 0.363 : 0.504) + lift) *
-          scale
-    )
+    // In the lift the roof travels with the seat. Keep the boom below it
+    // and inside the shaft, even when the player looks up or down.
+    const inLift = this.rides.active === 'ridgeLift' || this.rides.active === 'ridgeLiftBack'
+    let offset = (room ? 0.363 : 0.504) + lift
+    if (inLift) offset = 0
+    else if (resting(this.seated?.id)) offset = -0.22
+    else if (this.selfie) offset = -0.24
+    else if (this.first) offset = 0
+    const pivot = Math.min(cap, eye + offset * scale)
     let reach = 0
     if (!this.eyeMode) {
       const ideal =
@@ -909,7 +908,9 @@ export class Game {
           ? 2.82
           : (this.dreamBook.cameraReach ?? (room ? 4.38 : 5.17 - 2.45 * smooth(0.45, 1.04, this.pitch)))) *
         scale
-      reach = cameraLimit(p.x, pivot, p.z, back.x, back.y, back.z, ideal, this.build.blocks)
+      // Stay in front of the lamps lining the back of the cinema.
+      const limit = inLift ? 0.7 : this.seated?.id.startsWith('seat') ? Math.min(ideal, 3.4) : ideal
+      reach = cameraLimit(p.x, pivot, p.z, back.x, back.y, back.z, limit, this.build.blocks)
       if (!this.away) reach = galleryReach(p, pivot, back, reach)
       for (const dynamic of [this.toys.blocks, this.tripod.blocks, this.tripod.otherBlocks]) {
         if (dynamic.length) reach = cameraLimit(p.x, pivot, p.z, back.x, back.y, back.z, reach, dynamic)
@@ -932,7 +933,7 @@ export class Game {
         ? reach
         : Math.min(reach, this.distance + (reach - this.distance) * (1 - Math.exp(-6 * dt)))
     const eyeView = !throughLens && (this.eyeMode || this.distance < this.nearView)
-    const extension = this.eyeMode ? 0 : smooth(0.233, this.nearView, this.distance)
+    const extension = this.eyeMode ? 0 : inLift ? 1 : smooth(0.233, this.nearView, this.distance)
     cam.position.set(p.x, eye + (pivot - eye) * extension, p.z)
     if (!this.eyeMode) cam.position.addScaledVector(back, this.distance * extension)
     else if (this.pitch < -0.062) {
@@ -1026,6 +1027,7 @@ export class Game {
       if (d.scene.visible) {
         d.motion.state.wall = current
         d.motion.state.illumination = illumination
+        d.motion.state.view = vantage
         detailAt(d.detail, (vantage.x - o.x) * o.d, (vantage.z - o.z) * o.d, this.lightMode, vantage.y)
         d.motion.update(ambient, dt, x, z, hour, day, this.reduced)
       }
