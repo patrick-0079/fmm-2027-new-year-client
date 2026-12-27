@@ -29,6 +29,7 @@ import { flower, blossoms } from './props.ts'
 export interface State extends SceneRead {
   wall: number
   illumination: number
+  view?: Readonly<T.Vector3>
   collected?: ReadonlySet<string>
   trail?: Readonly<StarTrail>
   t: number

@@ -91,18 +91,26 @@ function ferris(m: Motion) {
     hub.block(0, 0.27, 2.94, 0.23, 1.47, -1.47)
     hub.glow(0, 0, 0.48, 6.18, 0.76, honey)
   }
-  m.moving(
-    p.at(0, wheel.y, 0),
-    (q) => {
-      // Draw in the XZ plane, then turn the whole wheel upright. Its
-      // diagonal spokes can now be single beams instead of chains of cubes.
-      const spoke = (x: number, y0: number, z0: number, y1: number, z1: number, w: number, color: number) => {
-        const dy = y1 - y0,
-          dz = z1 - z0
-        q.box((y0 + y1) / 2, -x, (z0 + z1) / 2, Math.hypot(dy, dz), w, w, color, SOFT, Math.atan2(-dz, dy))
-      }
-      const n = 108
-      for (const side of [-1, 1]) {
+  for (const side of [-1, 1])
+    m.moving(
+      p.at(0, wheel.y, 0),
+      (q) => {
+        // Draw in the XZ plane, then turn the whole wheel upright. Its
+        // diagonal spokes can now be single beams instead of chains of cubes.
+        const spoke = (
+          x: number,
+          y0: number,
+          z0: number,
+          y1: number,
+          z1: number,
+          w: number,
+          color: number
+        ) => {
+          const dy = y1 - y0,
+            dz = z1 - z0
+          q.box((y0 + y1) / 2, -x, (z0 + z1) / 2, Math.hypot(dy, dz), w, w, color, SOFT, Math.atan2(-dz, dy))
+        }
+        const n = 108
         const x = side * 1.16
         for (let j = 0; j < n; j++) {
           const a = (j * tau) / n,
@@ -128,12 +136,18 @@ function ferris(m: Motion) {
           spoke(x, y, z, -Math.cos(b) * 6.4, Math.sin(b) * 6.4, 0.125, gold)
           for (let k = 1; k <= 8; k++)
             q.cube(-Math.cos(a) * k, -x - side * 0.081, Math.sin(a) * k, 0.142, k % 3 ? mint : honey, NEON)
-          if (side > 0) q.box(y, 0, z, 0.133, 2.4, 0.133, cream)
+          // Each rim carries its half of the axle up to the gondola.
+          q.box(y, -side * 0.6, z, 0.133, 1.2, 0.133, cream)
         }
+      },
+      (mesh, s) => {
+        // Keep the far truss in view. Only the local passenger sees through
+        // the rim between their gondola and the third-person camera.
+        const across = ((s.view?.x ?? wheel.x) - wheel.x) * side
+        mesh.visible = across < 1 || passengers(m)?.active !== 'ridgeWheel'
+        mesh.rotation.set(-orbit('ridgeWheel', 0, s.t), 0, R)
       }
-    },
-    (mesh, s) => mesh.rotation.set(-orbit('ridgeWheel', 0, s.t), 0, R)
-  )
+    )
   for (let i = 0; i < wheel.buckets; i++)
     m.moving(
       p,
@@ -215,6 +229,9 @@ function merry(m: Motion) {
     }
   }
   for (let i = 0; i < 4; i++) p.at(0, 0, 0, (i * Math.PI) / 8).block(0, 0, 9.68, 1.95, 0.21)
+  // Eight diameters cover the separate canopy mesh without affecting walking.
+  for (let i = 0; i < 8; i++)
+    p.at(0, 0, 0, (i * Math.PI) / 8).block(0, 0, 10.6, 2.13, 5.42, 3.375, true, false)
   p.solid(0, 1.91, 0, 1.72, 3.82, 1.72, teal)
   p.box(0, 0.322, 0, 1.87, 0.221, 1.87, gold)
   p.box(0, 3.589, 0, 1.88, 0.196, 1.88, gold)

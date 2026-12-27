@@ -1,0 +1,8 @@
+[
+  { "key": "benchBloomCloud/0", "x": 2.966, "y": 4.8025, "z": -24.043, "yaw": 1.022 },
+  { "key": "benchBloomCloud/1", "x": 2.966, "y": 4.8025, "z": -25.083, "yaw": 2.12 },
+  { "key": "benchBloomLake/0", "x": 22.329, "y": 0.171, "z": 0.848, "yaw": -0.272 },
+  { "key": "benchBloomLake/1", "x": 23.33, "y": 0.171, "z": 0.564, "yaw": 0.826 },
+  { "key": "benchBloomIvy/0", "x": 24.51, "y": 0, "z": 33.842, "yaw": 2.593 },
+  { "key": "benchBloomIvy/1", "x": 23.47, "y": 0, "z": 33.842, "yaw": -2.593 }
+]
