@@ -123,6 +123,47 @@ async function checkLicenses() {
   console.log('PASS protocol, game and component notices, both offline font licenses')
 }
 
+function nativeBack() {
+  return instance.evaluate(({ BrowserWindow }) => {
+    const frame = BrowserWindow.getAllWindows()[0]
+    frame.focus()
+    for (const type of ['keyDown', 'keyUp'])
+      frame.webContents.sendInputEvent({ type, keyCode: 'Left', modifiers: ['alt'] })
+  })
+}
+
+async function checkPrompts(view) {
+  if (await view.isVisible('#accept')) await view.click('#accept')
+  const state = () =>
+    view.evaluate(() => [
+      document.querySelector('#belt [aria-pressed=true]').dataset.slot,
+      document.querySelector('#sound').getAttribute('aria-pressed'),
+      document.querySelector('#viewfinder').hidden,
+      document.querySelector('#panel').open,
+    ])
+  const before = await state()
+  const files = await readdir(album)
+  await instance.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close())
+  await view.waitForSelector('#confirm-no:focus')
+  for (const key of ['p', 'q', '2', 'm']) await view.keyboard.press(key)
+  assert.deepEqual(await state(), before)
+  await view.click('#confirm-no')
+  await view.keyboard.press('k')
+  await view.waitForSelector('#photo-empty:visible')
+  assert.deepEqual(await readdir(album), files)
+  await view.keyboard.press('k')
+  await nativeBack()
+  await view.waitForSelector('#confirm-no:focus')
+  assert.equal(await view.innerText('#confirm-title'), '返回启动页？')
+  await view.keyboard.press('b')
+  assert.deepEqual(await state(), before)
+  await view.click('#confirm-no')
+  await view.keyboard.press('b')
+  await view.waitForSelector('#backpack')
+  await view.keyboard.press('x')
+  console.log('PASS native quit and Alt+Left prompts block game shortcuts and file writes')
+}
+
 async function checkWorld(view) {
   const fonts = await view.evaluate(async () => {
     await document.fonts.ready
@@ -247,6 +288,7 @@ try {
     offlineOnly: !online,
     two: !!process.env.FMM_TEST_B,
     async onSolo(view) {
+      await checkPrompts(view)
       await checkWorld(view)
       const dimensions = await takePhoto(view)
       const added = (await readdir(album)).filter((file) => !sameName.includes(file))
@@ -256,13 +298,7 @@ try {
       assert.deepEqual([image.readUInt32BE(16), image.readUInt32BE(20)], dimensions)
       console.log('PASS shutter saves one PNG in Pictures without a dialog')
     },
-    back: () =>
-      instance.evaluate(({ BrowserWindow }) => {
-        const frame = BrowserWindow.getAllWindows()[0]
-        frame.focus()
-        for (const type of ['keyDown', 'keyUp'])
-          frame.webContents.sendInputEvent({ type, keyCode: 'Left', modifiers: ['alt'] })
-      }),
+    back: nativeBack,
   })
   assert.deepEqual(errors, [])
   await quit()
