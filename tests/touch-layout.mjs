@@ -44,6 +44,15 @@ export async function touchLayout(page, touch) {
     await page.waitForFunction(() => window.game?.worldLoaded)
     if (await page.isVisible('#accept')) await tap('#accept')
   }
+  // At tablet height, Save and Cancel sit above the settings dialog.
+  // Their trailing click must not dismiss the next page.
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await reload()
+  await edit()
+  await tap('#layout-cancel')
+  await page.waitForSelector('#options:visible')
+  await tap('#edit-touch')
+  await save()
   await page.setViewportSize({ width: 812, height: 375 })
   await reload()
   const original = await boxes(page, false)
