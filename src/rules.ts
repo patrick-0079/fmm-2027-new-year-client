@@ -4,7 +4,8 @@ import { onRidge } from './ridge-layout.ts'
 import { onTide, tideFloor } from './tide-plan.ts'
 import { onSky } from './sky-plan.ts'
 import { dreamChapter, dreamFloor, onDreamMap } from './dream-layout.ts'
-import { cellarFloor, inPines, inGorge, underGorge, grottoY } from './valley-plan.ts'
+import { HOUSE_Z, cellarFloor, inPines, inGorge, underGorge, grottoY } from './valley-plan.ts'
+export { HOUSE_Z, inHouse } from './valley-plan.ts'
 
 export const MIDNIGHT = Date.parse('2027-01-01T00:00:00+08:00')
 export const SHOW = 60
@@ -12,7 +13,6 @@ export const FLOOR = 1.12
 // Heights measured from the entry hall. Both flights use 22 cm risers.
 export const LOFT = 4.62
 export const THIRD = LOFT + 3.96
-export const HOUSE_Z = -23
 export const PLAZA = { x: 0, z: -12, halfWidth: 8, halfDepth: 5.8 }
 export function inPlaza(x: number, z: number) {
   return Math.abs(x - PLAZA.x) <= PLAZA.halfWidth && Math.abs(z - PLAZA.z) <= PLAZA.halfDepth
@@ -71,9 +71,6 @@ export function local(x: number, z: number, ref: { x: number; z: number; angle: 
   return { x: dx * c - dz * s, z: dz * c + dx * s }
 }
 
-export function inHouse(x: number, z: number) {
-  return Math.abs(x) < 7.8 && z < HOUSE_Z && z > HOUSE_Z - 12.96
-}
 export function ground(x: number, z: number) {
   if (z < -36.5) return cellarFloor(x, z)
   if (Math.abs(x) < 7.8 && z <= HOUSE_Z + 1.7 && z >= HOUSE_Z - 12.96) return FLOOR

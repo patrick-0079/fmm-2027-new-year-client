@@ -267,15 +267,20 @@ export function blockMaterial(uniforms: Uniforms, actor = false) {
       void main(){
         mat3 rot=mat3(offset.w,0.,-extent.w, 0.,1.,0., extent.w,0.,offset.w);
         vec4 vertex=vec4(rot*(position*extent.xyz)+offset.xyz,1.);
-        vec4 p=modelMatrix*vertex;
+        vPaint=paint;
         #ifdef MOVING
+          // Shrink each droplet about its centre before it reaches the lens.
+          if(paint.w==14.){
+            float d=distance(cameraPosition,(modelMatrix*vec4(offset.xyz,1.)).xyz);
+            vertex.xyz=mix(offset.xyz,vertex.xyz,smoothstep(.85,2.,d));
+            vPaint.w=8.;
+          }
           // Tie grain to the moving cabin, never to the world it travels through.
           vec3 axis=abs(rot*normal);
           vSurface=axis.y>.55?vertex.xzy:axis.x>.6?vertex.zyx:vertex.xyz;
         #endif
-        vP=p.xyz;
+        vP=(modelMatrix*vertex).xyz;
         vN=normalize(mat3(modelMatrix)*(rot*normal));
-        vPaint=paint;
         vSpan=abs(normal.x)>.5?extent.zy:(abs(normal.y)>.5?extent.xz:extent.xy);
         vUV=uv*vSpan;
         gl_Position=projectionMatrix*(modelViewMatrix*vertex);

@@ -144,6 +144,8 @@ function track(m: Motion, id: 'ridgeCart' | 'ridgeTrain' | 'ridgeCoaster', n: nu
     const k = trackPose(id, j / n)
     const q = p.at(k.x, k.y - yo - 0.099, k.z, k.heading)
     q.box(0, 0, 0, 1.49, 0.116, 0.24, high ? teal : pine, WOOD)
+    // Cover the gap to the next sleeper even on the steepest descent.
+    if (high) q.block(0, 0, 1.6, 1.04, 0.24, -0.38, true, false)
     if (high && !(j % 3)) for (const s of [-1, 1]) q.cube(0.75 * s, 0, 0, 0.106, sky, LIGHT)
     if (!high && !(j % 2)) {
       for (const s of [-1, 1]) q.cube(0.693 * s, 0.081, 0, 0.063, gold)
