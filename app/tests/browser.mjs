@@ -43,7 +43,10 @@ async function testPhotoDestination(runtime) {
   await page.addInitScript((runtime) => {
     window.copies = []
     window.fmmNative = {
-      listen: () => () => {},
+      listen(notify) {
+        window.deviceEvent = notify
+        return () => {}
+      },
       async request(command) {
         if (command.action === 'info') return JSON.stringify({ runtime, version: '1.0.0' })
         if (command.action !== 'photo') throw Error('Unexpected command')
@@ -60,6 +63,39 @@ async function testPhotoDestination(runtime) {
   await page.goto(server.resolvedUrls.local[0])
   await page.click('#choose-solo')
   await page.waitForSelector('#hud')
+  if (await page.isVisible('#accept')) await page.click('#accept')
+  const controls = () =>
+    page.evaluate(() => ({
+      slot: document.querySelector('#belt [aria-pressed=true]')?.dataset.slot,
+      sound: document.querySelector('#sound').getAttribute('aria-pressed'),
+      camera: !document.querySelector('#viewfinder').hidden,
+      panel: document.querySelector('#panel').open,
+      copies: window.copies.length,
+    }))
+  const initial = await controls()
+  assert.equal(initial.camera, false)
+  for (const action of ['quit', 'back']) {
+    await page.evaluate((event) => window.deviceEvent(event), action)
+    await page.waitForSelector('#confirm-no:focus')
+    for (const key of ['p', 'q', '2', 'm', 'b', 'k', 'h']) await page.keyboard.press(key)
+    assert(await page.isVisible('#welcome-confirm'))
+    assert.deepEqual(await controls(), initial)
+    await page.keyboard.press('Tab')
+    assert(await page.locator('#confirm-yes').evaluate((b) => b === document.activeElement))
+    if (action === 'quit') await page.keyboard.press('Escape')
+    else {
+      await page.keyboard.press('Shift+Tab')
+      await page.keyboard.press('Enter')
+    }
+    await page.waitForSelector('#welcome-confirm', { state: 'hidden' })
+    assert(await page.isVisible('#hud'))
+    assert.deepEqual(await controls(), initial)
+  }
+  await page.keyboard.press('b')
+  await page.waitForSelector('#backpack')
+  await page.keyboard.press('x')
+  await page.waitForSelector('#panel', { state: 'hidden' })
+  console.log('PASS modal navigation isolates shortcuts and restores game input', runtime)
   if (!(await page.isVisible('#equip-camera'))) await page.click('#more-tools')
   await page.click('#equip-camera')
   await page.click('#shutter')

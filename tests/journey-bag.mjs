@@ -261,6 +261,7 @@ try {
   await p.waitForFunction(
     () => game.pack.hand === 'bookTaken' && game.zone === 'dream' && !game.dreamBook.busy
   )
+  assert.match(await p.innerText('#bookmark'), /回到出发地/)
   await key('q')
   await p.waitForFunction(() => game.zone !== 'dream' && !game.dreamBook.busy)
   assert.deepEqual(await p.evaluate(() => [game.pos.x, game.pos.z]), anchor)
@@ -272,6 +273,35 @@ try {
   assert.equal(await p.getAttribute('#bag-all', 'aria-pressed'), 'true')
   assert.equal(await p.innerText('#bag-journey small'), '30/30')
   console.log('PASS passport links, hotbar reuse, right-click, Q, toy, parade, return from book and reload')
+  // Return with all materials and the default layout. Fill the last free
+  // slot so equipping a book would displace the bell from slot nine.
+  await p.evaluate(() => {
+    localStorage.setItem('fufu2027.pieces', 'ribbon,silver,stone')
+    localStorage.removeItem('fufu2027.inventory')
+  })
+  await ready()
+  await show()
+  await click(item('camera'))
+  await key('1')
+  await key('x')
+  await key('9')
+  await key('q')
+  await p.waitForFunction(() => game.away && !document.querySelector('#crossfade.active'))
+  const packed = await contents()
+  assert(packed.slice(0, 9).every(Boolean))
+  assert.equal(packed[8], 'moonbell')
+  assert(packed.indexOf('bookTaken') >= 9)
+  await show()
+  await click('#bag-journey')
+  await click(item('bookTaken'))
+  await p.tap('#use-slot')
+  await p.waitForSelector('#tip:visible')
+  assert.match(await p.innerText('#tip'), /离开花海/)
+  assert.deepEqual(await contents(), packed)
+  assert.equal(await p.evaluate(() => game.pack.hand), 'moonbell')
+  await key('q')
+  await p.waitForFunction(() => !game.away && !document.querySelector('#crossfade.active'))
+  console.log('PASS a refused book leaves the full hotbar intact and the return bell ready')
   assert.deepEqual(errors, [])
 } finally {
   await browser?.close()
