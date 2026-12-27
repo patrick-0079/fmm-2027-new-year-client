@@ -80,8 +80,14 @@ try {
   await snap('town')
   await site('相册书屋')
   await snap('book')
-  // A slow rendering frame must never expose a bare close button or the
-  // last route between selecting a guide and closing the map.
+  const metric = () => page.innerText('#atlas-metric')
+  const shown = () => page.locator('#atlas-guide span').textContent()
+  const marked = () => page.locator('#atlas-guide strong').textContent()
+  const ink = () => page.evaluate(() => document.querySelector('#atlas-view').toDataURL())
+  const before = await ink()
+  assert.equal(await page.innerText('#atlas-follow'), '标记目的地')
+  assert.match(await metric(), /直线 \d+ m/)
+  // Closing the map immediately must show the right pin, even on slow frames.
   await page.evaluate(() => {
     document.getElementById('atlas-follow').addEventListener(
       'click',
@@ -98,20 +104,128 @@ try {
   })
   await page.click('#atlas-follow')
   assert.deepEqual(await page.evaluate(() => window.firstGuide), [false, '相册书屋', true])
+  await react()
+  assert.equal(await page.innerText('#atlas-follow'), '取消标记')
+  assert.equal(await shown(), await metric())
+  assert.ok((await ink()) === before, 'marking a pin must not draw a route')
   await close()
   await page.waitForSelector('#atlas-guide:visible')
-  assert.match(await page.innerText('#atlas-guide'), /相册书屋/)
-  await page.waitForSelector('#atlas-guide[data-route="walking"]')
+  assert.equal(await marked(), '相册书屋')
   await snap('guide')
+  // #14. Sample every frame as the player walks past the old replanning
+  // boundaries. Compare against the displayed fixed pin, not a path solver.
+  await page.evaluate(() => {
+    const hud = document.querySelector('#atlas-guide')
+    const mark = hud.querySelector('strong'),
+      text = hud.querySelector('span'),
+      arrow = hud.querySelector('i')
+    window.bookSamples = []
+    const read = () => {
+      if (!window.bookSamples) return
+      const dx = -20.59 - game.worldX,
+        dz = 53.1 - game.worldZ
+      const angle = parseFloat(arrow.style.transform.slice(7))
+      const delta = angle - (Math.atan2(dx, -dz) + game.yaw)
+      window.bookSamples.push({
+        z: game.worldZ,
+        correct:
+          !hud.hidden &&
+          mark.textContent === '相册书屋' &&
+          Math.abs(Math.sin(delta / 2)) < 0.0001 &&
+          text.textContent.includes('直线 ' + Math.round(Math.hypot(dx, dz)) + ' m'),
+      })
+      requestAnimationFrame(read)
+    }
+    requestAnimationFrame(read)
+  })
+  await page.keyboard.down('s')
+  try {
+    await page.waitForTimeout(6000)
+  } finally {
+    await page.keyboard.up('s')
+  }
+  const samples = await page.evaluate(() => {
+    const rows = window.bookSamples
+    delete window.bookSamples
+    return rows
+  })
+  assert.ok(samples.length > 30 && samples.at(-1).z > 32.3)
+  assert.equal(samples.filter((s) => !s.correct).length, 0)
+  const prior = await shown()
+  await page.evaluate(() => {
+    game.yaw += Math.PI / 2
+  })
+  await react()
+  assert.equal(await shown(), prior)
+  const error = await page.evaluate(() => {
+    const turn = parseFloat(document.querySelector('#atlas-guide i').style.transform.slice(7))
+    return Math.sin((turn - Math.atan2(-20.59 - game.worldX, game.worldZ - 53.1) - game.yaw) / 2)
+  })
+  assert.ok(Math.abs(error) < 0.0001)
+  console.log('PASS bookshop bearing, six seconds of S, turn and straight-line distance', samples.length)
+
   await open()
   assert.equal(await page.getAttribute('#atlas-follow', 'aria-pressed'), 'true')
   await page.click('#atlas-fit')
-  await snap('full-route')
+  assert.equal(await metric(), await shown())
+  assert.equal(await page.innerText('#atlas-fit'), '查看两点')
+  await snap('both-points')
   await page.click('#atlas-center')
   await snap('path')
   await close()
   await page.click('#atlas-guide button')
   await page.waitForSelector('#atlas-guide', { state: 'hidden' })
+  await key('Home')
+  await page.waitForTimeout(750)
+  await open()
+  await area('迎新小镇')
+  const town = await bounds()
+  await page.touchscreen.tap(town.x + town.width * 0.4, town.y + town.height * 0.6)
+  await react()
+  assert.equal(await page.innerText('#atlas-name'), '我的标记')
+  await page.tap('#atlas-follow')
+  assert.equal(await marked(), '我的标记')
+  assert.equal(await metric(), await shown())
+  assert.match(await shown(), /直线 55 m/)
+  await close()
+  await open()
+  assert.equal(await page.innerText('#atlas-name'), '我的标记')
+  assert.equal(await metric(), await shown())
+  await page.tap('#atlas-follow')
+  assert.ok(await page.evaluate(() => document.getElementById('atlas-guide').hidden))
+  await area('初雪花园')
+  await site('爱心广场')
+  await page.click('#atlas-follow')
+  await close()
+  await page.evaluate(() => game.teleport(0, 1))
+  await page.waitForSelector('#atlas-guide.arrived:visible')
+  assert.match(await shown(), /已到附近 · 直线 0 m/)
+  await open()
+  assert.equal(await shown(), await metric())
+  await area('潮汐湾海底')
+  await site('玻璃海廊')
+  await page.click('#atlas-follow')
+  assert.match(await shown(), /低处/)
+  assert.equal(await shown(), await metric())
+  assert.equal(await marked(), '玻璃海廊')
+  assert.ok(await page.isHidden('#atlas-fit'))
+  await close()
+  await page.evaluate(() => {
+    game.addDistrict('tide')
+    game.teleport(-18, 158)
+  })
+  await react()
+  assert.equal(await marked(), '玻璃海廊')
+  assert.match(await shown(), /低处/)
+  await open()
+  await area('云上航线')
+  await site('浮鲸空港')
+  await page.click('#atlas-follow')
+  assert.equal(await marked(), '浮鲸空港')
+  assert.match(await shown(), /高处/)
+  await close()
+  await key('Home')
+  await page.waitForTimeout(750)
   await open()
   for (const [district, title] of [
     ['星轨游乐园', 'park'],
@@ -159,6 +273,8 @@ try {
   await react()
   assert.notEqual(await page.innerText('#map-scale'), beforePinch)
   for (const [w, h] of [
+    [320, 600],
+    [520, 320],
     [390, 780],
     [360, 640],
     [667, 375],
@@ -172,15 +288,36 @@ try {
     await site('星环摩天轮')
     await bounds()
     await snap('park-' + w)
+    if (w === 390 || w === 520) {
+      await page.tap('#atlas-follow')
+      assert.equal(await marked(), '星环摩天轮')
+      assert.equal(await metric(), await shown())
+      await close()
+      // On small screens the device notice takes priority over the compass.
+      if (await page.isVisible('#notice')) await page.tap('#accept')
+      await page.waitForSelector('#atlas-guide:visible')
+      const box = await page.locator('#atlas-guide').boundingBox()
+      assert.ok(box.x >= 0 && box.x + box.width <= w && box.y >= 0 && box.y + box.height <= h)
+      await snap('touch-' + w)
+      await page.tap('#atlas-guide button')
+      await page.waitForSelector('#atlas-guide', { state: 'hidden' })
+      await open()
+    }
   }
+  await page.tap('#atlas-follow')
+  assert.equal(await marked(), '星环摩天轮')
   await close()
   await page.evaluate(() => game.travel(true))
+  await react()
+  assert.ok(await page.isHidden('#atlas-guide'))
   await open()
   assert.equal(await page.inputValue('#atlas-area'), '花海')
   await site('云上花屿')
   await snap('meadow')
   await close()
   await page.evaluate(() => game.travel())
+  await page.waitForSelector('#atlas-guide:visible')
+  assert.equal(await marked(), '星环摩天轮')
   for (const [name, x, y, z] of [
     ['灯火小屋', -86, 0, 191.7],
     ['树梢乐园', -86, 0, 251.7],
@@ -195,11 +332,19 @@ try {
     )
     await open()
     assert.equal(await page.inputValue('#atlas-area'), name)
+    assert.ok(await page.evaluate(() => document.querySelector('#atlas-guide').hidden))
+    const goal = { 灯火小屋: '星光窗台', 树梢乐园: '星星门', 倒悬鲸海: '白鲸码头' }[name]
+    await site(goal)
+    await page.tap('#atlas-follow')
+    assert.equal(await marked(), goal)
+    assert.equal(await metric(), await shown())
     await snap('page-' + z)
     await close()
+    await page.waitForSelector('#atlas-guide:visible')
+    assert.equal(await marked(), goal)
   }
   assert.deepEqual(errors, [])
-  console.log('OK desktop, touch viewport, zoom, wayfinding, islands, cave and three book layers')
+  console.log('OK desktop, touch viewport, zoom, direct bearings, islands, cave and three book layers')
 } catch (e) {
   await page?.screenshot({ path: output + 'chart-error.png' }).catch(() => {})
   throw e

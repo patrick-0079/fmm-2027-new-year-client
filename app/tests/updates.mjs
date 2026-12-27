@@ -22,7 +22,7 @@ export async function checkUpdates(browser, site) {
           return () => {}
         },
         async request(command) {
-          if (command.action === 'info') return JSON.stringify({ runtime, version: '2.1.0' })
+          if (command.action === 'info') return JSON.stringify({ runtime, version: '2.1.1' })
           if (Object.keys(command).length !== 1) throw Error('unexpected inputs')
           window.calls.push(command.action)
           switch (command.action) {
