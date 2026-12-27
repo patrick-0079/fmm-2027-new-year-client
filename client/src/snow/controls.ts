@@ -155,11 +155,12 @@ export class SnowControls {
       const x = e.clientX - r.x - r.width / 2,
         y = e.clientY - r.y - r.height / 2,
         len = Math.hypot(x, y)
-      const d = Math.max(1, len / 36)
+      const scale = r.width / 112
+      const d = Math.max(1, len / (36 * scale))
       this.knob.style.transform = 'translate(' + x / d + 'px,' + y / d + 'px)'
-      this.pad = len > 39 ? 16 : 0
-      if (Math.abs(x) > Math.max(6, len * 0.38)) this.pad |= x < 0 ? 4 : 8
-      if (Math.abs(y) > Math.max(6, len * 0.38)) this.pad |= y < 0 ? 1 : 2
+      this.pad = len > 39 * scale ? 16 : 0
+      if (Math.abs(x) > Math.max(6 * scale, len * 0.38)) this.pad |= x < 0 ? 4 : 8
+      if (Math.abs(y) > Math.max(6 * scale, len * 0.38)) this.pad |= y < 0 ? 1 : 2
     }
     arena.addEventListener(
       'pointerdown',

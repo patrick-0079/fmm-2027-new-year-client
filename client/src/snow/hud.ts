@@ -5,6 +5,8 @@ import { onlineTitle as titleFor } from '../online.ts'
 import { maps } from './layout.ts'
 import { cancelled, formatNames, matchTotals, roundProgress } from './protocol.ts'
 import { bindPress } from '../../../src/press.ts'
+import { placeControls } from '../../../src/touch-layout.ts'
+import { snowTouch } from './touch-layout.ts'
 import { paint } from '../../../src/icons.ts'
 import { el, modes, type Access } from './club.ts'
 import type { Fighter, IceFrame, Result, Start } from './protocol.ts'
@@ -83,6 +85,7 @@ function hearts(row: HTMLElement, n: number, max: number) {
 const teamName = (v: number) => (v === 1 ? '◆ 红队' : v === 2 ? '● 蓝队' : '')
 export class Hud {
   readonly root: HTMLElement
+  private layout: ReturnType<typeof placeControls>
   readonly keys: SnowControls
   readonly tags: HTMLElement
   private access: Access
@@ -205,6 +208,12 @@ export class Hud {
     bindPress(el(root, '[data-play=jump]'), () => this.keys.jump())
     bindPress(el(root, '[data-play=sneak]'), () => this.keys.crouch())
     bindPress(el(root, '[data-play=shot]'), shot)
+    this.layout = placeControls(snowTouch, {
+      stick: get('.ice-stick'),
+      sneak: get('[data-play=sneak]'),
+      jump: get('[data-play=jump]'),
+      shot: get('[data-play=shot]'),
+    })
     root.onclick = (e) => {
       const op = (e.target as Element).closest<HTMLButtonElement>('button')?.dataset.play
       if (!op) return
@@ -656,6 +665,7 @@ export class Hud {
     if (this.result) label(el(this.panel, '.ice-auto'), Math.ceil(left / 1000) + ' 秒后自动返回')
   }
   dispose() {
+    this.layout.dispose()
     this.keys.dispose()
     this.root.onclick = null
     this.root.replaceChildren()
