@@ -107,7 +107,7 @@ const guide: [string, string, GuideScope, GuideRow[]][] = [
       ['U', '架设或收起三脚架'],
       ['+ / −', '调节取景范围'],
       ['K', '本机相册'],
-      ['Home', '回到花拱门'],
+      ['Home', '回花拱门，书中回到出发地'],
     ],
   ],
   [

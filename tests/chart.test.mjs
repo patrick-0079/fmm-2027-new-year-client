@@ -72,6 +72,15 @@ test('all published landmarks have a distinct, reachable map pin and a human hin
   }
 })
 
+test('every red bookmark leads back to where the book was opened', () => {
+  for (const page of dreamChapters) {
+    const home = dreamLocations.find((a) => a.id === 'dreamHome' + page)
+    assert.equal(home.title, '回到出发地')
+    const site = chapterDistrict(page).sites.find((a) => a.x === home.x && a.z === home.z)
+    assert.match(site.tip, /回到出发地/)
+  }
+})
+
 test('upper and lower levels do not share markers with neighbouring pages or the moving meadow', () => {
   for (const n of dreamChapters) {
     const p = dreamSpawns[n]
