@@ -548,6 +548,21 @@ function guide(m: Motion, p: Part) {
   )
 }
 
+// Use the same world transforms to build the action catalog and the scene.
+// Scenery along the paths depends on the seed, landmark furniture does not.
+export function* bloomPlots(render?: { time: Timeline; seed: number }) {
+  const draw = [coronet, island, lake, ruin, tower, guide]
+  const centers = [...bloomLocations, ['营地', 0, 0] as const]
+  for (const [i, [, x, z]] of centers.entries()) {
+    const model = new Build()
+    model.skipGeometry = !render
+    const motion = new Motion(model, new T.Scene(), render?.time)
+    draw[i](motion, model.root.at(x, 0, z))
+    if (render && draw[i] === guide) waymarks(model.root, render.seed)
+    yield { x, z, motion }
+  }
+}
+
 // One static batch and a small set of transforms per landmark. The meadow
 // never attaches these to reusable terrain tiles, so moving the origin or
 // toggling quality cannot duplicate them or invalidate the interaction key.
@@ -555,22 +570,20 @@ export class BloomGardens {
   readonly group = new T.Group()
   private stops: { x: number; z: number; motion: Motion }[] = []
   constructor(u: Uniforms, field: T.Material, time: Timeline, seed: number) {
-    const draw = [coronet, island, lake, ruin, tower, guide]
-    const centers = [...bloomLocations, ['营地', 0, 0] as const]
-    for (const [i, [, x, z]] of centers.entries()) {
-      const model = new Build(),
-        scene = new T.Scene(),
-        motion = new Motion(model, scene, time)
-      draw[i](motion, model.root.at(x, 0, z))
-      if (i === 5) waymarks(model.root, seed)
+    for (const stop of bloomPlots({ time, seed })) {
+      const { motion } = stop
+      const { b: model, scene } = motion
       fitFaces(model.bricks)
       scene.add(batch(model.bricks, field))
       if (model.flares.length) scene.add(halos(model.flares, u))
       model.bricks.length = 0
       motion.init(u)
       this.group.add(scene)
-      this.stops.push({ x, z, motion })
+      this.stops.push(stop)
     }
+  }
+  get actions() {
+    return this.stops.flatMap(({ motion }) => motion.b.actions)
   }
   link(build: Build, ox: number, oz: number, cx: number, cz: number) {
     this.group.position.set(-ox, 0, -oz)

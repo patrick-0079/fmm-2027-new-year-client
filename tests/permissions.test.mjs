@@ -9,6 +9,10 @@ import { HooksBus } from '../src/core/hooks.ts'
 import { badgeCount } from '../src/core/events.ts'
 import { badge } from '../src/presentation/badge.ts'
 import { Build } from '../src/blocks.ts'
+import { Game } from '../src/game.ts'
+import { Play } from '../src/play.ts'
+import { playerHooks } from '../src/player-hooks.ts'
+import { feedback } from '../src/presentation/feedback.ts'
 const dress = (id, extra = {}) => ({
   form: new Backpack().wardrobe.state.form,
   look: { ...ensemble(id), ...extra },
@@ -164,6 +168,58 @@ test('newer requests supersede old confirmations and automatic changes are never
   assert.equal(handled[2].accept(), false)
   assert.deepEqual(changes, ['held', 'dress'])
   assert.deepEqual(own, ['held', 'dress', 'dress'])
+})
+
+test('accessory dialogue follows the accepted outfit only, including rejection, cancellation and solo play', () => {
+  const session = new Session()
+  const g = Object.assign(Object.create(Game.prototype), {
+    session,
+    pack: new Backpack(),
+    land: new Build(),
+    toys: {},
+    away: false,
+    passport: { collect() {} },
+  })
+  g.play = new Play(g)
+  const bus = new HooksBus(session, () => null, assert.fail)
+  const hooks = playerHooks(g, bus)
+  const pending = [],
+    lines = []
+  const detach = hooks.handle('dress', (_, receipt) => {
+    pending.push(receipt)
+  })
+  feedback(g, {}, { refresh() {}, say: (_, line) => lines.push(line) })
+  const use = (target) => {
+    const zone = target === 'wreath' ? 'meadow' : 'garden'
+    assert.ok(session.dispatch({ type: 'interact', target, zone }))
+  }
+  use('gift')
+  assert.deepEqual(lines, [])
+  assert.notEqual(g.wardrobe.look.pin, 'clip')
+  assert.ok(pending.shift().accept())
+  assert.equal(g.wardrobe.look.pin, 'clip')
+  assert.match(lines.shift(), /别在了头发上/)
+  use('craft')
+  assert.ok(pending.shift().cancel())
+  assert.deepEqual(lines, [])
+  use('wreath')
+  use('wreath')
+  assert.equal(pending.shift().accept(), false)
+  assert.deepEqual(lines, [])
+  assert.ok(pending.shift().accept())
+  assert.equal(g.wreath, true)
+  assert.match(lines.shift(), /戴在头上/)
+  use('wreath')
+  detach()
+  assert.equal(pending.shift().accept(), false)
+  assert.deepEqual(lines, [])
+  use('wreath')
+  assert.equal(g.wreath, false)
+  assert.match(lines.shift(), /摘下/)
+  use('craft')
+  assert.notEqual(g.wardrobe.look.pin, 'clip')
+  assert.match(lines.shift(), /摘下/)
+  assert.deepEqual(lines, [])
 })
 
 test('owner-only collections validate atomically, merge without duplication and cannot override grants', () => {

@@ -1,6 +1,6 @@
 import type { Controls } from './movement.ts'
 import { type Session } from './session.ts'
-import { validTime } from './events.ts'
+import { readCommand, validTime, type Dress } from './events.ts'
 import type { GameCommand, RoomEvent, Notice, Pose } from './events.ts'
 import type { Zone } from '../rules.ts'
 
@@ -141,7 +141,14 @@ export class HooksBus {
   cancelPending(type?: Taken['type']) {
     for (const item of this.pending) if (!type || type === item.type) item.cancel()
   }
-  private request = (m: GameCommand, observed = false) => {
+  // Bind the local reward message to this exact proposal. Cancelling,
+  // superseding or detaching the handler also drops its continuation.
+  proposeDress(dress: Dress, applied?: () => void) {
+    if (!this.handles('dress')) return false
+    const m = readCommand({ type: 'dress', dress })
+    return !!m && this.request(m, false, applied)
+  }
+  private request = (m: GameCommand, observed = false, applied?: () => void) => {
     const s = this.state
     this.emit('command', m)
     // Changes already committed by local inventory or movement are observations.
@@ -167,11 +174,14 @@ export class HooksBus {
       if (at !== undefined && !validTime(at)) return (ok = false)
       if (event === undefined) {
         if (this.canApply && !this.canApply(m)) return (ok = false)
-        return (ok = !!s.commit(s.actor, m, at))
+        ok = !!s.commit(s.actor, m, at)
+      } else {
+        if (!event || !sameRequest(m, event)) return (ok = false)
+        if (this.canApply && !this.canApply(event)) return (ok = false)
+        ok = s.apply(s.actor, event, at ?? ('at' in event ? event.at : s.time))
       }
-      if (!event || !sameRequest(m, event)) return (ok = false)
-      if (this.canApply && !this.canApply(event)) return (ok = false)
-      return (ok = s.apply(s.actor, event, at ?? ('at' in event ? event.at : s.time)))
+      if (ok) applied?.()
+      return ok
     }
     this.pending.add(pending)
     try {

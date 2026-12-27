@@ -319,7 +319,11 @@ function shell(p: Part) {
   for (let i = 0; i < 6; i++) {
     const q = p.at(0, THIRD + 3.326, -0.541 - 2.369 * i)
     q.solid(0, 0, 0, 15.377, 0.222, 0.255, pine, WOOD)
-    if (i % 2 === 1) festoon(q.at(-7.261, -0.135, 0.104), 14.522, 20, 0.664, true)
+    if (i % 2 === 1) {
+      festoon(q.at(-7.261, -0.135, 0.104), 14.522, 20, 0.664, true)
+      // Stop the bed camera on the near side of the hanging pennants.
+      q.block(0, 0.104, 14.522, 0.05, -0.11, -1.24, true, false)
+    }
   }
   p.light(0, 3.781, -5.21, 8.231, 1.825)
   p.light(-4.354, 2.711, -9.167, 5.872, 1.386)

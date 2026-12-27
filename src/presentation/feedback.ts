@@ -12,7 +12,7 @@ const fortunes = [
   '团圆 · 热汤上桌的时候，大家都在',
 ]
 import { scoreText, type Reply } from './activities.ts'
-import { response } from './responses.ts'
+import { accessoryReply, response } from './responses.ts'
 import type { Game } from '../game.ts'
 import type { GardenSound } from '../audio.ts'
 
@@ -63,6 +63,10 @@ export function feedback(g: Game, audio: GardenSound, hud: Hud) {
     }
     if (!mine) return
     switch (e.type) {
+      case 'accessory':
+        hud.refresh()
+        hud.say(...accessoryReply(g, e.target))
+        break
       case 'challenge':
         if (e.game === 'trail') {
           if (e.phase !== 'reset') audio.action('stepStar' + e.current, e.phase === 'finish')
