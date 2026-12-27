@@ -292,6 +292,7 @@ export function focusPage(section: HTMLElement) {
   const target = section.querySelector<HTMLElement>(selector[section.id])
   const panel = section.closest('dialog')!
   panel.scrollTop = 0
+  if (section.id === 'bindings') document.getElementById('bindings-list')!.scrollTop = 0
   if (!target) return
   const clipped = target.getBoundingClientRect().bottom > panel.getBoundingClientRect().bottom - 6
   if (clipped && section.id !== 'backpack' && section.id !== 'mailbox') {
@@ -372,8 +373,20 @@ export function bindDialog(panel: HTMLDialogElement, { close, bagKey }: DialogCo
       if (section.id === 'backpack' && bagKey(code, e)) return consume()
       if ((code === 'PageUp' || code === 'PageDown') && !(e.target instanceof HTMLInputElement)) {
         consume()
-        const scroller = section.id === 'key-page' ? document.getElementById('guide-body')! : panel
+        const list = section.querySelector<HTMLElement>('#bindings-list')
+        const scroller = list ?? section.querySelector<HTMLElement>('#guide-body') ?? panel
         scroller.scrollBy(0, (code === 'PageDown' ? 1 : -1) * scroller.clientHeight * 0.82)
+        if (list && list.contains(document.activeElement)) {
+          const bounds = list.getBoundingClientRect()
+          const visible = (item: Element) => {
+            const rect = item.getBoundingClientRect()
+            return rect.top >= bounds.top && rect.bottom <= bounds.bottom
+          }
+          if (!visible(document.activeElement!)) {
+            const buttons = [...list.querySelectorAll<HTMLElement>('[data-bind]')]
+            buttons.find(visible)?.focus({ preventScroll: true })
+          }
+        }
         return
       }
       if (code === 'KeyX') {

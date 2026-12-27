@@ -194,10 +194,19 @@ export function textileStudio(
     }[part]
     pattern.value = cloth().pattern
     colors()
-    byId('undo-paint').toggleAttribute('disabled', !undo.length)
-    byId('redo-paint').toggleAttribute('disabled', !redo.length)
-    byId('clear-paint').toggleAttribute('disabled', blocked || !Object.keys(cloth().pixels).length)
-    byId('reset-fabric').toggleAttribute('disabled', blocked || !look.designs[part])
+    function disable(id: string, disabled: boolean) {
+      const button = byId(id)
+      // Keep keyboard shortcuts in the studio when clicking consumes the last action.
+      if (disabled && document.activeElement === button) {
+        const next = blocked ? style : canvas
+        next.focus({ preventScroll: true })
+      }
+      button.toggleAttribute('disabled', disabled)
+    }
+    disable('undo-paint', !undo.length)
+    disable('redo-paint', !redo.length)
+    disable('clear-paint', blocked || !Object.keys(cloth().pixels).length)
+    disable('reset-fabric', blocked || !look.designs[part])
     image = editorPixels(look, part)
     grid()
   }
@@ -261,7 +270,10 @@ export function textileStudio(
   byId('redo-paint').onclick = () => history(false)
   keycap(byId('undo-paint'), 'KeyZ')
   keycap(byId('redo-paint'), 'Shift+Z')
-  function draw(from: number, to: number, erase = false) {
+  let strokeChanged = false
+  function draw(from: number, to: number, erase = false, continued = false) {
+    if (!continued) strokeChanged = false
+    let changed = false
     if (read()[part] === 'none') return
     const x = from % TILE,
       y = from >> 4,
@@ -272,9 +284,19 @@ export function textileStudio(
       pixels = { ...f.pixels }
     for (let j = 0; j <= count; j++) {
       const index = Math.round(x + (dx * j) / count) + TILE * Math.round(y + (dy * j) / count)
-      if (erase || tool === 'eraser') delete pixels[index]
-      else pixels[index] = brush
+      if (erase || tool === 'eraser') {
+        if (pixels[index] === undefined) continue
+        delete pixels[index]
+      } else {
+        if (pixels[index] === brush) continue
+        pixels[index] = brush
+      }
+      changed = true
     }
+    // A stroke can start on an empty cell. Record it only on the first change.
+    if (!changed) return grid()
+    if (!strokeChanged) remember()
+    strokeChanged = true
     setFabric({ ...f, pixels }, false)
   }
   function pick() {
@@ -294,7 +316,6 @@ export function textileStudio(
     if (tool === 'pick' || e.shiftKey) return pick()
     pointer = e.pointerId
     canvas.setPointerCapture(pointer)
-    remember()
     previous = cursor
     if (tool === 'pen') ink = 'brush'
     draw(cursor, cursor, e.button === 2)
@@ -305,7 +326,7 @@ export function textileStudio(
     if (cursor === i) return
     cursor = i
     if (pointer === e.pointerId) {
-      draw(previous, cursor, (e.buttons & 2) !== 0)
+      draw(previous, cursor, (e.buttons & 2) !== 0, true)
       previous = cursor
     } else grid()
   }
@@ -335,18 +356,16 @@ export function textileStudio(
       cursor = limit((cursor % TILE) + (dir % TILE)) + TILE * limit((cursor >> 4) + Math.trunc(dir / TILE))
       if (cursor === old) return true
       if (e.shiftKey) {
-        if (!e.repeat) remember()
         if (tool === 'pick') useTool('pen')
-        draw(old, cursor)
+        draw(old, cursor, false, e.repeat)
       } else grid()
       return true
     }
     if (code === 'Space' || code === 'Backspace' || code === 'Delete') {
       if (tool === 'pick') pick()
       else {
-        if (!e.repeat) remember()
         if (tool === 'pen') ink = 'brush'
-        draw(cursor, cursor, code !== 'Space')
+        draw(cursor, cursor, code !== 'Space', e.repeat)
       }
       return true
     }
