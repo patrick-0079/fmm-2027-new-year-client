@@ -52,6 +52,7 @@ try {
   await scene(-12, cellar)
   await key('Insert')
   await visible(false)
+  assert.match(await page.innerText('#tip'), /跨年倒数开始后/)
   await scene(-8)
   await shot('invitation')
   const ticket = await pose()
@@ -66,6 +67,46 @@ try {
   await visible(false)
   assert.deepEqual(await pose(), ticket)
   console.log('PASS cellar countdown and key exit preserve position and heading')
+  await scene(6, [0, 11.09, 0, -0.106, 0])
+  await page.evaluate(() => {
+    game.first = false
+    window.shots = []
+    const render = game.renderer.render.bind(game.renderer)
+    game.renderer.render = (scene, camera) => {
+      if (game.takingPhoto && scene === game.scene && !game.renderer.getRenderTarget())
+        shots.push(camera === game.gala.camera)
+      return render(scene, camera)
+    }
+  })
+  await key('p')
+  await key('Insert')
+  await visible(true)
+  const origin = await pose()
+  for (const hidden of [true, false]) {
+    await key('h')
+    await page.waitForFunction((flag) => document.querySelector('#hud').hidden === flag, hidden)
+    assert(await page.evaluate(() => game.gala.active))
+  }
+  for (const shutter of [
+    () => key('q'),
+    () => page.mouse.click(596, 335, { button: 'right' }),
+    () => page.tap('#shutter'),
+  ]) {
+    const previous = await page.getAttribute('#last-shot img', 'src')
+    await shutter()
+    await page.waitForFunction((prior) => {
+      const img = document.querySelector('#last-shot img')
+      return img.src !== prior && img.naturalWidth > 0
+    }, previous)
+    await visible(true)
+    assert.deepEqual(await pose(), origin)
+  }
+  assert.deepEqual(await page.evaluate(() => shots), [true, true, true])
+  await key('k')
+  await page.waitForFunction(() => document.querySelector('#photo-count').textContent === '3 / 3')
+  await key('k')
+  await key('p')
+  console.log('PASS switching HUD visibility and taking photos keep the fireworks lens')
   for (const [name, clock, point] of [
     ['tide', 3.98, glass],
     ['valley', 10.1, [94.61, -3.47, -0.67, 0.087, -8.4]],
@@ -106,6 +147,13 @@ try {
   await scene(SHOW)
   await visible(false)
   assert.ok(await page.evaluate(() => game.u.uSea.value > 0.9))
+  for (const seconds of [SHOW, 86400]) {
+    await scene(seconds)
+    await key('Insert')
+    await page.waitForSelector('#tip:visible')
+    assert.match(await page.innerText('#tip'), /演出已结束/)
+    assert.equal(await page.evaluate(() => game.gala.active), false)
+  }
   await page.setViewportSize({ width: 1088, height: 612 })
   await scene(28.7, [0, 49, Math.PI, 0.36, 0])
   await key('Insert')

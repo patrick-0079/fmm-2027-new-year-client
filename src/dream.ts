@@ -38,7 +38,7 @@ export function dream(m: Motion) {
         leaf.light(x, 15.4, z, 16.6, warmth)
         if (chapter !== 1) leaf.light(x, 24.1, z, 15.7, 0.79)
       }
-    bookmark(m, leaf.at(3.75, 0, 18.35, -0.45), '回书屋')
+    bookmark(m, leaf.at(3.75, 0, 18.35, -0.45), '回到出发地')
     if (chapter === 1) {
       bookmark(m, leaf.at(8, 0, 17.5, -0.3), '第二页', 0x4975ad)
       bookmark(m, leaf.at(12, 0, 17.5, -0.3), '第三页', 0x369b9c)
