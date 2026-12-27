@@ -1,7 +1,8 @@
 import { type Part, R, SNOW, WOOD, LEAF, oak, cream, snow } from './blocks.ts'
 import { fir } from './garden.ts'
 import { waylight, blossoms } from './props.ts'
-import { TOWN } from './rules.ts'
+import { seeded, TOWN } from './rules.ts'
+import { hillCreek } from './valley-plan.ts'
 import { type Motion } from './district.ts'
 
 // Coordinates are shared by all connected districts. These walkable approaches
@@ -111,10 +112,57 @@ function streamBanks(p: Part) {
   }
 }
 
+// Extend the snow to the foot of the outer ridge and the sea (z=96).
+// The bed sits below the pine inlet and both rivers. Leave out the cellar
+// and the grotto, whose own floors wrap around the descending stairs.
+function valleyFloor(p: Part) {
+  const west = -144,
+    east = 192,
+    quay = TOWN.entryZ
+  function bed(left: number, right: number, back: number, front: number, top = -0.34) {
+    p.box((left + right) / 2, top - 0.6, (back + front) / 2, right - left, 1.2, front - back, 0xcbdaf3, SNOW)
+  }
+  bed(west, east, -136, -46.58)
+  bed(west, -5.42, -46.58, quay)
+  bed(-5.42, 12.56, -36.62, quay)
+  bed(12.56, 89, -46.58, quay)
+  bed(89, 104.5, -46.58, -27)
+  bed(89, 104.5, 16.5, quay)
+  bed(104.5, east, -46.58, quay)
+  // Hide the hairline seams between paving tiles without covering the
+  // canal (-0.395) or the sea (-0.57). Overlap the quay and waterline.
+  bed(west, east, quay - 0.12, 96.3, -0.66)
+}
+
+function hillBanks(p: Part) {
+  const rnd = seeded(318)
+  for (const [x, z, w, d] of hillCreek) {
+    const along = w > d
+    const len = Math.max(w, d)
+    const q = p.at(x, 0, z, along ? 0 : R)
+    for (let i = 0; i < len; i++) {
+      const u = i + 0.5 - len / 2
+      // Irregular shelves under the split rail. Keep the timber decks clear.
+      if (along && Math.abs(x + u + 21.9) < 1.4) continue
+      const side = along || i % 2 ? -1 : 1
+      const r = q.at(u, 0, side * (Math.min(w, d) / 2 - rnd() * 0.23))
+      const width = 0.28 + rnd() * 0.47
+      r.box(0, -0.27, 0, 1, 0.35, width, 0x728ba6)
+      r.box(0, -0.086, 0, 1, 0.074, width + 0.042, 0xe3efff, SNOW)
+    }
+  }
+  // Support the firs on the inside of the bend and the west bridge abutment.
+  p.box(-18.7, -0.41, 0, 3.9, 0.658, 34.6, 0xd2e0fa, SNOW)
+  p.box(-9.7, -0.41, 16.2, 14.2, 0.67, 3.7, 0xd2e0fa, SNOW)
+  p.box(-21.9, -0.41, -16.6, 2.61, 0.676, 2.17, 0xd2e0fa, SNOW)
+}
+
 function landscape(p: Part) {
   // Keep the harbour open to the south. The rear snowbanks and ridgeline
   // are beyond the walkable limits, including the long east-west walks.
   p.box(24, -16, 7, 304, 1.21, 207, 0xa3b9d7, LEAF)
+  valleyFloor(p)
+  hillBanks(p)
   for (const side of [-1, 1]) {
     for (let j = 0; j < 8; j++) {
       const x = side * (side > 0 ? 19.534 : 19.977),
