@@ -52,6 +52,41 @@ try {
   await page.tap('#room-submit')
   await page.waitForSelector('#games-open:visible')
 
+  // Edit both scenes before a match. Switching tabs must preserve the
+  // unsaved changes, including the four independent targets in the arena.
+  const touch = await fingers(page)
+  await page.tap('#menu')
+  await page.tap('#edit-touch')
+  await page.tap('#layout-mirror')
+  const gardenStick = await page.locator('[data-pad=joystick]').boundingBox()
+  assert(gardenStick.x > tablet.viewport.width / 2)
+  await page.tap('[data-scene=snow]')
+  const expected = new Map()
+  for (const [id, dx, dy] of [
+    ['stick', 46, -94],
+    ['sneak', -53, -31],
+    ['jump', -26, -100],
+    ['shot', 26, -45],
+  ]) {
+    const pad = '[data-pad=' + id + ']'
+    const before = await page.locator(pad).boundingBox()
+    await touch.down(0, pad)
+    await touch.move(0, dx, dy)
+    await touch.up(0)
+    await page.waitForFunction(
+      ([selector, x]) => document.querySelector(selector).getBoundingClientRect().x !== x,
+      [pad, before.x]
+    )
+  }
+  await page.tap('#layout-mirror')
+  for (const id of ['stick', 'sneak', 'jump', 'shot'])
+    expected.set(id, await page.locator('[data-pad=' + id + ']').boundingBox())
+  await page.tap('[data-scene=garden]')
+  assert.deepEqual(await page.locator('[data-pad=joystick]').boundingBox(), gardenStick)
+  await page.tap('#layout-save')
+  await page.tap('#resume')
+  assert.deepEqual(await page.locator('#joystick').boundingBox(), gardenStick)
+
   // Check what the other player actually sees over the local server.
   const lamps = []
   let remote
@@ -64,7 +99,6 @@ try {
       lamps.push(m.event.carry.lamp)
   })
   other.pose({ x: 2, y: 0, z: 10, yaw: 0, grounded: true, crouching: false })
-  const touch = await fingers(page)
   await touch.down(0, '#joystick', 0, -24)
   await touch.tap(1, '#belt [data-item="lantern"]')
   await page.waitForSelector('#belt [data-item="lantern"][aria-pressed=true]')
@@ -97,6 +131,10 @@ try {
   ])
     await page.tap(target)
   await page.waitForSelector('.ice-stick:visible')
+  for (const [id, rect] of expected) {
+    const selector = id === 'stick' ? '.ice-stick' : '[data-play=' + id + ']'
+    assert.deepEqual(await page.locator(selector).boundingBox(), rect, 'custom arena position: ' + id)
+  }
   assert.equal(
     await page
       .locator('.ice-actions [data-play=view]')

@@ -419,6 +419,18 @@
 .ice-touch .ice-stick {
   display: flex;
 }
+.ice-battle.ice-touch [data-positioned] {
+  position: fixed;
+  inset: var(--pad-y) auto auto var(--pad-x);
+  min-width: 0;
+  width: var(--pad-w);
+  height: var(--pad-h);
+  opacity: var(--pad-opacity);
+}
+.ice-battle.ice-touch [data-positioned] i {
+  width: 42%;
+  height: 42%;
+}
 .ice-scores {
   position: absolute;
   left: 50%;
