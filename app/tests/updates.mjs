@@ -58,6 +58,13 @@ export async function checkUpdates(browser, site) {
     await page.click('#check-update')
     await wait('新版本')
     assert.match(await page.innerText('#update-dialog p'), /2\.2\.0.*30\.0 MiB/)
+    if (runtime === 'windows') {
+      const rect = await action.boundingBox()
+      await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height - 1)
+      await page.waitForFunction(() => document.querySelector('#update-dialog .welcome-action:hover'))
+      assert.equal(await action.evaluate((el) => getComputedStyle(el).transform), 'none')
+      assert.deepEqual(await action.boundingBox(), rect)
+    }
     await page.check('#update-dialog input')
     await action.click()
     await page.waitForSelector('#update-dialog progress:visible')
