@@ -962,8 +962,18 @@ export async function start(options: RuntimeOptions = {}) {
     returnFromCloset = 'backpack'
     open('wardrobe')
   }
+  // A touch action can replace a full-screen page before the finger lifts.
+  // Only a press that also began on the backdrop may dismiss the dialog.
+  let backdropPress = false
+  window.addEventListener(
+    'pointerdown',
+    (e) => {
+      backdropPress = e.target === panel
+    },
+    true
+  )
   panel.addEventListener('click', (e) => {
-    if (e.target !== panel) return
+    if (!backdropPress || e.target !== panel) return
     const r = panel.getBoundingClientRect()
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close()
   })
