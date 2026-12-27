@@ -90,7 +90,7 @@ export function createDoor(stats: Monitor, platform: MultiplayerPlatform, action
     if (result.status === 'outdated' || result.status === 'catalog') {
       const reason = result.status === 'outdated' ? '通信协议不兼容' : '游戏数据版本不一致'
       return problem(
-        reason + (platform.home ? '，请更新客户端或更换服务器。' : '，请刷新页面或联系管理员。'),
+        reason + (platform.home ? '，请返回启动页检查更新或更换服务器。' : '，请刷新页面或联系管理员。'),
         !platform.home
       )
     }

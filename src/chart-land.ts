@@ -1,6 +1,6 @@
 import { bayRoads, canalBridges, harbourBridges } from './bay-plan.ts'
 import { globalPoint, BRIDGE, HOUSE_Z, seeded } from './rules.ts'
-import { pineBridges, pineStream } from './valley-plan.ts'
+import { hillCreek, pineBridges, pineStream } from './valley-plan.ts'
 import { shopData } from './surfaces.ts'
 import { trackPose } from './rides.ts'
 import { mineLake, stationPath } from './ridge-layout.ts'
@@ -65,6 +65,7 @@ export function drawLand(q: Ink) {
   stream(28.5, 68.5, 5, 97)
   stream(-15, 89, 82, 5)
   stream(-23.5, 104, 5, 27)
+  for (const reach of hillCreek) stream(...reach)
   // The mineral path, the two forest crossings and the streets all follow
   // the same turns as their walkable counterparts, including the east quays.
   const roads: Pair[][] = [

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { preview } from 'vite'
 import { launch, watch } from '../../tests/browser-support.mjs'
 import { addServer, choose, enter, journey, shot, getHome } from './journey.mjs'
+import { checkUpdates } from './updates.mjs'
 
 const server = await preview({
   configFile: false,
@@ -378,6 +379,7 @@ async function testPendingExit() {
   console.log('PASS hotbar save before Home, cancel by Back, sign-in, delayed receipt and one native quit')
 }
 try {
+  await checkUpdates(browser, server.resolvedUrls.local[0])
   await testUnreadableServers('android')
   await testUnreadableServers('windows')
   await testAndroidServers()
