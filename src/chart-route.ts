@@ -41,6 +41,11 @@ type Node = Spot & {
 export type Floor = Pick<Site, 'x' | 'z' | 'y'>
 export type Near = (x: number, z: number) => Box[] | undefined
 
+const reach = 1.42
+function targetGap(p: Spot, end: Floor) {
+  return Math.hypot(end.x - p.x, end.z - p.z, 2 * ((end.y ?? p.y) - p.y))
+}
+
 // A small binary heap, local to one active request. Cells are discovered once.
 // A floor index prevents the lamp river from joining the surface above it.
 export class WalkSearch {
@@ -159,14 +164,14 @@ export class WalkSearch {
     do {
       const p = this.take()
       this.expanded++
-      const gap = Math.hypot(this.end.x - p.x, this.end.z - p.z, 2 * ((this.end.y ?? p.y) - p.y))
+      const gap = targetGap(p, this.end)
       if (gap < this.gap) {
         this.closest = p
         this.gap = gap
         this.lastImprovement = this.expanded
       }
       if (
-        gap <= 1.42 ||
+        gap <= reach ||
         (this.gap <= 2.7 && this.expanded - this.lastImprovement > 225) ||
         this.expanded >= 22000
       )
@@ -324,6 +329,7 @@ function itinerary(start: Spot, target: Site) {
 // while a more distant leg is being calculated.
 export class WalkingRoute {
   private legs: Floor[]
+  private readonly destination: Floor
   private search?: WalkSearch
   private body: Hull
   private near: Near
@@ -335,6 +341,7 @@ export class WalkingRoute {
   constructor(start: Spot, target: Site, body: Hull, near: Near) {
     this.target = target
     this.legs = itinerary(start, target)
+    this.destination = this.legs.at(-1)!
     this.body = body
     this.near = near
     this.points = [{ ...start }]
@@ -372,11 +379,14 @@ export class WalkingRoute {
     let remaining = Math.sqrt(closest)
     for (let i = this.first + 1; i < this.points.length; i++)
       remaining += distance(this.points[i], this.points[i - 1])
+    // The path stops short of the actual destination. Keep the last waypoint
+    // as a fallback for solid landmarks but never point back to it on arrival.
+    const arrived = this.done && targetGap(walker, this.destination) <= reach
     return {
-      off: closest > 2.25 ** 2,
-      aim: this.points[Math.min(this.first + 6, this.points.length - 1)],
-      remaining,
-      near: this.done && remaining <= 1.04,
+      off: !arrived && closest > 2.25 ** 2,
+      aim: arrived ? this.destination : this.points[Math.min(this.first + 6, this.points.length - 1)],
+      remaining: arrived ? 0 : remaining,
+      near: arrived || (this.done && remaining <= 1.04),
     }
   }
 }
