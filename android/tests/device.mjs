@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { strict as assert } from 'node:assert'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { choose, getHome, journey, accountCount, takePhoto } from '../../app/tests/journey.mjs'
+import { choose, getHome, journey, accountCount, takePhoto, returnHome } from '../../app/tests/journey.mjs'
 import { watch } from '../../tests/browser-support.mjs'
 import spec from '../../protocol/version.json' with { type: 'json' }
 import { zoneKeys } from '../../src/rules.ts'
@@ -247,6 +247,69 @@ function gardenPhotos() {
     .filter((line) => line.includes('relative_path=Pictures/芙芙的跨年夜/') && line.includes('is_pending=0'))
     .map((line) => line.slice(line.indexOf('_id=')))
 }
+async function customize(view, cdp) {
+  const box = (selector) => view.locator(selector).boundingBox()
+  const previous = await box('#joystick')
+  await view.click('#menu')
+  await view.click('#edit-touch')
+  assert.equal(await view.locator('[data-pad]').count(), 5)
+  await view.click('#layout-mirror')
+  await back()
+  await view.waitForSelector('#options:visible')
+  assert.deepEqual(await box('#joystick'), previous, 'Back must discard unsaved changes')
+  await view.click('#edit-touch')
+  await view.click('#layout-reset')
+  await view.click('#layout-mirror')
+  const stick = '[data-pad=joystick]'
+  const jump = '[data-pad=jump]'
+  const start = await box(jump)
+  const finger = { id: 0, x: start.x + start.width / 2, y: start.y + start.height / 2 }
+  try {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [finger] })
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ ...finger, x: finger.x + 165, y: finger.y - 48 }],
+    })
+  } finally {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  }
+  await view.waitForFunction(
+    (x) => document.querySelector('[data-pad=jump]').getBoundingClientRect().x > x + 80,
+    start.x
+  )
+  const expected = [await box(stick), await box(jump)]
+  await shot(view, 'android-editor')
+  await view.click('#layout-save')
+  await view.click('#resume')
+  assert.deepEqual([await box('#joystick'), await box('#jump')], expected)
+  rotate(true)
+  await view.waitForFunction(() => innerHeight > innerWidth)
+  await view.waitForFunction(() => {
+    const controls = ['joystick', 'crouch', 'jump', 'use', 'belt'].map((id) =>
+      document.getElementById(id).getBoundingClientRect()
+    )
+    return controls.every(
+      (a, i) =>
+        a.width &&
+        a.x >= 0 &&
+        a.y >= 0 &&
+        a.right <= innerWidth &&
+        a.bottom <= innerHeight &&
+        controls
+          .slice(0, i)
+          .every((b) => a.right <= b.x || b.right <= a.x || a.bottom <= b.y || b.bottom <= a.y)
+    )
+  })
+  rotate(false)
+  await view.waitForFunction(() => innerWidth > innerHeight)
+  await view.waitForFunction(
+    (x) => document.querySelector('#joystick').getBoundingClientRect().x === x,
+    expected[0].x
+  )
+  assert.deepEqual([await box('#joystick'), await box('#jump')], expected)
+  await shot(view, 'android-custom')
+  console.log('PASS Android touch editor, Back, drag, mirror, save and rotation')
+}
 async function touchGame(view) {
   await view.waitForSelector('#joystick')
   await view.waitForSelector('#jump')
@@ -258,6 +321,7 @@ async function touchGame(view) {
     await view.waitForSelector('#viewfinder', { state: 'hidden' })
   }
   const cdp = await view.context().newCDPSession(view)
+  await customize(view, cdp)
   const stick = await view.locator('#joystick').boundingBox()
   const jump = await view.locator('#jump').boundingBox()
   const left = { id: 0, x: stick.x + stick.width / 2, y: stick.y + stick.height / 2 - 22 }
@@ -357,6 +421,20 @@ try {
     console.log('PASS Android process restart, gated prefill and local credential removal')
   }
   await exitGame()
+  const coldErrors = await open()
+  await page.click('#choose-solo')
+  await page.waitForSelector('#joystick[data-positioned]')
+  assert(await page.locator('#joystick').evaluate((el) => el.getBoundingClientRect().x > innerWidth / 2))
+  await page.click('#menu')
+  await page.click('#edit-touch')
+  await page.click('#layout-reset')
+  await page.click('#layout-save')
+  await page.click('#resume')
+  assert.equal(await page.locator('#joystick[data-positioned]').count(), 0)
+  await returnHome(page)
+  assert.deepEqual(coldErrors, [])
+  await exitGame()
+  console.log('PASS Android cold-start layout restoration and reset')
   console.log('PASS system exit')
 } catch (error) {
   if (page && !page.isClosed()) await shot(page, 'android-failure').catch(() => {})
