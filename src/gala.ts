@@ -154,13 +154,7 @@ export class Gala {
   }
   frame(g: Game, seconds: number) {
     if (!this.active) return
-    if (
-      !galaTime(seconds) ||
-      seconds < this.last - 0.5 ||
-      this.blocked(g) ||
-      g.takingPhoto ||
-      g.dreamBook.turning
-    ) {
+    if (!galaTime(seconds) || seconds < this.last - 0.5 || this.blocked(g) || g.dreamBook.turning) {
       this.close()
       return
     }

@@ -357,7 +357,8 @@ export function bagUI(g: Game, activate: (id: Item) => void, portrait: Portrait)
     if (!id) return
     hold(-1)
     index = i
-    if (i < BELT) pack.select(i)
+    // Journey actions equip their own item after checking whether it can be used.
+    if (i < BELT && !isJourneyItem(id)) pack.select(i)
     activate(id)
     sync()
     if (!bag.hidden) inspect()

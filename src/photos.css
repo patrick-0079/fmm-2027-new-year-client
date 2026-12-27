@@ -69,6 +69,15 @@
 #camera-bar #shutter {
   background: #9a416b;
 }
+/* The sky has its own lens. Only offer the shutter and the saved photo,
+   never the controls of a seated player during an intermission. */
+#hud.overlook:not([inert]) #camera-bar,
+#hud.overlook:not([inert]) #last-shot {
+  visibility: visible;
+}
+#hud.overlook #camera-bar > :not(#shutter) {
+  display: none;
+}
 #camera-bar #zoom-out i,
 #camera-bar #zoom-in i {
   width: 17px;

@@ -201,6 +201,11 @@ export function bindControls(
     }
   })
   window.addEventListener('keyup', (e) => held.delete(command(e, camera() ? 'camera' : 'play')))
+  // A modal outside our own menus can take focus while a key or pointer
+  // is still held. Don't keep walking or looking behind the dialog.
+  window.addEventListener('focusin', (e) => {
+    if (!menu() && e.target instanceof Element && e.target.closest('dialog:modal')) release()
+  })
   window.addEventListener('blur', release)
   document.addEventListener('visibilitychange', release)
   document.addEventListener('pointerlockchange', () => {
