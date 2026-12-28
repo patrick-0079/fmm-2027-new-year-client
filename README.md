@@ -4,11 +4,13 @@
 
 ## 下载客户端
 
-[Android 10 及以上 · APK](https://github.com/patrick-0079/fmm-2027-new-year-client/releases/download/v2.1.1-main/FMM-Garden-2.1.1-android.apk)　·　[Windows x64 · MSI](https://github.com/patrick-0079/fmm-2027-new-year-client/releases/download/v2.1.1-main/FMM-Garden-2.1.1-windows-x64.msi)　·　[2.1.1 发布说明与 SHA-256 校验值](https://github.com/patrick-0079/fmm-2027-new-year-client/releases/tag/v2.1.1-main)
+[Android 10 及以上 · APK](https://github.com/patrick-0079/fmm-2027-new-year-client/releases/download/v2.1.2-main/FMM-Garden-2.1.2-android.apk)　·　[Windows x64 · MSI](https://github.com/patrick-0079/fmm-2027-new-year-client/releases/download/v2.1.2-main/FMM-Garden-2.1.2-windows-x64.msi)　·　[2.1.2 发布说明与 SHA-256 校验值](https://github.com/patrick-0079/fmm-2027-new-year-client/releases/tag/v2.1.2-main)
 
 安装后可直接选择「单机游玩」。多人同游时，向管理员获取 HTTPS 服务器地址和个人账号，在联机入口添加服务器。两个客户端都需要支持 WebGL 2。Android 包使用项目正式密钥签名，Windows 安装包未做代码签名，下载后请对照发布页校验文件。
 
-2.1.1 与 2.1.0 使用相同的 `fmm-v7` 联机协议。地图可标记目的地，箭头始终指向标记，距离按水平直线计算。2.0.0 用户请先下载新版安装包覆盖安装。新版会在登录前检查协议、道具目录与雪场数据。单机游玩不受服务器版本影响。
+2.1.2 支持在「游戏设置 → 触控布局」中拖动按键，分别调整花园和雪球对战的布局。还修复了配饰佩戴、长椅入座和部分场景的镜头遮挡。
+
+联机前请将客户端和服务器一起升级至 2.1.2。协议仍为 `fmm-v7`，新增的花地座位改变了游戏目录校验值。使用 2.1.1 或更早版本的玩家需要更新客户端。单机游玩不受影响。
 
 Windows 安装向导可选择安装位置、桌面和开始菜单快捷方式。两端启动页均可检查更新，也可开启每天一次的启动检查。点击下载后，客户端会核对安装包，等你确认后才打开系统安装程序。
 

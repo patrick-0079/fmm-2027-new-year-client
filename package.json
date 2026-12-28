@@ -2,7 +2,7 @@
   "name": "fmm-2027-new-year-client",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
